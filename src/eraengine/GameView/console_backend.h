@@ -570,10 +570,7 @@ public:
     Q_INVOKABLE void setFontStyle(bool bold, bool italic, bool underline, bool strike);
 
     void printTemplate(const PrintTemplate& output);
-    // HTML_PRINT 第 2 实参非 0（EM 私家版拡張，C# PrintHtml(str, toPrintBuffer)）：
-    // 把 HTML 的解析结果**追加进「当前行」的打印缓冲**（C# printBuffer.AppendButton），
-    // 不先冲刷也不收尾 —— 后续 print 继续接在同一行，下一次 newline()/普通
-    // HTML_PRINT 把合并内容作为一行（或多行，遇 <br>）发布。
+    // HTML_PRINT 的缓冲模式保留待提交的 HTML 行。切换输出类型时结束当前行。
     void printTemplateBuffered(const PrintTemplate& output);
     Q_INVOKABLE void flush();                 // 立即发布，供 headless / 测试显式推进帧
     void requestRefresh(bool force = false); // GUI 合并发布，headless 立即发布
@@ -783,7 +780,7 @@ private:
     // HTML_PRINT 自动换行、类似 PRINTSL）；toBuffer=true：两端都不动，
     // 内容挂在打开中的当前行上（C# AppendButton 进 printBuffer）。
     void renderTemplate(const PrintTemplate& output, bool toBuffer);
-    void ensureLineOpen();
+    void ensureLineOpen(ConsoleFlow flow = ConsoleFlow::Grid);
     void appendPart(const ConsoleSpan& part);          // 追加到「未定型」串
     void sealSpan();                                   // 未定型 part → 段
     // C# Print(str); PrintFlush(false), before the resumed script can print.
@@ -906,6 +903,7 @@ private:
     quint64      m_documentEpoch = 1;   // Distinguishes serials across clearAll().
     quint64      m_tailRevision = 0;    // Distinguishes mutable tail snapshots.
     bool         m_pendingOpen = false;
+    ConsoleFlow  m_pendingFlow = ConsoleFlow::Grid;
     QColor       m_lineTextBackground;
     bool         m_dirty = false;
     bool         m_wrapLines = false;         // 容器自由 → 默认不折行
@@ -939,7 +937,6 @@ private:
     int m_skiaFontHinting = 0;
     int m_skiaFontEdging = 2;
     bool m_strictFontFallback = false;
-    QString m_defaultFontName;
 
     // ---- 工具提示样式（TOOLTIP_*；默认值对齐 WinForms ToolTip 的缺省）----
     QString m_toolTipFontFamily;         // 空 = 跟随应用默认字体

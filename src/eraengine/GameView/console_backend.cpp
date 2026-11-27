@@ -400,6 +400,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         rangeCount = m_changedRanges.size(),
         m_tailRevision = m_tailRevision,
         m_pendingOpen = m_pendingOpen,
+        m_pendingFlow = m_pendingFlow,
         m_lineTextBackground = m_lineTextBackground,
         m_dirty = m_dirty,
         m_wrapLines = m_wrapLines,
@@ -419,7 +420,6 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_skiaFontHinting = m_skiaFontHinting,
         m_skiaFontEdging = m_skiaFontEdging,
         m_strictFontFallback = m_strictFontFallback,
-        m_defaultFontName = m_defaultFontName,
         m_toolTipFontFamily = m_toolTipFontFamily,
         m_toolTipPointSize = m_toolTipPointSize,
         m_toolTipDelay = m_toolTipDelay,
@@ -550,6 +550,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         target.m_documentEpoch = m_documentEpoch;
         target.m_tailRevision = m_tailRevision;
         target.m_pendingOpen = m_pendingOpen;
+        target.m_pendingFlow = m_pendingFlow;
         target.m_lineTextBackground = m_lineTextBackground;
         target.m_dirty = m_dirty;
         target.m_wrapLines = m_wrapLines;
@@ -569,7 +570,6 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         target.m_skiaFontHinting = m_skiaFontHinting;
         target.m_skiaFontEdging = m_skiaFontEdging;
         target.m_strictFontFallback = m_strictFontFallback;
-        target.m_defaultFontName = m_defaultFontName;
         target.m_toolTipFontFamily = m_toolTipFontFamily;
         target.m_toolTipPointSize = m_toolTipPointSize;
         target.m_toolTipDelay = m_toolTipDelay;
@@ -695,16 +695,19 @@ QVariant ConsoleBackend::data(const QModelIndex& index, int role) const {
 // 当前行缓冲（C# PrintStringBuffer）
 // ---------------------------------------------------------------------------
 
-void ConsoleBackend::ensureLineOpen() {
-    if (!m_pendingOpen)
+void ConsoleBackend::ensureLineOpen(ConsoleFlow flow) {
+    if (m_pendingOpen && m_pendingFlow != flow) newline();
+    if (!m_pendingOpen) {
         m_lineTextBackground = m_textBackground;
-    m_pendingOpen = true;
+        m_pendingFlow = flow;
+        m_pendingOpen = true;
+    }
 }
 
 // Keep each print operation as a separate span, even when styles match.
 void ConsoleBackend::appendPart(const ConsoleSpan& part) {
     ConsoleSpan normalized = part;
-    const QString family = part.style.fontName.isEmpty() ? m_defaultFontName : part.style.fontName;
+    const QString family = part.style.fontName.isEmpty() ? m_layout.fontName() : part.style.fontName;
     normalized.text = strictFontText(part.text, family, m_layout.fontSize(), m_strictFontFallback);
     m_pendingParts.append(std::move(normalized));
 }
@@ -838,6 +841,7 @@ ConsoleDisplayLine ConsoleBackend::buildLine() const {
         if (seg.divDepth <= 0) line.segments.append(seg);
     flushPendingToSegments(line.segments);
     line.align = m_align;
+    if (m_pendingOpen) line.flow = m_pendingFlow;
     line.textBackground = m_lineTextBackground;
     return line;
 }
@@ -991,7 +995,7 @@ QString ConsoleBackend::htmlPopPrintingStr() {
     if (currentLineEmpty()) return QString();
     ConsoleDisplayLine line = buildLine();
     const auto lines = m_wrapLines
-        ? m_layout.wrapSegments(std::move(line.segments), line.align)
+        ? m_layout.wrapSegments(std::move(line.segments), line.align, line.flow)
         : QList<ConsoleDisplayLine>{line};
     QString html;
     for (const auto& display : lines) {
@@ -1027,15 +1031,10 @@ void ConsoleBackend::printTemplateBuffered(const PrintTemplate& output) {
 }
 
 void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) {
-    // C# PrintHtml(str, toPrintBuffer)（EmueraConsole.Print.cs:498）：
-    //   * 非缓冲：`if (!printBuffer.IsEmpty) { Flush; addRangeDisplayLine; }`
-    //     然后 addRangeDisplayLine(Html2DisplayLine(...)) —— 先冲刷挂起的当前行，
-    //     HTML 内容**自成一行**（HTML_PRINT 自动换行，类似 PRINTSL）；
-    //   * 缓冲：`printBuffer.AppendButton(...)` **不冲刷** —— 挂进当前行，
-    //     与后续 PRINT 合成同一行，等下一次 newline()/非缓冲输出统一发布。
-    // 本移植的 m_pendingParts/m_sealed/m_pendingOpen 就是 C# PrintStringBuffer，
-    // 此前缺的只是这条「不冲刷、不收尾」的路径。
-    if (!toBuffer && m_pendingOpen) newline();
+    // Buffered markup may extend a pending HTML row. Finish another flow
+    // before applying the markup's line alignment or wrapping directives.
+    if (m_pendingOpen && (!toBuffer || (!output.parts.isEmpty() && m_pendingFlow != ConsoleFlow::Html)))
+        newline();
     const ConsoleAlign savedAlign = m_align;
     const bool savedWrap = m_wrapLines;
     QList<ConsoleAlign> alignments;
@@ -1044,14 +1043,11 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     QList<ConsoleStyle> styles;
     ConsoleSegment button;
     bool inButton = false;
-    // Relative div children have their own cursor. Sibling divs at the same
-    // rect share an origin (FL3.8 overlays face, pupils and features this way).
-    //
-    // px = div 内**已经排到第几像素**。同一个 <div> 里可以有多段（换色/换字体
-    // 就会切成多段），它们必须顺次前进；只有「没有 px 游标」时每段才会退回
-    // div 原点互相压住（FL3.8 情報画面「性別:」被「男性」盖住就是这个）。
+    // Each div content row gets its own layout group. Sibling divs sharing an
+    // origin can overlay each other without sharing a text cursor.
     struct DivisionCursor {
-        int x; int y; int col = 0; int px = 0;
+        int x;
+        int y;
         quint64 tabGroup = 0;
         // C# ConsoleDivPart.DrawTo：rect 依次减去 margin/border/padding 的四边，
         // 最后 graph.SetClip(内容框) —— 子内容超出就被裁掉。这里存内容框的
@@ -1071,7 +1067,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     // 移植侧以前把 div 内容直接排进正文流：`<br>` 会换正文行，于是 FL3.8 拠点
     // 地图的 25 个 `<div rect>` 格子被摊成一列（每格两行）。
     // 现在：捕获期内容进 captures.last()，EndDivision 后按 rect 的 y/行高 落到
-    // 对应行，x 由 positionedXpx（div 原点 + 段内偏移）交给布局绝对定位。
+    // 对应行，横向位置由布局基于 div 原点和每行的像素游标计算。
     struct DivCapture {
         int yPx = 0;
         int depth = 0;   // C# HtmlDivTag.Depth：绘制层次（**小 = 后画 = 在上面**）
@@ -1094,7 +1090,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         // Preserve the button segment even when it has no drawable label.
         // flattenLine exposes its identity without adding a layout span.
         if (button.isButton && button.spans.isEmpty()) {
-            ensureLineOpen();
+            ensureLineOpen(ConsoleFlow::Html);
             markDirty();
         }
         assignButtonGeneration(button);
@@ -1106,7 +1102,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     // 不复位的话 div 内的 <br> 会让每一行接着上一行末尾继续向右漂 —— FL3.8 情報
     // 画面的「陥落／淫乱素質／嗜好」就画成斜阶梯（实测每行右移 42px）。
     const auto resetDivisionCursors = [this, &divisions] {
-        for (auto& d : divisions) { d.px = 0; d.col = 0; d.tabGroup = ++m_nextTabGroup; }
+        for (auto& d : divisions) d.tabGroup = ++m_nextTabGroup;
     };
     // ---- div 绘制层：挂在当前行上，**不推进正文行** ---------------------
     // C# ConsoleDivPart 只是 printBuffer 当前行里的一个部件：DrawTo 用
@@ -1144,13 +1140,11 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             // 因此压在子内容下面，与 C# 先 DrawBorder 再画子内容一致。
             for (ConsoleSegment& seg : c.boxSegs) {
                 seg.divDepth = c.depth;
-                for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
                 m_pendingDiv.append(seg);
             }
             for (QList<ConsoleSegment>& line : dropEmpty(c))
                 for (ConsoleSegment& seg : line) {
                     seg.divDepth = c.depth;
-                    for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
                     m_pendingDiv.append(seg);
                 }
         }
@@ -1162,7 +1156,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                              return a.divDepth > b.divDepth;
                          });
         overlays.clear();
-        m_pendingOpen = true;    // 这一行有内容了（div 也算），等待收尾/换行
+        ensureLineOpen(ConsoleFlow::Html);
         markDirty();
     };
     for (const auto& part : output.parts) {
@@ -1242,7 +1236,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             // C# ConsoleDivPart.DrawTo：先 BoxBorder.DrawBorder（背景填充 + 四边
             // 边框），再画子内容。移植侧把盒子拆成「1 个填充块 + 最多 4 条边框」
             // 塞进本 div 的**第一行最前面** —— QML 的 z 就是打印顺序，所以盒子
-            // 自然压在子内容下面。盒子只画，不推进排版（不进 division.px）。
+            // 自然压在子内容下面。盒子只画，不推进排版。
             // 盒子的原点 = **rect 原点**，不是内容原点：divX/divY 已经内缩了
             // margin+border+padding，而盒子（背景/边框）画在 rect 自己身上。
             const int rectX = divX - insetLeft + marginLeft;
@@ -1418,8 +1412,6 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 { auto& target = captureLine(m_sealed); flushPendingToSegments(target); noteButtonsIn(target); m_pendingParts.clear(); }
                 captures.last().lines.append(QList<ConsoleSegment>());
                 if (!divisions.isEmpty()) {
-                    divisions.last().px = 0;
-                    divisions.last().col = 0;
                     divisions.last().tabGroup = ++m_nextTabGroup;
                     ++divisions.last().line;   // div 内的 <br> 推进内容行（裁剪用）
                 }
@@ -1469,19 +1461,9 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             span.pointXLocked = true;
             span.tabGroup = division.tabGroup;
             span.tabOriginXpx = division.x;
-            span.tabOriginCol = qRound(double(division.x) / m_layout.columnWidthPx());
             span.tabContentWidthPx = division.contentW;
-            // rect 原点 + **div 内已排到第几像素**。同一个 <div> 里换色/换字体
-            // 会切成多段（FL3.8：「性別:<font color=…>男性</font>」），每段都必须
-            // 接在前一段右边；只给 div 原点会让后一段压在前一段上。
-            span.positionedXpx = division.x + division.px;
-            span.relCol = qRound(double(division.x) / m_layout.columnWidthPx()) + division.col;
             span.positionedTopPx = division.y + division.line * qMax(1, m_layout.lineHeight());
-            // C# graph.SetClip(内容框)：只裁绘制，排版推进照旧。剩余可见宽 =
-            // 内容框宽 - div 内已排到的像素；剩余可见高 = 内容框高 - 已排到的
-            // 内容行（图片还要扣掉 ypos，负 ypos 的图层可以探出 div 上沿）。
-            if (division.contentW >= 0)
-                span.clipWidthPx = qMax(0, division.contentW - division.px);
+            // Horizontal clipping is resolved by the div pixel cursor.
             if (division.contentH >= 0) {
                 const int yposPx = part.yposIsPixels
                                        ? part.y
@@ -1489,18 +1471,15 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 const int relTop = division.line * qMax(1, m_layout.lineHeight()) + yposPx;
                 span.clipHeightPx = qMax(0, division.contentH - relTop);
             }
-            m_layout.measurePart(span, division.col);
-            division.px += span.displayWidth();
-            division.col += span.cols;
         }
-        ensureLineOpen();
+        ensureLineOpen(ConsoleFlow::Html);
         if (inButton) button.spans.append(span); else appendPart(span);
         markDirty();
     }
     sealButton();
     flushOverlays();
     // 收尾：非缓冲把内容定格成完整行（HTML_PRINT 自动换行）；缓冲把尾部
-    // **留在未定型行**，后续 print 继续接在同一行上。
+    // **留在未定型的 HTML 行**，可继续追加缓冲 HTML。
     if (!toBuffer && m_pendingOpen) newline();
     m_align = savedAlign;
     m_wrapLines = savedWrap;
@@ -1661,6 +1640,7 @@ void ConsoleBackend::printHtmlIsland(const PrintTemplate& markup) {
     const QList<ConsoleSegment> savedSealed = m_sealed;
     const QList<ConsoleSegment> savedDiv = m_pendingDiv;
     const bool savedOpen = m_pendingOpen;
+    const ConsoleFlow savedFlow = m_pendingFlow;
     m_pendingParts.clear();
     m_sealed.clear();
     m_pendingDiv.clear();
@@ -1672,6 +1652,7 @@ void ConsoleBackend::printHtmlIsland(const PrintTemplate& markup) {
     m_sealed = savedSealed;
     m_pendingDiv = savedDiv;
     m_pendingOpen = savedOpen;
+    m_pendingFlow = savedFlow;
     emit htmlIslandChanged();
 }
 
@@ -1748,16 +1729,13 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
         m_pendingParts.clear();
         m_pendingDiv.clear();
         m_pendingOpen = false;
-        if (m_wrapLines && !line.segments.isEmpty()) {
-            QList<ConsoleDisplayLine> wrapped =
-                m_layout.wrapSegments(std::move(line.segments), line.align);
-            for (ConsoleDisplayLine& w : wrapped) {
-                for (ConsoleSegment& seg : w.segments) seg.enabled = false;
-                m_islandLines.append(std::move(w));
-            }
-        } else {
-            for (ConsoleSegment& seg : line.segments) seg.enabled = false;
-            m_islandLines.append(std::move(line));
+        auto rows = m_wrapLines && !line.segments.isEmpty()
+            ? m_layout.wrapSegments(std::move(line.segments), line.align, line.flow)
+            : QList<ConsoleDisplayLine>{std::move(line)};
+        for (ConsoleDisplayLine& row : rows) {
+            m_layout.placeLine(row, m_islandLines.size());
+            for (ConsoleSegment& seg : row.segments) seg.enabled = false;
+            m_islandLines.append(std::move(row));
         }
         return;
     }
@@ -1782,7 +1760,7 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     QList<ConsoleDisplayLine> committed;
     if (m_wrapLines && !line.segments.isEmpty()) {
         // wrapSegments 只负责切分逻辑行；绝对列/对齐仍由同一入口计算。
-        committed = m_layout.wrapSegments(std::move(line.segments), line.align);
+        committed = m_layout.wrapSegments(std::move(line.segments), line.align, line.flow);
         if (temporary) {
             // 折行的续行也属于这条一時行：deleteLine(1) 会把整组一起删掉，
             // 尾部判定（LastLineIsTemporary）看的是物理末行。
@@ -1807,6 +1785,9 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     if (!committed.isEmpty()) {
         committed.last().continues = continues;
         const int lastRow = m_buffer.count() - 1;
+        if (lastRow >= 0 && m_buffer.at(lastRow).continues
+            && m_buffer.at(lastRow).flow != committed.first().flow)
+            m_buffer.finishContinuation();
         if (lastRow >= 0 && m_buffer.at(lastRow).continues) {
             if (!framePacingAttached()) beginRemoveRows({}, lastRow, lastRow);
             ConsoleDisplayLine previous = m_buffer.takeLastPhysicalLine();
@@ -1919,7 +1900,7 @@ QRectF ConsoleBackend::spritePaintRect(const QString& resourceName, qreal width,
 
 void ConsoleBackend::printImage(const QString& resourceName, int width, int height, int ypos) {
     if (resourceName.isEmpty()) return;
-    ensureLineOpen();
+    ensureLineOpen(ConsoleFlow::Graphics);
     ConsoleSpan part;
     part.kind = ConsoleSpanKind::Image;
     part.text = resourceName;          // QML 侧拼 image://emuera/<name>
@@ -1938,7 +1919,7 @@ void ConsoleBackend::printImage(const QString& resourceName, int width, int heig
 }
 
 void ConsoleBackend::printShape(const QString& type, const QList<int>& params) {
-    ensureLineOpen();
+    ensureLineOpen(ConsoleFlow::Graphics);
     ConsoleSpan part;
     part.kind = ConsoleSpanKind::Shape;
     part.shapeType = type;
@@ -2352,10 +2333,9 @@ void ConsoleBackend::setDefaultFontName(const QString& name) {
         m_commandSink([name](ConsoleBackend& target) { target.setDefaultFontName(name); });
         return;
     }
-    if (m_defaultFontName == name) return;
-    m_defaultFontName = name;
-    invalidateLineCache();
-    requestRefresh();
+    if (m_layout.fontName() == name) return;
+    m_layout.setFontName(name);
+    relayoutHistory();
 }
 
 void ConsoleBackend::setFontSize(int px) {
@@ -2376,7 +2356,7 @@ void ConsoleBackend::setGridColumns(int columns) {
     if (columns <= 0 || columns == m_layout.gridColumns()) return;
     m_layout.setGridColumns(columns);
     emit gridChanged();
-    if (m_layout.stageWidthPx() == 0) relayoutHistory();
+    relayoutHistory();
 }
 
 void ConsoleBackend::setStageInputRowReserved(bool reserved) {
@@ -3102,7 +3082,7 @@ void ConsoleBackend::updatePointer(double row, double col) {
             const bool box = kind == QLatin1String("box");
             // Box layout occupies one grid cell but paints the div background
             // or border rectangle. Match ConsoleBlock's naturalLayoutWidth/Height
-            // before applying the same clip limits, in engine pixels.
+            // before applying the same clip limits, in pixels.
             double width = block.value(box ? "boxW" : image ? "pxWidth" : "width").toDouble();
             double height = block.value(box ? "boxH" : image ? "pxHeight" : "height").toDouble();
             if (block.value("clipWidth").toInt() >= 0) width = qMin(width, block.value("clipWidth").toDouble());
@@ -3223,8 +3203,6 @@ QVariantList ConsoleBackend::addressLineBlocks(const QVariantList& content, int 
 }
 
 QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row) const {
-    // pointOffset 与 relCol 是字符列投影；绘制使用独立的像素坐标。
-    const int offset = line.pointOffset;
     QVariantList out;
     int idx = 0;
     QString identity;
@@ -3241,14 +3219,17 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             // 据此把图片分成「正文之下」「正文之上」两层。
             m.insert("divDepth", seg.divDepth);
             m.insert("behindText", seg.divDepth > 0);
-            m.insert("col", offset + part.relCol);     // 绝对列（单位 = 区块长）
-            m.insert("pxLeft", line.pointOffsetPx + (identityOnly ? seg.relXPx : part.relXPx));
+            const double column = line.layoutOffset + (identityOnly ? seg.layoutColumn : part.layoutColumn);
+            m.insert("col", qRound(column));
+            m.insert("layoutCol", column);
+            m.insert("pxLeft", column * m_layout.columnWidthPx());
+            m.insert("pixelLayout", line.flow != ConsoleFlow::Grid);
             // 所属 <div> 的裁剪量（**引擎像素**，-1 = 不裁；在生成 span 时按
             // 「内容框 - 已用掉的部分」算好）。C# graph.SetClip(内容框) 只裁
             // 绘制，排版推进不变 —— QML 用这两个值收窄区块自己的宽高。
             m.insert("clipWidth", part.clipWidthPx);
             m.insert("clipHeight", part.clipHeightPx);
-            const int spanCols = identityOnly ? 0 : qMax(1, part.cols);
+            const int spanCols = identityOnly ? 0 : qMax(0, part.cols);
             // 区块占几行：文本/形状恒 1 行，**图片按资源尺寸跨多行**
             // （ConsoleLayout::measurePart 已按 `<img width/height>` 算好 rows）。
             const int spanRows = qMax(1, part.rows);
@@ -3274,29 +3255,12 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("height", spanRows * m_lineHeight);
             if (part.kind == ConsoleSpanKind::Text
                 && qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-                const int pixels = qMax(1, qMin(m_layout.fontSize(), m_lineHeight));
-                QRectF ink(0, -pixels, spanCols * m_layout.columnWidthPx(), pixels);
-                qreal advance = ink.width();
-                qreal ascent = pixels;
-                qreal height = pixels;
-                if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-                    QFont font(part.style.fontName.isEmpty() ? m_defaultFontName : part.style.fontName);
-                    font.setPixelSize(pixels);
-                    font.setBold(part.style.bold);
-                    font.setItalic(part.style.italic);
-                    font.setUnderline(part.style.underline);
-                    font.setStrikeOut(part.style.strike);
-                    const QFontMetricsF metrics(font);
-                    const QString displayed = m.value("text").toString();
-                    ink = metrics.tightBoundingRect(displayed);
-                    advance = metrics.horizontalAdvance(displayed);
-                    ascent = metrics.ascent();
-                    height = metrics.height();
-                }
-                m.insert("inkRect", ink);
-                m.insert("fontAdvance", advance);
-                m.insert("fontAscent", ascent);
-                m.insert("fontHeight", height);
+                QFont font = m_layout.fontForStyle(part.style);
+                font.setPixelSize(qMax(1, qMin(m_layout.fontSize(), m_lineHeight)));
+                const QFontMetricsF metrics(font);
+                const QString displayed = m.value("text").toString();
+                m.insert("inkRect", metrics.tightBoundingRect(displayed));
+                m.insert("fontHeight", metrics.height());
             }
             // 段的点击信息（同一个段的所有区块共享）
             m.insert("segmentIndex", si);

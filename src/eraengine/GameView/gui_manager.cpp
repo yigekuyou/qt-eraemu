@@ -139,6 +139,11 @@ QString GuiManager::consoleFontName() const {
             if (family.compare(m_fontName, Qt::CaseInsensitive) == 0)
                 return family;
         }
+        // Qt may list the default font only under its English family name.
+        if (m_fontName == QStringLiteral("ＭＳ ゴシック")) {
+            const auto gothic = QStringLiteral("MS Gothic");
+            if (families.contains(gothic, Qt::CaseInsensitive)) return gothic;
+        }
     }
     return fixedFontFamily(families);
 }

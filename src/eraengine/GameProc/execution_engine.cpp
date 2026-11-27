@@ -1262,11 +1262,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // optional second argument is a cell width and is intentionally not
         // interpreted as HTML_PRINT's buffer flag until alignment rendering is
         // available in the console backend.
-        // 第 2 实参（EM 私家版_HTML_PRINT拡張，test/data/commands/HTML_PRINT.md）：
-        // 非 0 -> 输出进**打印缓冲**（C# PrintHtml(str, toPrintBuffer) ->
-        // printBuffer.AppendButton：不冲刷当前行、不收尾，与后续 PRINT 合成同一行，
-        // 由下一次 newline()/非缓冲输出统一发布 —— 后端本就有 C# PrintStringBuffer
-        // 的等价物（m_pendingParts/m_sealed/m_pendingOpen），此前只是没接这条路径）。
+        // 第 2 实参非 0 时保留待提交的 HTML 行，由显式换行或输出类型切换提交。
         const bool cellVariant = htmlInfo.isCellVariant();
         const bool toBuffer = !cellVariant && line.arguments.size() >= 2
             && line.arguments.at(1).ast

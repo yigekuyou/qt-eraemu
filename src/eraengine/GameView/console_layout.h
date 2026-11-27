@@ -18,16 +18,21 @@
 #ifndef CONSOLE_LAYOUT_H
 #define CONSOLE_LAYOUT_H
 
+#include <QFont>
 #include <QString>
 #include <QList>
 #include "console_types.h"
 
 // ---------------------------------------------------------------------------
-// ConsoleLayout —— 在配置画布的逻辑像素中推进、折行和对齐。
-// 同时保留列/行投影供字符平面使用。窗口缩放由 QML 舞台处理。
+// 普通文字行用逻辑列排版，图形和 HTML 行用像素排版。
 // ---------------------------------------------------------------------------
+class QFontMetricsF;
+
 class ConsoleLayout {
 public:
+    void setFontName(const QString& name) { m_fontName = name; }
+    [[nodiscard]] const QString& fontName() const { return m_fontName; }
+    [[nodiscard]] QFont fontForStyle(const ConsoleStyle& style) const;
     void setFontSize(int px) { if (px > 0) m_fontSize = px; }
     [[nodiscard]] int fontSize() const { return m_fontSize; }
 
@@ -59,19 +64,20 @@ public:
     void setCompatiLinefeedAs1739(bool on) { m_compatiLinefeed = on; }
 
     // ---- 排版 ----
-    // 设置行内坐标和尺寸，返回正文的像素推进量。
-    int layoutSegments(QList<ConsoleSegment>& segments) const;
     // 动态测量一个区块的格子数（cols/rows）与像素参考值
-    void measurePart(ConsoleSpan& part, int startColumn = 0) const;
+    void measurePart(ConsoleSpan& part, qreal start = 0, bool pixels = false) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
-    // 按逻辑像素宽度折行（C# ButtonsToDisplayLines）
+    // 按该行的排版单位折行
     [[nodiscard]] QList<ConsoleDisplayLine> wrapSegments(QList<ConsoleSegment> segments,
-                                                         ConsoleAlign align) const;
-    // C# getDivideIndex：一个文本区块在像素限内能放下的字符数
-    [[nodiscard]] int divideIndex(const ConsoleSpan& part) const;
-
+                                                         ConsoleAlign align, ConsoleFlow flow) const;
 private:
+    qreal layoutSegments(QList<ConsoleSegment>& segments, bool pixels) const;
+    [[nodiscard]] qreal measureText(const QString& text, qreal start, const QFontMetricsF* metrics,
+                                    bool pixels, QString* expandedText = nullptr) const;
+    [[nodiscard]] int divideIndex(const ConsoleSpan& part, qreal remaining, bool pixels) const;
+
+    QString m_fontName;
     int  m_fontSize = 18;
     int  m_lineHeight = 19;
     int  m_tabWidth = ConsoleText::defaultTabWidth;

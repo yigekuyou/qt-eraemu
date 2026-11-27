@@ -112,7 +112,7 @@ Item {
     }
     readonly property int gridCol: blockData && blockData.col !== undefined ? blockData.col : 0
     readonly property int gridRow: blockData && blockData.row !== undefined ? blockData.row : 0
-    readonly property int gridCols: blockData && blockData.cols > 0 ? blockData.cols : 1
+    readonly property int gridCols: blockData && blockData.cols !== undefined ? blockData.cols : 0
     readonly property int gridRows: blockData && blockData.rows > 0 ? blockData.rows : 1
     // 「这一块现在能不能点」= 按钮自身状态（C++ 区块数据）∧ 世代未过期 ∧
     // **输入裁决**。输入裁决的两个属性都只是 ConsoleBackend::buttonValueAccepted
@@ -152,17 +152,19 @@ Item {
     // eraTW 的画像枠/時間停止/特效各自在被打印的那一行，靠它拉回来盖在立絵边缘。
     readonly property real offsetRows: blockData && blockData.offsetRows ? blockData.offsetRows : 0
 
-    // C++ provides the exact logical pixel position for every span.
-    readonly property real pxLeft: blockData && blockData.pxLeft !== undefined
-                                   ? blockData.pxLeft : gridCol * columnWidthPx
-    x: pxLeft * cellWidth / columnWidthPx
-    y: offsetRows * cellHeight
+    readonly property real layoutColumn: blockData && blockData.layoutCol !== undefined
+                                          ? blockData.layoutCol : gridCol
+    readonly property bool pixelLayout: blockData && blockData.pixelLayout === true
+    x: pixelLayout && blockData.pxLeft !== undefined
+       ? blockData.pxLeft * cellWidth / columnWidthPx : layoutColumn * cellWidth
+    y: pixelLayout && blockData.pxTop !== undefined
+       ? blockData.pxTop * cellHeight / lineHeightPx : offsetRows * cellHeight
     readonly property real imageWidthPx: kind === "image" && blockData.pxWidth !== undefined
                                          ? blockData.pxWidth : 0
     // ---- `<div>` 自身的盒子（C# ConsoleDivPart.DrawTo -> BoxBorder.DrawBorder）----
     // C++ 把「背景填充 + 四边边框」拆成若干条盒子区块，几何是**引擎像素**
     // （divW × divH 与每条边的宽高），不参与网格推进。宽度按「像素 -> 本地格」
-    // 同一套折算（与 pxLeft 一致：px / columnWidthPx * cellWidth）。
+    // 同一套折算（px / columnWidthPx * cellWidth）。
     readonly property real boxWidthPx: blockData && blockData.boxW !== undefined
                                        ? blockData.boxW : 0
     readonly property real boxHeightPx: blockData && blockData.boxH !== undefined
@@ -200,8 +202,10 @@ Item {
                                                 ? boxWidthPx * cellWidth / columnWidthPx
                                                 : fixedWidth > 0
                                                 ? fixedWidth
-                                                : (imageWidthPx > 0 ? imageWidthPx
-                                                   : gridCols * cellWidth)
+                                                : imageWidthPx > 0 ? imageWidthPx
+                                                : pixelLayout && blockData.width !== undefined
+                                                ? blockData.width * cellWidth / columnWidthPx
+                                                : gridCols * cellWidth
     readonly property real naturalLayoutHeight: isBox
                                                  ? boxHeightPx * cellHeight / Math.max(1, lineHeightPx)
                                                  : fixedHeight > 0
@@ -273,11 +277,11 @@ Item {
         z: -1
     }
 
-    // Shape the full span at the configured size and fit fallback ink to its layout width.
+    // Shape the full span inside its allocated logical cells.
     Loader {
         objectName: "textCells"
         anchors.verticalCenter: parent.verticalCenter
-        width: block.gridCols * block.cellWidth
+        width: block.naturalLayoutWidth
         height: block.gridRows * block.cellHeight
         visible: block.kind === "text" && !block.inputEcho && block.textInViewport
         // Crossing the viewport edge changes painting, not the span's
@@ -293,14 +297,14 @@ Item {
                 font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
                 renderType: block.backend && block.backend.textDrawingMode === 1
                             ? Text.NativeRendering : Text.QtRendering
-                // Include overhang and negative bearings when fitting the span.
+                // Keep ink overhang inside the measured layout box for viewport edges.
                 readonly property rect ink: block.blockData.inkRect || Qt.rect(0, 0, 0, 0)
-                readonly property real inkLeft: Math.min(0, ink.x)
                 readonly property real inkTop: baselineOffset + ink.y
-                readonly property real fitWidth: Math.max(block.blockData.fontAdvance || 0, ink.x + ink.width) - inkLeft
+                readonly property real inkLeft: Math.min(0, ink.x)
+                readonly property real inkWidth: ink.x + ink.width - inkLeft
                 transformOrigin: Item.TopLeft
                 scale: Math.min(1,
-                                fitWidth > 0 ? parent.width / fitWidth : 1,
+                                inkWidth > 0 ? parent.width / inkWidth : 1,
                                 ink.height > 0 ? parent.height / ink.height : 1)
                 x: -inkLeft * scale
                 // Keep the normal baseline unless the painted glyphs would cross an edge.

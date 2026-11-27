@@ -36,6 +36,14 @@ TestCase {
         Item { id: host; anchors.fill: parent }
     }
 
+    TextMetrics { id: layoutMetrics }
+    function textColumns(text, font = Qt.font({family: view.fontName, pixelSize: view.fontSize})) {
+        layoutMetrics.font = font;
+        layoutMetrics.text = text;
+        const advance = layoutMetrics.advanceWidth;
+        return advance > 0 ? Math.max(1, Math.round(advance / (view.fontSize / 2))) : 0;
+    }
+
     property var backend: consoleFixture.create(tc)
     property var comp: null
     property var view: null
@@ -364,14 +372,14 @@ TestCase {
         view.scale = data.scale;
         backend.stageMode = true;
         backend.stageInputRowReserved = true;
-        printLines(data.rows - 1);
+        printLines(data.rows - 2);
         backend.printImage("offset_atlas", 100, 100);
         backend.printButton("[7]", 7);
         backend.newline(); backend.flush();
         consoleFixture.request(backend, "INPUT");
         view.syncView();
         const lastRow = data.rows - 1;
-        const before = view.blockAt(lastRow, 1).mapToItem(view, 0, 0);
+        const before = view.blockAt(lastRow, 0).mapToItem(view, 0, 0);
         const imageBefore = view.stageImageAt(0).mapToItem(view, 0, 0);
         const imageSourceRow = view.stageImageAt(0).blockData.sourceRow;
         const onSubmit = function() { consoleFixture.finishInputCommitted(backend); };
@@ -386,7 +394,7 @@ TestCase {
             compare(view.rowCount, backend.lineCount, "QML uses the same counted rows as C++");
             compare(backend.logicalLineCount, backend.lineCount, "no separate virtual input ledger");
             compare(backend.lineText(data.rows), "123");
-            const buttonAfter = view.blockAt(lastRow, 1).mapToItem(view, 0, 0);
+            const buttonAfter = view.blockAt(lastRow, 0).mapToItem(view, 0, 0);
             compare(buttonAfter.x, before.x);
             compare(buttonAfter.y, before.y - view.cellHeight,
                     "one echo moves preceding rows by exactly one line, not two");
@@ -402,7 +410,7 @@ TestCase {
             compare(field.text, "");
             backend.clearLines(1); backend.flush(); view.syncView();
             compare(backend.lineCount, data.rows, "CLEARLINE removes the actual echo row");
-            compare(view.blockAt(lastRow, 1).mapToItem(view, 0, 0), before);
+            compare(view.blockAt(lastRow, 0).mapToItem(view, 0, 0), before);
         } finally {
             backend.inputSubmitted.disconnect(onSubmit);
         }
@@ -712,19 +720,23 @@ TestCase {
             compare(secondLine.y - firstLine.y, console.cellHeight);
             for (let row = first; row <= second; ++row) {
                 const blocks = output.lineBlocks(row);
+                let previousRight = 0;
                 for (let col = 0; col < 4; ++col) {
                     const value = 300 + (row - first) * 4 + col;
                     const index = blocks.findIndex(block => Number(block.btnValue) === value);
                     verify(index >= 0, "missing button " + value);
                     const cell = console.blockAt(row, index);
                     verify(cell !== null && cell.clickable, "button " + value);
-                    compare(cell.x, col * 28 * 9);
+                    compare(cell.x, previousRight);
+                    previousRight = cell.x + cell.width;
                     const point = cell.mapToItem(host, 4, cell.height / 2);
                     mouseMove(host, point.x, point.y);
                     compare(output.pointingButton(), String(value), "padding hit for " + value);
                 }
             }
-            clickAt(second, (3 * 28 + 24) * 9);
+            const lastIndex = output.lineBlocks(second).findIndex(block => Number(block.btnValue) === 307);
+            const last = console.blockAt(second, lastIndex);
+            clickAt(second, last.x + last.width / 2);
             const done = findRow("[PRINTC74] completed");
             let failures = [];
             for (let row = 0; row < output.lineCount; ++row) {
@@ -799,6 +811,7 @@ TestCase {
         verify(b.blockData.col !== undefined && b.blockData.row !== undefined, "区块带网格坐标 col/row");
         compare(b.x, b.blockData.col * view.cellWidth);
         compare(b.y, 0, "无 ypos 的区块 y == 0（锚点行即所属委托）");
+        compare(b.blockData.cols, textColumns("hello"));
         compare(b.width, b.blockData.cols * view.cellWidth);
     }
 
@@ -843,68 +856,51 @@ TestCase {
         compare(second.mapToItem(view, 0, 0).x, 14, "第二张图片应紧贴第一张的右边缘");
     }
 
-    function test_csTextAlignmentUsesPixelWidth_data() {
-        const textWidth = 27; // A = 9px，あ = 18px（CSharp排版机制.md §九.1）
-        return [
-            { tag: "left", align: "left", expectedX: 0 },
-            { tag: "center", align: "center", expectedX: 160 - Math.floor(textWidth / 2) },
-            { tag: "right", align: "right", expectedX: 320 - textWidth }
-        ];
+    function test_htmlDivAdvanceKeepsFractionalPixelsAcrossColorSpans() {
+        view.fontName = "DejaVu Sans";
+        const div = "<div rect='13px,11px,100px,50px'>";
+        const end = "<img src='offset_atlas' width='18px' height='18px' ypos='3px'></div>";
+        consoleFixture.printHtml(backend, div + "iiiiiiii" + end);
+        consoleFixture.printHtml(backend, div + "<font color='#ff0000'>i</font>".repeat(8) + end);
+        view.syncView();
+
+        const first = view.blockAt(0, 1);
+        const second = view.blockAt(1, 8);
+        verify(first !== null && second !== null);
+        layoutMetrics.font = Qt.font({family: view.fontName, pixelSize: view.fontSize});
+        layoutMetrics.text = "iiiiiiii";
+        fuzzyCompare(first.x, 13 + layoutMetrics.advanceWidth, 0.01);
+        fuzzyCompare(second.x, first.x, 0.01);
+        fuzzyCompare(second.blockData.clipWidth, first.blockData.clipWidth, 0.01);
+        compare(first.y, 14);
+        compare(second.y, 14);
     }
 
-    function test_csTextAlignmentUsesPixelWidth(data) {
-        view.fontName = "ＭＳ ゴシック";
-        consoleFixture.printHtml(backend, "<p align='" + data.align + "'>Aあ</p>");
+    function test_textAlignmentUsesLogicalColumns_data() {
+        return [ { tag: "left", alignment: 0 }, { tag: "center", alignment: 1 }, { tag: "right", alignment: 2 } ];
+    }
+
+    function test_textAlignmentUsesLogicalColumns(data) {
+        const text = "Aあ";
+        const columns = textColumns(text);
+        consoleFixture.setTextAlignment(backend, data.alignment);
+        backend.print(text);
+        backend.newline();
+        consoleFixture.setTextAlignment(backend, 0);
         view.syncView();
 
         compare(view.rowCount, 1);
         const block = view.blockAt(0, 0);
         verify(block !== null && block.kind === "text");
-        compare(findChild(block, "gridGlyph").text, "Aあ");
-        compare(block.mapToItem(view, 0, 0).x, data.expectedX,
-                data.align + " 的全角半角混排行起点应与 C# TEXTRENDERER 一致");
+        compare(findChild(block, "gridGlyph").text, text);
+        const remaining = backend.gridColumns - columns;
+        const offset = data.tag === "left" ? 0 : data.tag === "center" ? Math.floor(remaining / 2) : remaining;
+        compare(block.blockData.col, offset);
+        compare(block.mapToItem(view, 0, 0).x, offset * view.cellWidth);
     }
 
-    function test_csSymbolWidths_data() {
-        // MS Gothic (msgothic.ttc) 的 hmtx 推进量为 2048 或 4096，unitsPerEm 为
-        // 4096。在 C# 默认的 18px TEXTRENDERER 基准下，对应 9px 或 18px。
-        return [
-            { tag: "ascii_exclamation", text: "!", widthPx: 9 },
-            { tag: "fullwidth_exclamation", text: "！", widthPx: 18 },
-            { tag: "halfwidth_full_stop", text: "｡", widthPx: 9 },
-            { tag: "ideographic_full_stop", text: "。", widthPx: 18 },
-            { tag: "yen", text: "¥", widthPx: 9 },
-            { tag: "fullwidth_yen", text: "￥", widthPx: 18 },
-            { tag: "halfwidth_arrow", text: "￫", widthPx: 9 },
-            { tag: "arrow", text: "→", widthPx: 18 },
-            { tag: "halfwidth_square", text: "￭", widthPx: 9 },
-            { tag: "square", text: "■", widthPx: 18 },
-            { tag: "mixed_widths", text: "¥￥￫→￭■", widthPx: 81 }
-        ];
-    }
-
-    function test_csSymbolWidths(data) {
-        view.fontName = "ＭＳ ゴシック";
-        backend.print(data.text);
-        backend.printButton("NEXT", 42);
-        backend.newline();
-        view.syncView();
-
-        compare(view.rowCount, 1);
-        const symbols = view.blockAt(0, 0);
-        const next = view.blockAt(0, 1);
-        verify(symbols !== null && next !== null);
-        compare(findChild(symbols, "gridGlyph").text, data.text);
-        compare(findChild(next, "gridGlyph").text, "NEXT");
-        compare(symbols.width, data.widthPx, "符号「" + data.text + "」的排版宽度（px）");
-        compare(next.mapToItem(view, 0, 0).x - symbols.mapToItem(view, 0, 0).x,
-                data.widthPx, "符号宽度必须正确推进下一段文字的位置（px）");
-    }
-
-    function test_csTextRendererTabWidthPositionsNextText() {
-        // CSharp排版机制.md §九.4 的实测基准为 ＭＳ ゴシック 18px。
-        // C# StringMeasure 使用 NoPadding | NoPrefix，a\tb 的推进宽度为 36px。
-        view.fontName = "ＭＳ ゴシック";
+    function test_defaultTabAdvancesTwoColumns() {
+        view.fontName = "DejaVu Sans";
         backend.print("a\tb");
         backend.printButton("NEXT", 42);
         backend.newline();
@@ -914,38 +910,30 @@ TestCase {
         const label = view.blockAt(0, 1);
         verify(label !== null && label.kind === "text");
         compare(findChild(label, "gridGlyph").text, "NEXT");
-        compare(label.mapToItem(view, 0, 0).x, 36,
-                "制表符前后的文字推进决定下一段文字的起点");
+        const columns = textColumns("a") + 2 + textColumns("b");
+        compare(label.blockData.col, columns);
+        compare(label.mapToItem(view, 0, 0).x, columns * view.cellWidth);
     }
 
-    function test_csTextRendererTabDoesNotWrapEarly() {
-        // ＭＳ ゴシック 18px 的 TEXTRENDERER 推进宽度为 80×9 + 18 + 9 = 747px，
-        // 能放进默认的 760px 窗口。参见 CSharp排版机制.md §九.1、§九.4。
-        const text = "A".repeat(80) + "\tB";
-        const engine = consoleFixture.createThreadedScriptEngine(
-            "@SYSTEM_TITLE\nPRINTL " + text + "\nPRINTL next-line\nWAIT\n", tc);
-        verify(engine !== null);
-        const previous = backend;
-        backend = engine.console;
-        view.backend = backend;
-        view.width = 760;
-        view.fontName = "ＭＳ ゴシック";
-        try {
-            tryCompare(backend, "inputKind", "WAIT");
-            view.syncView();
-            compare(backend.lineText(view.rowCount - 1), "next-line");
-            const block = view.blockAt(0, 0);
-            verify(block !== null && block.kind === "text");
-            const renderedText = findChild(block, "gridGlyph").text;
-            verify(renderedText.startsWith("A".repeat(80)));
-            compare(view.rowCount, 2, "747px 的文字应留在同一显示行，随后才显示 next-line");
-            verify(renderedText.endsWith("B"), "首行仍须显示末尾的 B");
-        } finally {
-            backend = previous;
-            view.backend = previous;
-            consoleFixture.destroyThreadedEngine(engine);
-            consoleFixture.loadResources();
-        }
+    function test_wrapUsesMeasuredPrefixWithTabs() {
+        view.fontName = "DejaVu Sans";
+        const text = "WWWiiii WWW\tAe\u0301";
+        const expanded = "WWWiiii WWW  Ae\u0301";
+        backend.print(text);
+        backend.newline();
+        view.syncView();
+        const columns = textColumns("WWWiiii WWW") + 2 + textColumns("Ae\u0301");
+        compare(view.blockAt(0, 0).blockData.cols, columns);
+        backend.clearAll();
+        backend.setGridColumns(columns);
+        // Stage width is unchanged and can hold the suffix. The grid is the wrap limit.
+        verify(view.width > (columns + textColumns("W")) * view.cellWidth);
+        consoleFixture.printWrappedLine(backend, text + "W");
+        view.syncView();
+
+        compare(view.rowCount, 2);
+        compare(findChild(view.blockAt(0, 0), "gridGlyph").text, expanded);
+        compare(backend.lineText(1), "W");
     }
 
     function test_gridGlyphBounds() {
@@ -968,9 +956,9 @@ TestCase {
         const scaleY = end.y - start.y;
         verify(Math.abs(scaleX - scaleY) < 0.001, "text keeps its aspect ratio");
         verify(scaleX > 0 && scaleX <= 1.001);
-        verify(start.x + glyph.implicitWidth * scaleX <= row.width + 0.01);
+        verify(start.x + (glyph.ink.x + glyph.ink.width) * scaleX <= row.width + 0.01);
         compare(glyph.text, "WWiii■■□　");
-        compare(row.width, 13 * view.cellWidth);
+        compare(row.width, block.blockData.cols * view.cellWidth);
         compare(row.width, block.width);
         const next = view.blockAt(0, 1);
         verify(next !== null, "同一行还有第二个区块（按钮）");
@@ -1175,12 +1163,16 @@ TestCase {
         backend.newline(); backend.flush(); view.syncView();
         const gap = view.blockAt(0, 1);
         const button = view.blockAt(0, 2);
-        compare(gap.blockData.text, "     ");
-        compare(gap.width, 5 * view.cellWidth);
-        compare(button.blockData.text, "B       C");
-        compare(button.x, 8 * view.cellWidth);
-        compare(button.width, 9 * view.cellWidth);
-        compare(findChild(button, "gridGlyph").text, "B       C");
+        const gapCols = 8 - textColumns("月A") % 8;
+        compare(gap.blockData.text, " ".repeat(gapCols));
+        compare(gap.width, gapCols * view.cellWidth);
+        compare(button.blockData.col, 8);
+        const columnAfterB = button.blockData.col + textColumns("B");
+        const expanded = "B" + " ".repeat(8 - columnAfterB % 8) + "C";
+        compare(button.blockData.text, expanded);
+        compare(button.x, gap.x + gap.width);
+        compare(button.width, (expanded.length - 2 + textColumns("B") + textColumns("C")) * view.cellWidth);
+        compare(findChild(button, "gridGlyph").text, expanded);
         verify(gap.x + gap.width <= button.x);
         mouseMove(button, button.width - 1, button.height / 2);
         wait(1);
@@ -1205,16 +1197,17 @@ TestCase {
             keyClick(Qt.Key_Up);
         compare(gui.tabWidth, 4);
         tryVerify(() => view.blockAt(0, 2)?.blockData.text === "B   C");
-        compare(view.blockAt(0, 1).width, view.cellWidth);
+        const gap = view.blockAt(0, 1);
+        compare(gap.width, view.cellWidth);
         const button = view.blockAt(0, 2);
         compare(button.blockData.text, "B   C");
-        compare(button.x, 4 * view.cellWidth);
-        compare(button.width, 5 * view.cellWidth);
+        compare(button.x, gap.x + gap.width);
+        compare(button.width, (3 + textColumns("B") + textColumns("C")) * view.cellWidth);
         compare(findChild(button, "gridGlyph").text, "B   C");
         gui.resetToDefaults();
         compare(gui.tabWidth, 0);
         compare(spin.value, 0);
-        tryVerify(function() { return view.blockAt(0, 2)?.width === 4 * view.cellWidth; });
+        tryVerify(function() { return view.blockAt(0, 2)?.blockData.cols === 2 + textColumns("B") + textColumns("C"); });
         settings.close(); settings.destroy(); gui.destroy();
     }
 
@@ -1226,14 +1219,15 @@ TestCase {
         backend.newline(); backend.flush(); view.syncView();
 
         const block = view.blockAt(0, 0);
-        compare(block.blockData.cols, 21);
-        compare(block.width, 21 * view.cellWidth);
+        compare(block.blockData.cols, textColumns(text));
+        compare(block.width, block.blockData.cols * view.cellWidth);
         const glyph = findChild(block, "gridGlyph");
         verify(glyph !== null);
         compare(glyph.text, text, "mixed text is shaped and drawn as one span");
         const button = view.blockAt(0, 1);
-        compare(button.x, 21 * view.cellWidth);
-        compare(button.width, view.cellWidth);
+        compare(button.x, block.x + block.width);
+        compare(button.blockData.col, block.blockData.cols);
+        compare(button.width, textColumns("X") * view.cellWidth);
         mouseMove(button, button.width / 2, button.height / 2);
         tryVerify(() => backend.pointingButton() === "42");
     }
@@ -1249,7 +1243,7 @@ TestCase {
         const row = findChild(block, "textCells");
         verify(row !== null && row.visible, "按钮 span 用网格文字容器渲染");
         compare(findChild(row, "gridGlyph").text, block.blockData.text);
-        compare(block.width, block.blockData.cols * view.cellWidth);
+        compare(block.width, textColumns(block.blockData.text) * view.cellWidth);
         compare(block.height, view.cellHeight);
     }
 
@@ -1437,9 +1431,11 @@ TestCase {
         backend.newline();
         backend.flush(); view.syncView();
 
-        // 同一行两个区块：文本 + 图片
-        const block = view.blockAt(0, 1);
-        verify(block !== null, "第 0 行第 2 个区块是图片");
+        compare(view.rowCount, 2);
+        compare(view.blockAt(0, 0).blockData.text, "A");
+        const block = view.blockAt(1, 0);
+        verify(block !== null, "图片另起一行");
+        compare(block.x, 0);
         compare(block.blockData.text, "face_01");
         const image = findChild(block, "blockImage");
         verify(image !== null, "图片区块里有 Image 元素");

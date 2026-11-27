@@ -87,6 +87,13 @@ public:
         trim();
     }
 
+    void finishContinuation() {
+        if (m_lines.isEmpty() || !m_lines.last().continues) return;
+        ConsoleDisplayLine& line = m_lines.last();
+        line.continues = false;
+        if (line.isLogicalLine) ++m_logicalCount;
+    }
+
     ConsoleDisplayLine takeLastPhysicalLine() {
         ConsoleDisplayLine line = m_lines.takeLast();
         if (line.isLogicalLine && !line.continues) --m_logicalCount;

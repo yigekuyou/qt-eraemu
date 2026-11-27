@@ -339,6 +339,34 @@ int run_console_backend(int argc, char* argv[]) {
               "CLEARLINE removes the unfinished row without decrementing LINECOUNT");
     }
 
+    {
+        const auto html = PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral("html"));
+        for (const bool buffered : {false, true}) {
+            ConsoleBackend c;
+            c.printContinuing("prompt:");
+            if (buffered) c.printTemplateBuffered(html);
+            else c.printTemplate(html);
+            c.printContinuing("next:");
+            c.print("done");
+            c.newline();
+            check(c.lineCount() == 3 && c.lineText(0) == "prompt:" && c.lineText(1) == "html"
+                      && c.lineText(2) == "next:done",
+                  buffered ? "PRINTN splits at buffered HTML and resumes on the next ordinary row"
+                           : "PRINTN splits at direct HTML and resumes on the next ordinary row");
+        }
+
+        ConsoleBackend c;
+        c.printContinuing("prompt:");
+        c.printImage("printn-image", 100, 100);
+        c.printContinuing("next:");
+        c.print("done");
+        c.newline();
+        const auto image = blockOf(c.lineBlocks(1), "printn-image");
+        check(c.lineCount() == 3 && c.lineText(0) == "prompt:" && c.buffer().at(1).plainText().isEmpty()
+                  && image.value("kind").toString() == "image" && c.lineText(2) == "next:done",
+              "PRINTN splits at a standalone image and resumes on the next ordinary row");
+    }
+
     // C# PointingSring: buttons, ordinary spans, blank space and client exit.
     {
         ConsoleBackend c;
@@ -1105,23 +1133,26 @@ int run_console_backend(int argc, char* argv[]) {
     qDebug() << "\n最小单位区块 / 图 / 形";
     {
         ConsoleBackend c;
+        c.setFontSize(18);
         c.print("A");
-        c.printImage("face_01", 100, 100);   // width/height 是 FontSize 的百分比
-        c.printShape("rect", {100});
+        c.printImage("face_01", 110, 100);   // 19px wide at font size 18
+        c.printShape("rect", {140});        // 25px wide at font size 18
+        c.print("B");
         c.newline();
-        const ConsoleDisplayLine& l = c.buffer().at(0);
-        check(flatSpansOf(l).size() == 3, "3 个最小单位区块（文本/图/形）");
-        if (flatSpansOf(l).size() == 3) {
-            const QList<ConsoleSpan> parts = flatSpansOf(l);
-            check(parts.at(0).kind == ConsoleSpanKind::Text, "第 1 个是 text");
-            check(parts.at(1).kind == ConsoleSpanKind::Image
-                      && parts.at(1).text == "face_01", "第 2 个是 image(face_01)");
-            check(parts.at(2).kind == ConsoleSpanKind::Shape
-                      && parts.at(2).shapeType == "rect", "第 3 个是 shape(rect)");
-            check(parts.at(0).relCol == 0, "区块自带相对列 relCol");
-            check(parts.at(0).cols == 1, "文本 'A' 占 1 个单位长");
-            check(parts.at(1).cols == 2, "图片 100% FontSize = 18px = 2 个单位长");
-        }
+        check(c.lineCount() == 3 && c.lineText(0) == "A" && c.buffer().at(1).plainText().isEmpty()
+                  && c.lineText(2) == "B",
+              "ordinary text and standalone graphics finalize their rows at each transition");
+        const auto text = blockOf(c.lineBlocks(0), "A");
+        check(!text.isEmpty() && text.value("relCol").toInt() == 0 && text.value("cols").toInt() == 1,
+              "ordinary text starts at logical column zero and A occupies one column");
+        const auto graphics = c.lineBlocks(1);
+        const auto image = blockOf(graphics, "face_01");
+        const auto shape = blockOf(graphics, "rect");
+        check(graphics.size() == 2 && image.value("kind").toString() == "image"
+                  && image.value("pxLeft").toInt() == 0 && image.value("pxWidth").toInt() == 19
+                  && shape.value("kind").toString() == "shape" && shape.value("shapeType").toString() == "rect"
+                  && shape.value("pxLeft").toInt() == 19 && shape.value("shapeWidth").toInt() == 25,
+              "standalone image and shape advance in pixels on the graphics row");
     }
 
     // ---- 5. 跨行图片 / ypos 图层的区块数据 ----
@@ -1695,29 +1726,23 @@ int run_console_backend(int argc, char* argv[]) {
               QString("非缓冲 HTML_PRINT：A 与 [X] 各成一行（实得 %1 行：%2|%3）")
                   .arg(c.lineCount()).arg(c.lineText(0)).arg(c.lineText(1)));
 
-        // 缓冲（第 2 实参非 0）：挂进当前行 —— 前后 print 接在同一行
+        // A source change commits its tail. Consecutive buffered HTML calls keep one tail.
         ConsoleBackend b;
         b.print(QStringLiteral("A"));
         b.printTemplateBuffered(html);
-        // 观察口径：lineCount 只数**已定型**行；挂起行在模型里是**尾行**
-        //（print 打开后由 flush 发布 —— 生产环境由帧节拍驱动）
+        b.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral("Y")));
         b.flush();
-        check(b.lineCount() == 0 && b.rowCount() == 1,
-              QString("缓冲 HTML_PRINT 不冲刷：未定型行仍只有 1 个（lineCount %1 / rowCount %2）")
-                  .arg(b.lineCount()).arg(b.rowCount()));
+        check(b.lineCount() == 1 && b.lineText(0) == "A" && b.rowCount() == 2
+                  && b.currentLineText() == "[X]Y",
+              "buffered HTML commits ordinary text and keeps successive HTML fragments on one pending row");
         b.print(QStringLiteral("B"));
-        b.newline();
-        check(b.lineCount() == 1 && b.lineText(0) == "A[X]B",
-              QString("缓冲模式与后续 PRINT 合成同一行（实得 %1 行：%2）")
-                  .arg(b.lineCount()).arg(b.lineText(0)));
-        // 下一次**非缓冲** HTML_PRINT 把挂起的缓冲行先发布（C# 的 Flush 时机）：
-        //   挂起的 "C" 先成一行（不与 HTML 合并），[X] 再自成一行
-        b.print(QStringLiteral("C"));
+        b.flush();
+        check(b.lineCount() == 2 && b.lineText(1) == "[X]Y" && b.rowCount() == 3
+                  && b.currentLineText() == "B",
+              "ordinary PRINT commits the buffered HTML row before starting a pending text row");
         b.printTemplate(html);
-        check(b.lineCount() == 3 && b.lineText(0) == "A[X]B"
-              && b.lineText(1) == "C" && b.lineText(2) == "[X]",
-              QString("非缓冲输出先冲刷挂起行，HTML 仍自成一行（实得 %1 行：%2|%3|%4）")
-                  .arg(b.lineCount()).arg(b.lineText(0)).arg(b.lineText(1)).arg(b.lineText(2)));
+        check(b.lineCount() == 4 && b.lineText(2) == "B" && b.lineText(3) == "[X]",
+              "direct HTML commits the pending text and adds a completed HTML row");
         // 缓冲模板内的 <br>：中间仍然断行，只有尾部留在未定型行
         ConsoleBackend d;
         PrintTemplate br;
@@ -1726,11 +1751,12 @@ int run_console_backend(int argc, char* argv[]) {
         PrintTemplatePart t2; t2.kind = PrintTemplatePart::Kind::Text; t2.text = "2";
         br.parts = { t1, brk, t2 };
         d.printTemplateBuffered(br);
-        d.print(QStringLiteral("3"));
+        check(d.lineCount() == 1 && d.lineText(0) == "1" && d.currentLineText() == "2",
+              "buffered HTML commits at an internal BR and keeps its final fragment pending");
+        d.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral("3")));
         d.newline();
-        check(d.lineCount() == 2 && d.lineText(0) == "1" && d.lineText(1) == "23",
-              QString("缓冲模板内的 <br> 照常断行，尾段留在当前行（实得 %1|%2）")
-                  .arg(d.lineText(0)).arg(d.lineText(1)));
+        check(d.lineCount() == 2 && d.lineText(1) == "23",
+              "buffered HTML after an internal BR extends the pending HTML row");
     }
 
     {
@@ -1970,6 +1996,85 @@ int run_console_backend(int argc, char* argv[]) {
         check(!b.htmlIsland().isEmpty(), "岛层可再次使用");
         b.clearAll();
         check(b.htmlIsland().isEmpty(), "clearAll 清屏同时清岛层（C# ClearDisplay）");
+    }
+
+    // QCoreApplication uses the headless fallback: 9px per logical text column at font size 18.
+    {
+        const auto markup = PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<p align='right'>A<img src='pixel-icon' width='17px' height='11px'>"
+            "<shape type='rect' param='0,0,140,100'>Ｂ</p>"));
+        for (const bool island : {false, true}) {
+            ConsoleBackend c;
+            c.setFontSize(18);
+            c.setGridColumns(35);
+            c.setTextboxViewport(320, 180, 20);
+            c.setWrappingEnabled(!island);
+            QVariantList blocks;
+            if (island) {
+                c.printHtmlIsland(markup);
+                const auto rows = c.htmlIsland();
+                check(rows.size() == 1 && c.lineCount() == 0,
+                      "right-aligned nonwrapping island markup produces one island row");
+                blocks = rows.value(0).toMap().value("blocks").toList();
+            } else {
+                c.printTemplate(markup);
+                check(c.lineCount() == 1, "right-aligned mixed HTML stays on one row");
+                blocks = c.lineBlocks(0);
+            }
+            QList<int> lefts;
+            QList<int> widths;
+            for (const auto& block : blocks) {
+                const auto item = block.toMap();
+                lefts.append(item.value("pxLeft").toInt());
+                widths.append(item.value("width").toInt());
+            }
+            check(widths == QList<int>{9, 17, 25, 18} && lefts == QList<int>{251, 260, 277, 302},
+                  island ? "the first nonwrapping island row publishes its pixel offset and span widths"
+                         : "mixed HTML advances by pixel widths and right-aligns to the 320px canvas edge");
+        }
+    }
+
+    {
+        for (const bool html : {false, true}) {
+            ConsoleBackend c;
+            c.setFontSize(18);
+            c.setGridColumns(35);   // 315px of text columns, but a 320px canvas for pixel rows.
+            c.setTextboxViewport(320, 180, 20);
+            c.setWrappingEnabled(true);
+            if (html) {
+                c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                    "<img src='pixel-first' width='158px' height='18px'>"
+                    "<img src='pixel-second' width='160px' height='18px'>"
+                    "<img src='pixel-overflow' width='3px' height='18px'>")));
+            } else {
+                c.printImage("pixel-first", 880, 100);
+                c.printImage("pixel-second", 890, 100);
+                c.printImage("pixel-overflow", 20, 100);
+                c.newline();
+            }
+            const auto first = c.lineBlocks(0);
+            const auto second = c.lineBlocks(1);
+            const auto wide = blockOf(first, "pixel-first");
+            const auto wider = blockOf(first, "pixel-second");
+            const auto overflow = blockOf(second, "pixel-overflow");
+            check(c.lineCount() == 2 && first.size() == 2 && second.size() == 1
+                      && wide.value("pxLeft").toInt() == 0 && wide.value("pxWidth").toInt() == 158
+                      && wider.value("pxLeft").toInt() == 158 && wider.value("pxWidth").toInt() == 160
+                      && overflow.value("pxLeft").toInt() == 0 && overflow.value("pxWidth").toInt() == 3,
+                  html ? "HTML fits 158px + 160px in 320px and wraps the 3px overflow"
+                       : "standalone images fit 158px + 160px in 320px and wrap the 3px overflow");
+        }
+
+        ConsoleBackend c;
+        c.setFontSize(18);
+        c.setGridColumns(35);
+        c.setTextboxViewport(360, 180, 20);
+        c.setWrappingEnabled(true);
+        const QString fullRow(35, QLatin1Char('A'));
+        c.printPlain(fullRow + QLatin1Char('B'));
+        c.newline();
+        check(c.lineCount() == 2 && c.lineText(0) == fullRow && c.lineText(1) == "B",
+              "ordinary text wraps at 35 logical columns with room for 40 columns in pixels");
     }
 
     // ---- 10. `<div rect>` 的像素左边界（不允许逐段取整累进）----
@@ -2646,9 +2751,9 @@ int run_console_backend(int argc, char* argv[]) {
               "职业保留相同横坐标与行内偏移，但所属行下移一行");
         if (buffered) {
             header.print("TAIL"); header.newline();
-            check(header.lineCount() == 2 && header.lineText(1).contains("职业:学者")
-                      && header.lineText(1).contains("TAIL"),
-                  "缓冲 div 在外层 BR 后仍与后续 PRINT 共用尾行");
+            check(header.lineCount() == 3 && header.lineText(1) == "职业:学者"
+                      && header.lineText(2) == "TAIL",
+                  "ordinary PRINT after buffered HTML with an outer BR starts its own row");
         }
     }
     {
@@ -2882,15 +2987,16 @@ int run_console_backend(int argc, char* argv[]) {
         g.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(
             QStringLiteral("<div rect='7200,0,200px,200px'>"
                            "<img src='face' width='200px' height='200px'></div>")));
-        g.print(QStringLiteral("体力:"));
+        g.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral("体力:")));
         g.flush();
         const QVariantList withFace = g.lineBlocks(0);
         const QVariantMap face = blockOf(withFace, QStringLiteral("face"));
         const QVariantMap bodyLabel = blockOf(withFace, QStringLiteral("体力:"));
         check(face.value("col").toInt() == 144,
               QString("肖像 div 定位在第 144 列（实得 %1）").arg(face.value("col").toInt()));
-        check(bodyLabel.value("col").toInt() == 0,
-              QString("div 之后的正文回到第 0 列（实得 %1）").arg(bodyLabel.value("col").toInt()));    }
+        check(!bodyLabel.isEmpty() && bodyLabel.value("pxLeft").toInt() == 0,
+              "later buffered HTML shares the row and starts at pixel zero beside a positioned div");
+    }
 
     qDebug() << "\n===================";
     if (g_failures == 0) {
@@ -4460,29 +4566,41 @@ int run_image_layout(int argc, char* argv[]) {
     qDebug() << "\n7) 64×64 行内图标不能覆盖后续文字/行（当前游戏回归）";
     for (const bool html : {false, true}) {
         console.clearAll();
-        console.print("A");
-        if (html)
+        if (html) {
             console.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(
-                QStringLiteral("<img src='symbol'>")));
-        else
+                QStringLiteral("A<img src='symbol'>B")));
+        } else {
+            console.print("A");
             console.printImage("symbol", 0, 0, 0);
-        console.print("B");
+            console.print("B");
+        }
         console.newline();
         console.print("next");
         console.newline();
         console.flush();
-        const auto spans = flatSpansOf(console.buffer().at(0));
-        check(spans.size() == 3, "图标前后文字完整保留");
-        if (spans.size() == 3) {
-            check(spans[1].imageWidthPx == kFontSize && spans[1].imageHeightPx == kFontSize,
-                  "64×64 图标按 16×16 绘制");
-            check(spans[1].rows == 1 && spans[1].imageHeightPx <= kLineHeight,
-                  "缺省图标没有跨行绘制");
-            check(spans[2].col == spans[1].col + spans[1].cols,
-                  "图标后的文字紧接字号宽度");
+        const auto& buffer = console.buffer();
+        const int nextRow = html ? 1 : 3;
+        const int imageRow = html ? 0 : 1;
+        check(buffer.count() == nextRow + 1 && buffer.at(nextRow).plainText() == "next",
+              "following ordinary text stays on its expected row");
+        const auto spans = imageRow < buffer.count() ? flatSpansOf(buffer.at(imageRow)) : QList<ConsoleSpan>{};
+        check(spans.size() == (html ? 3 : 1),
+              html ? "HTML markup keeps both surrounding words inline"
+                   : "standalone image has its own row between the surrounding words");
+        if (spans.size() == (html ? 3 : 1)) {
+            const auto& image = spans[html ? 1 : 0];
+            check(image.kind == ConsoleSpanKind::Image && image.imageWidthPx == kFontSize
+                      && image.imageHeightPx == kFontSize && image.rows == 1,
+                  "64×64 source icon draws at 16×16 and occupies one row");
+            if (html) {
+                check(spans[0].text == "A" && spans[2].text == "B"
+                          && spans[2].col == image.col + image.cols,
+                      "text inside HTML follows the icon's measured width");
+            } else {
+                check(buffer.count() > 2 && buffer.at(0).plainText() == "A" && buffer.at(2).plainText() == "B",
+                      "ordinary text stays on the rows before and after the standalone image");
+            }
         }
-        check(console.buffer().count() == 2 && console.buffer().at(1).plainText() == "next",
-              "下一行文字保留原位");
     }
 
     qDebug() << "\n=========================";

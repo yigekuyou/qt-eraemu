@@ -119,6 +119,13 @@ public:
     Q_INVOKABLE void clearTextbox(QObject* object) {
         emit static_cast<ConsoleBackend*>(object)->clearTextBoxRequested();
     }
+    Q_INVOKABLE void printWrappedLine(QObject* object, const QString& text) {
+        auto* console = static_cast<ConsoleBackend*>(object);
+        console->setWrappingEnabled(true);
+        console->print(text);
+        console->newline();
+        console->setWrappingEnabled(false);
+    }
     Q_INVOKABLE void printSingleLine(QObject* object, const QString& text) {
         auto* console = static_cast<ConsoleBackend*>(object);
         console->setWrappingEnabled(true);
@@ -152,6 +159,9 @@ public:
     Q_INVOKABLE void printHtml(QObject* object, const QString& html) {
         qobject_cast<ConsoleBackend*>(object)->printTemplate(
             PrintTemplateCompiler::parseRuntimeMarkup(html));
+    }
+    Q_INVOKABLE void setTextAlignment(QObject* object, int alignment) {
+        static_cast<ConsoleBackend*>(object)->setAlignment(static_cast<ConsoleAlign>(alignment));
     }
     Q_INVOKABLE void redraw(QObject* object, int mode) {
         qobject_cast<ConsoleBackend*>(object)->setRedraw(mode);

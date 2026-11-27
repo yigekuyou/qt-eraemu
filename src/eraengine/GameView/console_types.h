@@ -70,7 +70,7 @@ struct ConsoleStyle {
     bool operator!=(const ConsoleStyle& o) const { return !(*this == o); }
 };
 
-// Approximate the default MS Gothic advances in half-em columns.
+// Approximate text columns for callers without a GUI font database.
 // Grapheme boundaries keep combining sequences and surrogate pairs intact.
 namespace ConsoleText {
 inline constexpr int defaultTabWidth = 0;
@@ -94,28 +94,14 @@ inline int columns(QStringView text) {
         count += glyphColumns(text.sliced(start, end - start));
     return count;
 }
-inline int advance(QStringView glyph, int column, int tabWidth) {
-    if (glyph.front() != QLatin1Char('\t')) return glyphColumns(glyph);
+inline int tabAdvance(int column, int tabWidth) {
     // TextRenderer without ExpandTabs uses a two-column tab advance in MS Gothic.
     return tabWidth == 0 ? 2 : tabWidth - ((column % tabWidth + tabWidth) % tabWidth);
-}
-inline QString expandTabs(const QString& text, int column, int tabWidth) {
-    if (!text.contains(QLatin1Char('\t'))) return text;
-    QString result;
-    result.reserve(text.size());
-    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
-    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
-        const auto glyph = QStringView(text).sliced(start, end - start);
-        const int units = advance(glyph, column, tabWidth);
-        if (glyph.front() == QLatin1Char('\t')) result += QString(units, QLatin1Char(' '));
-        else result += glyph;
-        column += units;
-    }
-    return result;
 }
 } // namespace ConsoleText
 
 enum class ConsoleSpanKind { Text, Image, Shape, Box };
+enum class ConsoleFlow { Grid, Graphics, Html };
 
 // ---------------------------------------------------------------------------
 // ConsoleSpan —— 最小单位区块（C# AConsoleDisplayPart）
@@ -126,15 +112,14 @@ struct ConsoleSpan {
     ConsoleStyle style;
     bool inputEcho = false;    // Real counted display span, painted with QML TextField
     QString  raw;               // 原始文本（调试/回退）
-    int tabColumn = 0;          // Layout cursor relative to the line/div content origin
-    int tabWidth = ConsoleText::defaultTabWidth;
+    qreal tabStart = 0;          // Cursor in the active flow, relative to the line/div origin
+    QString expandedText;       // Derived from layout when text contains tabs
     // Div content cursors survive flattening, so settings can remeasure them.
     quint64 tabGroup = 0;
     int tabOriginXpx = 0;
-    int tabOriginCol = 0;
     int tabContentWidthPx = -1;
-    [[nodiscard]] QString displayText() const {
-        return kind == ConsoleSpanKind::Text ? ConsoleText::expandTabs(text, tabColumn, tabWidth) : text;
+    [[nodiscard]] const QString& displayText() const {
+        return expandedText.isNull() ? text : expandedText;
     }
     QString  altText;           // Image/Shape 取不到资源时的替代文本（C# AltText）
 
@@ -154,22 +139,24 @@ struct ConsoleSpan {
     int   cols    = 0;          // 宽（单位数）
     int   rows    = 1;          // 高（单位数）
 
-    // ---- 像素参考值（按当前字体测出来的「建议像素」，QML 可忽略）----
-    int   relXPx   = 0;         // 像素位置，相对显示行
-    int   width    = -1;
+    // Exact position in logical columns. Explicit media geometry can start
+    // between cell boundaries. relCol/col are the integer grid projection.
+    double layoutColumn = 0;
+    // ---- 绘制尺寸 ----
+    qreal width    = -1;
     int   height   = -1;
     float xSubPixel = 0.0f;     // 亚像素累积（C# XsubPixel）
     // `<div rect='Xpx,...'>`：区块在 HTML 原点坐标系里的**累计像素** X。
     // 不能再把它逐段量化成列：80px / 7px = 11.428…，每段独立 qRound 得到
     // 0,11,23,34,46,57，第 10 个缩略图就比真实位置少 23px（约 3 格）。
     // 仅在 pointXLocked 为真时使用，允许负坐标。
-    int positionedXpx = -1;
+    qreal positionedXpx = -1;
     int positionedTopPx = 0;   // relative HTML div origin, added after image ypos
     // C# ConsoleDivPart.DrawTo：graph.SetClip(内容框) —— 子内容越过 rect 就被裁掉，
     // 但**排版推进不变**（裁剪只影响绘制）。这里是本区块在所属 div 内容框里
     // **还剩多少可见**（引擎像素，已扣掉 margin/border/padding 与前面已排的内容）；
     // -1 = 不在 div 内、或 div 没给 width/height → 不裁。
-    int clipWidthPx = -1;
+    qreal clipWidthPx = -1;
     int clipHeightPx = -1;
     bool  pointXLocked = false; // <img pos=…> / <shape> 的绝对定位
     int   top = 0;              // 命中测试用（C# Top/Bottom）
@@ -239,7 +226,7 @@ struct ConsoleSpan {
         }
     }
     [[nodiscard]] QString layer() const { return layerName(kind); }
-    [[nodiscard]] int displayWidth() const { return width > 0 ? width : 0; }
+    [[nodiscard]] qreal displayWidth() const { return width > 0 ? width : 0; }
 
     QVariantMap toVariantMap() const {
         QVariantMap m;
@@ -337,7 +324,8 @@ struct ConsoleSegment {
     bool    errPos  = false;        // C# ErrPos != null（错误行按钮）
 
     // ---- 网格坐标（单位 = 区块长 / 区块高）----
-    int relXPx = 0;                 // 行内像素位置
+    double layoutColumn = 0;       // 行内逻辑列位置
+    double layoutColumns = 0;      // 排版宽度（逻辑列）
     int relCol = 0;                 // 行内相对列
     int col    = 0;                 // 绝对列
     int row    = 0;                 // 绝对行
@@ -389,12 +377,13 @@ struct ConsoleSegment {
 struct ConsoleDisplayLine {
     QList<ConsoleSegment> segments;
     ConsoleAlign align = ConsoleAlign::Left;
+    ConsoleFlow flow = ConsoleFlow::Grid;
     int  lineNo = -1;                  // 全局行号（C# LineNo）
     bool isLogicalLine = true;         // 折行产生的续行为 false
     bool continues = false;            // PRINTN：下一次提交接到本显示行
     bool isTemporary = false;          // 临时行（下一行加入时被顶掉）
     QColor textBackground;             // TEXT_BGC_ON，按行捕获；无效表示透明
-    int  pointOffsetPx = 0;            // 精确像素平移
+    double layoutOffset = 0;          // 对齐平移量（逻辑列）
     int  pointOffset = 0;              // 对齐产生的整行平移（C# SetAlignment）
     // 行的**稳定身份**（ConsoleBuffer 在 appendLine 时发号，单调递增）。
     // 按行缓存用它作键：头部裁剪/CLEARLINE 会平移缓冲下标，但 serial 不变

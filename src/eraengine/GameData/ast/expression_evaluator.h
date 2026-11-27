@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "expression_ast.h"
+#include "GameProc/expression_ir.h"
 #include "print_template.h"
 #include "variable_storage.h"
 #include "../game_base_data.h"
@@ -53,31 +54,50 @@ public:
     bool ignoreTripleSymbols() const { return m_formIgnoreProvider && m_formIgnoreProvider(); }
 
 
-    // NEW: Direct AST evaluation entry points (for cached AST)
+    // Standalone front-end clients lower at the boundary. Installed scripts
+    // use the IR overloads and never rebuild their expressions.
+    QVariant evaluate(const ExpressionNode&, VariableStorage*, GameBaseData* = nullptr,
+                      eravar::ScopeId = eravar::kGlobalScope);
+    bool evaluateInt(const ExpressionNode&, VariableStorage*, qint64&,
+                     eravar::ScopeId = eravar::kGlobalScope);
+    bool evaluateFloat(const ExpressionNode&, VariableStorage*, double&,
+                       eravar::ScopeId = eravar::kGlobalScope);
+    bool evaluateStr(const ExpressionNode&, VariableStorage*, QString&,
+                     eravar::ScopeId = eravar::kGlobalScope);
+    QString evaluateText(const ExpressionNode&, VariableStorage*, GameBaseData* = nullptr,
+                         eravar::ScopeId = eravar::kGlobalScope);
+    FlatStringValue evaluateFlat(const ExpressionNode&, VariableStorage*, GameBaseData* = nullptr,
+                                 eravar::ScopeId = eravar::kGlobalScope);
+    QList<int> resolveIndices(const VariableNode&, VariableStorage*, GameBaseData*,
+                              eravar::ScopeId = eravar::kGlobalScope);
+    bool assignNodeValue(const ExpressionNode&, VariableStorage*, GameBaseData*, const QVariant&,
+                         eravar::ScopeId = eravar::kGlobalScope);
+
+    // Execute lowered values.
     // scope = 求值所在的作用域（函数名 intern id；0 = 顶层）。
     // 私有变量按名解析（Dynamic）时用它选名表；键已自足的节点不看它。
-    QVariant evaluate(const ExpressionNode &node, VariableStorage *storage,
+    QVariant evaluate(const execution::Expr &node, VariableStorage *storage,
                       GameBaseData *gameBaseData = nullptr,
                       eravar::ScopeId scope = eravar::kGlobalScope);
     // For installed AST roots that passed load-time structural validation.
-    QVariant evaluateValidated(const ExpressionNode& node, VariableStorage* storage,
+    QVariant evaluateValidated(const execution::Expr& node, VariableStorage* storage,
                                GameBaseData* gameBaseData, eravar::ScopeId scope);
     // Fold scalar literal operators without reading storage or emitting runtime diagnostics.
     QVariant tryFoldLiteralOperator(const ExpressionNode& node);
-    bool evaluateFloat(const ExpressionNode &node, VariableStorage *storage, double &result,
+    bool evaluateFloat(const execution::Expr &node, VariableStorage *storage, double &result,
                        eravar::ScopeId scope = eravar::kGlobalScope);
-    bool evaluateInt(const ExpressionNode &node, VariableStorage *storage, qint64 &result,
+    bool evaluateInt(const execution::Expr &node, VariableStorage *storage, qint64 &result,
                      eravar::ScopeId scope = eravar::kGlobalScope);
-    bool evaluateStr(const ExpressionNode &node, VariableStorage *storage, QString &result,
+    bool evaluateStr(const execution::Expr &node, VariableStorage *storage, QString &result,
                      eravar::ScopeId scope = eravar::kGlobalScope);
 
     // Explicit string views. evaluateText discards structural meaning;
     // evaluateFlat performs one evaluation and returns an already-flattened value.
-    [[nodiscard]] QString evaluateText(const ExpressionNode& node,
+    [[nodiscard]] QString evaluateText(const execution::Expr& node,
                                        VariableStorage* storage,
                                        GameBaseData* gameBaseData = nullptr,
                                        eravar::ScopeId scope = eravar::kGlobalScope);
-    [[nodiscard]] FlatStringValue evaluateFlat(const ExpressionNode& node,
+    [[nodiscard]] FlatStringValue evaluateFlat(const execution::Expr& node,
                                                VariableStorage* storage,
                                                GameBaseData* gameBaseData = nullptr,
                                                eravar::ScopeId scope = eravar::kGlobalScope);
@@ -88,7 +108,7 @@ public:
     // `#DIM REF` 引用形参的实参变量名（值本身丢失不了变量身份，但引用需要）。
     using UserFunctionInvoker = std::function<bool(const QString &name,
                                                    const QList<QVariant> &args,
-                                                   const QList<const ExpressionNode*> &argNodes,
+                                                   const QList<const execution::Expr*> &argNodes,
                                                    QVariant &out)>;
     void setUserFunctionInvoker(UserFunctionInvoker invoker) { m_userInvoker = std::move(invoker); }
 
@@ -190,7 +210,7 @@ public:
     // 返回 true 表示已处理（out 为返回值）。
     using ExtensionFunctionInvoker = std::function<bool(const QString& name,
                                                        const QList<QVariant>& args,
-                                                       const QList<const ExpressionNode*>& argNodes,
+                                                       const QList<const execution::Expr*>& argNodes,
                                                        QVariant& out)>;
     void setExtensionFunctionInvoker(ExtensionFunctionInvoker invoker) {
         m_extensionFnInvoker = std::move(invoker);
@@ -219,7 +239,7 @@ public:
 
     // Write an evaluated value through the AST target's scope, indices and type.
     // Dynamic names such as SETVAR are parsed into VariableNodes by EraParseTable.
-    bool assignNodeValue(const ExpressionNode& target, VariableStorage* storage,
+    bool assignNodeValue(const execution::Expr& target, VariableStorage* storage,
                          GameBaseData* gameBaseData, const QVariant& value,
                          eravar::ScopeId scope = eravar::kGlobalScope);
 
@@ -273,7 +293,7 @@ public:
     using VariableDimProvider = std::function<int(const QString&)>;
     void setVariableDimProvider(VariableDimProvider p) { m_variableDimProvider = std::move(p); }
     [[nodiscard]] int variableDimension(const QString& name) const;
-    [[nodiscard]] QList<int> resolveIndices(const VariableNode& node, VariableStorage* storage,
+    [[nodiscard]] QList<int> resolveIndices(const execution::Variable& node, VariableStorage* storage,
                                             GameBaseData* gameBaseData,
                                             eravar::ScopeId scope = eravar::kGlobalScope);
 
@@ -282,9 +302,9 @@ public:
     // 未定型/按键不自足的 kind 落到 VariableStorage::readIntByName /
     // writeIntByName（scope 显式传入，供按名解析选私有名表）。
     // 旧 ScriptRunner::readIntVarAccess / writeIntVarAccess 的 switch 已并入这里。
-    [[nodiscard]] qint64 readIntNode(const VariableNode& node, const QList<int>& indices,
+    [[nodiscard]] qint64 readIntNode(const execution::Variable& node, const QList<int>& indices,
                                      eravar::ScopeId scope = eravar::kGlobalScope) const;
-    void writeIntNode(const VariableNode& node, const QList<int>& indices, qint64 value,
+    void writeIntNode(const execution::Variable& node, const QList<int>& indices, qint64 value,
                       eravar::ScopeId scope = eravar::kGlobalScope);
     // 分派所需的存储（作用域守卫 + 名字级原语）。接线时注入，并顺带给存储
     // 注册维数 provider（与 variableDimension 同源）。
@@ -314,20 +334,20 @@ private:
     friend class execution::SsaIr;
     static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
     // 变量下标求值：字符串下标经 ConstantTable 映射为整数（如 CFLAG:ARG:現在位置）
-    qint64 resolveIndex(const VariableNode& node, int index,
+    qint64 resolveIndex(const execution::Variable& node, int index,
                         VariableStorage* storage, GameBaseData* gameBaseData,
                         eravar::ScopeId scope);
 
     // AST evaluation methods
-    QVariant evaluateUnstructuredNode(const ExpressionNode &node, VariableStorage *storage,
+    QVariant evaluateUnstructuredNode(const execution::Expr &node, VariableStorage *storage,
                                       GameBaseData *gameBaseData, eravar::ScopeId scope);
-    QVariant evaluateNode(const ExpressionNode &node, VariableStorage *storage,
+    QVariant evaluateNode(const execution::Expr &node, VariableStorage *storage,
                           GameBaseData *gameBaseData, eravar::ScopeId scope);
-    QVariant evaluateLiteral(const LiteralNode &node);
+    QVariant evaluateLiteral(const execution::Literal &node);
     QVariant evaluateStrBinary(TokenType op, const QVariant& left, const QVariant& right);
-    QVariant evaluateStrForm(const StrFormNode &node, VariableStorage *storage,
+    QVariant evaluateStrForm(const execution::Form &node, VariableStorage *storage,
                              GameBaseData *gameBaseData, eravar::ScopeId scope);
-    QVariant evaluateVariable(const VariableNode &node, VariableStorage *storage,
+    QVariant evaluateVariable(const execution::Variable &node, VariableStorage *storage,
                               GameBaseData *gameBaseData, eravar::ScopeId scope);
 
     // ================= 变量读写的解析链（表驱动）=================
@@ -342,8 +362,8 @@ private:
     //   · read：命中即返回；写路径统一使用容器句柄。
     // 真正的 Dynamic 节点：所有行的 kinds 都含它 -> 全表按序跑 = 旧链原样。
     struct DynamicContext {
-        VariableNode::AccessKind kind = VariableNode::AccessKind::Dynamic;  // 定型后的 kind
-        const VariableNode* node = nullptr;
+        execution::Variable::AccessKind kind = execution::Variable::AccessKind::Dynamic;  // 定型后的 kind
+        const execution::Variable* node = nullptr;
         VariableStorage* storage = nullptr;
         GameBaseData* gameBaseData = nullptr;
         eravar::ScopeId scope = eravar::kGlobalScope;   // 下标 + 按名解析共用的作用域
@@ -357,7 +377,7 @@ private:
         bool aliased = false;
         // Dispatch identity only, shared by the Param and Local/Arg probes.
         // Never retain a value, resolved slot or cells across index evaluation.
-        std::optional<VariableNode::AccessKind> readIdentity;
+        std::optional<execution::Variable::AccessKind> readIdentity;
         bool chara = false;
         int declaredDimension = 0;
         int dimension = 0;
@@ -371,10 +391,10 @@ private:
     [[nodiscard]] static const QList<Resolver>& resolverTable();
     // 旧链的公共前缀（旧 820-822：varName / 下标数 / 是否被重映射）。
     // withAlias=false 时不算 aliased（写路径旧代码没有这个量）。
-    [[nodiscard]] DynamicContext makeDynamicContext(const VariableNode& node,
+    [[nodiscard]] DynamicContext makeDynamicContext(const execution::Variable& node,
                                                     VariableStorage* storage,
                                                     GameBaseData* gameBaseData,
-                                                    VariableNode::AccessKind kind,
+                                                    execution::Variable::AccessKind kind,
                                                     bool withAlias,
                                                     eravar::ScopeId scope) const;
     // 已定型 kind 的快路径（旧 switch 的 4 块：键直取）
@@ -384,7 +404,7 @@ private:
     bool readStringParameterAlias(DynamicContext& ctx, QVariant& out);   // 旧 823-836
     bool applyReferenceAlias(DynamicContext& ctx, QVariant& out);        // 旧 837-841（只改 ctx）
     bool bindDimension(DynamicContext& ctx, QVariant& out);              // 旧 842-860（只改 ctx / throw）
-    [[nodiscard]] VariableNode::AccessKind readIdentityKind(DynamicContext& ctx) const;
+    [[nodiscard]] execution::Variable::AccessKind readIdentityKind(DynamicContext& ctx) const;
     bool readParameter(DynamicContext& ctx, QVariant& out);              // 旧 861
     bool readCharaData(DynamicContext& ctx, QVariant& out);              // 旧 866-879
     bool readGameBase(DynamicContext& ctx, QVariant& out);               // 旧 882-888
@@ -396,38 +416,38 @@ private:
     bool readConst(DynamicContext& ctx, QVariant& out);                  // 旧 985-1000
     bool readStringVariable(DynamicContext& ctx, QVariant& out);         // 旧 1004-1035
     bool readLastLoad(DynamicContext& ctx, QVariant& out);               // 旧 1037-1038
-    QVariant evaluateBinaryOp(const BinaryOpNode &node, VariableStorage *storage,
+    QVariant evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
                               GameBaseData *gameBaseData, eravar::ScopeId scope);
 
-    QVariant evaluateUnaryOp(const UnaryOpNode &node, VariableStorage *storage,
+    QVariant evaluateUnaryOp(const execution::Unary &node, VariableStorage *storage,
                              GameBaseData *gameBaseData, eravar::ScopeId scope);
-    QVariant evaluateFunction(const FunctionNode &node, VariableStorage *storage,
+    QVariant evaluateFunction(const execution::Call &node, VariableStorage *storage,
                               GameBaseData *gameBaseData, eravar::ScopeId scope);
 
     // ---- 内置函数（内部命令）求值 ----
     // 返回 false 表示该 opcode 尚未实现求值（交给用户函数回调 / 默认 0）。
-    bool evaluateBuiltin(const FunctionNode &node, VariableStorage *storage,
+    bool evaluateBuiltin(const execution::Call &node, VariableStorage *storage,
                          GameBaseData *gameBaseData, QVariant &out, eravar::ScopeId scope);
 
     // GDRAWG / GDRAWSPRITE 的颜色矩阵实参：从 2D/3D 数组变量的给定下标起
     // 读 5x5 个整数（/256，对齐 C# ReadColormatrix），失败返回 false。
-    bool readColorMatrix(const FunctionNode &node, int argNo, VariableStorage *storage,
+    bool readColorMatrix(const execution::Call &node, int argNo, VariableStorage *storage,
                          GameBaseData *gameBaseData, float out[5][5], eravar::ScopeId scope);
 
     // 实参取值辅助
-    qint64  argInt(const FunctionNode &node, int i, VariableStorage *storage, GameBaseData *g,
+    qint64  argInt(const execution::Call &node, int i, VariableStorage *storage, GameBaseData *g,
                    eravar::ScopeId scope);
-    QString argStr(const FunctionNode &node, int i, VariableStorage *storage, GameBaseData *g,
+    QString argStr(const execution::Call &node, int i, VariableStorage *storage, GameBaseData *g,
                    eravar::ScopeId scope);
-    [[nodiscard]] const VariableNode* argVar(const FunctionNode &node, int i) const;
-    [[nodiscard]] static bool hasArg(const FunctionNode &node, int i);
+    [[nodiscard]] const execution::Variable* argVar(const execution::Call &node, int i) const;
+    [[nodiscard]] static bool hasArg(const execution::Call &node, int i);
 
     // 数组：读一维整型数组内容 / 取长度（对齐 C# VariableTerm 的数组访问）
-    QList<qint64> readIntArray(const VariableNode &var, VariableStorage *storage,
+    QList<qint64> readIntArray(const execution::Variable &var, VariableStorage *storage,
                                GameBaseData *gameBaseData, bool charaRange,
                                eravar::ScopeId scope) const;
     // 字符串一维数组内容（FINDELEMENT 等需要按字符串比较，如 BASENAME/ABLNAME）
-    QList<QString> readStrArray(const VariableNode &var, VariableStorage *storage,
+    QList<QString> readStrArray(const execution::Variable &var, VariableStorage *storage,
                                 eravar::ScopeId scope) const;
     [[nodiscard]] int charaCount(VariableStorage *storage) const;
 

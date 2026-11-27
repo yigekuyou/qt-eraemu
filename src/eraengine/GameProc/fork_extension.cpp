@@ -66,9 +66,9 @@ eravar::ScopeId currentFrameScope(VariableStorage* storage) {
     return storage ? storage->privateScopeId() : eravar::kGlobalScope;
 }
 
-QString refTargetName(const ExpressionNode* node) {
+QString refTargetName(const execution::Expr* node) {
     if (node == nullptr || node->kind() != NodeKind::Variable) return QString();
-    return static_cast<const VariableNode*>(node)->name();
+    return static_cast<const execution::Variable*>(node)->name();
 }
 
 int arrayCapacity(VariableStorage* storage, const QString& name) {
@@ -293,7 +293,7 @@ bool registerCallSharpMethod(ExtensionContext& context, const QString& name,
 
 void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& context)
 {
-    registry.reg(QStringLiteral("CALLSHARP"), [&context](const LogicalLine& line, const QList<Operand>& args) {
+    registry.reg(QStringLiteral("CALLSHARP"), [&context](const execution::Instruction& line, const QList<execution::Argument>& args) {
         if (line.isError || !line.argument.typeOk)
             throw std::runtime_error((line.errMes().isEmpty() ? line.argument.typeError : line.errMes()).toStdString());
         if (args.isEmpty() || !args.first().isString || args.first().raw.isEmpty())
@@ -309,7 +309,7 @@ void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& c
         }
         for (qsizetype i = 1; i < args.size(); ++i) {
             const auto& arg = args.at(i);
-            if (!arg.omitted && (!arg.ast || (!arg.isString && !context.evaluateNode)))
+            if (!arg.omitted && (!arg.value || (!arg.isString && !context.evaluateNode)))
                 throw std::runtime_error(QStringLiteral("CALLSHARP argument %1 has no evaluable AST").arg(i).toStdString());
         }
         auto call = makeExtensionCall(line, context);

@@ -69,8 +69,8 @@ struct ScriptData {
     // the original expressions again against the new declarations. Restore in
     // reverse order when successive passes changed the same row.
     QList<LogicalLine> beforeOptimization;
-    // Loading-phase callers can execute an unbound script. Lower on demand in
-    // that phase and replace it after binding, validation and AST optimization.
+    // The executable owns its instructions and expressions. Loading-phase
+    // callers lower on demand and finalization replaces that snapshot.
     mutable std::optional<execution::SsaIr> ssaIr;
     const execution::SsaIr& ir() const {
         if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);

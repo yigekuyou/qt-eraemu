@@ -1,4 +1,5 @@
 #include "print_template.h"
+#include "GameProc/expression_ir.h"
 #include <QRegularExpression>
 
 namespace {
@@ -26,28 +27,34 @@ QString decode(const QString& text) {
 }
 // Private markers stand for AST references, never evaluated markup.
 QString marker(int i) { return QString(QChar(0xfdd0)) + QString::number(i) + QChar(0xfdd1); }
-QList<StrFormPart> fragments(const QString& text, const QList<QSharedPointer<ExpressionNode>>& expressions) {
-    QList<StrFormPart> out;
+template<class Expression>
+using FormFor = std::conditional_t<std::is_same_v<Expression, ExpressionNode>, StrFormNode, execution::Form>;
+
+template<class Expression>
+QList<FormPart<Expression>> fragments(const QString& text, const QList<QSharedPointer<Expression>>& expressions) {
+    using Part = FormPart<Expression>;
+    QList<Part> out;
     static const QRegularExpression re(QString(QChar(0xfdd0)) + "([0-9]+)" + QChar(0xfdd1));
     qsizetype pos = 0; auto matches = re.globalMatch(text);
     while (matches.hasNext()) {
         auto m = matches.next(); const int index = m.captured(1).toInt();
         if (index >= expressions.size()) continue;
-        if (m.capturedStart() > pos) out.append(StrFormPart::makeText(decode(text.mid(pos, m.capturedStart()-pos))));
-        auto part = StrFormPart::makeExpr(expressions[index]);
+        if (m.capturedStart() > pos) out.append(Part::makeText(decode(text.mid(pos, m.capturedStart()-pos))));
+        auto part = Part::makeExpr(expressions[index]);
         part.occurrenceId = index;
         out.append(std::move(part));
         pos = m.capturedEnd();
     }
-    if (pos < text.size()) out.append(StrFormPart::makeText(decode(text.mid(pos))));
+    if (pos < text.size()) out.append(Part::makeText(decode(text.mid(pos))));
     return out;
 }
 // 这个插值是不是「就一个变量/SFORM 读取」（没有宽度格式）：运行时只对这种洞做抽取。
-bool isPlainRead(const QSharedPointer<ExpressionNode>& node) {
+template<class Expression>
+bool isPlainRead(const QSharedPointer<Expression>& node) {
     if (!node) return false;
     if (node->kind() == NodeKind::Variable) return true;
     if (node->kind() != NodeKind::StrForm) return false;
-    const auto& parts = static_cast<const StrFormNode&>(*node).parts();
+    const auto& parts = static_cast<const FormFor<Expression>&>(*node).parts();
     return parts.size() == 1 && !parts.first().width && parts.first().expression
            && isPlainRead(parts.first().expression);
 }
@@ -76,13 +83,14 @@ QStringList tagAttributes(const QString& tag) {
                 QStringLiteral("bcolor"), QStringLiteral("bgcolor")};
     return {};
 }
-QSharedPointer<CompiledPrintTemplate> compileMarkup(const QString& markup, const QList<QSharedPointer<ExpressionNode>>& expressions) {
-    auto out = QSharedPointer<CompiledPrintTemplate>::create();
+template<class Expression>
+QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, const QList<QSharedPointer<Expression>>& expressions) {
+    auto out = QSharedPointer<MarkupProgram<Expression>>::create();
     QStringList stack;
     QString buttonTag;
     auto text = [&](const QString& value) {
         for (const auto& f : fragments(value, expressions)) {
-            CompiledPrintTemplatePart part; part.text = f.text; part.expression = f.expression;
+            MarkupPart<Expression> part; part.text = f.text; part.expression = f.expression;
             part.occurrenceId = f.occurrenceId;
             part.kind = f.expression ? PrintTemplatePart::Kind::Expression : PrintTemplatePart::Kind::Text;
             out->parts.append(part);
@@ -136,14 +144,14 @@ QSharedPointer<CompiledPrintTemplate> compileMarkup(const QString& markup, const
                 if (!c.isSpace()) last = c;
             }
         }
-        CompiledPrintTemplatePart part; part.style = {};
+        MarkupPart<Expression> part; part.style = {};
         static const QRegularExpression attrRe("([a-zA-Z][a-zA-Z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s/]+))");
         auto am = attrRe.globalMatch(token.mid(tagMatch.capturedEnd()));
         while (am.hasNext()) {
             auto a = am.next(); const QString key = a.captured(1).toLower();
             const QString value = a.captured(2).isNull() ? (a.captured(3).isNull() ? a.captured(4) : a.captured(3)) : a.captured(2);
             if (!part.attributes.contains(key)) part.attributeOrder.append(key);
-            part.attributes[key] = QSharedPointer<StrFormNode>::create(fragments(value, expressions));
+            part.attributes[key] = QSharedPointer<FormFor<Expression>>::create(fragments(value, expressions));
         }
         if (fragment) {
             // 属性**语法**位置的洞（`<div %RECT%>`）：标签身份和可接受的属性名
@@ -268,8 +276,9 @@ bool PrintTemplateCompiler::isFullyLiteral(const CompiledPrintTemplate& source) 
 }
 
 namespace {
-PrintTemplate evaluateParts(const CompiledPrintTemplate& source,
-    const std::function<QVariant(const ExpressionNode&, int)>& eval) {
+template<class Expression, class Lookup>
+PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
+    const Lookup& eval) {
     PrintTemplate out;
     out.alignment = source.alignment; out.noWrap = source.noWrap;
     out.problems = source.problems;   // 结构问题是分词结果的一部分，随 IR 一起走
@@ -282,7 +291,7 @@ PrintTemplate evaluateParts(const CompiledPrintTemplate& source,
         }
         QHash<QString, QString> attrs;
         for (const auto& key : compiled.attributeOrder) {
-            const auto& form = static_cast<const StrFormNode&>(*compiled.attributes.value(key));
+            const auto& form = static_cast<const FormFor<Expression>&>(*compiled.attributes.value(key));
             QString value;
             for (const auto& fragment : form.parts())
                 value += fragment.expression ? stringText(eval(*fragment.expression, fragment.occurrenceId)) : fragment.text;
@@ -466,15 +475,14 @@ bool hasUnterminatedTag(const QString& text) {
     }
     return false;
 }
-} // namespace
-
-PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemplate& source,
-    const std::function<QVariant(const ExpressionNode&, int)>& lookup) {
+template<class Expression, class Lookup>
+PrintTemplate evaluateOccurrencesImpl(const MarkupProgram<Expression>& source,
+    const Lookup& lookup) {
     // Plain reads in the body may introduce tags that pair with the surrounding
     // literal markup. Keep attribute and formatted/opaque holes as occurrences:
     // lexing their text would turn data (including entity spelling) into syntax.
     QHash<int, QString> markupReads;
-    if (!isFullyLiteral(source)) {
+    {
         for (const auto& part : source.parts) {
             if (!isPlainRead(part.expression)) continue;
             const QVariant value = lookup(*part.expression, part.occurrenceId);
@@ -490,7 +498,7 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemp
     if (markupReads.isEmpty()) return evaluateParts(source, lookup);
 
     QString markup;
-    QList<QSharedPointer<ExpressionNode>> expressions;
+    QList<QSharedPointer<Expression>> expressions;
     for (const auto& part : source.rawParts) {
         if (!part.expression) { markup += part.text; continue; }
         expressions.append(part.expression); // retain original occurrence IDs
@@ -500,14 +508,21 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemp
     return evaluateParts(*compileMarkup(markup, expressions), lookup);
 }
 
+} // namespace
+
+PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const execution::Markup& source,
+    const std::function<QVariant(const execution::Expr&, int)>& lookup) {
+    return evaluateOccurrencesImpl(source, lookup);
+}
+
 PrintTemplate PrintTemplateCompiler::parseRuntimeMarkup(const QString& text) {
     // 同一 compileMarkup 词法；表达式集为空 -> fragments() 把全文当字面量，
     // 属性值（src/width/value/title…）也全部是纯文本（对齐 C# 打印期解析，
     // 该路径没有可再求值的东西）。实体（& 等）在此按 decode() 还原 ——
     // 字符串值保留实体拼写（print_template.h 的约定），正好对上。
-    const auto compiled = compileMarkup(text, {});
+    const auto compiled = compileMarkup<execution::Expr>(text, {});
     return evaluateOccurrences(*compiled,
-                               [](const ExpressionNode&, int) { return QVariant(); });
+                               [](const execution::Expr&, int) { return QVariant(); });
 }
 
 bool PrintTemplateCompiler::coversText(const PrintTemplate& markup, const QString& text) {

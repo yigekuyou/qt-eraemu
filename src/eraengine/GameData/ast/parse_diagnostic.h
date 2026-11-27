@@ -196,7 +196,7 @@ struct LogicalLine;
     const QString& message, const ScriptPosition& position, const QString& source = {},
     int length = 0, DiagEffect effect = DiagEffect::ReportOnly);
 [[nodiscard]] ScriptDiagnostic makeRuntimeDiagnostic(DiagSeverity severity, const QString& code,
-    const QString& message, const LogicalLine* source = nullptr);
+    const QString& message, const ScriptPosition* position = nullptr, const QString& source = {});
 
 // Returns an empty string for a valid count. A negative maximum is unbounded.
 [[nodiscard]] QString argumentCountError(const QString& name, qsizetype count,

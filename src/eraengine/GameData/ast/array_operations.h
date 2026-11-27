@@ -1,7 +1,7 @@
 #ifndef ERAENGINE_ARRAY_OPERATIONS_H
 #define ERAENGINE_ARRAY_OPERATIONS_H
 
-#include "expression_ast.h"
+#include "GameProc/expression_ir.h"
 #include "print_template.h"
 #include <algorithm>
 #include <functional>
@@ -10,18 +10,18 @@
 // Array identities retain their binding; only element indices change. Never mutate
 // the cached variable reference returned by runtimeVariableReference.
 namespace eraarray {
-inline VariableNode element(const VariableNode& array, const QList<int>& indices) {
-    VariableNode result(array);
-    QList<QSharedPointer<ExpressionNode>> terms;
+inline execution::Variable element(const execution::Variable& array, const QList<int>& indices) {
+    execution::Variable result(array);
+    QList<execution::ExprPtr> terms;
     for (int index : indices)
-        terms.append(QSharedPointer<LiteralNode>::create(qint64(index)));
+        terms.append(QSharedPointer<execution::Literal>::create(qint64(index)));
     result.setIndices(std::move(terms));
     return result;
 }
-using Read = std::function<QVariant(const VariableNode&)>;
-using Write = std::function<void(const VariableNode&, const QVariant&)>;
+using Read = std::function<QVariant(const execution::Variable&)>;
+using Write = std::function<void(const execution::Variable&, const QVariant&)>;
 
-inline void requireArray(const VariableNode& var, bool oneDimensional = false) {
+inline void requireArray(const execution::Variable& var, bool oneDimensional = false) {
     if (var.readOnly || var.characterData || var.lengths.isEmpty()
         || var.lengths.size() > 3 || (oneDimensional && var.lengths.size() != 1))
         throw std::runtime_error("需要可写非角色数组变量（基准须为一维数组）");
@@ -29,7 +29,7 @@ inline void requireArray(const VariableNode& var, bool oneDimensional = false) {
 
 // C# ArrayMultiSort{Ex}Method, Creator.Method.cs:380 / 4103.
 // EX only writes the explicitly named targets; the base is not implicit.
-inline qint64 multiSort(const VariableNode& base, const QList<VariableNode>& targets,
+inline qint64 multiSort(const execution::Variable& base, const QList<execution::Variable>& targets,
                         bool ascending, qint64 fixedLength, bool extended,
                         const Read& read, const Write& write) {
     requireArray(base, true);
@@ -58,7 +58,7 @@ inline qint64 multiSort(const VariableNode& base, const QList<VariableNode>& tar
         return ascending ? keys[a].toLongLong() < keys[b].toLongLong()
                          : keys[a].toLongLong() > keys[b].toLongLong();
     });
-    for (const VariableNode& target : targets) {
+    for (const execution::Variable& target : targets) {
         requireArray(target);
         if (target.lengths.first() < order.size()) return 0;
         const int rows = order.size();

@@ -46,20 +46,20 @@
 namespace emuera::extension { struct Call; struct ImageLayer; struct Runtime; }
 
 class AudioPipelinePool;
-class ExpressionNode;
+namespace execution { class Expr; }
 class VariableStorage;
 
 struct ExtensionContext {
     // ---- 值访问（扩展写 RESULT/RESULTS、读存档目录、求值语句实参）--------
     VariableStorage* storage = nullptr;
     std::function<QString()> savDirectory;                        // 存档目录（惰性 provider）
-    std::function<QVariant(const ExpressionNode*)> evaluateNode;   // 语句形实参求值
+    std::function<QVariant(const execution::Expr*)> evaluateNode;   // 语句形实参求值
     std::function<QVariant(const QString&, QString&)> evaluateExpression; // 动态表达式求值
     std::function<int()> variadicArgumentCount;                   // 当前函数的 VARIADIC 实参数量
 
-    std::function<QVariant(const ExpressionNode*)> evaluateDeferredNode;
+    std::function<QVariant(const execution::Expr*)> evaluateDeferredNode;
     std::function<std::optional<QVariant>(const QString&, OperandType,
-                                          const QList<const ExpressionNode*>&)> invokeUserMethod;
+                                          const QList<const execution::Expr*>&)> invokeUserMethod;
 
     // ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
     std::function<int(const QString&, bool)> functionExists;
@@ -77,11 +77,11 @@ struct ExtensionContext {
     std::function<QString()> consoleFontName;
 
     // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
-    std::function<QSharedPointer<ExpressionNode>(const QString&)> parseVariableReference;
+    std::function<QSharedPointer<execution::Expr>(const QString&)> parseVariableReference;
     std::function<int(const QString&)> variableFlags;
     std::function<bool(const QString&)> canParseExpression;
     std::function<OperandType(const QString&)> variableType;
-    std::function<bool(const ExpressionNode&, const QVariant&)> assignVariable;
+    std::function<bool(const execution::Expr&, const QVariant&)> assignVariable;
 
     // ---- 宿主（控制台文本框 / 流程状态 / GameBase / 配置）----------------
     std::function<QString()> textboxText;                          // GETTEXTBOX
@@ -123,7 +123,7 @@ struct ExtensionContext {
         std::function<void(std::optional<qint64>)> clearImageLayers;
         std::function<bool(qint64)> hasImageLayer;
         std::function<qint64(qint64)> lineY;
-        std::function<QList<float>(const ExpressionNode&)> readColorMatrix;
+        std::function<QList<float>(const execution::Expr&)> readColorMatrix;
     } rendering;
 
     // ---- SQL provider -----------------------------------------------------

@@ -43,7 +43,7 @@ struct UserFunctionDecl;
 //
 // 控制模型（信号与槽，由系统状态控制器主导）：
 //   * ProcessState（程序状态控制器）发出 continueExecution() 信号；
-//   * ScriptRunner::onContinueExecution() 槽被触发，沿 IR 的边执行 AST 指令载荷；
+//   * ScriptRunner::onContinueExecution() 槽被触发，按 PC 执行 IR 指令与操作数；
 //   * 每一步执行后查询中心执行状态 ProcessState::ExecState（Continue/WaitInput/…）；
 //     非 Continue 时挂起并发出 suspended()/inputRequested()/finished()；
 //   * 用户输入由控制器投递：ProcessState::requestResume() → continueExecution() 再次触发；
@@ -89,7 +89,9 @@ public:
         bool invalidForInspection = false;
     };
     // Shared by single-command probes and every line of diagnostic calls.
+    DiagnosticRestriction diagnosticExecutionRestriction(const execution::Instruction& line) const;
     DiagnosticRestriction diagnosticExecutionRestriction(const LogicalLine& line) const;
+    QString diagnosticCommandRestriction(const execution::Instruction& line) const;
     QString diagnosticCommandRestriction(const LogicalLine& line) const;
     bool executeDiagnosticCommand(const LogicalLine& line);
 
@@ -107,7 +109,7 @@ public:
     // 用户函数回调（表达式 `NAME(args)`），由 ExpressionEvaluator 使用。
     // argNodes 与 args 一一对应（省略实参为 nullptr），供 REF 形参识别实参变量。
     bool invokeUserFunction(const QString& name, const QList<QVariant>& args,
-                            const QList<const ExpressionNode*>& argNodes, QVariant& out);
+                            const QList<const execution::Expr*>& argNodes, QVariant& out);
 
     // 设置表达式求值器（用于挂用户函数回调 + 条件求值）
     void setExpressionEvaluator(ExpressionEvaluator* evaluator);
@@ -168,7 +170,7 @@ private:
         int    endLine   = -1;   // LOOP / NEXT / WEND 行
         int depth = 0;
         QString script;
-        Operand counter;
+        execution::Argument counter;
         qint64 value = 0;        // FOR 当前值
         qint64 end = 0;          // FOR 终值
         qint64 step = 1;         // FOR 步长
@@ -177,16 +179,16 @@ private:
     };
     void applyLoopPolicy(LoopFrame&, const execution::LoopPolicy*) const;
     bool enterLoopBody(LoopFrame&);
-    bool allowJump(const LogicalLine& source, int target);
+    bool allowJump(const execution::Instruction& source, int target);
 
     // 执行一步（取 PC 处的一行）；返回 false 表示已挂起/结束/出错
     bool stepOnce();
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
-    void reportError(const QString& message, const LogicalLine* source = nullptr,
+    void reportError(const QString& message, const execution::Instruction* source = nullptr,
                      const QString& code = QLatin1String(DiagCode::kExecution));
     void reportExpressionSurplus(const QString& message);
-    void reportUserCallSurplus(const QString& message, const LogicalLine* source);
+    void reportUserCallSurplus(const QString& message, const execution::Instruction* source);
     void reportEvaluationError(const QString& expression, const QString& message);
     void unwindCallContexts();
     bool restoreLastCallContext();
@@ -220,14 +222,14 @@ private:
     EventChainCall m_eventChain;
 
     // 执行一行；返回中心执行状态（Continue 表示可继续）
-    ExecState executeLine(const LogicalLine& line, const ScriptData* scriptData);
+    ExecState executeLine(const execution::Instruction& line, const execution::SsaIr* ir);
 
     // 循环帧辅助
     LoopFrame* topLoop(LoopFrame::Kind kind);
 
     // 表达式求值（优先缓存 AST）
-    bool evalInt(const QSharedPointer<ExpressionNode>& ast, const QString& raw, qint64& out);
-    bool evalCondition(const ScriptData&, int pc, bool& out);
+    bool evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out);
+    bool evalCondition(const execution::SsaIr&, int pc, bool& out);
 
     // 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
     // 统一实现。
@@ -235,11 +237,11 @@ private:
     //   isTry : 找不到函数不报错（TRY…）
     //   isJump: JUMP/TRYJUMP/TRYJUMPLIST —— 不产生新的返回地址（继承当前帧）
     //   returnLine >= 0：以该行为返回地址压帧（TRYCALLLIST 用 ENDFUNC 之后）
-    ExecState doCallLine(const LogicalLine& line, bool isForm, bool isTry,
+    ExecState doCallLine(const execution::Instruction& line, bool isForm, bool isTry,
                          bool isJump = false, int returnLine = -1);
     // TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST：依次尝试体内 FUNC 条目（对齐 C#
     // doFlowControlFunction）；全部失败 -> 跳到配对 ENDFUNC 之后。
-    ExecState doTryListLine(const LogicalLine& line, const ScriptData& scriptData);
+    ExecState doTryListLine(const execution::Instruction& line, const execution::SsaIr& ir);
     // 在当前函数段内找 $ 标签（对齐 C# LabelDictionary.GetLabelDollar：
     // $ 标签只在本函数作用域内有效），返回行号；找不到返回 -1。
     // 一次索引查表（EraParseTable::firstGotoLabelPosition）：段身份由当前位置
@@ -247,7 +249,7 @@ private:
     // 运行期不扫行、不解析、不逐行比较。同一脚本里不同函数的同名 $ 标签
     // （eraTW COMMON.ERB 有 4 个 $INPUT_LOOP）互不干扰。
     [[nodiscard]] int findGotoLabelInFunction(const QString& label) const;
-    ExecState doGotoLine(const LogicalLine& line, const ScriptData* scriptData,
+    ExecState doGotoLine(const execution::Instruction& line, const execution::SsaIr* ir,
                          bool isForm, bool isTry);
     // 标签/函数
     int  labelLine(const QString& label) const;
@@ -258,12 +260,12 @@ private:
     // snapshots：与 callArgs 对齐的「调用者上下文已求值」运输值（可空）。
     // 只由 doCallLine 传入；装载后的 AST 操作数不带值（见 Operand 的说明）。
     void bindArguments(const UserFunctionDecl* info, eravar::ScopeId bindScope,
-                       const QList<Operand>& callArgs,
+                       const QList<execution::Argument>& callArgs,
                        const QHash<QString, QString>& references = {},
                        const QList<QVariant>* snapshots = nullptr);
     // FOR/NEXT 的循环变量写入：LOCAL/ARG 写局部槽（脚本读法一致），其余写系统/全局
     void writeLoopCounter(const QString& name, qint64 value);
-    void writeLoopCounter(const Operand& counter, qint64 value);
+    void writeLoopCounter(const execution::Argument& counter, qint64 value);
 
     // 整型变量统一读写（LOCAL/ARG -> 局部槽；系统变量 -> 系统槽；角色数据变量 ->
     // 角色存储；其余 -> 全局）。QList<int> 重载保留全部下标（角色变量需要）。
@@ -271,18 +273,18 @@ private:
     [[nodiscard]] qint64 readIntVar(const QString& name, const QList<int>& indices) const;
     void writeIntVar(const QString& name, const QList<int>& indices, qint64 value);
     // 装载期分词的访问描述符版本（FOR/NEXT 计数器路径；Dynamic 回退按名解析）
-    [[nodiscard]] qint64 readIntVarAccess(const VariableNode& node, const QList<int>& indices) const;
-    void writeIntVarAccess(const VariableNode& node, const QList<int>& indices, qint64 value);
+    [[nodiscard]] qint64 readIntVarAccess(const execution::Variable& node, const QList<int>& indices) const;
+    void writeIntVarAccess(const execution::Variable& node, const QList<int>& indices, qint64 value);
     // SELECTCASE 的 CASE 匹配：支持 `v1, v2` / `IS >= n` / `a TO b`
-    [[nodiscard]] bool caseMatches(const LogicalLine& caseLine, bool valueIsStr,
+    [[nodiscard]] bool caseMatches(const execution::Instruction& caseLine, bool valueIsStr,
                                    const QString& valueStr, qint64 valueInt);
     void writeIntVar(const QString& name, int index, qint64 value);
     // 从实参取「变量名 + 下标」（SWAP 用；下标可为表达式）
     // 非 const：要复用 getEvaluator() 的注入求值器 —— 旧实现在这里构造临时
     // ExpressionEvaluator（QObject），FOR/NEXT 每次循环迭代 2 次（NEXT +
     // writeLoopCounter）= 6000 次循环 1.2 万个 QObject，纯浪费。
-    bool extractVarRef(const Operand& op, QString& name, int& index);
-    bool extractVarRef(const Operand& op, QString& name, QList<int>& indices);
+    bool extractVarRef(const execution::Argument& op, QString& name, int& index);
+    bool extractVarRef(const execution::Argument& op, QString& name, QList<int>& indices);
 
     EraParseTable*   m_table;
     ExecutionEngine* m_engine;
@@ -305,7 +307,7 @@ private:
     quint64 m_errorEpoch = 0;
     QList<ScriptDiagnostic>* m_probeDiagnostics = nullptr;
     QSet<QPair<QString, QString>> m_reportedSurplus;
-    const LogicalLine* m_activeLine = nullptr;
+    const execution::Instruction* m_activeLine = nullptr;
     QStringList* m_diagnosticErrors = nullptr;
     SystemStateMachine*  m_machine = nullptr;
     std::function<bool(bool integersOnly)> m_buttonAvailable;

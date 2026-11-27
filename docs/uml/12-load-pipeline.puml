@@ -92,7 +92,11 @@ note right of Analysis
 end note
 Analysis -> IR : lower optimized terminators
 Analysis -> Analysis : optional global localization
-Analysis -> IR : lower executable values from the final AST
+Analysis -> IR : lower instructions and expressions from the final AST
+note right of IR
+  The executable owns its operands, including FORM holes and
+  deferred call arguments. Source row IDs stay stable across lowering.
+end note
 Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
 note right of Analysis
   Build each SSA segment CFG from the sparse terminators. Use it for loop

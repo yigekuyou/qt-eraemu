@@ -26,11 +26,11 @@
 #include <utility>
 
 #include "ast/function_types.h"   // isBuiltinFunction（核心名 fail-fast）
-#include "ast/logical_line.h"     // LogicalLine / Operand
+#include "instruction_ir.h"     // LogicalLine / Operand
 
 #include "extension_ast_adapter.h"
 
-class ExpressionNode;
+namespace execution { class Expr; }
 
 // ---------------------------------------------------------------------------
 // ExtensionRegistry —— 扩展**函数表**（只做名字 / 签名 / 实现）
@@ -59,12 +59,12 @@ class ExtensionRegistry {
 public:
     // 语句型扩展函数：命中即执行，返回 true 表示已处理（否则调用方落通用路径）
     using StatementFn =
-        std::function<bool(const LogicalLine& line, const QList<Operand>& args)>;
+        std::function<bool(const execution::Instruction& line, const QList<execution::Argument>& args)>;
 
     // 式中（表达式内）扩展函数：实参已由求值器求值（省略实参为无效 QVariant，
     // argNodes 与之一一对应）；返回 true 表示已处理（out = 返回值）。
     using ExprFn = std::function<bool(const QList<QVariant>& args,
-                                      const QList<const ExpressionNode*>& argNodes,
+                                      const QList<const execution::Expr*>& argNodes,
                                       QVariant& out)>;
 
     // 声明注入通道（唯一副作用出口；Registry 自己不碰 AstBuilder）

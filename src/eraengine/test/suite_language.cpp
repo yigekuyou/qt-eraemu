@@ -5039,7 +5039,7 @@ int run_print_template(int argc, char** argv) {
 
     const auto printHtmlFixture = [&](const QString& text) {
         const auto compiled = PrintTemplateCompiler::compile(QSharedPointer<LiteralNode>::create(text));
-        console.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*compiled, [](const ExpressionNode&, int) { return QVariant(QString()); }));
+        console.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*compiled), [](const execution::Expr&, int) { return QVariant(QString()); }));
     };
     // FL3.8 WindowDrawer overlays a background, border and content on one row.
     console.clearAll();
@@ -5637,7 +5637,7 @@ int run_print_template(int argc, char** argv) {
         auto tagAst = compile(QStringLiteral("STRFORM(\"<div %LOCALS% border='1px'>x</div>\")"));
         const auto compiled = PrintTemplateCompiler::compile(tagAst);
         if (compiled) {
-            result = PrintTemplateCompiler::evaluateOccurrences(*compiled, [](const ExpressionNode&, int) {
+            result = PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*compiled), [](const execution::Expr&, int) {
                 return QVariant(QStringLiteral("rect = '600, 0, 60px, 60px'"));
             });
         }
@@ -5675,8 +5675,8 @@ int run_print_template(int argc, char** argv) {
                                      QStringLiteral("3px,25,5px"), QStringLiteral("3px,25,5px,50")}) {
             if (!compiled) break;
             const QString attrs = QStringLiteral("padding='%1' margin='%1' radius='%1'").arg(sides);
-            const auto dynamic = PrintTemplateCompiler::evaluateOccurrences(*compiled,
-                [&attrs](const ExpressionNode&, int) { return QVariant(attrs); });
+            const auto dynamic = PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*compiled),
+                [&attrs](const execution::Expr&, int) { return QVariant(attrs); });
             const auto literal = PrintTemplateCompiler::parseRuntimeMarkup(
                 QStringLiteral("<div %1 border='1px'>x</div>").arg(attrs));
             const bool hasDiv = !dynamic.parts.isEmpty() && !literal.parts.isEmpty()
@@ -5699,8 +5699,8 @@ int run_print_template(int argc, char** argv) {
                 compile(QStringLiteral("STRFORM(\"<div %LOCALS%>x</div>\")")));
             check(bool(paddedTemplate), "dynamic padded div compiles");
             if (paddedTemplate)
-                paddedConsole.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*paddedTemplate,
-                    [](const ExpressionNode&, int) {
+                paddedConsole.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*paddedTemplate),
+                    [](const execution::Expr&, int) {
                         return QVariant(QStringLiteral(
                             "rect='10px,20px,100px,80px' padding='3px,4px,5px,6px'"));
                     }));
@@ -5726,7 +5726,7 @@ int run_print_template(int argc, char** argv) {
         auto lockedAst = compile(QStringLiteral("STRFORM(\"<div %LOCALS%></div>\")"));
         const auto lockedCompiled = PrintTemplateCompiler::compile(lockedAst);
         if (lockedCompiled) {
-            const auto locked = PrintTemplateCompiler::evaluateOccurrences(*lockedCompiled, [](const ExpressionNode&, int) {
+            const auto locked = PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*lockedCompiled), [](const execution::Expr&, int) {
                 return QVariant(QStringLiteral("rect = '1, 0, 9px, 9px' nonsense = 'x'"));
             });
             for (const auto& part : locked.parts)

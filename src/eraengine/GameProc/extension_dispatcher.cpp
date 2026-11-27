@@ -35,7 +35,7 @@
 // 式中函数求值入口
 // ---------------------------------------------------------------------------
 bool ExtensionDispatcher::runExpression(const QString& name, const QList<QVariant>& args,
-                                        const QList<const ExpressionNode*>& argNodes,
+                                        const QList<const execution::Expr*>& argNodes,
                                         QVariant& out)
 {
     const ExtensionRegistry::ExprFn* fn = m_registry.findExpression(name.toUpper());
@@ -46,7 +46,7 @@ bool ExtensionDispatcher::runExpression(const QString& name, const QList<QVarian
 // ---------------------------------------------------------------------------
 // 语句分派
 // ---------------------------------------------------------------------------
-bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLine& line)
+bool ExtensionDispatcher::runStatement(const QString& upperName, const execution::Instruction& line)
 {
     // ① 真实现：命中即执行。语句扩展绕过 ExpressionEvaluator，
     // 因此这里必须覆盖“求值前”和“实现调用”两段异常边界，
@@ -93,9 +93,9 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
 
     try {
         const auto* spec = findExtensionFunction(upperName.toStdString());
-        if (line.isFunctionCall && line.arguments.size() == 1 && line.arguments.first().ast
-            && line.arguments.first().ast->kind() == NodeKind::Function) {
-            const auto& call = static_cast<const FunctionNode&>(*line.arguments.first().ast);
+        if (line.isFunctionCall && line.arguments.size() == 1 && line.arguments.first().value
+            && line.arguments.first().value->kind() == NodeKind::Function) {
+            const auto& call = static_cast<const execution::Call&>(*line.arguments.first().value);
             if (!call.arityError().isEmpty())
                 throw std::runtime_error(call.arityError().toStdString());
             const QVariant value = m_context.evaluateNode
@@ -118,8 +118,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
         }
 
         QList<QVariant> args;
-        QList<const ExpressionNode*> nodes;
-        const auto operands = extensionStatementArguments(line, true);
+        QList<const execution::Expr*> nodes;
+        const auto operands = execution::statementArguments(line.arguments);
         args.reserve(operands.size());
         nodes.reserve(operands.size());
         for (qsizetype i = 0; i < operands.size(); ++i) {

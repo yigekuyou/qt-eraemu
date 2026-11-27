@@ -316,17 +316,17 @@ namespace {
 // **必须返回共享指针**：运行期解析出来的节点不属于任何已装载的行，调用方是它
 // 唯一的所有者 —— 返回裸指针会在函数返回时把节点释放掉，随后求值就是对已析构
 // 对象做虚调用（实测 "pure virtual method called" 崩溃，见 FL3.8 的 GETVAR）。
-QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionContext& sv,
+QSharedPointer<execution::Expr> resolveVariableReference(const ExtensionContext& sv,
                                                         const QString& name) {
     if (!sv.parseVariableReference) {
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETVAR/SETVAR 缺少变量名解析服务").toStdString());
     }
-    const QSharedPointer<ExpressionNode> node = sv.parseVariableReference(name);
+    const QSharedPointer<execution::Expr> node = sv.parseVariableReference(name);
     if (!node || node->kind() != NodeKind::Variable) {
         // C# CodeEE(trerror.IsNotVar)：`"{0}"が変数ではありません`
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
     }
-    const QString variableName = static_cast<const VariableNode&>(*node).name();
+    const QString variableName = static_cast<const execution::Variable&>(*node).name();
     if (sv.variableFlags && sv.variableFlags(variableName) == 0) {
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "未声明的变量名\"%1\"")
                                      .arg(variableName).toStdString());
@@ -346,8 +346,8 @@ int variableFlagsOf(const ExtensionContext& sv, const QString& name) {
 }
 
 // Built-in array shapes live in VariableConfig rather than the user declaration AST.
-VariableNode shapedArray(const ExtensionContext& ctx, const VariableNode& var) {
-    VariableNode result(var);
+execution::Variable shapedArray(const ExtensionContext& ctx, const execution::Variable& var) {
+    execution::Variable result(var);
     if (result.lengths.isEmpty() && ctx.storage)
         result.lengths = ctx.storage->arrayLengthsInCurrentFrame(var.name());
     return result;
@@ -360,7 +360,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     const ExtensionContext& ctx = context;
 
     ext.regCompoundExpr({"VAR", "EXIST", ""}, OperandType::Int, 1, 2,
-        [&ctx](const QList<QVariant>& args, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& args, const QList<const execution::Expr*>&, QVariant& out) {
             const QString text = stringText(args.at(0));
             if (args.value(1).toLongLong() != 0) {
                 out = QVariant::fromValue<qint64>(ctx.canParseExpression && ctx.canParseExpression(text));
@@ -379,11 +379,11 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // 读值走 evaluateNode（求值器的变量读取路径已覆盖常数表、系统变量、
     // 角色变量、私有变量、形参别名）——「名字文本 -> 值」只剩解析与类型检查两件事。
     ext.regCompoundExpr({"VAR", "GET", ""}, OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
+            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
+            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
             if (flags >= 0 && (flags & 1) == 0) {
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是整数型变量").arg(name).toStdString());
             }
@@ -393,11 +393,11 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regCompoundExpr({"VAR", "GET", "S"}, OperandType::Str, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
+            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
+            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
             if (flags >= 0 && (flags & 2) == 0) {
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是字符串型变量").arg(name).toStdString());
             }
@@ -412,11 +412,11 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     //     整数变量被赋字符串   -> IsNotStr（「…が文字列型ではありません」）
     //   这里如实照搬（见 test/data/functions/SETVAR.md 的备注）。
     ext.regCompoundExpr({"VAR", "SET", ""}, OperandType::Int, 2, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
+            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
+            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
             if (flags >= 0 && (flags == 0 || (flags & 4) != 0)) {
                 // 不存在 / 常量：C# 对两者都走 IsNotVar（`Identifier == null || IsConst`）
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
@@ -439,9 +439,9 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 
     // Creator.Method.cs:552: preserve the reference's asymmetric 2D/3D loops.
     ext.regExpr(QStringLiteral("VARSETEX"), OperandType::Int, 2, 5,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const auto ref = resolveVariableReference(ctx, stringText(a[0]));
-            const auto var = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
+            const auto var = shapedArray(ctx, static_cast<const execution::Variable&>(*ref));
             if (var.readOnly || variableFlagsOf(ctx, var.name()) == 0)
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 目标不是可写变量").toStdString());
             if (var.isString() != isStringValue(a[1]))
@@ -490,20 +490,20 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 
     // Creator.Method.cs:380: resolve every target name before applying the permutation.
     ext.regExpr(emuera::extension::CompoundHead{"MSORT", "ARRAY", "EX"}.spelling(), OperandType::Int, 2, 4,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
             const qint64 length = a.size() < 4 ? -1 : a[3].toLongLong();
             if (length == 0) { out = QVariant::fromValue<qint64>(0); return true; }
-            QSharedPointer<ExpressionNode> owned;
+            QSharedPointer<execution::Expr> owned;
             const auto* base = nodes.value(0) && nodes[0]->kind() == NodeKind::Variable
-                ? static_cast<const VariableNode*>(nodes[0]) : nullptr;
+                ? static_cast<const execution::Variable*>(nodes[0]) : nullptr;
             if (!base) {
                 owned = resolveVariableReference(ctx, stringText(a[0]));
-                base = static_cast<const VariableNode*>(owned.data());
+                base = static_cast<const execution::Variable*>(owned.data());
             }
             const auto shapedBase = shapedArray(ctx, *base);
             base = &shapedBase;
             const auto* names = nodes.value(1) && nodes[1]->kind() == NodeKind::Variable
-                ? static_cast<const VariableNode*>(nodes[1]) : nullptr;
+                ? static_cast<const execution::Variable*>(nodes[1]) : nullptr;
             if (!names || !names->isString())
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORTEX 第二参数需要字符串一维数组").toStdString());
             const auto shapedNames = shapedArray(ctx, *names);
@@ -521,20 +521,20 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                     }
                 }
             }
-            QList<VariableNode> targets;
+            QList<execution::Variable> targets;
             for (int i = 0; i < names->lengths.first(); ++i) {
                 const auto item = eraarray::element(*names, {i});
                 const QString name = stringText(ctx.evaluateNode(&item));
                 if (name.isEmpty()) break;
                 const auto ref = resolveVariableReference(ctx, name);
-                const auto target = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
+                const auto target = shapedArray(ctx, static_cast<const execution::Variable&>(*ref));
                 eraarray::requireArray(target);
                 targets.append(target);
             }
             out = QVariant::fromValue<qint64>(eraarray::multiSort(*base, targets,
                 a.size() < 3 || !a[2].isValid() || a[2].toLongLong() != 0, length, true,
-                [&](const VariableNode& var) { return ctx.evaluateNode(&var); },
-                [&](const VariableNode& var, const QVariant& value) {
+                [&](const execution::Variable& var) { return ctx.evaluateNode(&var); },
+                [&](const execution::Variable& var, const QVariant& value) {
                     if (!ctx.assignVariable || !ctx.assignVariable(var, value))
                         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORTEX 无法写入数组").toStdString());
                 }));
@@ -545,12 +545,12 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // 形式 1：REGEXPMATCH(str, pattern{, int 输出到 RESULTS})      —— 2~3 参
     // 形式 2：REGEXPMATCH(str, pattern, int 分组数变量, str 数组)  —— 恰好 4 参
     ext.regCompoundExpr({"MATCH", "REGEXP", ""}, OperandType::Int, 2, 4,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            const VariableNode* groupOutput = nullptr;
-            const VariableNode* arrayOutput = nullptr;
+        [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
+            const execution::Variable* groupOutput = nullptr;
+            const execution::Variable* arrayOutput = nullptr;
             if (a.size() == 4) {
-                groupOutput = nodes.size() >= 3 ? dynamic_cast<const VariableNode*>(nodes[2]) : nullptr;
-                arrayOutput = nodes.size() >= 4 ? dynamic_cast<const VariableNode*>(nodes[3]) : nullptr;
+                groupOutput = nodes.size() >= 3 ? dynamic_cast<const execution::Variable*>(nodes[2]) : nullptr;
+                arrayOutput = nodes.size() >= 4 ? dynamic_cast<const execution::Variable*>(nodes[3]) : nullptr;
                 // Normal script calls validate these references after declaration binding.
                 if (!groupOutput || groupOutput->readOnly || groupOutput->valueType() != OperandType::Int)
                     throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "REGEXPMATCH 第 3 个实参必须是变量（可写整数）").toStdString());

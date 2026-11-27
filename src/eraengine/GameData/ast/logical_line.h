@@ -244,26 +244,29 @@ struct PrintTemplate {
 };
 
 // Only load-time templates own interpolation ASTs. Runtime print data above is pure data.
-struct CompiledPrintTemplatePart : PrintTemplatePart {
-    QSharedPointer<ExpressionNode> expression;
+template<class Expression>
+struct MarkupPart : PrintTemplatePart {
+    QSharedPointer<Expression> expression;
     int occurrenceId = -1;
-    QHash<QString, QSharedPointer<ExpressionNode>> attributes;
+    QHash<QString, QSharedPointer<Expression>> attributes;
     QStringList attributeOrder;
     // `<div %RECT% …>`：标签内部有插值时**不在装载期定标签**。装载期只锁定标签名
     // 与它接受的属性集合，值到手后由运行期抽取组装成完整标签再分词一次。
     // `<` `>` 之外的插值不登记在这里（正文插值不重分词）。
-    QList<QSharedPointer<ExpressionNode>> tagHoles;
+    QList<QSharedPointer<Expression>> tagHoles;
     QList<int> tagHoleIds;
     QStringList tagAllowed;
 };
-struct CompiledPrintTemplate {
-    QList<CompiledPrintTemplatePart> parts;
-    QList<StrFormPart> rawParts;
+template<class Expression>
+struct MarkupProgram {
+    QList<MarkupPart<Expression>> parts;
+    QList<FormPart<Expression>> rawParts;
     int alignment = 0;
     bool noWrap = false;
     QStringList problems;   // 见 PrintTemplate::problems
 };
 
+using CompiledPrintTemplatePart = MarkupPart<ExpressionNode>;
 // ---------------------------------------------------------------------------
 // SELECTCASE 的 CASE 臂（perf 缓存）
 //
@@ -493,5 +496,8 @@ private:
 };
 
 Q_DECLARE_METATYPE(LogicalLine)
+
+[[nodiscard]] QList<QSharedPointer<ExpressionNode>> extensionStatementArguments(
+    const QList<Operand>& operands, bool requireAst = false);
 
 #endif // AST_LOGICAL_LINE_H

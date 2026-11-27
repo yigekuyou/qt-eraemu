@@ -62,7 +62,7 @@ static void testSkGraphics() {
     engine.setExpressionEvaluator(&evaluator);
     evaluator.setExtensionFunctionInvoker(
         [&](const QString& name, const QList<QVariant>& args,
-            const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            const QList<const execution::Expr*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     QStringList errors;

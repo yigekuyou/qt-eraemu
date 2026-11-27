@@ -179,48 +179,56 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
         ir.m_exitByLine[pc] = static_cast<int>(ir.m_exits.size());
         ir.m_exits.append(exit);
     }
+    if (!specialize) ir.lowerInstructions(script);
     return ir;
 }
+
+void SsaIr::lowerInstructions(const ScriptData& script) {
+    Q_ASSERT(m_instructions.isEmpty());
+    m_instructions.reserve(script.lines.size());
+    for (const auto& line : script.lines) m_instructions.append(Instruction::lower(line));
+}
+
 namespace {
 
-// Host expressions keep their existing evaluation and side effects. Lower
-// only operations whose typed semantics are shared with the AST evaluator.
-bool executableBinary(const ExpressionNode& node) {
+// Specialize integer arithmetic and selection. Other operations execute
+// through the same value IR used by ordinary instructions.
+bool executableBinary(const execution::Expr& node) {
     if (node.markupTemplate || !node.isInteger() || node.kind() != NodeKind::BinaryOp) return false;
-    const auto& binary = static_cast<const BinaryOpNode&>(node);
+    const auto& binary = static_cast<const execution::Binary&>(node);
     return binary.left()->isInteger() && binary.right()->isInteger();
 }
 
-bool executableSelect(const ExpressionNode& node) {
+bool executableSelect(const execution::Expr& node) {
     if (node.markupTemplate || !node.isInteger() || node.kind() != NodeKind::If) return false;
-    const auto& branch = static_cast<const IfNode&>(node);
+    const auto& branch = static_cast<const execution::Select&>(node);
     return branch.condition()->isInteger() && branch.thenExpr()->isInteger() && branch.elseExpr()->isInteger();
 }
 
-const ExpressionNode* executableRoot(const LogicalLine& line) {
+ExprPtr executableRoot(const Instruction& line) {
     switch (line.runnerInstruction) {
     case Op::If: case Op::ElseIf: case Op::SelectCase: case Op::SIF:
     case Op::WHILE: case Op::LOOP:
-        return line.conditionValidated ? line.condition.data() : nullptr;
+        return line.conditionValidated ? line.condition : ExprPtr{};
     default:
         break;
     }
-    if (line.assignOperator != u"=" || line.arguments.size() != 2 || line.assignmentAsts.size() > 1)
+    if (line.assignOperator != u"=" || line.arguments.size() != 2 || line.assignmentValues.size() > 1)
         return nullptr;
-    const auto& lhs = line.arguments.at(0).ast;
+    const auto& lhs = line.arguments.at(0).value;
     if (!lhs || !lhs->isInteger()) return nullptr;
-    return line.assignmentAsts.isEmpty() ? line.arguments.at(1).ast.data() : line.assignmentAsts.first().data();
+    return line.assignmentValues.isEmpty() ? line.arguments.at(1).value : line.assignmentValues.first();
 }
 
 } // namespace
 
-void SsaIr::lowerExecutableValues(const ScriptData& script) {
+void SsaIr::lowerExecutableValues() {
     Q_ASSERT(m_expressions.size() == 0);
-    const int end = int(script.lines.size());
+    const int end = int(m_instructions.size());
     for (int pc = 0; pc < end; ++pc) {
-        const auto& line = script.lines.at(pc);
+        const auto& line = m_instructions.at(pc);
         if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution) continue;
-        const auto* root = executableRoot(line);
+        const auto root = executableRoot(line);
         if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
         if (m_exitByLine.isEmpty()) m_exitByLine.fill(-1, end);
         int& index = m_exitByLine[pc];
@@ -228,32 +236,34 @@ void SsaIr::lowerExecutableValues(const ScriptData& script) {
             index = int(m_exits.size());
             m_exits.append(Exit{});
         }
-        m_exits[index].expression = lowerExpression(pc, *root);
+        m_exits[index].expression = lowerExpression(pc, root);
     }
 }
 
-SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExpressionNode& node) {
+SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExprPtr& expression) {
     using Op = Values::Op;
-    if (const auto* constant = literal(&node); constant && constant->isInteger())
+    const auto& node = *expression;
+    if (const auto* constant = !node.markupTemplate && node.kind() == NodeKind::Literal
+            ? static_cast<const Literal*>(&node) : nullptr; constant && constant->isInteger())
         return m_expressions.addLiteral(pc, OperandType::Int, QVariant::fromValue(constant->intValue()));
     if (executableBinary(node)) {
-        const auto& binary = static_cast<const BinaryOpNode&>(node);
-        const Values::Id inputs[]{lowerExpression(pc, *binary.left()), lowerExpression(pc, *binary.right())};
+        const auto& binary = static_cast<const execution::Binary&>(node);
+        const Values::Id inputs[]{lowerExpression(pc, binary.left()), lowerExpression(pc, binary.right())};
         return m_expressions.add({Op::Binary, OperandType::Int, binary.op().type(), pc}, inputs);
     }
     if (executableSelect(node)) {
-        const auto& branch = static_cast<const IfNode&>(node);
-        const Values::Id inputs[]{lowerExpression(pc, *branch.condition()), lowerExpression(pc, *branch.thenExpr()),
-                                  lowerExpression(pc, *branch.elseExpr())};
+        const auto& branch = static_cast<const execution::Select&>(node);
+        const Values::Id inputs[]{lowerExpression(pc, branch.condition()), lowerExpression(pc, branch.thenExpr()),
+                                  lowerExpression(pc, branch.elseExpr())};
         return m_expressions.add({Op::Select, OperandType::Int, TokenType::UNKNOWN, pc}, inputs);
     }
-    Values::Value value{Op::HostExpression, node.valueType(), TokenType::UNKNOWN, pc};
-    value.literal = int(m_hostExpressions.size());
-    m_hostExpressions.append(&node);
+    Values::Value value{Op::RuntimeValue, node.valueType(), TokenType::UNKNOWN, pc};
+    value.literal = int(m_runtimeValues.size());
+    m_runtimeValues.append(expression);
     return m_expressions.add(value);
 }
 
-QVariant SsaIr::evaluate(Values::Id id, const ExpressionNode& source, ExpressionEvaluator& evaluator,
+QVariant SsaIr::evaluate(Values::Id id, const execution::Expr& source, ExpressionEvaluator& evaluator,
                          VariableStorage* storage, GameBaseData* base, eravar::ScopeId scope) const {
     if (!storage) return {};
     try {
@@ -273,8 +283,8 @@ QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, Var
     switch (node.op) {
     case Op::Literal:
         return m_expressions.literal(id);
-    case Op::HostExpression:
-        return evaluator.evaluateNode(*m_hostExpressions.at(node.literal), storage, base, scope);
+    case Op::RuntimeValue:
+        return evaluator.evaluateNode(*m_runtimeValues.at(node.literal), storage, base, scope);
     case Op::Select: {
         const auto condition = read(0);
         if (!condition.isValid()) throw std::runtime_error("Invalid ternary condition");

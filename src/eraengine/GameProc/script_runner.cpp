@@ -41,12 +41,12 @@
 #include <QCoreApplication>
 
 namespace {
-QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const Operand& operand,
+QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const execution::Argument& operand,
                                VariableStorage* storage, GameBaseData* baseData,
                                eravar::ScopeId scope) {
     if (operand.isString) return QVariant(operand.raw);
-    if (!operand.ast) throw std::runtime_error("Missing load-time operand AST");
-    const auto value = evaluator.evaluate(*operand.ast, storage, baseData, scope);
+    if (!operand.value) throw std::runtime_error("Missing load-time operand AST");
+    const auto value = evaluator.evaluate(*operand.value, storage, baseData, scope);
     if (!value.isValid()) throw std::runtime_error("Invalid operand expression");
     return value;
 }
@@ -66,15 +66,15 @@ qint64 advanceLoopValue(qint64 value, qint64 step) {
 
 // Keep positional omissions, and unwrap a call only when it is the command
 // itself. An expression such as MAX(1, 2) is one argument, not the envelope.
-QList<Operand> inputArgs(const LogicalLine& line) {
-    QList<Operand> out;
-    if (line.arguments.size() == 1 && line.arguments.first().ast
-        && line.arguments.first().ast->kind() == NodeKind::Function) {
-        const auto& call = static_cast<const FunctionNode&>(*line.arguments.first().ast);
+QList<execution::Argument> inputArgs(const execution::Instruction& line) {
+    QList<execution::Argument> out;
+    if (line.arguments.size() == 1 && line.arguments.first().value
+        && line.arguments.first().value->kind() == NodeKind::Function) {
+        const auto& call = static_cast<const execution::Call&>(*line.arguments.first().value);
         if (call.name() == line.functionName) {
             for (const auto& ast : call.arguments()) {
-                Operand field;
-                field.ast = ast;
+                execution::Argument field;
+                field.value = ast;
                 field.omitted = !ast;
                 out.append(std::move(field));
             }
@@ -82,10 +82,10 @@ QList<Operand> inputArgs(const LogicalLine& line) {
         }
     }
     bool fieldHasValue = false;
-    for (const Operand& operand : line.arguments) {
+    for (const execution::Argument& operand : line.arguments) {
         if (!operand.isString && operand.raw == QLatin1String(",")) {
             if (!fieldHasValue) {
-                Operand omitted;
+                execution::Argument omitted;
                 omitted.omitted = true;
                 out.append(std::move(omitted));
             }
@@ -240,7 +240,7 @@ void ScriptRunner::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
         // 表达式中的用户自定义函数经本执行链回调
         m_evaluator->setUserFunctionInvoker(
             [this](const QString& name, const QList<QVariant>& args,
-                   const QList<const ExpressionNode*>& argNodes, QVariant& out) {
+                   const QList<const execution::Expr*>& argNodes, QVariant& out) {
                 return invokeUserFunction(name, args, argNodes, out);
             });
     }
@@ -398,13 +398,13 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     return {};
 }
 
-ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction(const LogicalLine& line) const {
+ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction(const execution::Instruction& line) const {
     if (AstBuilder::isOpaqueStatement(line.functionName))
         return {QStringLiteral("Declarations cannot be introduced after loading")};
     if (line.runnerInstruction == RunnerInstruction::Other && m_engine
         && m_engine->extensions().isStub(line.functionName))
         return {QStringLiteral("Instruction is registered as an unimplemented stub"), true};
-    if (AstBuilder::printInfo(line).waitInput)
+    if (AstBuilder::printInfo(line.instructionToken).waitInput)
         return {QStringLiteral("Input-waiting print commands require normal script execution")};
 
     // These commands replace storage/frames or execution lifecycle. A saved PC
@@ -421,7 +421,7 @@ ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction
     return {};
 }
 
-QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) const {
+QString ScriptRunner::diagnosticCommandRestriction(const execution::Instruction& line) const {
     if (!line.isInstruction()) return QStringLiteral("Expected one instruction or assignment");
     const auto policy = diagnosticExecutionRestriction(line);
     if (!policy.reason.isEmpty()) return policy.reason;
@@ -446,7 +446,16 @@ QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) cons
     }
 }
 
-bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& line) {
+ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction(const LogicalLine& line) const {
+    return diagnosticExecutionRestriction(execution::Instruction::lower(line));
+}
+
+QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) const {
+    return diagnosticCommandRestriction(execution::Instruction::lower(line));
+}
+
+bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& source) {
+    const auto line = execution::Instruction::lower(source);
     const QString restriction = diagnosticCommandRestriction(line);
     if (!restriction.isEmpty()) {
         captureDiagnosticError(restriction);
@@ -454,7 +463,7 @@ bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& line) {
     }
     if (line.runnerInstruction == RunnerInstruction::Other)
         return m_engine->executeInstruction(line, m_table->executionScopeId());
-    const ScriptData* sd = m_table->currentScriptData();
+    const execution::SsaIr* sd = m_table->currentIr();
     if (!sd) {
         captureDiagnosticError(QStringLiteral("Runner instruction requires a loaded current script"));
         return false;
@@ -616,9 +625,10 @@ void ScriptRunner::reportExpressionSurplus(const QString& message) {
     reportUserCallSurplus(message, m_activeLine);
 }
 
-void ScriptRunner::reportUserCallSurplus(const QString& message, const LogicalLine* source) {
+void ScriptRunner::reportUserCallSurplus(const QString& message, const execution::Instruction* source) {
     if (message.isEmpty()) return;
-    auto diagnostic = makeRuntimeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message, source);
+    auto diagnostic = makeRuntimeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message, source ? &source->position : nullptr,
+        source ? source->raw : QString{});
     if (!m_diagnosticErrors && diagnostic.hasPosition() && diagnostic.file != QLatin1String("<runtime>")) {
         const auto key = qMakePair(diagnostic.position, diagnostic.message);
         if (m_reportedSurplus.contains(key)) return;
@@ -630,8 +640,10 @@ void ScriptRunner::reportUserCallSurplus(const QString& message, const LogicalLi
     reportDiagnostic(std::move(diagnostic));
 }
 
-void ScriptRunner::reportError(const QString& message, const LogicalLine* source, const QString& code) {
-    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, code, message, source ? source : m_activeLine));
+void ScriptRunner::reportError(const QString& message, const execution::Instruction* source, const QString& code) {
+    if (!source) source = m_activeLine;
+    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, code, message,
+        source ? &source->position : nullptr, source ? source->raw : QString{}));
 }
 
 void ScriptRunner::reportDiagnostic(ScriptDiagnostic diagnostic) {
@@ -684,7 +696,7 @@ bool ScriptRunner::stepOnce() {
         return false;
     }
     const QString script = m_table->currentScript();
-    const ScriptData* sd = m_table->currentScriptData();
+    const execution::SsaIr* sd = m_table->currentIr();
     if (!sd) {
         m_state->setErrorState();
         reportError(QStringLiteral("script not found: %1").arg(script));
@@ -692,7 +704,7 @@ bool ScriptRunner::stepOnce() {
     }
 
     const int pc = m_table->currentLine();
-    if (pc < 0 || pc >= sd->lines.size()) {
+    if (pc < 0 || pc >= sd->instructions().size()) {
         // 函数体自然结束（无 RETURN/RETURNF）：#FUNCTIONS 缺省返回**空字符串**
         // （eraTW 大量依赖 `STRLENS(GET_TALENTNAME(...))` 过滤无值素질 ——
         //   若缺省成整数 0，字符串化后是 "0"，会把所有无值素質显示成 [0]）。
@@ -719,7 +731,7 @@ bool ScriptRunner::stepOnce() {
         return false;
     }
 
-    const LogicalLine& line = sd->lines.at(pc);
+    const execution::Instruction& line = sd->instructions().at(pc);
     // [qdbug] 逐行执行跟踪（保留的调试桩）：高频率输出，仅在
     // EMUERA_QDBUG_TRACE=1 时启用；可用 EMUERA_QDBUG_TRACE_FILE 过滤脚本名
     // （如 COMMON.ERB）把开销降到可控 —— 追查「CHOICE 体内 INPUT 未等待、
@@ -846,15 +858,13 @@ bool ScriptRunner::enterLoopBody(LoopFrame& frame) {
         ++frame.iterations;
         return true;
     }
-    const auto* data = m_table->script(frame.script);
-    const auto* opener = data && frame.startLine >= 0 && frame.startLine < data->lines.size()
-        ? &data->lines.at(frame.startLine) : nullptr;
+    const auto* opener = m_table->instructionAt(frame.script, frame.startLine);
     m_state->setErrorState();
     reportError(QStringLiteral("循环超过迭代上限（%1 次）").arg(frame.limit), opener);
     return false;
 }
 
-bool ScriptRunner::allowJump(const LogicalLine& source, int target) {
+bool ScriptRunner::allowJump(const execution::Instruction& source, int target) {
     const int current = m_table->currentLine();
     if (target > current) return true;
     // Backward GOTO/RESTART can bypass every structured loop latch. Bound
@@ -877,7 +887,7 @@ GameBaseData* ScriptRunner::baseData() const {
     return m_engine ? m_engine->gameBaseData() : nullptr;
 }
 
-bool ScriptRunner::evalInt(const QSharedPointer<ExpressionNode>& ast, const QString& raw, qint64& out) {
+bool ScriptRunner::evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out) {
     ExpressionEvaluator* ev = &getEvaluator();
     QVariant value;
     if (ast) {
@@ -899,14 +909,13 @@ bool ScriptRunner::evalInt(const QSharedPointer<ExpressionNode>& ast, const QStr
     return true;
 }
 
-bool ScriptRunner::evalCondition(const ScriptData& script, int pc, bool& out) {
-    const auto& ir = script.ir();
+bool ScriptRunner::evalCondition(const execution::SsaIr& ir, int pc, bool& out) {
     const auto& exit = ir.exit(pc);
     if (exit.test != execution::Test::Evaluate) {
         out = exit.test == execution::Test::Always;
         return true;
     }
-    const auto& line = script.lines.at(pc);
+    const auto& line = ir.instructions().at(pc);
     if (!line.condition) {
         m_state->setErrorState();
         reportError(QStringLiteral("条件表达式缺少装载期 AST：%1").arg(line.raw.trimmed()));
@@ -942,10 +951,10 @@ bool ScriptRunner::evalCondition(const ScriptData& script, int pc, bool& out) {
 // ---------------------------------------------------------------------------
 
 
-ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* sd) {
+ExecState ScriptRunner::executeLine(const execution::Instruction& line, const execution::SsaIr* sd) {
     const QString script = m_table->currentScript();
     const int pc = m_table->currentLine();
-    const QScopedValueRollback<const LogicalLine*> activeLine(m_activeLine, &line);
+    const QScopedValueRollback<const execution::Instruction*> activeLine(m_activeLine, &line);
     if (line.isError || !line.argument.typeOk) {
         m_state->setErrorState();
         reportError(line.errMes().isEmpty() ? line.argument.typeError : line.errMes());
@@ -1001,7 +1010,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 指令名在装载期已经分类；执行期只消费 enum，避免重复字符串比较。
     switch (line.runnerInstruction) {
     case RunnerInstruction::If: {
-        const auto& ir = sd->ir();
+        const auto& ir = *sd;
         const auto& exit = ir.exit(pc);
         bool condition = false;
         if (evalCondition(*sd, pc, condition) && condition) {
@@ -1020,7 +1029,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::ElseIf:
     case RunnerInstruction::Else:
-        gotoLine(sd->ir().exit(pc).target);
+        gotoLine(sd->exit(pc).target);
         return ExecState::Continue;
     case RunnerInstruction::EndIf:
         advance();
@@ -1028,10 +1037,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::SelectCase: {
         auto& evaluator = getEvaluator();
         const auto* ast = line.condition ? line.condition.data()
-            : (!line.arguments.isEmpty() ? line.arguments.first().ast.data() : nullptr);
+            : (!line.arguments.isEmpty() ? line.arguments.first().value.data() : nullptr);
         if (!ast) throw std::runtime_error("SELECTCASE operand has no load-time AST");
         const bool bound = m_table->isBoundOrLater();
-        const auto& ir = sd->ir();
+        const auto& ir = *sd;
         const auto& exit = ir.exit(pc);
         const QVariant value = exit.expression >= 0
             ? ir.evaluate(exit.expression, *ast, evaluator, m_storage, baseData(), m_currentScopeId)
@@ -1054,7 +1063,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
         }
         for (const auto& arm : ir.arms(exit)) {
-            if (caseMatches(sd->lines.at(arm.source), stringValue, text, number)) {
+            if (caseMatches(sd->instructions().at(arm.source), stringValue, text, number)) {
                 gotoLine(arm.target);
                 return ExecState::Continue;
             }
@@ -1064,13 +1073,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::Case:
     case RunnerInstruction::CaseElse:
-        gotoLine(sd->ir().exit(pc).target);
+        gotoLine(sd->exit(pc).target);
         return ExecState::Continue;
     case RunnerInstruction::EndSelect:
         advance();
         return ExecState::Continue;
     case RunnerInstruction::Catch: {
-        const int target = sd->ir().exit(pc).target;
+        const int target = sd->exit(pc).target;
         if (target >= 0) gotoLine(target); else advance();
         return ExecState::Continue;
     }
@@ -1079,7 +1088,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         return ExecState::Continue;
     case RunnerInstruction::Assert: {
         qint64 value = 0;
-        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().ast, line.arguments.first().raw, value);
+        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().value, line.arguments.first().raw, value);
         if (value == 0) {
             m_state->setErrorState();
             reportError(QStringLiteral("ASSERT 的条件不成立"));
@@ -1090,7 +1099,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::SkipLog: {
         qint64 value = 0;
-        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().ast, line.arguments.first().raw, value);
+        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().value, line.arguments.first().raw, value);
         if (m_engine) m_engine->setMesSkip(value != 0);
         qCDebug(eraTrace) << "[skiplog]" << value << "行" << line.position.toString();
         advance();
@@ -1108,8 +1117,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         QString message;
         if (!line.arguments.isEmpty()) {
             ExpressionEvaluator& ev = getEvaluator();
-            const Operand& op = line.arguments.first();
-            message = op.ast ? stringText(ev.evaluate(*op.ast, m_storage, baseData(), m_currentScopeId)) : op.raw;
+            const execution::Argument& op = line.arguments.first();
+            message = op.value ? stringText(ev.evaluate(*op.value, m_storage, baseData(), m_currentScopeId)) : op.raw;
         }
         m_state->setErrorState();
         reportError(QStringLiteral("THROW: %1").arg(message));
@@ -1123,7 +1132,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const QString fn = line.ownerFunction;
         // RESTART 回到**本段**的 @ 行：段起点是装载期写入的事实，同名 @F 的
         // 第二段不会被误跳回第一段。
-        int entry = sd->ir().exit(pc).target;
+        int entry = sd->exit(pc).target;
         if (entry < 0 && !fn.isEmpty()) {
             const int labelLine = m_table->getLabelPosition(script, fn);
             if (labelLine >= 0) entry = labelLine + 1;
@@ -1140,7 +1149,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
 
     case RunnerInstruction::SIF: {
-        const auto& exit = sd->ir().exit(pc);
+        const auto& exit = sd->exit(pc);
         bool cond = false;
         evalCondition(*sd, pc, cond);
         if (cond) advance();
@@ -1153,7 +1162,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         qint64 count = 0;
         writeLoopCounter(QStringLiteral("COUNT"), 0);
         if (!evalInt(line.condition, line.raw, count)) return ExecState::Error;
-        const auto& exit = sd->ir().exit(pc);
+        const auto& exit = sd->exit(pc);
         if (count <= 0) {
             gotoLine(exit.target);
             return ExecState::Continue;
@@ -1162,11 +1171,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.kind = LoopFrame::Kind::Repeat;
         f.depth = m_table->depth();
         f.script = script;
-        f.counter.ast = QSharedPointer<VariableNode>::create(QStringLiteral("COUNT"));
+        f.counter.value = QSharedPointer<execution::Variable>::create(QStringLiteral("COUNT"));
         f.end = count;
         f.startLine = pc;
         f.endLine = exit.secondary;
-        applyLoopPolicy(f, sd->ir().loopPolicy(exit));
+        applyLoopPolicy(f, sd->loopPolicy(exit));
         if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
@@ -1178,9 +1187,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.depth = m_table->depth();
         f.script = script;
         f.startLine = pc;
-        const auto& exit = sd->ir().exit(pc);
+        const auto& exit = sd->exit(pc);
         f.endLine = exit.secondary;
-        applyLoopPolicy(f, sd->ir().loopPolicy(exit));
+        applyLoopPolicy(f, sd->loopPolicy(exit));
         if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
@@ -1220,7 +1229,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         return ExecState::Continue;
     }
     case RunnerInstruction::WHILE: {
-        const auto& exit = sd->ir().exit(pc);
+        const auto& exit = sd->exit(pc);
         LoopFrame* existing = topLoop(LoopFrame::Kind::While);
         if (existing && existing->startLine == pc) {
             // 由 WEND 回跳而来：重新判断，不重复压栈
@@ -1246,7 +1255,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f.script = script;
             f.startLine = pc;
             f.endLine = exit.secondary;
-            applyLoopPolicy(f, sd->ir().loopPolicy(exit));
+            applyLoopPolicy(f, sd->loopPolicy(exit));
             if (!enterLoopBody(f)) return ExecState::Error;
             m_loops.append(f);
             advance();
@@ -1267,15 +1276,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::FOR: {
         // FOR var, start, end[, step]
         // 优先使用 AST 已归约的类型化参数（TypedArgument::params / exprs）
-        QList<const Operand*> ops;
+        QList<const execution::Argument*> ops;
         if (line.argument.kind == ArgKind::ForNext && line.argument.params.size() >= 3) {
-            for (const Operand& a : line.argument.params) ops.append(&a);
+            for (const execution::Argument& a : line.argument.params) ops.append(&a);
         } else {
-            for (const Operand& a : line.arguments) {
+            for (const execution::Argument& a : line.arguments) {
                 if (a.raw != QLatin1String(",")) ops.append(&a);
             }
         }
-        const auto& exit = sd->ir().exit(pc);
+        const auto& exit = sd->exit(pc);
         if (ops.size() >= 3) {
             LoopFrame f;
             f.kind = LoopFrame::Kind::For;
@@ -1284,17 +1293,17 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f.startLine = pc;
             f.endLine = exit.secondary;
             f.counter = *ops[0];
-            if (!evalInt(ops[1]->ast, ops[1]->raw, f.value)) return ExecState::Error;
+            if (!evalInt(ops[1]->value, ops[1]->raw, f.value)) return ExecState::Error;
             writeLoopCounter(f.counter, f.value);
-            if (!evalInt(ops[2]->ast, ops[2]->raw, f.end)) return ExecState::Error;
+            if (!evalInt(ops[2]->value, ops[2]->raw, f.end)) return ExecState::Error;
             f.step = 1;
-            if (ops.size() >= 4 && !evalInt(ops[3]->ast, ops[3]->raw, f.step)) return ExecState::Error;
+            if (ops.size() >= 4 && !evalInt(ops[3]->value, ops[3]->raw, f.step)) return ExecState::Error;
 
             const bool enters = (f.step > 0 && f.value < f.end) || (f.step < 0 && f.value > f.end);
             if (!enters) {
                 gotoLine(exit.target);
             } else {
-                applyLoopPolicy(f, sd->ir().loopPolicy(exit));
+                applyLoopPolicy(f, sd->loopPolicy(exit));
                 if (!enterLoopBody(f)) return ExecState::Error;
                 m_loops.append(f);
                 advance();
@@ -1308,12 +1317,12 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         LoopFrame* f = topLoop(LoopFrame::Kind::For);
         if (f) {
             // The body may change the counter (e.g. recheck a shifted Tetris row).
-            const Operand& counter = f->counter;
-            if (counter.ast && counter.ast->kind() == NodeKind::Variable) {
+            const execution::Argument& counter = f->counter;
+            if (counter.value && counter.value->kind() == NodeKind::Variable) {
                 // 装载期分词的快路径：FOR 计数器（LOCAL / 用户私有/全局数组）的
                 // 访问方式在收尾期已解析成 kind + 静态键，NEXT 每次迭代直取，
                 // 不再按名字走 eraUpperKey + hasParameter + 角色/系统变量表。
-                const auto& variable = static_cast<const VariableNode&>(*counter.ast);
+                const auto& variable = static_cast<const execution::Variable&>(*counter.value);
                 const QList<int> counterIndices =
                     getEvaluator().resolveIndices(variable, m_storage, baseData(), m_currentScopeId);
                 f->value = advanceLoopValue(readIntVarAccess(variable, counterIndices), f->step);
@@ -1343,10 +1352,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             && m_loops.last().script == script) {
             const LoopFrame f = m_loops.takeLast();
             if (f.kind == LoopFrame::Kind::Repeat || f.kind == LoopFrame::Kind::For) {
-                const Operand& counter = f.counter;
-                if (counter.ast && counter.ast->kind() == NodeKind::Variable) {
+                const execution::Argument& counter = f.counter;
+                if (counter.value && counter.value->kind() == NodeKind::Variable) {
                     // 分词快路径（与 NEXT 同款）
-                    const auto& variable = static_cast<const VariableNode&>(*counter.ast);
+                    const auto& variable = static_cast<const execution::Variable&>(*counter.value);
                     const QList<int> indices =
                         getEvaluator().resolveIndices(variable, m_storage, baseData(), m_currentScopeId);
                     writeIntVarAccess(variable, indices,
@@ -1442,10 +1451,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const auto token = line.instructionToken;
         const bool isTry = token.prefix != InstructionPrefix::None;
         const bool isJump = token.keyword == InstructionKeyword::Jump;
-        if (line.arguments.size() != 1 || !line.arguments.first().ast)
+        if (line.arguments.size() != 1 || !line.arguments.first().value)
             throw std::runtime_error("CALLSTR requires one string expression");
         QString text;
-        if (!getEvaluator().evaluateStr(*line.arguments.first().ast, m_storage, text, m_currentScopeId))
+        if (!getEvaluator().evaluateStr(*line.arguments.first().value, m_storage, text, m_currentScopeId))
             throw std::runtime_error("CALLSTR requires a string expression");
         text = text.trimmed();
         if (text.isEmpty()) {
@@ -1456,7 +1465,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // Only a label and argument list are accepted here. Compile that list
         // using the regular CALL grammar with the current caller scope.
         const auto fail = [&](const QString& error) -> ExecState {
-            if (isTry) return doCallLine(LogicalLine{}, false, true, isJump);
+            if (isTry) return doCallLine(execution::Instruction{}, false, true, isJump);
             throw std::runtime_error(QStringLiteral("%1: %2").arg(name, error).toStdString());
         };
         const int comment = StrFormParser::findTopLevel(text, u';', 0, -1);
@@ -1476,7 +1485,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return fail(QStringLiteral("expected '(' or ',' after the call target"));
         }
         ParseDiagnostics diagnostics;
-        LogicalLine call = m_table->runtimeCommand(QStringLiteral("CALL ") + text, diagnostics);
+        auto call = execution::Instruction::lower(m_table->runtimeCommand(QStringLiteral("CALL ") + text, diagnostics));
         if (call.isError || call.kind != LineKind::Instruction || call.runnerInstruction != RunnerInstruction::CALL
             || call.arguments.isEmpty() || call.arguments.first().raw.isEmpty())
             return fail(QStringLiteral("invalid call syntax"));
@@ -1484,7 +1493,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             if (diagnostic.effect == DiagEffect::RejectLine) return fail(diagnostic.message);
         }
         for (qsizetype i = 1; i < call.arguments.size(); ++i) {
-            if (!call.arguments.at(i).ast)
+            if (!call.arguments.at(i).value)
                 return fail(QStringLiteral("invalid call argument"));
         }
         return doCallLine(call, false, isTry, isJump);
@@ -1544,8 +1553,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const bool isTry = line.instructionToken.prefix != InstructionPrefix::None;
         const bool isForm = line.instructionToken.has(InstructionSuffix::Form);
         QString funcName = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
-        if (isForm && !line.arguments.isEmpty() && line.arguments.first().ast) {
-            funcName = stringText(getEvaluator().evaluate(*line.arguments.first().ast, m_storage, baseData(), m_currentScopeId));
+        if (isForm && !line.arguments.isEmpty() && line.arguments.first().value) {
+            funcName = stringText(getEvaluator().evaluate(*line.arguments.first().value, m_storage, baseData(), m_currentScopeId));
         } else if (isForm) {
             throw std::runtime_error("FORM function name has no load-time AST");
         }
@@ -1564,10 +1573,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
         const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;
         if (consumed < supplied) reportUserCallSurplus(userCallSurplusMessage(*decl, supplied), &line);
-        QList<QSharedPointer<ExpressionNode>> arguments;
+        QList<QSharedPointer<execution::Expr>> arguments;
         QList<int> omittedArgs;
         for (qsizetype i = 1; i < line.arguments.size() && arguments.size() < consumed; ++i) {
-            const Operand& operand = line.arguments.at(i);
+            const execution::Argument& operand = line.arguments.at(i);
             if (!operand.isString && operand.raw == QLatin1String(",")) continue;
             // 省略实参位（`CALLF F(, "x", y)`）：占位但**不求值**，形参取声明缺省
             // 值或零值/空串（对齐 C# 的实参 null）。此前这里直接丢弃空片段，
@@ -1576,19 +1585,19 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             // 角色列表 ID 恒为 -1，CHECK_CHARA 收到列表名后 THROW。
             if (operand.omitted) {
                 omittedArgs.append(arguments.size());
-                arguments.append(QSharedPointer<LiteralNode>::create(0));
+                arguments.append(QSharedPointer<execution::Literal>::create(0));
                 continue;
             }
-            if (!operand.ast) {
+            if (!operand.value) {
                 reportError(QStringLiteral("CALLF 参数缺少装载期 AST at %1 raw[%2]=<%3> line=<%4>")
                     .arg(line.position.toString()).arg(i).arg(operand.raw, line.raw));
                 return ExecState::Error;
             }
-            arguments.append(operand.ast);
+            arguments.append(operand.value);
         }
         // Function dispatch may depend on a FORM label, but its arguments are
         // already compiled nodes. Do not rebuild or tokenize a call string.
-        FunctionNode call(funcName, arguments);
+        execution::Call call(funcName, arguments);
         for (int oi : omittedArgs) call.markArgOmitted(oi);
         if (resolution.isUserFunction) { call.setUserFunction(true); call.setValueType(resolution.returnType); }
         else if (resolution.isBuiltin) {
@@ -1610,11 +1619,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         ExpressionEvaluator* ev = &getEvaluator();
         m_lastReturnValue = QVariant::fromValue<qint64>(0);
         if (!line.arguments.isEmpty()) {
-            const Operand& op = line.arguments.first();
+            const execution::Argument& op = line.arguments.first();
             QString text;
             if (op.isString) text = op.raw;
-            else if (op.ast) {
-                text = stringText(ev->evaluate(*op.ast, m_storage, baseData(), m_currentScopeId));
+            else if (op.value) {
+                text = stringText(ev->evaluate(*op.value, m_storage, baseData(), m_currentScopeId));
             } else {
                 text = op.raw;
             }
@@ -1633,9 +1642,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         ExpressionEvaluator* ev = &getEvaluator();
         if (line.instructionToken.has(InstructionSuffix::Method)) {
             if (!line.arguments.isEmpty()) {
-                const Operand& op = line.arguments.first();
+                const execution::Argument& op = line.arguments.first();
                 m_lastReturnValue = op.isString ? QVariant(op.raw)
-                    : op.ast ? ev->evaluate(*op.ast, m_storage, baseData(), m_currentScopeId)
+                    : op.value ? ev->evaluate(*op.value, m_storage, baseData(), m_currentScopeId)
                              : evaluateLoadedOperand(*ev, op, m_storage, baseData(), m_currentScopeId);
             } else {
                 // 裸 RETURNF：对齐 C# ReturnF(null) —— MethodReturnValue=null，
@@ -1651,10 +1660,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             // Evaluate all return expressions before changing RESULT; later
             // expressions may read the previous RESULT values.
             QList<qint64> values;
-            for (const Operand& op : line.arguments) {
+            for (const execution::Argument& op : line.arguments) {
                 if (op.raw == QLatin1String(",")) continue;
                 qint64 value = 0;
-                evalInt(op.ast, op.raw, value);
+                evalInt(op.value, op.raw, value);
                 values.append(value);
             }
             if (values.isEmpty()) values.append(0);
@@ -1679,11 +1688,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // ---- SWAP / SWAPVAR：交换两个变量的值（对齐 C# SP_SWAP_Instruction）----
     case RunnerInstruction::SWAP:
     case RunnerInstruction::SWAPVAR: {
-        QList<const Operand*> ops;
+        QList<const execution::Argument*> ops;
         if (line.argument.kind == ArgKind::Swap && line.argument.params.size() >= 2) {
-            for (const Operand& a : line.argument.params) ops.append(&a);
+            for (const execution::Argument& a : line.argument.params) ops.append(&a);
         } else {
-            for (const Operand& a : line.arguments) {
+            for (const execution::Argument& a : line.arguments) {
                 if (a.raw != QLatin1String(",")) ops.append(&a);
             }
         }
@@ -1711,8 +1720,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::ARRAYREMOVE:
     case RunnerInstruction::ARRAYSORT: {
         advance();
-        QList<Operand> ops;
-        for (const Operand& a : line.arguments) {
+        QList<execution::Argument> ops;
+        for (const execution::Argument& a : line.arguments) {
             if (a.raw != QLatin1String(",")) ops.append(a);
         }
         // 本行的段身份：数组名 -> 存储键的解析位置（与 find(var, line.scopeKey)
@@ -1721,7 +1730,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         auto evalOp = [&](int i, qint64 def) -> qint64 {
             if (i >= ops.size()) return def;
             qint64 v = def;
-            evalInt(ops.at(i).ast, ops.at(i).raw, v);
+            evalInt(ops.at(i).value, ops.at(i).raw, v);
             return v;
         };
         // 数组逻辑长度：优先声明长度，其次实际存储长度
@@ -1875,11 +1884,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (ops.size() != 2) return failCopy(QStringLiteral("需要两个字符串参数"));
         QStringList names;
         const eravar::ScopeId expressionScope = eravar::internName(line.scopeKey);
-        for (const Operand& operand : ops) {
-            if (!operand.ast || operand.ast->valueType() != OperandType::Str)
+        for (const execution::Argument& operand : ops) {
+            if (!operand.value || operand.value->valueType() != OperandType::Str)
                 return failCopy(QStringLiteral("数组名需要装载期字符串表达式 AST"));
             QString evaluatedName;
-            if (!getEvaluator().evaluateStr(*operand.ast, m_storage, evaluatedName, expressionScope))
+            if (!getEvaluator().evaluateStr(*operand.value, m_storage, evaluatedName, expressionScope))
                 return failCopy(QStringLiteral("数组名表达式求值失败：%1").arg(operand.raw));
             names.append(evaluatedName.toUpper());
         }
@@ -2011,13 +2020,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // 词法把 "," 留成独立的分隔符操作数（Operand::raw == ","），所以这里
         // 不能简单跳过逗号：`INPUTS , 1`（缺省值留空、允许鼠标）跳过逗号后
         // 会把 1 误当缺省值；按分隔符推进字段号才能还原位置。
-        const Operand* def = nullptr;
-        const Operand* mouse = nullptr;
+        const execution::Argument* def = nullptr;
+        const execution::Argument* mouse = nullptr;
         bool canSkip = false;
         // Keep the field map local to this instruction. Do not compact operands:
         // the empty first field is meaningful and the second field must stay field 2.
         int field = 0;
-        for (const Operand& a : line.arguments) {
+        for (const execution::Argument& a : line.arguments) {
             const QString r = a.raw.trimmed();
             if (!a.isString && (r == QLatin1String(",") || r == QLatin1String(":"))) {
                 ++field;
@@ -2030,7 +2039,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         if (!isStr && def) {
             qint64 value = 0;
-            if (!evalInt(def->ast, def->raw, value)) return ExecState::Error;
+            if (!evalInt(def->value, def->raw, value)) return ExecState::Error;
             m_waitDefault = value;
         }
         // C# SpInputsArgument.Mouse / InputRequest.MouseInput：第 2 实参是
@@ -2042,9 +2051,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (mouse) {
             qint64 v = 0;
             if (!isStr) {
-                if (!evalInt(mouse->ast, mouse->raw, v)) return ExecState::Error;
-            } else if (mouse->ast) {
-                v = getEvaluator().evaluate(*mouse->ast, m_storage, baseData(),
+                if (!evalInt(mouse->value, mouse->raw, v)) return ExecState::Error;
+            } else if (mouse->value) {
+                v = getEvaluator().evaluate(*mouse->value, m_storage, baseData(),
                                             m_currentScopeId).toLongLong();
             } else if (mouse->isString) {
                 v = mouse->raw.toLongLong();
@@ -2053,8 +2062,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         if (isStr && def) {
             // INPUTS 族使用装载期表达式，未归约为 AST 的裸文本按字面量处理。
-            m_waitDefault = def->ast
-                ? stringText(getEvaluator().evaluate(*def->ast, m_storage, baseData(), m_currentScopeId))
+            m_waitDefault = def->value
+                ? stringText(getEvaluator().evaluate(*def->value, m_storage, baseData(), m_currentScopeId))
                 : def->raw;
         }
         advance();                       // 指令已消费
@@ -2099,21 +2108,21 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (hasArg(0)) {
             const auto& operand = args.at(0);
             if (isStr) {
-                defaultValue = operand.ast
+                defaultValue = operand.value
                     ? stringText(evaluateLoadedOperand(getEvaluator(), operand, m_storage,
                                                        baseData(), m_currentScopeId))
                     : operand.raw;
                 if (m_state->getExecState() == ExecState::Error) return ExecState::Error;
             } else {
                 qint64 value = 0;
-                if (!evalInt(operand.ast, operand.raw, value)) return ExecState::Error;
+                if (!evalInt(operand.value, operand.raw, value)) return ExecState::Error;
                 defaultValue = value;
             }
         }
         qint64 mouse = 0;
         if (hasArg(1)) {
             const auto& operand = args.at(1);
-            if (!evalInt(operand.ast, operand.raw, mouse)) return ExecState::Error;
+            if (!evalInt(operand.value, operand.raw, mouse)) return ExecState::Error;
         }
         // As with INPUT(S), the third argument enables skip by its presence.
         const bool skipping = hasArg(2) && defaultValue.isValid() && m_engine && m_engine->mesSkip();
@@ -2144,7 +2153,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // ---- 实时 / 限时输入（对齐 C# INPUTMOUSEKEY / TONEINPUT）----
     case RunnerInstruction::ReadMouseKey: {
         qint64 timeout = 0;
-        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().ast, line.arguments.first().raw, timeout);
+        if (!line.arguments.isEmpty()) evalInt(line.arguments.first().value, line.arguments.first().raw, timeout);
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
@@ -2160,7 +2169,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return index < args.size() && !args.at(index).omitted;
         };
         const auto readInt = [&](qsizetype index, qint64& value) {
-            return !hasArg(index) || evalInt(args.at(index).ast, args.at(index).raw, value);
+            return !hasArg(index) || evalInt(args.at(index).value, args.at(index).raw, value);
         };
         const auto readString = [&](qsizetype index) {
             return stringText(evaluateLoadedOperand(getEvaluator(), args.at(index), m_storage,
@@ -2199,8 +2208,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const auto args = inputArgs(line);
         qint64 timeout = 0;
         qint64 skip = 0;
-        if ((!args.isEmpty() && !evalInt(args.at(0).ast, args.at(0).raw, timeout))
-            || (args.size() > 1 && !evalInt(args.at(1).ast, args.at(1).raw, skip)))
+        if ((!args.isEmpty() && !evalInt(args.at(0).value, args.at(0).raw, timeout))
+            || (args.size() > 1 && !evalInt(args.at(1).value, args.at(1).raw, skip)))
             return ExecState::Error;
         const bool acceptsKey = line.instructionToken.mode<WaitKind>() == WaitKind::Timed && skip == 0;
         m_waitNotifiesUser = acceptsKey;
@@ -2288,7 +2297,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // `STRDATA <字符串变量>` 的变量里。之前没有这个分支，整段被逐行当普通
     // 指令执行，于是 `DATA`/`ENDDATA` 报 [未完成]（02_PRINT 的回归）。
     case RunnerInstruction::StrData: {
-        const int next = sd->ir().exit(pc).target;
+        const int next = sd->exit(pc).target;
         if (sd && !line.printDataGroups().isEmpty() && !line.arguments.isEmpty() && m_engine) {
             const int count = line.printDataGroups().size();
             const int choice = static_cast<int>(getEvaluator().random().nextInt(count));
@@ -2296,7 +2305,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             QString value;
             for (int k = 0; k < grp.size(); ++k) {
                 if (k > 0) value += QLatin1Char('\n');
-                value += m_engine->printDataFormText(sd->lines.at(grp.at(k)));
+                value += m_engine->printDataFormText(sd->instructions().at(grp.at(k)));
             }
             m_engine->assignPrintDataString(line.arguments.first(), value, m_currentScopeId);
         }
@@ -2306,7 +2315,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
 
     // ---- PRINTDATA 系（C# PRINT_DATA_Instruction）----
     case RunnerInstruction::PrintData: {
-        const int next = sd->ir().exit(pc).target;
+        const int next = sd->exit(pc).target;
         if (sd && !line.printDataGroups().isEmpty()) {
             const int count = line.printDataGroups().size();
             const int choice = static_cast<int>(getEvaluator().random().nextInt(count));
@@ -2319,7 +2328,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
             const QList<int>& grp = line.printDataGroups().at(choice);
             for (int k = 0; k < grp.size(); ++k) {
-                if (m_engine) m_engine->printDataFormLine(sd->lines.at(grp.at(k)), token.has(Suffix::DefaultColor), token.has(Suffix::Kana));
+                if (m_engine) m_engine->printDataFormLine(sd->instructions().at(grp.at(k)), token.has(Suffix::DefaultColor), token.has(Suffix::Kana));
                 if (k + 1 < grp.size() && m_engine) m_engine->printDataNewline();
             }
             if (token.has(Suffix::Newline) && m_engine) m_engine->printDataNewline();
@@ -2348,8 +2357,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (!m_machine) break;
 
         qint64 count = 0;
-        evalInt(line.arguments.isEmpty() ? QSharedPointer<ExpressionNode>()
-                                         : line.arguments.first().ast,
+        evalInt(line.arguments.isEmpty() ? QSharedPointer<execution::Expr>()
+                                         : line.arguments.first().value,
                 line.arguments.isEmpty() ? QString() : line.arguments.first().raw, count);
         m_machine->setCommands(count);
         advance();
@@ -2382,8 +2391,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return ExecState::Error;
         }
         qint64 train = 0;
-        evalInt(line.arguments.isEmpty() ? QSharedPointer<ExpressionNode>()
-                                         : line.arguments.first().ast,
+        evalInt(line.arguments.isEmpty() ? QSharedPointer<execution::Expr>()
+                                         : line.arguments.first().value,
                 line.arguments.isEmpty() ? QString() : line.arguments.first().raw, train);
         if (train < 0 || train >= m_machine->trainCount()) {
             m_state->setErrorState();
@@ -2415,7 +2424,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // C# throws CodeEE for VARSIZE without a variable token and for an
         // out-of-range FORCEKANA mode. Stop the script on either error.
         const quint64 errorEpochBefore = m_errorEpoch;
-        const auto* ir = line.assignOperator == u"=" ? &sd->ir() : nullptr;
+        const auto* ir = line.assignOperator == u"=" ? sd : nullptr;
         const bool accepted = m_engine->executeInstruction(line, m_currentScopeId, ir, pc);
         if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
             return ExecState::Error; // executeInstruction already emitted the diagnostic.
@@ -2524,7 +2533,7 @@ bool ScriptRunner::advanceEventChain()
     qCDebug(eraTrace) << "[exec] CALLEVENT @" << m_eventChain.label
                       << "组" << m_eventChain.group << "条目" << m_eventChain.counter
                       << ref.script << ref.line;
-    const LogicalLine* entry = m_table->lineAt(ref.script, ref.line);
+    const execution::Instruction* entry = m_table->instructionAt(ref.script, ref.line);
     if (!entry) {
         m_eventChain.active = false;
         return false;
@@ -2560,12 +2569,12 @@ bool ScriptRunner::maybeContinueEventChain()
 //   * isTry ：找不到函数时静默跳过（不回退、不报错）
 // 其余（实参求值、引用形参、固定下标数组展开、私有变量初值）与旧 CALL 一致。
 // ---------------------------------------------------------------------------
-ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool isTry,
+ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isForm, bool isTry,
                                    bool isJump, int returnLine)
 {
     QString label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
-    if (isForm && !line.arguments.isEmpty() && line.arguments.first().ast)
-        label = stringText(getEvaluator().evaluate(*line.arguments.first().ast, m_storage, baseData(), m_currentScopeId));
+    if (isForm && !line.arguments.isEmpty() && line.arguments.first().value)
+        label = stringText(getEvaluator().evaluate(*line.arguments.first().value, m_storage, baseData(), m_currentScopeId));
     else if (isForm) throw std::runtime_error("FORM label has no load-time AST");
     // [qdbug]（保留的调试桩）：CALL 增加脚本名与源码位置。currentLine() 是
     // 0 基内部行号（比 ERB 源码行号小 1），line.position 才是源码位置；
@@ -2588,10 +2597,10 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     // JumpTo(CATCH) 真正的落点是 CATCH 的下一行。
     const auto tryFail = [&]() -> ExecState {
         const QString sc = m_table->currentScript();
-        const auto* sd = m_table->currentScriptData();
+        const auto* sd = m_table->currentIr();
         const int pc = m_table->currentLine();
-        const int handler = sd ? sd->ir().exit(pc).missingTarget : -1;
-        const LogicalLine* current = sd && pc >= 0 && pc < sd->lines.size() ? &sd->lines.at(pc) : nullptr;
+        const int handler = sd ? sd->exit(pc).missingTarget : -1;
+        const execution::Instruction* current = sd && pc >= 0 && pc < sd->instructions().size() ? &sd->instructions().at(pc) : nullptr;
         const QString source = current
             ? current->position.toString()
             : QStringLiteral("%1:%2").arg(sc).arg(m_table->currentLine() + 1);
@@ -2634,7 +2643,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         const auto* source = line.position.filename == QLatin1String("<runtime>") ? m_activeLine : &line;
         reportUserCallSurplus(userCallSurplusMessage(*info, supplied), source);
     }
-    QList<Operand> evaluated;
+    QList<execution::Argument> evaluated;
     // 与 evaluated 对齐的 transport 值（下标 0 = 调用目标名，恒无效）。
     QList<QVariant> evaluatedValues;
     QHash<QString, QString> references;
@@ -2643,13 +2652,13 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     evaluated.append(line.arguments.value(0));
     evaluatedValues.append(QVariant());
     for (qsizetype i = 1; i <= consumed; ++i) {
-        const Operand source = line.arguments.at(i);
+        const execution::Argument source = line.arguments.at(i);
         const UserParamDecl* param = info && i - 1 < info->params.size()
                                          ? &info->params.at(i - 1) : nullptr;
         // 省略实参位（`CALL F(a,,b)`）：不取值，只占位；形参取声明缺省值或零值。
         // 位置必须保留 —— 丢弃会让后面的实参整体左移（与 C# 的 null 实参一致）。
         if (source.omitted) {
-            Operand slot;
+            execution::Argument slot;
             slot.omitted = true;
             evaluated.append(slot);
             evaluatedValues.append(QVariant());
@@ -2663,13 +2672,13 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             };
             QString actualName;
             if (param->isReferenceByName) {
-                if (!source.ast
-                    || !getEvaluator().evaluateStr(*source.ast, m_storage, actualName, m_currentScopeId))
+                if (!source.value
+                    || !getEvaluator().evaluateStr(*source.value, m_storage, actualName, m_currentScopeId))
                     return failArgument(UserArgumentIssue::ReferenceByName);
             } else {
-                if (!source.ast || source.ast->kind() != NodeKind::Variable)
+                if (!source.value || source.value->kind() != NodeKind::Variable)
                     return failArgument(UserArgumentIssue::ReferenceArray);
-                const auto& actual = static_cast<const VariableNode&>(*source.ast);
+                const auto& actual = static_cast<const execution::Variable&>(*source.value);
                 // C# CalledFunction.ConvertArg -> ReferenceToken.MatchType rejects
                 // CONST before the callee frame is initialized or the reference bound.
                 if (actual.readOnly) return failArgument(UserArgumentIssue::ReferenceArray);
@@ -2691,17 +2700,17 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         // DT_CELL_GETS interpolation at the function boundary.
         // Only an operand without an AST is already raw text; all parsed operands must
         // take the evaluator path, including quoted literals and StrForm values.
-        const QVariant value = source.ast
-            ? getEvaluator().evaluate(*source.ast, m_storage, baseData(), m_currentScopeId)
+        const QVariant value = source.value
+            ? getEvaluator().evaluate(*source.value, m_storage, baseData(), m_currentScopeId)
             : source.isString ? QVariant(source.raw)
                               : evaluateLoadedOperand(getEvaluator(), source, m_storage, baseData(), m_currentScopeId);
         if (param && param->typeKnown && param->type == OperandType::Int
-            && source.ast && source.ast->valueType() == OperandType::Str) {
+            && source.value && source.value->valueType() == OperandType::Str) {
             m_state->setErrorState();
             reportError(userArgumentMessage(*info, i, UserArgumentIssue::StringToInteger), nullptr, DiagCode::kArgCheck);
             return ExecState::Error;
         }
-        Operand arg(stringText(value));
+        execution::Argument arg(stringText(value));
         arg.isString = isStringValue(value);
         evaluated.append(arg);
         evaluatedValues.append(value);
@@ -2709,20 +2718,20 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     // Emuera 允许 CALL F(array) 对应 F(array:0, array:1, ...)。
     // 在绑定前按固定下标形参展开，避免数组被错误求值为单个标量。
     if (supplied == 1 && evaluated.size() == 2 && info && !info->params.isEmpty()) {
-        const auto actual = line.arguments.value(1).ast;
+        const auto actual = line.arguments.value(1).value;
         QString actualName = actual && actual->kind() == NodeKind::Variable
-            ? static_cast<const VariableNode&>(*actual).name() : QString();
+            ? static_cast<const execution::Variable&>(*actual).name() : QString();
         bool expandable = !actualName.isEmpty();
         for (const UserParamDecl& p : info->params)
             expandable = expandable && p.fixedIndex >= 0 && p.varName.compare(actualName, Qt::CaseInsensitive) == 0;
         if (expandable) {
-            QList<Operand> expanded;
+            QList<execution::Argument> expanded;
             // storageName 已是**解析后的存储键**（上一行 resolvedStorageName）：
             // 键语义入口，不再按名解析一次（否则键会被当前帧私有名表改道）。
             const QString storageName = m_storage->resolvedStorageName(actualName, m_currentScopeId);
             expanded.append(evaluated.first());
             for (const UserParamDecl& p : info->params) {
-                Operand item;
+                execution::Argument item;
                 item.isString = p.type == OperandType::Str;
                 item.raw = item.isString
                     ? m_storage->getGlobalStr1DRaw(storageName, p.fixedIndex)
@@ -2792,24 +2801,23 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
 //       - TRYGOTOLIST -> GOTO $标签（无实参，只在本函数体内找）
 //   * 全部失败 -> 跳到配对 ENDFUNC 之后（C# state.JumpTo(func.JumpTo)）。
 // ---------------------------------------------------------------------------
-ExecState ScriptRunner::doTryListLine(const LogicalLine& line, const ScriptData& scriptData) {
+ExecState ScriptRunner::doTryListLine(const execution::Instruction& line, const execution::SsaIr& ir) {
     const auto key = line.instructionToken.keyword;
     const bool isGotoList = key == InstructionKeyword::Goto;
     const bool isJumpList = key == InstructionKeyword::Jump;
 
     const QString script = m_table->currentScript();
-    const auto& ir = scriptData.ir();
     const auto& exit = ir.exit(m_table->currentLine());
     const int afterEnd = exit.target;
 
     for (const auto& arm : ir.arms(exit)) {
-        const auto* entry = &scriptData.lines.at(arm.source);
+        const auto* entry = &ir.instructions().at(arm.source);
         if (entry->arguments.isEmpty()) continue;
         QString target = entry->arguments.first().raw;
-        if (!entry->arguments.first().ast)
+        if (!entry->arguments.first().value)
             throw std::runtime_error("FORM list entry has no load-time AST");
         else
-            target = stringText(getEvaluator().evaluate(*entry->arguments.first().ast, m_storage, baseData(), m_currentScopeId));
+            target = stringText(getEvaluator().evaluate(*entry->arguments.first().value, m_storage, baseData(), m_currentScopeId));
         target = target.trimmed();
         if (target.startsWith(QLatin1Char('@')) || target.startsWith(QLatin1Char('$')))
             target.remove(0, 1);
@@ -2826,7 +2834,7 @@ ExecState ScriptRunner::doTryListLine(const LogicalLine& line, const ScriptData&
         //（hasCallableLabel 与 doCallLine 的 callLabel 同源判定；FUNC 条目按 C#
         //  语义只能指向 @函数标签）
         if (!m_table->hasCallableLabel(target)) continue;
-        LogicalLine call = *entry;
+        auto call = *entry;
         call.arguments[0].raw = target;
         return doCallLine(call, false, /*isTry=*/true, isJumpList, afterEnd);
     }
@@ -2835,19 +2843,19 @@ ExecState ScriptRunner::doTryListLine(const LogicalLine& line, const ScriptData&
     return ExecState::Continue;
 }
 
-ExecState ScriptRunner::doGotoLine(const LogicalLine& line, const ScriptData* scriptData,
+ExecState ScriptRunner::doGotoLine(const execution::Instruction& line, const execution::SsaIr* ir,
                                   bool isForm, bool isTry) {
     const QString script = m_table->currentScript();
     QString label;
-    const auto& exit = scriptData->ir().exit(m_table->currentLine());
+    const auto& exit = ir->exit(m_table->currentLine());
     int target = exit.secondary;
     if (isForm || !m_table->isBoundOrLater() || target == LogicalLine::kUnboundGoto
         || (m_table->depth() > 0 && m_table->currentFunctionSegment() != line.segmentStart)) {
         label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
         if (isForm) {
-            if (line.arguments.isEmpty() || !line.arguments.first().ast)
+            if (line.arguments.isEmpty() || !line.arguments.first().value)
                 throw std::runtime_error("FORM label has no load-time AST");
-            label = stringText(getEvaluator().evaluate(*line.arguments.first().ast,
+            label = stringText(getEvaluator().evaluate(*line.arguments.first().value,
                                                        m_storage, baseData(), m_currentScopeId));
         }
         label = position::normalizeGotoLabel(label);
@@ -2912,14 +2920,14 @@ int ScriptRunner::findGotoLabelInFunction(const QString& label) const {
 // 字符串 SELECTCASE 走字符串比较；数值走整数比较。
 // ---------------------------------------------------------------------------
 
-bool ScriptRunner::caseMatches(const LogicalLine& caseLine, bool valueIsStr,
+bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valueIsStr,
                                const QString& valueStr, qint64 valueInt)
 {
     if (!caseLine.caseCacheReady) throw std::runtime_error("CASE has no load-time clauses");
 
     ExpressionEvaluator& ev = getEvaluator();
-    const auto evalClause = [&](const CaseClause& clause, bool right) -> QVariant {
-        const auto& ast = right ? clause.astB : clause.astA;
+    const auto evalClause = [&](const execution::CaseTest& clause, bool right) -> QVariant {
+        const auto& ast = right ? clause.valueB : clause.valueA;
         if (!ast) throw std::runtime_error("CASE clause has no load-time AST");
         const auto value = ev.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
         if (!value.isValid()) throw std::runtime_error("Invalid CASE expression");
@@ -2931,7 +2939,7 @@ bool ScriptRunner::caseMatches(const LogicalLine& caseLine, bool valueIsStr,
         const qint64 number = rhs.toLongLong();
         return valueInt < number ? -1 : valueInt > number ? 1 : 0;
     };
-    for (const CaseClause& clause : caseLine.caseCache) {
+    for (const execution::CaseTest& clause : caseLine.cases) {
         switch (clause.kind) {
         case CaseClause::Kind::IsOp: {
             const int cmp = compare(evalClause(clause, false));
@@ -2995,7 +3003,7 @@ void ScriptRunner::writeIntVar(const QString& name, int index, qint64 value) {
 
 // 按装载期分词的访问描述符读写整型变量（FOR/NEXT 计数器路径）。
 // kind == Dynamic 时回退按名解析（readIntVar/writeIntVar 的旧路）。
-qint64 ScriptRunner::readIntVarAccess(const VariableNode& node, const QList<int>& indices) const
+qint64 ScriptRunner::readIntVarAccess(const execution::Variable& node, const QList<int>& indices) const
 {
     // 唯一分派在 ExpressionEvaluator::readIntNode（含作用域守卫）。
     // fallback 求值器惰性创建：const 方法仅做一次构造，不改变可观察状态。
@@ -3004,7 +3012,7 @@ qint64 ScriptRunner::readIntVarAccess(const VariableNode& node, const QList<int>
     return ev->readIntNode(node, indices, m_currentScopeId);
 }
 
-void ScriptRunner::writeIntVarAccess(const VariableNode& node, const QList<int>& indices, qint64 value)
+void ScriptRunner::writeIntVarAccess(const execution::Variable& node, const QList<int>& indices, qint64 value)
 {
     // 唯一分派在 ExpressionEvaluator::writeIntNode（含作用域守卫）。
     // writeLoopCounter 语义不变：在计数器自身的固定下标上写循环值，无越界检查。
@@ -3015,10 +3023,10 @@ void ScriptRunner::writeIntVar(const QString& name, const QList<int>& indices, q
     m_storage->writeIntByName(name, indices, value, m_currentScopeId);
 }
 
-bool ScriptRunner::extractVarRef(const Operand& op, QString& name, QList<int>& indices) {
-    if (!op.ast || op.ast->kind() != NodeKind::Variable)
+bool ScriptRunner::extractVarRef(const execution::Argument& op, QString& name, QList<int>& indices) {
+    if (!op.value || op.value->kind() != NodeKind::Variable)
         throw std::runtime_error("Variable reference has no load-time VariableNode");
-    const auto& variable = static_cast<const VariableNode&>(*op.ast);
+    const auto& variable = static_cast<const execution::Variable&>(*op.value);
     name = variable.name();
     // 复用注入的求值器（getEvaluator 惰性建 fallback）—— 旧实现每次调用都
     // 构造一个临时 ExpressionEvaluator（QObject），FOR/NEXT 每循环迭代 2 次。
@@ -3026,7 +3034,7 @@ bool ScriptRunner::extractVarRef(const Operand& op, QString& name, QList<int>& i
     return true;
 }
 
-bool ScriptRunner::extractVarRef(const Operand& op, QString& name, int& index) {
+bool ScriptRunner::extractVarRef(const execution::Argument& op, QString& name, int& index) {
     QList<int> indices;
     const bool ok = extractVarRef(op, name, indices);
     index = indices.value(0);
@@ -3034,20 +3042,20 @@ bool ScriptRunner::extractVarRef(const Operand& op, QString& name, int& index) {
 }
 
 void ScriptRunner::writeLoopCounter(const QString& rawName, qint64 value) {
-    Operand counter;
-    counter.ast = QSharedPointer<VariableNode>::create(rawName);
+    execution::Argument counter;
+    counter.value = QSharedPointer<execution::Variable>::create(rawName);
     writeLoopCounter(counter, value);
 }
 
-void ScriptRunner::writeLoopCounter(const Operand& counter, qint64 value) {
-    if (!counter.ast || counter.ast->kind() != NodeKind::Variable) return;
-    const auto& variable = static_cast<const VariableNode&>(*counter.ast);
+void ScriptRunner::writeLoopCounter(const execution::Argument& counter, qint64 value) {
+    if (!counter.value || counter.value->kind() != NodeKind::Variable) return;
+    const auto& variable = static_cast<const execution::Variable&>(*counter.value);
     const QList<int> indices = getEvaluator().resolveIndices(variable, m_storage, baseData(), m_currentScopeId);
     writeIntVarAccess(variable, indices, value);
 }
 
 void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId bindScope,
-                                 const QList<Operand>& callArgs,
+                                 const QList<execution::Argument>& callArgs,
                                  const QHash<QString, QString>& references,
                                  const QList<QVariant>* snapshots) {
     // 元素形参按被调段写入，与 enterCall 的执行顺序无关。
@@ -3100,7 +3108,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
     m_storage->clearLocalAliases();
     const int supplied = qMax(0, callArgs.size() - 1);
     for (int position = 0; position < supplied; ++position) {
-        const Operand& a = callArgs.at(position + 1);
+        const execution::Argument& a = callArgs.at(position + 1);
         // 运输值：调用者上下文已求出的值（仅 doCallLine 的临时实参列表带）。
         const QVariant snap = (snapshots && position + 1 < snapshots->size())
                                   ? snapshots->at(position + 1) : QVariant();
@@ -3138,8 +3146,8 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
                 // 是值而非原始表达式，包含 long.MinValue 时不能再按字面量解析。
                 bool transported = false;
                 if (snap.isValid()) { intValue = snap.toLongLong(); transported = true; }
-                else if (!a.ast) intValue = a.raw.toLongLong(&transported);
-                if (!transported) evalInt(a.ast, a.raw, intValue);
+                else if (!a.value) intValue = a.raw.toLongLong(&transported);
+                if (!transported) evalInt(a.value, a.raw, intValue);
             }
         }
         bindOne(param, position, a.isString, a.raw, intValue, snap);
@@ -3192,7 +3200,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
 }
 
 bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>& args,
-                                      const QList<const ExpressionNode*>& argNodes, QVariant& out) {
+                                      const QList<const execution::Expr*>& argNodes, QVariant& out) {
     const UserFunctionDecl* info = m_table->userFunction(name);
     if (!info || !info->isMethod) {
         return false;   // 非用户函数（交给内置函数）
@@ -3234,7 +3242,7 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             }
             continue;
         }
-        const auto* v = dynamic_cast<const VariableNode*>(argNodes.at(i));
+        const auto* v = dynamic_cast<const execution::Variable*>(argNodes.at(i));
         if (v && v->indices().isEmpty())
             refTargets.insert(p.varName.toUpper(),
                               m_storage->resolvedStorageName(v->name(), m_currentScopeId));
@@ -3318,7 +3326,7 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             if (param->isReferenceByName) {
                 actualName = isStr ? v.toString() : QString();
             } else {
-                const auto* argVarNode = dynamic_cast<const VariableNode*>(argNodes.at(i));
+                const auto* argVarNode = dynamic_cast<const execution::Variable*>(argNodes.at(i));
                 if (argVarNode && argVarNode->indices().isEmpty())
                     actualName = argVarNode->name();
             }

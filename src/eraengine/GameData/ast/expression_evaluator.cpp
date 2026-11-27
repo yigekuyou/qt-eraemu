@@ -282,8 +282,48 @@ void ExpressionEvaluator::setBaseDirectory(const QString& dir)
     }
 }
 
-// NEW: Direct AST evaluation entry points (for cached AST)
-QVariant ExpressionEvaluator::evaluate(const ExpressionNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluate(const ExpressionNode& node, VariableStorage* storage,
+                                       GameBaseData* data, eravar::ScopeId scope) {
+    return storage ? evaluate(*execution::ExpressionLowering{}.lower(node), storage, data, scope) : QVariant{};
+}
+
+bool ExpressionEvaluator::evaluateInt(const ExpressionNode& node, VariableStorage* storage,
+                                     qint64& out, eravar::ScopeId scope) {
+    return evaluateInt(*execution::ExpressionLowering{}.lower(node), storage, out, scope);
+}
+
+bool ExpressionEvaluator::evaluateFloat(const ExpressionNode& node, VariableStorage* storage,
+                                       double& out, eravar::ScopeId scope) {
+    return evaluateFloat(*execution::ExpressionLowering{}.lower(node), storage, out, scope);
+}
+
+bool ExpressionEvaluator::evaluateStr(const ExpressionNode& node, VariableStorage* storage,
+                                     QString& out, eravar::ScopeId scope) {
+    return evaluateStr(*execution::ExpressionLowering{}.lower(node), storage, out, scope);
+}
+
+QString ExpressionEvaluator::evaluateText(const ExpressionNode& node, VariableStorage* storage,
+                                          GameBaseData* data, eravar::ScopeId scope) {
+    return stringText(evaluate(node, storage, data, scope));
+}
+
+FlatStringValue ExpressionEvaluator::evaluateFlat(const ExpressionNode& node, VariableStorage* storage,
+                                                  GameBaseData* data, eravar::ScopeId scope) {
+    return flatString(evaluate(node, storage, data, scope));
+}
+
+QList<int> ExpressionEvaluator::resolveIndices(const VariableNode& node, VariableStorage* storage,
+                                                GameBaseData* data, eravar::ScopeId scope) {
+    const auto ir = execution::ExpressionLowering{}.lower(node);
+    return resolveIndices(static_cast<const execution::Variable&>(*ir), storage, data, scope);
+}
+
+bool ExpressionEvaluator::assignNodeValue(const ExpressionNode& target, VariableStorage* storage,
+                                           GameBaseData* data, const QVariant& value, eravar::ScopeId scope) {
+    return assignNodeValue(*execution::ExpressionLowering{}.lower(target), storage, data, value, scope);
+}
+
+QVariant ExpressionEvaluator::evaluate(const execution::Expr &node, VariableStorage *storage,
                                        GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     if (!storage) {
@@ -300,7 +340,7 @@ QVariant ExpressionEvaluator::evaluate(const ExpressionNode &node, VariableStora
     return evaluateValidated(node, storage, gameBaseData, scope);
 }
 
-QVariant ExpressionEvaluator::evaluateValidated(const ExpressionNode& node, VariableStorage* storage,
+QVariant ExpressionEvaluator::evaluateValidated(const execution::Expr& node, VariableStorage* storage,
                                                 GameBaseData* gameBaseData, eravar::ScopeId scope)
 {
     if (!storage) return {};
@@ -312,7 +352,7 @@ QVariant ExpressionEvaluator::evaluateValidated(const ExpressionNode& node, Vari
     }
 }
 
-bool ExpressionEvaluator::evaluateInt(const ExpressionNode &node, VariableStorage *storage,
+bool ExpressionEvaluator::evaluateInt(const execution::Expr &node, VariableStorage *storage,
                                       qint64 &result, eravar::ScopeId scope)
 {
     if (!storage) {
@@ -329,7 +369,7 @@ bool ExpressionEvaluator::evaluateInt(const ExpressionNode &node, VariableStorag
     return false;
 }
 
-bool ExpressionEvaluator::evaluateFloat(const ExpressionNode &node, VariableStorage *storage, double &result,
+bool ExpressionEvaluator::evaluateFloat(const execution::Expr &node, VariableStorage *storage, double &result,
                                          eravar::ScopeId scope)
 {
     if (!storage) return false;
@@ -339,7 +379,7 @@ bool ExpressionEvaluator::evaluateFloat(const ExpressionNode &node, VariableStor
     return false;
 }
 
-bool ExpressionEvaluator::evaluateStr(const ExpressionNode &node, VariableStorage *storage,
+bool ExpressionEvaluator::evaluateStr(const execution::Expr &node, VariableStorage *storage,
                                       QString &result, eravar::ScopeId scope)
 {
     if (!storage) {
@@ -356,20 +396,20 @@ bool ExpressionEvaluator::evaluateStr(const ExpressionNode &node, VariableStorag
     return false;
 }
 
-QString ExpressionEvaluator::evaluateText(const ExpressionNode& node, VariableStorage* storage, GameBaseData* data, eravar::ScopeId scope) {
+QString ExpressionEvaluator::evaluateText(const execution::Expr& node, VariableStorage* storage, GameBaseData* data, eravar::ScopeId scope) {
     return stringText(evaluate(node, storage, data, scope));
 }
-FlatStringValue ExpressionEvaluator::evaluateFlat(const ExpressionNode& node, VariableStorage* storage, GameBaseData* data, eravar::ScopeId scope) {
+FlatStringValue ExpressionEvaluator::evaluateFlat(const execution::Expr& node, VariableStorage* storage, GameBaseData* data, eravar::ScopeId scope) {
     return flatString(evaluate(node, storage, data, scope));
 }
 
-QVariant ExpressionEvaluator::evaluateNode(const ExpressionNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateNode(const execution::Expr &node, VariableStorage *storage,
                                            GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     if (!node.markupTemplate) return evaluateUnstructuredNode(node, storage, gameBaseData, scope);
     class OccurrenceContext {
     public:
-        OccurrenceContext(const CompiledPrintTemplate& source, const std::function<QVariant(const ExpressionNode&)>& eval) {
+        OccurrenceContext(const execution::Markup& source, const std::function<QVariant(const execution::Expr&)>& eval) {
             for (const auto& part : source.rawParts) {
                 if (!part.expression) { text += part.text; continue; }
                 if (part.occurrenceId != values.size()) throw std::runtime_error("Invalid template occurrence");
@@ -386,34 +426,34 @@ QVariant ExpressionEvaluator::evaluateNode(const ExpressionNode &node, VariableS
         QString text;
     private:
         QList<QVariant> values;
-    } context(*node.markupTemplate, [&](const ExpressionNode& expression) {
+    } context(*node.markupTemplate, [&](const execution::Expr& expression) {
         return evaluateNode(expression, storage, gameBaseData, scope);
     });
     auto markup = PrintTemplateCompiler::evaluateOccurrences(*node.markupTemplate,
-        [&](const ExpressionNode&, int occurrence) { return context.value(occurrence); });
+        [&](const execution::Expr&, int occurrence) { return context.value(occurrence); });
     FlatStringValue result(context.text, std::move(markup));
     return toVariant(result);
 }
 
-QVariant ExpressionEvaluator::evaluateUnstructuredNode(const ExpressionNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateUnstructuredNode(const execution::Expr &node, VariableStorage *storage,
                                                        GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     // tag 分派：switch 生成跳转表，分支可预测；避免 dynamic_cast(RTTI) 热路径开销。
     switch (node.kind()) {
     case NodeKind::Literal:
-        return evaluateLiteral(static_cast<const LiteralNode&>(node));
+        return evaluateLiteral(static_cast<const execution::Literal&>(node));
     case NodeKind::Variable:
-        return evaluateVariable(static_cast<const VariableNode&>(node), storage, gameBaseData, scope);
+        return evaluateVariable(static_cast<const execution::Variable&>(node), storage, gameBaseData, scope);
     case NodeKind::BinaryOp:
-        return evaluateBinaryOp(static_cast<const BinaryOpNode&>(node), storage, gameBaseData, scope);
+        return evaluateBinaryOp(static_cast<const execution::Binary&>(node), storage, gameBaseData, scope);
     case NodeKind::UnaryOp:
-        return evaluateUnaryOp(static_cast<const UnaryOpNode&>(node), storage, gameBaseData, scope);
+        return evaluateUnaryOp(static_cast<const execution::Unary&>(node), storage, gameBaseData, scope);
     case NodeKind::Function:
-        return evaluateFunction(static_cast<const FunctionNode&>(node), storage, gameBaseData, scope);
+        return evaluateFunction(static_cast<const execution::Call&>(node), storage, gameBaseData, scope);
     case NodeKind::StrForm:
-        return evaluateStrForm(static_cast<const StrFormNode&>(node), storage, gameBaseData, scope);
+        return evaluateStrForm(static_cast<const execution::Form&>(node), storage, gameBaseData, scope);
     case NodeKind::If: {
-        const auto& ifNode = static_cast<const IfNode&>(node);
+        const auto& ifNode = static_cast<const execution::Select&>(node);
         if (ifNode.condition()->valueType() != OperandType::Int
             || ifNode.thenExpr()->valueType() != ifNode.elseExpr()->valueType())
             throw std::runtime_error("Invalid ternary operand types");
@@ -463,10 +503,10 @@ QVariant ExpressionEvaluator::tryFoldLiteralOperator(const ExpressionNode& node)
     } else {
         return {};
     }
-    return evaluateUnstructuredNode(node, nullptr, nullptr, eravar::kGlobalScope);
+    return evaluateUnstructuredNode(*execution::ExpressionLowering{}.lower(node), nullptr, nullptr, eravar::kGlobalScope);
 }
 
-QVariant ExpressionEvaluator::evaluateLiteral(const LiteralNode &node)
+QVariant ExpressionEvaluator::evaluateLiteral(const execution::Literal &node)
 {
     // 强类型字面量：整数返回 qint64，字符串返回 QString
     if (node.valueType() == OperandType::Str) return QVariant(node.strValue());
@@ -556,11 +596,11 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& le
     return QVariant();
 }
 
-QVariant ExpressionEvaluator::evaluateStrForm(const StrFormNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateStrForm(const execution::Form &node, VariableStorage *storage,
                                               GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     QString out;
-    for (const StrFormPart &part : node.parts()) {
+    for (const execution::FormFragment &part : node.parts()) {
         if (part.type == StrFormPartType::Text) {
             out += part.text;
             continue;
@@ -599,12 +639,12 @@ QVariant ExpressionEvaluator::evaluateStrForm(const StrFormNode &node, VariableS
 
 // 变量下标的求值：整数直接使用；字符串（如 CSV 常量名 / @"..." 格式化串）
 // 经 ConstantTable 映射为整数下标（对齐 C# VariableStrArgTerm.GetIntValue）。
-qint64 ExpressionEvaluator::resolveIndex(const VariableNode& node, int index,
+qint64 ExpressionEvaluator::resolveIndex(const execution::Variable& node, int index,
                                          VariableStorage* storage, GameBaseData* gameBaseData,
                                          eravar::ScopeId scope)
 {
     if (index < 0 || index >= node.indices().size()) return 0;
-    const ExpressionNode& idx = *node.indices().at(index);
+    const execution::Expr& idx = *node.indices().at(index);
     QVariant value = evaluateNode(idx, storage, gameBaseData, scope);
     if (!value.isValid()) throw std::runtime_error("Invalid variable index");
     // 字符串下标判定：解析期已定型（强类型）或运行期确实是字符串
@@ -633,7 +673,7 @@ int ExpressionEvaluator::variableDimension(const QString& name) const
 }
 
 // 解析全部下标（数组变量的 2D/3D 访问）
-QList<int> ExpressionEvaluator::resolveIndices(const VariableNode& node, VariableStorage* storage,
+QList<int> ExpressionEvaluator::resolveIndices(const execution::Variable& node, VariableStorage* storage,
                                               GameBaseData* gameBaseData, eravar::ScopeId scope)
 {
     QList<int> out;
@@ -667,14 +707,14 @@ ExpressionEvaluator::~ExpressionEvaluator()
 // 节点级整数读：唯一分派。
 // 键自足的 kind（usesKey）直接按 accessKey 读 —— 作用域已经是键的一部分，
 // 不再与「当前帧」对账（旧守卫 1 已删除）。scope 只喂给按名解析的原语。
-qint64 ExpressionEvaluator::readIntNode(const VariableNode& node, const QList<int>& indices,
+qint64 ExpressionEvaluator::readIntNode(const execution::Variable& node, const QList<int>& indices,
                                         eravar::ScopeId scope) const
 {
     if (!m_storage) return 0;
     return m_storage->readInt(m_storage->resolveCell(node, indices, scope, OperandType::Int));
 }
 
-void ExpressionEvaluator::writeIntNode(const VariableNode& node, const QList<int>& indices,
+void ExpressionEvaluator::writeIntNode(const execution::Variable& node, const QList<int>& indices,
                                        qint64 value, eravar::ScopeId scope)
 {
     if (!m_storage) return;
@@ -694,19 +734,19 @@ void ExpressionEvaluator::writeIntNode(const VariableNode& node, const QList<int
 // 真正的 Dynamic 节点：所有行的掩码都含它 -> 全表按序跑 = 旧链原样（兜底）。
 // ===========================================================================
 namespace {
-using AK = VariableNode::AccessKind;
+using AK = execution::Variable::AccessKind;
 // 所有 kind（含 Dynamic）：按运行期名字判定的通用块
 constexpr quint16 kAllNames = 0xFFFF;
 // 名字级伪变量块（RAND/GAMEBASE_/LINECOUNT/…）：Pseudo 静态定型；Param 的名字
 // 也可能恰是伪变量名（`@F(RAND)`），保守包含；Dynamic 是兜底。
-constexpr quint16 kPseudo = VariableNode::bit(AK::Pseudo) | VariableNode::bit(AK::Param)
-                            | VariableNode::bit(AK::Dynamic);
+constexpr quint16 kPseudo = execution::Variable::bit(AK::Pseudo) | execution::Variable::bit(AK::Param)
+                            | execution::Variable::bit(AK::Dynamic);
 } // namespace
 
 // 旧 820-822：链的公共前缀。
 ExpressionEvaluator::DynamicContext
-ExpressionEvaluator::makeDynamicContext(const VariableNode& node, VariableStorage* storage,
-                                        GameBaseData* gameBaseData, VariableNode::AccessKind kind,
+ExpressionEvaluator::makeDynamicContext(const execution::Variable& node, VariableStorage* storage,
+                                        GameBaseData* gameBaseData, execution::Variable::AccessKind kind,
                                         bool withAlias, eravar::ScopeId scope) const
 {
     DynamicContext ctx;
@@ -769,7 +809,7 @@ bool ExpressionEvaluator::applyReferenceAlias(DynamicContext& ctx, QVariant& out
 bool ExpressionEvaluator::bindDimension(DynamicContext& ctx, QVariant& out)
 {
     (void)out;
-    const VariableNode& node = *ctx.node;
+    const execution::Variable& node = *ctx.node;
     VariableStorage* storage = ctx.storage;
     ctx.chara = node.characterData
         || (node.dimension < 0 && storage->isCharaDataVariable(ctx.varName));
@@ -795,7 +835,7 @@ bool ExpressionEvaluator::bindDimension(DynamicContext& ctx, QVariant& out)
     return false;
 }
 
-VariableNode::AccessKind ExpressionEvaluator::readIdentityKind(DynamicContext& ctx) const
+execution::Variable::AccessKind ExpressionEvaluator::readIdentityKind(DynamicContext& ctx) const
 {
     // First queried after alias remapping and dimension binding. No script or
     // index evaluation occurs between the two probes that share this identity.
@@ -806,7 +846,7 @@ VariableNode::AccessKind ExpressionEvaluator::readIdentityKind(DynamicContext& c
 
 bool ExpressionEvaluator::readParameter(DynamicContext& ctx, QVariant& out)
 {
-    if (readIdentityKind(ctx) != VariableNode::AccessKind::Param) return false;
+    if (readIdentityKind(ctx) != execution::Variable::AccessKind::Param) return false;
     // This is the actual parameter read, including an unbound REF's typed
     // default. Preserve its empty-index semantics and do not evaluate indices.
     out = ctx.storage->readValue(
@@ -867,7 +907,7 @@ bool ExpressionEvaluator::readLineCount(DynamicContext& ctx, QVariant& out)
 
 bool ExpressionEvaluator::readRandom(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
+    const execution::Variable& node = *ctx.node;
     VariableStorage* storage = ctx.storage;
     GameBaseData* gameBaseData = ctx.gameBaseData;
     // ---- RAND：伪随机变量（C# RandToken）----
@@ -928,7 +968,7 @@ bool ExpressionEvaluator::readRandData(DynamicContext& ctx, QVariant& out)
 {
     if (ctx.varName.compare(QLatin1String("RANDDATA"), Qt::CaseInsensitive) != 0)
         return false;
-    const VariableNode& node = *ctx.node;
+    const execution::Variable& node = *ctx.node;
     const int index = node.isArray() && !node.indices().isEmpty()
         ? static_cast<int>(resolveIndex(node, 0, ctx.storage, ctx.gameBaseData, ctx.scope)) : 0;
     out = QVariant::fromValue<qint64>(ctx.storage && index >= 0 && index < Mt19937::StateLength
@@ -938,7 +978,7 @@ bool ExpressionEvaluator::readRandData(DynamicContext& ctx, QVariant& out)
 
 bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
+    const execution::Variable& node = *ctx.node;
     VariableStorage* storage = ctx.storage;
     GameBaseData* gameBaseData = ctx.gameBaseData;
     // CONST identity is resolved from the active scope at evaluation time. The
@@ -1001,15 +1041,15 @@ const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
 {
     static const QList<Resolver> table = {
         // 旧 switch：已定型 kind 的键直取（消费 accessKey）
-        { VariableNode::bit(AK::GlobalInt1) | VariableNode::bit(AK::GlobalInt2)
-              | VariableNode::bit(AK::GlobalInt3),
+        { execution::Variable::bit(AK::GlobalInt1) | execution::Variable::bit(AK::GlobalInt2)
+              | execution::Variable::bit(AK::GlobalInt3),
           true, &ExpressionEvaluator::readStorageVariable },
-        { VariableNode::bit(AK::GlobalStr1) | VariableNode::bit(AK::GlobalStr2)
-              | VariableNode::bit(AK::GlobalStr3),
+        { execution::Variable::bit(AK::GlobalStr1) | execution::Variable::bit(AK::GlobalStr2)
+              | execution::Variable::bit(AK::GlobalStr3),
           true, &ExpressionEvaluator::readStorageVariable },
-        { VariableNode::bit(AK::LocalSlot) | VariableNode::bit(AK::ArgSlot),
+        { execution::Variable::bit(AK::LocalSlot) | execution::Variable::bit(AK::ArgSlot),
           true, &ExpressionEvaluator::readStorageVariable },
-        { VariableNode::bit(AK::LocalStr) | VariableNode::bit(AK::ArgStr),
+        { execution::Variable::bit(AK::LocalStr) | execution::Variable::bit(AK::ArgStr),
           true, &ExpressionEvaluator::readKeyedLocalArgStr },
         // 旧 823-836：字符串形参别名（aliased && Str）
         { kAllNames, false, &ExpressionEvaluator::readStringParameterAlias },
@@ -1020,7 +1060,7 @@ const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
         // 旧 861：int 形参值绑定（写：原样写参数槽）
         { kAllNames, false, &ExpressionEvaluator::readParameter },
         // 旧 866-879：角色数据变量（写：角色字符串拒绝自增）
-        { VariableNode::bit(AK::Chara) | VariableNode::bit(AK::Param) | VariableNode::bit(AK::Dynamic),
+        { execution::Variable::bit(AK::Chara) | execution::Variable::bit(AK::Param) | execution::Variable::bit(AK::Dynamic),
           false, &ExpressionEvaluator::readCharaData },
         // 旧 882-888：GAMEBASE_
         { kPseudo, false, &ExpressionEvaluator::readGameBase },
@@ -1044,7 +1084,7 @@ const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
     return table;
 }
 
-QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, VariableStorage *storage,
                                                GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     if (!storage) {
@@ -1060,7 +1100,7 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
     // 调用方传进来的 scope 只用于 Dynamic 的按名解析 —— 不再有「live 作用域
     // 与 key.scope 对账」的守卫 1。
     const eravar::VariableKey& nodeKey = node.accessKey;
-    VariableNode::AccessKind access = node.accessKind;
+    execution::Variable::AccessKind access = node.accessKind;
     // 守卫 2（镜像旧路的维数检查）：旧路只对**非重映射名**（裸键 = 全局声明/
     // 未声明/槽位名）在「下标个数 != 声明维数」时 throw「Missing variable
     // parameters or invalid index dimension」；私有名经 resolvedStorageName
@@ -1068,22 +1108,22 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
     // 复合键（私有名）保持宽松分派；裸键维数不符 -> 整体回退完整解析（旧路
     // 行为，含其 throw）。装载期校验已把这类行标 Error 不执行，这里兜住的是
     // 逃过行校验的直接求值（调试求值 / 装载期常量折叠重入）。
-    if (VariableNode::usesKey(access) && !nodeKey.isPrivate()) {
+    if (execution::Variable::usesKey(access) && !nodeKey.isPrivate()) {
         const int n = node.indices().size();
         const bool mismatch =
-            (access == VariableNode::AccessKind::GlobalInt2
-             || access == VariableNode::AccessKind::GlobalStr2) ? n != 2
-          : (access == VariableNode::AccessKind::GlobalInt3
-             || access == VariableNode::AccessKind::GlobalStr3) ? n != 3
+            (access == execution::Variable::AccessKind::GlobalInt2
+             || access == execution::Variable::AccessKind::GlobalStr2) ? n != 2
+          : (access == execution::Variable::AccessKind::GlobalInt3
+             || access == execution::Variable::AccessKind::GlobalStr3) ? n != 3
           : n > 1;   // 1 维 kind（Int1/Str1/LOCAL/ARG 槽位）只允 0/1 个下标
-        if (mismatch) access = VariableNode::AccessKind::Dynamic;
+        if (mismatch) access = execution::Variable::AccessKind::Dynamic;
     }
 
     // ---- 有序 resolver 表：一行一块，命中即返回 ----
     // 键直取的行（Global*/槽位）不读 aliased —— 不为它们白算一次 resolvedStorageName
     //（热路径：每个变量引用一次）。Dynamic 的 usesKey 为 false，仍会算。
     DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
-                                            /*withAlias=*/!VariableNode::usesKey(access), scope);
+                                            /*withAlias=*/!execution::Variable::usesKey(access), scope);
     QVariant out;
     // Declaration lookup is authoritative even when this AST was parsed before
     // declarations were finalized (notably FORM interpolation children). Try the
@@ -1091,14 +1131,14 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
     // fall through and retain their classified fast path.
     if (readConst(ctx, out)) return out;
     for (const Resolver& r : resolverTable()) {
-        if (!(r.kinds & VariableNode::bit(access))) continue;
+        if (!(r.kinds & execution::Variable::bit(access))) continue;
         if (r.read && (this->*r.read)(ctx, out)) return out;
     }
     // 不可达：表尾是无条件终局。
     return QVariant();
 }
 
-QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
                                                GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     const TokenType op = node.op().type();
@@ -1169,7 +1209,7 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
     return evaluateStrBinary(op, left, right);
 }
 
-QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateUnaryOp(const execution::Unary &node, VariableStorage *storage,
                                               GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     if (node.operand()->valueType() == OperandType::Float) {
@@ -1181,14 +1221,14 @@ QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableS
         throw std::runtime_error("Unsupported floating-point unary operator");
     }
     if (node.operand()->valueType() != OperandType::Int) throw std::runtime_error("Unary operand must be integer");
-    QSharedPointer<VariableNode> fixedTarget;
+    QSharedPointer<execution::Variable> fixedTarget;
     const bool increment = node.op().type() == TokenType::INCREMENT || node.op().type() == TokenType::DECREMENT;
     if (increment && node.operand()->kind() == NodeKind::Variable) {
-        const auto& original = static_cast<const VariableNode&>(*node.operand());
-        fixedTarget = QSharedPointer<VariableNode>::create(original);
+        const auto& original = static_cast<const execution::Variable&>(*node.operand());
+        fixedTarget = QSharedPointer<execution::Variable>::create(original);
         fixedTarget->setIndices({});
         for (int i = 0; i < original.indices().size(); ++i)
-            fixedTarget->addIndex(QSharedPointer<LiteralNode>::create(
+            fixedTarget->addIndex(QSharedPointer<execution::Literal>::create(
                 resolveIndex(original, i, storage, gameBaseData, scope)));
     }
     QVariant operand = evaluateNode(fixedTarget ? *fixedTarget : *node.operand(),
@@ -1210,11 +1250,11 @@ QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableS
     case TokenType::INCREMENT:
     case TokenType::DECREMENT: {
         const qint64 delta = (node.op().type() == TokenType::INCREMENT) ? 1 : -1;
-        const QSharedPointer<ExpressionNode> target = node.operand();
+        const QSharedPointer<execution::Expr> target = node.operand();
         // C# OperatorMethod：++x -> PlusValue(1)（返回新值）；x++ -> PlusValue(1)-1（返回旧值）
         // 两者**都会写回变量**（CanRestructure = false）。
         if (target && target->kind() == NodeKind::Variable) {
-            const VariableNode& var = fixedTarget ? *fixedTarget : static_cast<const VariableNode&>(*target);
+            const execution::Variable& var = fixedTarget ? *fixedTarget : static_cast<const execution::Variable&>(*target);
             QVariant constant;
             if ((m_constProvider && m_constProvider(var.name(), scope, constant))
                 || (m_constArrayChecker && m_constArrayChecker(var.name(), scope)))
@@ -1386,17 +1426,17 @@ QString ExpressionEvaluator::createBar(qint64 value, qint64 maxValue, qint64 len
 }
 
 // ---- 实参取值 ----
-bool ExpressionEvaluator::hasArg(const FunctionNode &node, int i) {
+bool ExpressionEvaluator::hasArg(const execution::Call &node, int i) {
     return i >= 0 && i < node.arguments().size() && node.arguments().at(i);
 }
 
-qint64 ExpressionEvaluator::argInt(const FunctionNode &node, int i, VariableStorage *storage,
+qint64 ExpressionEvaluator::argInt(const execution::Call &node, int i, VariableStorage *storage,
                                    GameBaseData *g, eravar::ScopeId scope) {
     if (!hasArg(node, i)) return 0;
     return evaluateNode(*node.arguments().at(i), storage, g, scope).toLongLong();
 }
 
-QString ExpressionEvaluator::argStr(const FunctionNode &node, int i, VariableStorage *storage,
+QString ExpressionEvaluator::argStr(const execution::Call &node, int i, VariableStorage *storage,
                                     GameBaseData *g, eravar::ScopeId scope) {
     if (!hasArg(node, i)) return QString();
     // 字符串实参**只有一条**取值路径：求值。`@"…"` 在表达式里是 StrForm 节点，
@@ -1406,10 +1446,10 @@ QString ExpressionEvaluator::argStr(const FunctionNode &node, int i, VariableSto
     return stringText(evaluateNode(*node.arguments().at(i), storage, g, scope));
 }
 
-const VariableNode* ExpressionEvaluator::argVar(const FunctionNode &node, int i) const {
+const execution::Variable* ExpressionEvaluator::argVar(const execution::Call &node, int i) const {
     if (!hasArg(node, i)) return nullptr;
-    const ExpressionNode* a = node.arguments().at(i).get();
-    return a->kind() == NodeKind::Variable ? static_cast<const VariableNode*>(a) : nullptr;
+    const execution::Expr* a = node.arguments().at(i).get();
+    return a->kind() == NodeKind::Variable ? static_cast<const execution::Variable*>(a) : nullptr;
 }
 
 // ---- 数组读取 ----
@@ -1417,7 +1457,7 @@ namespace {
 // 数组范围固定前维，只沿末维读取。使用与标量读写相同的槽解析，
 // 让私有键、REF、LOCAL/ARG 和角色下标都由存储层统一处理。
 template<typename Value, typename Read>
-QList<Value> readArraySlice(const VariableNode& var, VariableStorage* storage,
+QList<Value> readArraySlice(const execution::Variable& var, VariableStorage* storage,
                            eravar::ScopeId scope, QList<int> indices,
                            OperandType type, Read read)
 {
@@ -1425,7 +1465,7 @@ QList<Value> readArraySlice(const VariableNode& var, VariableStorage* storage,
     const auto slot = storage->resolveSlot(var, indices, scope, type);
     const int dimension = slot.shape.dimension();
     const int size = slot.shape.lengthOf(dimension - 1);
-    const bool explicitChara = slot.access.kind == VariableNode::AccessKind::Chara
+    const bool explicitChara = slot.access.kind == execution::Variable::AccessKind::Chara
         && indices.size() > dimension;
     // 角色号可显式给出，也可由存储层按 TARGET 补全；不要将元素维误作角色维。
     indices.resize(qMax(1, dimension + (explicitChara ? 1 : 0)));
@@ -1439,7 +1479,7 @@ QList<Value> readArraySlice(const VariableNode& var, VariableStorage* storage,
 }
 } // namespace
 
-QList<qint64> ExpressionEvaluator::readIntArray(const VariableNode &var, VariableStorage *storage,
+QList<qint64> ExpressionEvaluator::readIntArray(const execution::Variable &var, VariableStorage *storage,
                                                 GameBaseData *gameBaseData, bool charaRange,
                                                 eravar::ScopeId scope) const {
     QList<qint64> out;
@@ -1486,7 +1526,7 @@ QList<qint64> ExpressionEvaluator::readIntArray(const VariableNode &var, Variabl
 // (BASENAME, ABLNAME …) 以前被 readIntArray 当整数读 -> 全 0，
 // 于是 `FINDELEMENT(BASENAME,"気力")` 恒为 0：eraTW 的 BASE_BAR 里
 // 体力/気力 都用 BASE_ID=0 的同一个槽，两根条才会「一起变」。
-QList<QString> ExpressionEvaluator::readStrArray(const VariableNode &var, VariableStorage *storage,
+QList<QString> ExpressionEvaluator::readStrArray(const execution::Variable &var, VariableStorage *storage,
                                                 eravar::ScopeId scope) const {
     QList<QString> out;
     if (!storage) return out;
@@ -1640,7 +1680,7 @@ int ExpressionEvaluator::langIndexOf(const QString &target, const QString &word,
 // ---------------------------------------------------------------------------
 // 主入口：内置函数 / 用户函数分派
 // ---------------------------------------------------------------------------
-QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, VariableStorage *storage,
+QVariant ExpressionEvaluator::evaluateFunction(const execution::Call &node, VariableStorage *storage,
                                                GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
     // 1) 内置函数（内部命令）
@@ -1657,21 +1697,21 @@ QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, Variabl
         const qsizetype consumed = decl && node.isUserFunction() ? decl->consumedActualCount(supplied) : supplied;
         if (consumed < supplied) emit userCallSurplus(userCallSurplusMessage(*decl, supplied));
         QList<QVariant> args;
-        QList<const ExpressionNode*> argNodes;
+        QList<const execution::Expr*> argNodes;
         args.reserve(consumed);
         argNodes.reserve(consumed);
         for (int i = 0; i < consumed; ++i) {
             // 省略实参（`F(a, , c)`）记为无效 QVariant —— 对齐 C# 的省略 -> 缺省值
             // 语义（字符串形参得 ""、整数形参得 0）。此前求值成整数 0，绑定到
             // 字符串形参后变成 "0"（TEMPVAR 的 VARMAKE 把空 V_STR 写成 "0"）。
-            const ExpressionNode* argNode = node.arguments().at(i).get();
+            const execution::Expr* argNode = node.arguments().at(i).get();
             argNodes.append(argNode);
             if (node.isArgOmitted(i)) {
                 args.append(QVariant());
                 continue;
             }
             // REF binds the variable identity in ScriptRunner, not an array element.
-            const auto* variable = dynamic_cast<const VariableNode*>(argNode);
+            const auto* variable = dynamic_cast<const execution::Variable*>(argNode);
             if (node.isReferenceArgument(i) && variable) {
                 args.append(QVariant::fromValue<qint64>(0));
                 continue;
@@ -1686,7 +1726,7 @@ QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, Variabl
     return QVariant(0);
 }
 
-bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStorage *storage,
+bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableStorage *storage,
                                           GameBaseData *gameBaseData, QVariant &out,
                                           eravar::ScopeId scope)
 {
@@ -1960,7 +2000,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::StrJoin: {
         // STRJOIN <一元数组>{, <连接符>{, <開始>{, <个数>}}}（对齐 C# JoinMethod：
         // 连接符缺省 ","；第 3/4 参为 [開始, 開始+个数) 区间（EmueraEE/eraTW v7.2）
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var) { out = QVariant(QString()); return true; }
         const QString delim = (node.arguments().size() >= 2 && !node.isArgOmitted(1))
                                   ? S(1) : QStringLiteral(",");
@@ -2022,7 +2062,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     // ---------------- 数组 ----------------
     case BuiltinOp::SumArray:
     case BuiltinOp::SumCharaArray: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var) { out = QVariant::fromValue<qint64>(0); return true; }
         const bool chara = (op == BuiltinOp::SumCharaArray);
         const QList<qint64> values = readIntArray(*var, storage, gameBaseData, chara, scope);
@@ -2037,7 +2077,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::MinArray:
     case BuiltinOp::MaxCharaArray:
     case BuiltinOp::MinCharaArray: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         const bool charaRange = op == BuiltinOp::MaxCharaArray || op == BuiltinOp::MinCharaArray;
         const bool wantMax = op == BuiltinOp::MaxArray || op == BuiltinOp::MaxCharaArray;
         const QString functionName = node.name().toUpper();
@@ -2130,7 +2170,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::InRangeArray:
     case BuiltinOp::InRangeCharaArray: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var) { out = QVariant::fromValue<qint64>(0); return true; }
         const bool chara = (op == BuiltinOp::InRangeCharaArray);
         const qint64 lo = I(1), hi = I(2);
@@ -2147,7 +2187,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::Match:
     case BuiltinOp::CharaMatch: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var) { out = QVariant::fromValue<qint64>(0); return true; }
         const bool chara = (op == BuiltinOp::CharaMatch);
         const bool argIsStr = hasArg(node, 1) && node.arguments().at(1)->valueType() == OperandType::Str;
@@ -2192,7 +2232,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::FindElement:
     case BuiltinOp::FindLastElement: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var) { out = QVariant::fromValue<qint64>(-1); return true; }
         // 字符串数组（BASENAME/ABLNAME/…）：按字符串比较（对齐 C# FINDELEMENT 的字符串分支）。
         // 否则会被 readIntArray 当整数读成全 0，恒返回 0。
@@ -2260,7 +2300,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const auto* method = m_userMethodLookup ? m_userMethodLookup(name) : nullptr;
         if (op == BuiltinOp::ExistMeth) {
             const bool callable = method && method->isMethod
-                && checkUserCallArgs(*method, FunctionNode(name, {})).isEmpty();
+                && checkUserCallArgs(*method, execution::Call(name, {})).isEmpty();
             out = QVariant::fromValue<qint64>(!callable ? 0 : method->returnType == OperandType::Str ? 2 : 1);
             return true;
         }
@@ -2275,7 +2315,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         }
         const qsizetype supplied = qMax(qsizetype(0), node.arguments().size() - 2);
         const auto arguments = node.arguments().mid(2, method->consumedActualCount(supplied));
-        FunctionNode call(name, arguments);
+        execution::Call call(name, arguments);
         for (int i = 0; i < arguments.size(); ++i)
             if (node.isArgOmitted(i + 2)) call.markArgOmitted(i);
         const QString error = checkUserCallArgs(*method, call);
@@ -2296,7 +2336,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::GetNum:
     case BuiltinOp::GetNumB: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         const QString variableName = op == BuiltinOp::GetNumB ? S(0) : (var ? var->name() : QString());
         if (op == BuiltinOp::GetNumB && !storage->isDeclaredVariable(variableName, scope))
             throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETNUMB的第1参数\"%1\"不是变量名").arg(variableName).toStdString());
@@ -2305,7 +2345,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::ErdName: {
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         QString name = var ? var->name() : QString();
         if (node.arguments().size() > 2) name += QLatin1Char('@') + QString::number(I(2));
         const qint64 index = I(1);
@@ -2407,11 +2447,11 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 之前只认字符串 -> 标识符形态先报「第 1 个参数需要字符串表达式」，
         // 即便放过也会去求值变量（拿到元素值）而不是它的名字。
         QString name;
-        const QSharedPointer<ExpressionNode>& a0 = node.arguments().value(0);
+        const QSharedPointer<execution::Expr>& a0 = node.arguments().value(0);
         if (a0 && a0->kind() == NodeKind::Variable && a0->valueType() != OperandType::Str) {
             // Compatibility with the existing numeric array-identity spelling.
             // A string variable is the normal C# name expression: evaluate it.
-            name = static_cast<const VariableNode&>(*a0).name();
+            name = static_cast<const execution::Variable&>(*a0).name();
         } else {
             name = S(0);
         }
@@ -2761,7 +2801,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 引擎不内联任何扩展名/实现（原生归原生、扩展归扩展）。
         if (!m_extensionFnInvoker) return false;
         QList<QVariant> args;
-        QList<const ExpressionNode*> argNodes;
+        QList<const execution::Expr*> argNodes;
         args.reserve(node.arguments().size());
         argNodes.reserve(node.arguments().size());
         for (int i = 0; i < node.arguments().size(); ++i) {
@@ -2842,7 +2882,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::FindChara:
     case BuiltinOp::FindCharaLast: {
         // FINDCHARA <角色变量>, <式>{, <開始>, <終了>}（FINDLASTCHARA 从末尾找）
-        const VariableNode* var = argVar(node, 0);
+        const execution::Variable* var = argVar(node, 0);
         if (!var || !storage) { out = QVariant::fromValue<qint64>(-1); return true; }
         const QString varName = var->name();
         const QString varKey = storage->resolvedStorageName(varName, scope);
@@ -3170,7 +3210,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
 
     // ---------------- 数组 / 阈值 ----------------
     case BuiltinOp::ArrayMSort: {
-        QList<VariableNode> arrays;
+        QList<execution::Variable> arrays;
         for (int i = 0; i < node.arguments().size(); ++i) {
             const auto* var = argVar(node, i);
             if (!var) throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORT 需要数组变量").toStdString());
@@ -3179,8 +3219,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
                 arrays.last().lengths = storage->arrayLengths(var->name(), scope);
         }
         out = QVariant::fromValue<qint64>(eraarray::multiSort(arrays.first(), arrays, true, -1, false,
-            [&](const VariableNode& var) { return evaluateNode(var, storage, gameBaseData, scope); },
-            [&](const VariableNode& var, const QVariant& value) {
+            [&](const execution::Variable& var) { return evaluateNode(var, storage, gameBaseData, scope); },
+            [&](const execution::Variable& var, const QVariant& value) {
                 if (!assignNodeValue(var, storage, gameBaseData, value, scope))
                     throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORT 无法写入数组").toStdString());
             }));
@@ -3570,23 +3610,23 @@ QString ExpressionEvaluator::resolveScriptPath(const QString& path) const {
     return resolveFilePath(candidate);
 }
 
-bool ExpressionEvaluator::assignNodeValue(const ExpressionNode& target, VariableStorage* storage,
+bool ExpressionEvaluator::assignNodeValue(const execution::Expr& target, VariableStorage* storage,
                                           GameBaseData* gameBaseData, const QVariant& value,
                                           eravar::ScopeId scope)
 {
     if (!storage || !value.isValid() || target.kind() != NodeKind::Variable) return false;
-    const auto& var = static_cast<const VariableNode&>(target);
+    const auto& var = static_cast<const execution::Variable&>(target);
     if (var.readOnly) return false;
     const auto ids = resolveIndices(var, storage, gameBaseData, scope);
     return storage->writeValue(storage->resolveCell(var, ids, scope, asNumeric(var.valueType())), value);
 }
 
-bool ExpressionEvaluator::readColorMatrix(const FunctionNode &node, int argNo,
+bool ExpressionEvaluator::readColorMatrix(const execution::Call &node, int argNo,
                                           VariableStorage *storage, GameBaseData *gameBaseData,
                                           float out[5][5], eravar::ScopeId scope) {
     // 对齐 C# ReadColormatrix：第 argNo 个实参是 2D/3D 数组变量的一个元素引用
     // （如 `カラーマトリクス:0:0`），以它为左上角读 5x5 个整数并除以 256。
-    const VariableNode* var = argVar(node, argNo);
+    const execution::Variable* var = argVar(node, argNo);
     if (!var || !storage) return false;
     const QList<int> ids = [&]{
         QList<int> ids;

@@ -4470,7 +4470,7 @@ int run_image_layout(int argc, char* argv[]) {
     const auto spanOf = [&](const QString& html) -> ConsoleSpan {
         console.clearAll();
         const auto compiled = PrintTemplateCompiler::compile(QSharedPointer<LiteralNode>::create(html + QStringLiteral("<br>")));
-        console.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*compiled, [](const ExpressionNode&, int) { return QVariant(QString()); }));
+        console.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*execution::ExpressionLowering{}.lower(*compiled), [](const execution::Expr&, int) { return QVariant(QString()); }));
         console.flush();
         if (console.buffer().count() == 0) return ConsoleSpan{};
         const QList<ConsoleSpan> spans = flatSpansOf(console.buffer().at(0));

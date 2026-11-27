@@ -250,7 +250,7 @@ int run_audio_pipeline(int argc, char* argv[]) {
               "builtin F rejects string storage view");
         storage.setGlobalStr1DInCurrentFrame("STR", 0, "bgm");
         ExpressionEvaluator evaluator;
-        ctx.evaluateNode = [&](const ExpressionNode* node) { return evaluator.evaluate(*node, &storage); };
+        ctx.evaluateNode = [&](const execution::Expr* node) { return evaluator.evaluate(*node, &storage); };
         check(ctx.audio.soundPipelines == 10u,
               "扩展登记 SE 管线数 = 10（对齐 EE Sound[10]；核心不含此常量）");
         // 生产查询 = 解析期「这一行是不是指令」的唯一入口（AstBuilder 的扩展语句集合）。
@@ -650,10 +650,10 @@ int run_sk_audio(int argc, char* argv[]) {
     ExpressionEvaluator evaluator;
     context.storage = &storage;
     evaluator.setExtensionFunctionInvoker([&dispatcher](const QString& name, const QList<QVariant>& values,
-        const QList<const ExpressionNode*>& nodes, QVariant& out) {
+        const QList<const execution::Expr*>& nodes, QVariant& out) {
         return dispatcher.runExpression(name, values, nodes, out);
     });
-    context.evaluateNode = [&](const ExpressionNode* node) { return evaluator.evaluate(*node, &storage, nullptr); };
+    context.evaluateNode = [&](const execution::Expr* node) { return evaluator.evaluate(*node, &storage, nullptr); };
     auto args = audio_pipeline::stmtLine("AUDIO_PLAY", "\"voice clip.wav\", \"se\", 70, 0, 0, , , AUDIO_FLAG_STEAL_NONE, , , , 1.25");
     check(dispatcher.runStatement("AUDIO_PLAY", args) && storage.getResult(0) > 0,
           "registered AUDIO_PLAY accepts symbolic flags and omitted arguments");

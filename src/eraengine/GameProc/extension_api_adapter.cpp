@@ -61,7 +61,7 @@ QString spriteFilePath(const ExtensionContext& context, QString path, bool curre
     return FileSystem::resolvePathCase(QDir(gameDir).filePath(resourcePath));
 }
 
-emuera::extension::Argument makeArgument(const Operand& operand,
+emuera::extension::Argument makeArgument(const execution::Argument& operand,
                                          const ExtensionContext& context)
 {
     emuera::extension::Argument argument;
@@ -69,7 +69,7 @@ emuera::extension::Argument makeArgument(const Operand& operand,
     argument.omitted = operand.omitted;
     argument.stringLiteral = operand.isString;
 
-    const QSharedPointer<ExpressionNode> ast = operand.ast;
+    const QSharedPointer<execution::Expr> ast = operand.value;
     if (operand.isString) {
         argument.value = operand.raw;
     } else {
@@ -83,7 +83,7 @@ emuera::extension::Argument makeArgument(const Operand& operand,
     }
 
     if (ast && ast->kind() == NodeKind::Variable) {
-        const auto& variable = static_cast<const VariableNode&>(*ast);
+        const auto& variable = static_cast<const execution::Variable&>(*ast);
         argument.referenceName = variable.name();
         argument.assign = [ast, &context](const QVariant& value) {
             return context.assignVariable && context.assignVariable(*ast, value);
@@ -103,7 +103,7 @@ ExtensionApiRegistrar::ExtensionApiRegistrar(ExtensionRegistry& registry,
 ExtensionRegistry::StatementFn ExtensionApiRegistrar::adaptStatement(Statement implementation)
 {
     return [implementation = std::move(implementation), context = &m_context]
-        (const LogicalLine& line, const QList<Operand>&) {
+        (const execution::Instruction& line, const QList<execution::Argument>&) {
             const emuera::extension::Call call = makeExtensionCall(line, *context);
             emuera::extension::Runtime runtime = makeExtensionRuntime(*context);
             return implementation(call, runtime);
@@ -159,7 +159,7 @@ ExtensionRegistry::ExprFn ExtensionApiRegistrar::adaptExpression(
         ? defaultDeferredFrom : shape.maxArityPattern.indexOf(u'~');
     return [name = std::move(name), maxArgs, defaultDeferredFrom, maxArityDeferredFrom,
             implementation = std::move(implementation), context = &m_context]
-        (const QList<QVariant>& values, const QList<const ExpressionNode*>& nodes,
+        (const QList<QVariant>& values, const QList<const execution::Expr*>& nodes,
          QVariant& out) {
             emuera::extension::Call call = makeExtensionExpressionCall(name, values, nodes, *context);
             const qsizetype deferredFrom = call.arguments.size() == maxArgs
@@ -453,7 +453,7 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     return runtime;
 }
 
-emuera::extension::Call makeExtensionCall(const LogicalLine& line,
+emuera::extension::Call makeExtensionCall(const execution::Instruction& line,
                                           const ExtensionContext& context)
 {
     emuera::extension::Call call;
@@ -465,12 +465,12 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
     const bool imageLayer = call.head && call.head->base == QLatin1String("IMAGELAYER")
                           && call.head->prefix == QLatin1String("SET");
     for (qsizetype i = 0; i < line.arguments.size(); ++i) {
-        const Operand& operand = line.arguments.at(i);
+        const execution::Argument& operand = line.arguments.at(i);
         if (imageLayer && i == 7) {
             emuera::extension::Argument reference;
             reference.omitted = operand.omitted;
-            if (operand.ast && !operand.omitted && context.rendering.readColorMatrix) {
-                reference.readColorMatrix = [ast = operand.ast, &context] {
+            if (operand.value && !operand.omitted && context.rendering.readColorMatrix) {
+                reference.readColorMatrix = [ast = operand.value, &context] {
                     return context.rendering.readColorMatrix(*ast);
                 };
             }
@@ -484,7 +484,7 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
 
 emuera::extension::Call makeExtensionExpressionCall(
     const QString& name, const QList<QVariant>& values,
-    const QList<const ExpressionNode*>& nodes, const ExtensionContext& context)
+    const QList<const execution::Expr*>& nodes, const ExtensionContext& context)
 {
     emuera::extension::Call call;
     call.name = name;
@@ -495,9 +495,9 @@ emuera::extension::Call makeExtensionExpressionCall(
         emuera::extension::Argument argument;
         argument.value = publicValue(values.value(i));
         argument.omitted = !argument.value.isValid() && !nodes.value(i);
-        const ExpressionNode* node = nodes.value(i);
+        const execution::Expr* node = nodes.value(i);
         if (node && node->kind() == NodeKind::Variable) {
-            const auto& variable = static_cast<const VariableNode&>(*node);
+            const auto& variable = static_cast<const execution::Variable&>(*node);
             argument.referenceName = variable.name();
             argument.assign = [node, &context](const QVariant& value) {
                 return context.assignVariable && context.assignVariable(*node, value);

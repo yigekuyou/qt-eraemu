@@ -2,6 +2,7 @@
 #ifndef ERAENGINE_GAMEPROC_SSA_IR_H
 #define ERAENGINE_GAMEPROC_SSA_IR_H
 
+#include "instruction_ir.h"
 #include "ast/expression_lexer.h"
 #include "ast/name_interner.h"
 #include "ast/operand_type.h"
@@ -15,7 +16,6 @@
 #include <span>
 
 struct ScriptData;
-class ExpressionNode;
 class ExpressionEvaluator;
 class VariableStorage;
 class GameBaseData;
@@ -36,7 +36,7 @@ struct Arm {
     int target;  // body entry on a match (unused by FUNC)
 };
 
-// The AST opcode selects the terminator's operation. Target means:
+// The instruction opcode selects the terminator's operation. Target means:
 //   IF/SIF/SELECT      miss (true SIF/IF falls through)
 //   ELSE/CASE/CATCH    skip body; -1 for CATCH with no closing marker
 //   loop opener      exit; secondary = latch for the live loop frame
@@ -72,7 +72,7 @@ public:
         using Id = int;
         static constexpr Id invalid = -1;
         enum class Op : quint8 {
-            Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, HostExpression
+            Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue
         };
         struct Value {
             Op op;
@@ -101,14 +101,17 @@ public:
     };
 
     static SsaIr lower(const ScriptData& script, bool specialize);
+    // PCs remain stable across lowering, including non-executable source rows.
+    const QList<Instruction>& instructions() const { return m_instructions; }
+    void lowerInstructions(const ScriptData& script);
     Segment buildSegment(const ScriptData& script, int begin, int end) const;
-    void lowerExecutableValues(const ScriptData&);
+    void lowerExecutableValues();
     void setLoopPolicy(int pc, LoopPolicy policy);
 
     // Executable, row-local SSA reads the live runtime storage at each use.
-    // An invalid root delegates the expression to its host instruction.
+    // An invalid SSA root uses the instruction’s ordinary value IR.
     Values::Id expression(int pc) const { return exit(pc).expression; }
-    QVariant evaluate(Values::Id, const ExpressionNode& source, ExpressionEvaluator&,
+    QVariant evaluate(Values::Id, const Expr& source, ExpressionEvaluator&,
                       VariableStorage*, GameBaseData*, eravar::ScopeId) const;
 
     const Exit& exit(int pc) const {
@@ -138,11 +141,12 @@ public:
     }
 
 private:
-    Values::Id lowerExpression(int pc, const ExpressionNode&);
+    Values::Id lowerExpression(int pc, const ExprPtr&);
     QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
                            GameBaseData*, eravar::ScopeId) const;
+    QList<Instruction> m_instructions;
     Values m_expressions;
-    QList<const ExpressionNode*> m_hostExpressions;
+    QList<ExprPtr> m_runtimeValues;
     QList<LoopPolicy> m_loopPolicies;
     QList<QHash<QString, int>> m_stringCases;
     QList<QList<IntegerCase>> m_integerCases;

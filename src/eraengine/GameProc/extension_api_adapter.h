@@ -38,9 +38,9 @@ private:
 
 emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context);
 
-emuera::extension::Call makeExtensionCall(const LogicalLine& line,
+emuera::extension::Call makeExtensionCall(const execution::Instruction& line,
                                           const ExtensionContext& context);
 
 emuera::extension::Call makeExtensionExpressionCall(
     const QString& name, const QList<QVariant>& values,
-    const QList<const ExpressionNode*>& nodes, const ExtensionContext& context);
+    const QList<const execution::Expr*>& nodes, const ExtensionContext& context);

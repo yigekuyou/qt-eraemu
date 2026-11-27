@@ -59,6 +59,7 @@ public:
     // Start execution
     bool executeScript(const QString& scriptName);
     void executeLogicalLine(const LogicalLine& line);
+    void executeLogicalLine(const execution::Instruction& line);
 
     // Get execution state
     bool isRunning() const;
@@ -234,7 +235,8 @@ public:
     // Execute a single instruction (public for testing)
     // scope = 该行所属函数的作用域（ScriptRunner 传入；0 = 顶层）。
     // 该行内所有表达式求值都用它作为私有名解析的位置。
-    bool executeInstruction(const LogicalLine& line, eravar::ScopeId scope = eravar::kGlobalScope,
+    bool executeInstruction(const LogicalLine& line, eravar::ScopeId scope = eravar::kGlobalScope);
+    bool executeInstruction(const execution::Instruction& line, eravar::ScopeId scope = eravar::kGlobalScope,
                             const execution::SsaIr* ir = nullptr, int pc = -1);
 
     // Preserve execution bookkeeping while a diagnostic runs; normal variable
@@ -282,31 +284,31 @@ private:
     ExtensionDispatcher m_extensionDispatcher{m_extensions, m_extensionContext};
     SqlProvider m_sqlProvider;
     // SPLIT：核心函数专用分支（对齐 C# FunctionCode.SPLIT / SpSplitArgument）
-    bool handleSplit(const LogicalLine& line);
+    bool handleSplit(const execution::Instruction& line);
     // 存档系（C# 原版全量）：SAVEDATA/LOADDATA/DELDATA/CHKDATA 的实现
-    void handleSaveData(const LogicalLine& line);
-    void handleLoadData(const LogicalLine& line);
+    void handleSaveData(const execution::Instruction& line);
+    void handleLoadData(const execution::Instruction& line);
     // 存档系四种指令的实参（语句形态原样 / 调用形态拆 FunctionNode，见 .cpp 说明）
-    [[nodiscard]] QList<Operand> saveCommandOperands(const LogicalLine& line) const;
-    void handleDelData(const LogicalLine& line);
-    void handleChkData(const LogicalLine& line);
+    [[nodiscard]] QList<execution::Argument> saveCommandOperands(const execution::Instruction& line) const;
+    void handleDelData(const execution::Instruction& line);
+    void handleChkData(const execution::Instruction& line);
     // 状态打印 / 角色整理 / 变量存档族（此前未实现、运行期被忽略的指令集合）：
     //   UPCHECK / PRINT_ABL / PRINT_TALENT / PRINT_MARK / PRINT_EXP / PRINT_PALAM /
     //   PRINT_ITEM / PRINT_SHOPITEM / HTML_TAGSPLIT / SORTCHARA / SAVEVAR / LOADVAR
     // 语义对齐 C# Process.ScriptProc.cs、Instraction.Child.cs 与 VariableEvaluator。
-    bool handleStatusCommand(const LogicalLine& line);
+    bool handleStatusCommand(const execution::Instruction& line);
     // SAVEVAR / LOADVAR（EE 扩展；C# 原版注册了但抛 NotImpl）：
     // 把指定全局变量的整组元素写进/读回 C#1808 Var 二进制（命令仍为扩展）（sav/ 目录）。
-    bool handleSaveVarCommand(const LogicalLine& line);
+    bool handleSaveVarCommand(const execution::Instruction& line);
 
 private:
     
     // PRINT 族统一出口（对齐 C# PRINT_Instruction）：形态由指令名后缀决定
-    bool handlePrintInstruction(const LogicalLine& line);
+    bool handlePrintInstruction(const execution::Instruction& line);
     // 打印期 HTML 结构告警（`UnexpectedCloseTag` / `UnclosedTag`）。装载期只能报
     // verified 的静态模板；动态值到打印期才拿得到最终字符串。同一位置只报一次，
     // 避免每帧刷屏。
-    void reportMarkupProblems(const PrintTemplate& markup, const LogicalLine& line);
+    void reportMarkupProblems(const PrintTemplate& markup, const execution::Instruction& line);
     [[nodiscard]] QString convertPrintKana(const QString& text, bool kana) const;
     // LOADGLOBAL / SAVEGLOBAL（对齐 C# VEvaluator.LoadGlobal / SaveGlobal）：
     // GLOBAL / GLOBALS 系统数组 + `#DIM SAVEDATA GLOBAL` 用户变量 -> sav/global.sav。
@@ -320,35 +322,35 @@ private:
 
     // 语句形式的内部函数（对齐 C# LogicalLineType.Function / METHOD_Instruction）：
     // 整行是一次内建函数调用，返回值写 RESULT（整型）/ RESULTS:0（字符串）。
-    bool executeFunctionCall(const LogicalLine& line);
+    bool executeFunctionCall(const execution::Instruction& line);
     // 未实现接口的运行期留痕（输出含「未完成」，同一名字只报一次）
-    void reportUnfinished(const QString& what, const QString& name, const LogicalLine& line);
+    void reportUnfinished(const QString& what, const QString& name, const execution::Instruction& line);
     QSet<QString> m_reportedUnfinished;
     
     // Assignment handling
     // scopeKey = 赋值所在行的所属函数：查声明**必须带作用域**，否则广域
     // CONST 会盖住同名的函数私有变量，写入被误判为「给常量赋值」而丢弃
     //（eraTW `#DIM CONST 色_RED7` 之下的 `#DIM 色_RED7 = …` 写入失效）。
-    bool handleAssignment(const ExpressionNode* lhs, const QString& rhs,
-                          const QSharedPointer<ExpressionNode>& ast = {},
-                          const QList<QSharedPointer<ExpressionNode>>& values = {},
+    bool handleAssignment(const execution::Expr* lhs, const QString& rhs,
+                          const QSharedPointer<execution::Expr>& ast = {},
+                          const QList<QSharedPointer<execution::Expr>>& values = {},
                           const QString& scopeKey = QString(),
                           const execution::SsaIr* ir = nullptr, int expression = -1);
     // 字符串赋值（目的变量是字符串变量时）：右侧按字符串求值后写入字符串容器
-    bool handleStringAssignment(const ExpressionNode* lhs, const QString& rhs,
-                                const QSharedPointer<ExpressionNode>& ast = {},
+    bool handleStringAssignment(const execution::Expr* lhs, const QString& rhs,
+                                const QSharedPointer<execution::Expr>& ast = {},
                                 const QString& scopeKey = QString());
     // 已求值字符串写入左值（SPLIT 等复用；不做表达式求值）
     // scopeKey：左值所属函数（解析**本函数私有**的 #DIMS 声明维数要用；
     //   广域/全局声明可省）。
-    bool writeStringValue(const ExpressionNode* lhs, const QString& value,
+    bool writeStringValue(const execution::Expr* lhs, const QString& value,
                           const QString& scopeKey = QString());
-    bool handleCompoundAssignment(const ExpressionNode* lhs, const QString& op, const QString& rhs, const QSharedPointer<ExpressionNode>& ast = {});
+    bool handleCompoundAssignment(const execution::Expr* lhs, const QString& op, const QString& rhs, const QSharedPointer<execution::Expr>& ast = {});
 
     // VARSET 族（对齐 C# VARSET_Instruction / CVARSET_Instruction）
     //   eachChara == false: SET / VARSET / SETS / VAR_SET  —— 一个变量的元素区间赋值
     //   eachChara == true : CVARSET                        —— 逐个角色设置同一元素
-    bool handleVarSet(const LogicalLine& line, bool eachChara);
+    bool handleVarSet(const execution::Instruction& line, bool eachChara);
     // 目的变量是否字符串型（决定右值按 Str 还是 Int 求值）
     [[nodiscard]] bool isStringVariable(const QString& name, const QString& function) const;
     // #DIM/#DIMS 声明的维数长度（未声明返回空）
@@ -367,9 +369,9 @@ public:
     };
 
 private:
-    const LogicalLine* m_activeInstruction = nullptr; // scoped execution diagnostic context
+    const execution::Instruction* m_activeInstruction = nullptr; // scoped execution diagnostic context
     eravar::ScopeId m_activeScope = eravar::kGlobalScope; // 同上：当前行的显式作用域
-    [[nodiscard]] LhsRef resolveLhsRef(const ExpressionNode* ast);
+    [[nodiscard]] LhsRef resolveLhsRef(const execution::Expr* ast);
     bool writeStructuredValue(const LhsRef& ref, const QVariant& value, const QString& scopeKey = {});
     bool writeStringValue(const LhsRef& ref, const QString& value, const QString& scopeKey = {});
     // 依据声明维度写入（1D/2D/3D）
@@ -397,21 +399,21 @@ public:
     // ---- PRINTDATA 段（C# PRINT_DATA_Instruction / ErbLoader 的 dataList）----
     // 打印一条 DATAFORM/DATA 行（求值 StrForm，**不换行**）；段内换行 / 段后换行 /
     // 等键由 ScriptRunner 按指令后缀（…L / …W）驱动。
-    void printDataFormLine(const LogicalLine& line, bool defaultColor = false, bool kana = false);
+    void printDataFormLine(const execution::Instruction& line, bool defaultColor = false, bool kana = false);
     // 同上的「只求值不显示」版本：STRDATA 需要段文本本身（C# STRDATA 取所选段的字符串）
-    [[nodiscard]] QString printDataFormText(const LogicalLine& line);
+    [[nodiscard]] QString printDataFormText(const execution::Instruction& line);
     void printDataNewline();
     void requestPrintDataWaitKey();
     // PRINTDATA 的可选整型变量实参（如 `PRINTDATAW LOCAL:0`）：写入被选中的段下标。
     // scope：调用方（ScriptRunner）当前帧的显式作用域 —— PRINTDATA 的实参可以是
     // 函数私有变量（`#DIM IDX` -> 键 "函数名\x1fIDX"），拿全局作用域写会落到
     // 同名的广域槽里（读回来仍是旧值）。
-    void assignPrintDataIndex(const Operand& lhs, qint64 value,
+    void assignPrintDataIndex(const execution::Argument& lhs, qint64 value,
                               eravar::ScopeId scope = eravar::kGlobalScope);
 
     // STRDATA <字符串变量>：与 PRINTDATA 同段结构，但**不显示**，把被选中段的
     // 文本写进这个变量（C# STRDATA = PRINTDATA 的不显示版）。
-    void assignPrintDataString(const Operand& lhs, const QString& value,
+    void assignPrintDataString(const execution::Argument& lhs, const QString& value,
                                eravar::ScopeId scope = eravar::kGlobalScope);
 
     void setGameDirectory(const QString& dir) { m_gameDirectory = dir; }

@@ -367,6 +367,7 @@ public:
     //      会拿到一个字面量、被当成「不是变量」）；
     //   ③ 静默（运行期解析失败不该再产生装载期诊断）。
     // 作用域 = 当前执行行所属的函数（私有变量可见，与 C# allowPrivate 同义）。
+    [[nodiscard]] execution::ExprPtr runtimeVariableValue(const QString& text);
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeVariableReference(const QString& text);
     // Dynamic expression compilation shares the expression-bearing line checks
     // of loaded scripts, including identifier/scope diagnostics. GETVAR keeps
@@ -392,6 +393,7 @@ public:
     // 位掩码 1=整型 2=字符串 4=常量 8=二维 16=三维；0 = 不存在。
     [[nodiscard]] int variableFlags(const QString& name) const;
 
+    [[nodiscard]] const execution::Instruction* instructionAt(const QString& scriptName, int pc) const;
     [[nodiscard]] const LogicalLine* lineAt(const QString& scriptName, int line) const;
     // 标记区的读侧（跳转/分支/CATCH/FUNC 列表查表）见 jump_markings.h ——
     // 输入只有 ScriptData*，不需要经由本类的成员函数。
@@ -489,13 +491,17 @@ public:
     // 用缓存 AST 求值条件；返回 false 表示求值失败。
     bool evaluateCondition(const QString& scriptName, int line, bool& out, int argIndex = -1);
     // scope 必须显式给出（无默认参数：杜绝「忘了传就静默用当前位置」）。
-    bool evaluateAst(const QSharedPointer<ExpressionNode>& ast, bool& out,
+    bool evaluateValue(const execution::ExprPtr& value, bool& out,
                      eravar::ScopeId scope);
 
     // ---- 位置区查询 ----
     // perf：返回引用而非按值拷贝（stepOnce/executeLine 每条指令都调用，
     // 按值返回会带来 QString 原子引用计数 + 拷贝；调用方均为立即使用或自行拷贝）。
     [[nodiscard]] const QString& currentScript() const;
+    [[nodiscard]] const execution::SsaIr* currentIr() const {
+        const auto* data = currentScriptData();
+        return data ? &data->ir() : nullptr;
+    }
     [[nodiscard]] const ScriptData* currentScriptData() const {
         if (!m_currentScriptData) m_currentScriptData = script(m_position.script);
         return m_currentScriptData;
@@ -616,7 +622,8 @@ private:
     // ③ 淘汰：满了挑 stamp 最小的那条丢弃（近似 LRU）。只在插入且已满时跑。
     void evictRuntimeRefCache();
     struct RuntimeRefEntry {
-        QSharedPointer<const ExpressionNode> ast;   // 共享，不深拷贝
+        QSharedPointer<const ExpressionNode> ast;
+        execution::ExprPtr value;   // 共享，不深拷贝
         quint64 stamp = 0;                          // 近似 LRU 的时间戳
     };
 

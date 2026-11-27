@@ -59,9 +59,9 @@ ScriptDiagnostic makeDiagnostic(DiagSeverity severity, const QString& code,
 }
 
 ScriptDiagnostic makeRuntimeDiagnostic(DiagSeverity severity, const QString& code,
-    const QString& message, const LogicalLine* source) {
+    const QString& message, const ScriptPosition* position, const QString& source) {
     auto diagnostic = makeDiagnostic(severity, code, message,
-        source ? source->position : ScriptPosition({}, -1, -1), source ? source->raw : QString{});
+        position ? *position : ScriptPosition({}, -1, -1), source);
     diagnostic.phase = DiagPhase::Runtime;
     return diagnostic;
 }

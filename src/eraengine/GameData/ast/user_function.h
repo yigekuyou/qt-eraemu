@@ -145,6 +145,10 @@ enum class UserArgumentIssue { StringToInteger, ReferenceByName, ReferenceArray 
 [[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
     const FunctionNode& call, bool legacyCompatibility = false);
 
+namespace execution { class Call; }
+[[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
+    const execution::Call& call, bool legacyCompatibility = false);
+
 // Shared message for load diagnostics, IDEs and the execution path.
 [[nodiscard]] QString userCallSurplusMessage(const UserFunctionDecl& decl, qsizetype supplied);
 void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,

@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace {
-using Access = VariableNode::AccessKind;
+using Access = execution::Variable::AccessKind;
 using Instruction = RunnerInstruction;
 using Status = ParallelLoopExecution::Status;
 
@@ -120,9 +120,9 @@ struct Array {
 struct Site { int array; Code index; bool write; };
 struct Cell { int array; int index; int firstIteration; bool written; };
 
-const VariableNode* variable(const ExpressionNode* node) {
+const execution::Variable* variable(const execution::Expr* node) {
     return node && node->isInteger() && !node->markupTemplate && node->kind() == NodeKind::Variable
-        ? static_cast<const VariableNode*>(node) : nullptr;
+        ? static_cast<const execution::Variable*>(node) : nullptr;
 }
 
 struct Compiler {
@@ -133,7 +133,7 @@ struct Compiler {
     int counterArray = -1;
     int operations = 0;
 
-    int array(const VariableNode& node, eravar::ScopeId scope) {
+    int array(const execution::Variable& node, eravar::ScopeId scope) {
         const bool system = node.accessKind == Access::System;
         // This entry only binds ordinary preallocated one-dimensional integer
         // slots and the native scratch registers A/B/C/COUNT.
@@ -153,7 +153,7 @@ struct Compiler {
         return int(arrays.size() - 1);
     }
 
-    bool expression(const ExpressionNode* node, eravar::ScopeId scope, Code& code,
+    bool expression(const execution::Expr* node, eravar::ScopeId scope, Code& code,
                     bool indexOnly = false, int depth = 0) {
         if (!node || !node->isInteger() || node->markupTemplate || depth > 64 || ++operations > codeBudget)
             return false;
@@ -161,7 +161,7 @@ struct Compiler {
         if (indexOnly && node->constantIndex.isValid()) {
             code.push_back({Op::Literal, node->constantIndex.value});
         } else if (node->kind() == NodeKind::Literal) {
-            code.push_back({Op::Literal, static_cast<const LiteralNode&>(*node).intValue()});
+            code.push_back({Op::Literal, static_cast<const execution::Literal&>(*node).intValue()});
         } else if (const auto* ref = variable(node)) {
             const int id = array(*ref, scope);
             if (id < 0 || ref->indices().size() > 1) return false;
@@ -172,13 +172,13 @@ struct Compiler {
                 if (indexOnly || !access(*ref, id, scope, false, code)) return false;
             }
         } else if (node->kind() == NodeKind::BinaryOp) {
-            const auto& binary = static_cast<const BinaryOpNode&>(*node);
+            const auto& binary = static_cast<const execution::Binary&>(*node);
             const auto op = binaryOp(binary.op().type());
             if (!op || !expression(binary.left().data(), scope, code, indexOnly, depth + 1)
                 || !expression(binary.right().data(), scope, code, indexOnly, depth + 1)) return false;
             code.push_back({*op});
         } else if (node->kind() == NodeKind::UnaryOp) {
-            const auto& unary = static_cast<const UnaryOpNode&>(*node);
+            const auto& unary = static_cast<const execution::Unary&>(*node);
             if (unary.op().type() == TokenType::PLUS)
                 return expression(unary.operand().data(), scope, code, indexOnly, depth + 1);
             if (unary.op().type() != TokenType::MINUS) return false;
@@ -191,14 +191,14 @@ struct Compiler {
         return true;
     }
 
-    static bool zeroIndex(const VariableNode& node) {
+    static bool zeroIndex(const execution::Variable& node) {
         if (node.indices().isEmpty()) return true;
         const auto& index = node.indices().first();
         return node.indices().size() == 1 && index && index->kind() == NodeKind::Literal
-            && index->isInteger() && static_cast<const LiteralNode&>(*index).intValue() == 0;
+            && index->isInteger() && static_cast<const execution::Literal&>(*index).intValue() == 0;
     }
 
-    bool access(const VariableNode& ref, int arrayId, eravar::ScopeId scope, bool write, Code& code) {
+    bool access(const execution::Variable& ref, int arrayId, eravar::ScopeId scope, bool write, Code& code) {
         if (ref.indices().size() > 1 || (write && arrayId == counterArray)) return false;
         Site site{arrayId, {}, write};
         if (ref.indices().isEmpty()) site.index.push_back({Op::Literal, 0});
@@ -210,14 +210,14 @@ struct Compiler {
     }
 };
 
-std::optional<qint64> literal(const ExpressionNode* expr) {
+std::optional<qint64> literal(const execution::Expr* expr) {
     if (!expr || !expr->isInteger()) return {};
-    if (expr->kind() == NodeKind::Literal) return static_cast<const LiteralNode&>(*expr).intValue();
+    if (expr->kind() == NodeKind::Literal) return static_cast<const execution::Literal&>(*expr).intValue();
     if (expr->kind() != NodeKind::UnaryOp) return {};
-    const auto& unary = static_cast<const UnaryOpNode&>(*expr);
+    const auto& unary = static_cast<const execution::Unary&>(*expr);
     const auto& operand = unary.operand();
     if (!operand || operand->kind() != NodeKind::Literal || !operand->isInteger()) return {};
-    const qint64 value = static_cast<const LiteralNode&>(*operand).intValue();
+    const qint64 value = static_cast<const execution::Literal&>(*operand).intValue();
     if (unary.op().type() == TokenType::PLUS) return value;
     qint64 negated;
     if (unary.op().type() == TokenType::MINUS && calculate(Op::Subtract, 0, value, negated)) return negated;
@@ -276,22 +276,22 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     const auto& fact = found.value();
     if (!fact.maxIterations || *fact.maxIterations < minBatches * minIterationsPerBatch) return {};
     const auto* script = table.script(opener.script);
-    if (!script || opener.line < 0 || fact.tail.line <= opener.line || fact.tail.line >= script->lines.size()) return {};
-    const auto& head = script->lines.at(opener.line);
-    const auto& tail = script->lines.at(fact.tail.line);
+    if (!script || opener.line < 0 || fact.tail.line <= opener.line || fact.tail.line >= script->ir().instructions().size()) return {};
+    const auto& head = script->ir().instructions().at(opener.line);
+    const auto& tail = script->ir().instructions().at(fact.tail.line);
     const bool repeat = head.runnerInstruction == Instruction::REPEAT && tail.runnerInstruction == Instruction::REND;
     const auto& params = head.argument.params;
-    const VariableNode* counterNode = nullptr;
+    const execution::Variable* counterNode = nullptr;
     std::optional<qint64> start = 0, end, step = 1;
     if (repeat) {
         end = literal(head.condition.data());
     } else if (head.runnerInstruction == Instruction::FOR && tail.runnerInstruction == Instruction::NEXT
                && (params.size() == 3 || params.size() == 4)) {
-        counterNode = variable(params.at(0).ast.data());
+        counterNode = variable(params.at(0).value.data());
         if (!counterNode || !Compiler::zeroIndex(*counterNode)) return {};
-        start = literal(params.at(1).ast.data());
-        end = literal(params.at(2).ast.data());
-        if (params.size() == 4) step = literal(params.at(3).ast.data());
+        start = literal(params.at(1).value.data());
+        end = literal(params.at(2).value.data());
+        if (params.size() == 4) step = literal(params.at(3).value.data());
     } else {
         return {};
     }
@@ -311,7 +311,7 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
 
     Compiler compiler(storage);
     if (repeat) {
-        VariableNode countNode(QStringLiteral("COUNT"));
+        execution::Variable countNode(QStringLiteral("COUNT"));
         countNode.accessKind = Access::System;
         compiler.counterArray = compiler.array(countNode, head.scopeId);
     } else {
@@ -321,15 +321,15 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     auto plan = std::make_shared<WorkerPlan>();
     plan->step = *step;
     for (int pc = opener.line + 1; pc < fact.tail.line; ++pc) {
-        const auto& line = script->lines.at(pc);
+        const auto& line = script->ir().instructions().at(pc);
         if (line.isError || !line.argument.typeOk) return {};
         if (line.skipDebugExecution || line.kind == LineKind::Null) continue;
         if (line.scopeId != head.scopeId) return {};
         const auto& args = line.arguments;
-        if (!line.isInstruction() || line.assignOperator != u"=" || args.size() != 2 || line.assignmentAsts.size() > 1)
+        if (!line.isInstruction() || line.assignOperator != u"=" || args.size() != 2 || line.assignmentValues.size() > 1)
             return {};
-        const auto* target = variable(args.first().ast.data());
-        const auto* source = line.assignmentAsts.isEmpty() ? args.at(1).ast.data() : line.assignmentAsts.first().data();
+        const auto* target = variable(args.first().value.data());
+        const auto* source = line.assignmentValues.isEmpty() ? args.at(1).value.data() : line.assignmentValues.first().data();
         const int arrayId = target ? compiler.array(*target, line.scopeId) : -1;
         if (arrayId < 0 || !compiler.expression(source, line.scopeId, plan->code)
             || !compiler.access(*target, arrayId, line.scopeId, true, plan->code)) return {};

@@ -1150,13 +1150,13 @@ static void emExtensionFunctions() {
     // 扩展式中函数的求值回调（引擎在装配期接线）
     evaluator.setExtensionFunctionInvoker(
         [&engine](const QString& name, const QList<QVariant>& args,
-                  const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                  const QList<const execution::Expr*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     // GETVAR/GETVARS/SETVAR/EXISTVAR 的三项服务
-    engine.extensionContext().parseVariableReference = [&table](const QString& text) { return table.runtimeVariableReference(text); };
+    engine.extensionContext().parseVariableReference = [&table](const QString& text) { return table.runtimeVariableValue(text); };
     engine.extensionContext().variableFlags = [&table](const QString& name) { return table.variableFlags(name); };
-    engine.extensionContext().assignVariable = [&evaluator, &storage](const ExpressionNode& target, const QVariant& value) {
+    engine.extensionContext().assignVariable = [&evaluator, &storage](const execution::Expr& target, const QVariant& value) {
             return evaluator.assignNodeValue(target, &storage, nullptr, value);
         };;
     ScriptRunner runner(&table, &engine, &state, &storage);
@@ -1321,7 +1321,7 @@ static void scriptPathFunctions() {
     table.setVariableStorage(&storage);
     evaluator.setExtensionFunctionInvoker(
         [&engine](const QString& name, const QList<QVariant>& args,
-                  const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                  const QList<const execution::Expr*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     // 引擎装配期注入：基准目录（= 游戏目录）+ 扩展名白名单（Config.ValidExtension）
@@ -3527,7 +3527,7 @@ static void testExecutableSsaAfterReload() {
         };
         check(h.table.loadScript(script, h.table.buildScriptAst(script, source)), "load SSA fixture");
         const auto* data = h.table.script(script);
-        check(data && data->ir().expression(3) < 0, "unbound execution delegates to the AST");
+        check(data && data->ir().expression(3) < 0, "unbound execution uses IR without SSA specialization");
         h.table.markLoadComplete();
         data = h.table.script(script);
         for (int pc : {3, 4, 6, 7, 9, 15})
@@ -3558,6 +3558,32 @@ static void testExecutableSsaAfterReload() {
     checkInt(h.storage.getResult(2), 0, "zero divisor prevents the left operand's increment");
 }
 
+static void testExecutionWithoutAst() {
+    Harness h;
+    const QString script = QStringLiteral("ir-lifetime.ERB");
+    const QStringList source{
+        "@MAIN", "CALL ADD_ONE(2)", "IF RESULT == 3", "WAIT",
+        "RETURN ADD_TWO(RESULT)", "ENDIF", "RETURN -1",
+        "@ADD_ONE(ARG)", "RETURN ARG + 1",
+        "@ADD_TWO(ARG)", "#FUNCTION", "RETURNF ARG + 2",
+    };
+    check(h.table.loadScript(script, h.table.buildScriptAst(script, source)), "load IR lifetime fixture");
+    h.table.markLoadComplete();
+    auto* data = const_cast<ScriptData*>(h.table.script(script));
+    if (!data) return;
+    const QWeakPointer<ExpressionNode> expression = data->lines.at(2).condition;
+    // The debugger and incremental loading normally retain the AST. Drop it
+    // here to catch accidental reads through it and hidden ownership by IR.
+    data->lines.clear();
+    data->beforeOptimization.clear();
+    check(expression.isNull(), "IR does not own the parsed condition");
+    h.table.setEntryPoint(QStringLiteral("MAIN"));
+    check(h.runner.runToCompletion() == ExecState::WaitInput, "IR reaches WAIT after CALL without AST");
+    h.state.setExecState(ExecState::Continue);
+    check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(), "IR resumes and calls a method without AST");
+    checkInt(h.storage.getResult(0), 5, "IR retains call arguments and expression metadata");
+}
+
 int run_goto_label_lookup(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
@@ -3570,6 +3596,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testLiteralSelectAfterReload();
     testIntegerSelectAfterReload();
     testExecutableSsaAfterReload();
+    testExecutionWithoutAst();
     testSameNameAcrossScripts();
     testA();
     testB();

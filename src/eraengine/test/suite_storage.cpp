@@ -1841,16 +1841,16 @@ static void scriptMatrix()
     });
     evaluator.setExtensionFunctionInvoker(
         [&engine](const QString& name, const QList<QVariant>& args,
-                  const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                  const QList<const execution::Expr*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     engine.extensionContext().parseVariableReference = [&table](const QString& text) {
-        return table.runtimeVariableReference(text);
+        return table.runtimeVariableValue(text);
     };
     engine.extensionContext().variableFlags = [&table](const QString& name) {
         return table.variableFlags(name);
     };
-    engine.extensionContext().assignVariable = [&evaluator, &storage](const ExpressionNode& target, const QVariant& value) {
+    engine.extensionContext().assignVariable = [&evaluator, &storage](const execution::Expr& target, const QVariant& value) {
         return evaluator.assignNodeValue(target, &storage, nullptr, value);
     };
     ScriptRunner runner(&table, &engine, &state, &storage);

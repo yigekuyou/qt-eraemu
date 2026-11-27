@@ -38,11 +38,15 @@ const ScriptData* findScript(const ScriptView& view, const QString& script) {
     return it == view.scripts->constEnd() ? nullptr : &it.value();
 }
 
-// 旧 lineAt 的语义：越界/不存在 = nullptr。
-const LogicalLine* lineAt(const ScriptView& view, const QString& script, int line) {
-    const ScriptData* data = findScript(view, script);
-    if (!data || line < 0 || line >= data->lines.size()) return nullptr;
-    return &data->lines.at(line);
+// Position-only callers also run before lowering, e.g. while registering labels.
+template<class Read, class Value = std::invoke_result_t<Read, const execution::Instruction&>>
+Value lineValue(const ScriptData* data, int pc, Read read, Value missing = {}) {
+    if (!data || pc < 0) return missing;
+    if (data->ssaIr && !data->ssaIr->instructions().isEmpty()) {
+        const auto& code = data->ssaIr->instructions();
+        return pc < code.size() ? read(code.at(pc)) : missing;
+    }
+    return pc < data->lines.size() ? read(data->lines.at(pc)) : missing;
 }
 
 }  // namespace
@@ -78,7 +82,10 @@ Frame popFrame(PositionState& state, PositionEffects& fx) {
 
 int lineCount(const ScriptView& view, const QString& script) {
     const ScriptData* data = findScript(view, script);
-    return data ? data->lines.size() : 0;
+    if (!data) return 0;
+    if (data->ssaIr && !data->ssaIr->instructions().isEmpty())
+        return data->ssaIr->instructions().size();
+    return data->lines.size();
 }
 
 void switchToMemorySpace(PositionState& state, const QString& script, PositionEffects& fx) {
@@ -182,11 +189,10 @@ void callCallable(PositionState& state, const QString& label, const QString& tar
 bool callLabelAt(PositionState& state, const ScriptView& view, const QString& script, int line,
                  const QString& returnScript, int returnLine, PositionEffects& fx,
                  bool returnsToSystem) {
-    const ScriptData* data = findScript(view, script);
-    if (!data || line < 0 || line >= data->lines.size()) {
-        return false;
-    }
-    Frame frame(returnScript, returnLine, data->lines.at(line).labelName, line);
+    if (line < 0 || line >= lineCount(view, script)) return false;
+    const QString label = lineValue(findScript(view, script), line,
+                                   [](const auto& row) { return row.labelName; });
+    Frame frame(returnScript, returnLine, label, line);
     frame.returnsToSystem = returnsToSystem;
     pushFrame(state, frame, fx);
     if (script != state.script) {
@@ -313,8 +319,8 @@ bool resolveJumpToScript(PositionState& state, const ScriptView& view, const QSt
 }
 
 eravar::ScopeId executionScopeId(const PositionState& state, const ScriptView& view) {
-    const auto* line = lineAt(view, state.script, state.line);
-    return line ? line->scopeId : eravar::kGlobalScope;
+    return lineValue(findScript(view, state.script), state.line,
+                     [](const auto& row) { return row.scopeId; }, eravar::kGlobalScope);
 }
 
 }  // namespace position

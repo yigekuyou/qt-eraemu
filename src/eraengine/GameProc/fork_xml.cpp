@@ -413,12 +413,12 @@ QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) 
 // 参数 0 的重载形态：
 //   返回 true  -> 直接操作字典里的文档 id（docId 有效）
 //   返回 false -> 参数 0 是 XML 文本（临时文档；若为变量则 saveToVar 保留完整引用）
-bool resolveDocArg(const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
-                   bool byName, QString& docId, const ExpressionNode*& saveToVar, XNodePtr& tempDoc, bool& ok)
+bool resolveDocArg(const QList<QVariant>& a, const QList<const execution::Expr*>& nodes,
+                   bool byName, QString& docId, const execution::Expr*& saveToVar, XNodePtr& tempDoc, bool& ok)
 {
     ok = true;
     saveToVar = nullptr;
-    const ExpressionNode* node0 = nodes.isEmpty() ? nullptr : nodes.at(0);
+    const execution::Expr* node0 = nodes.isEmpty() ? nullptr : nodes.at(0);
     const bool argIsInt = node0 != nullptr && node0->valueType() == OperandType::Int;
     const bool argIsStr = node0 != nullptr && node0->valueType() == OperandType::Str;
     if (argIsInt || (byName && argIsStr)) {
@@ -434,7 +434,7 @@ bool resolveDocArg(const QList<QVariant>& a, const QList<const ExpressionNode*>&
 }
 
 // 回写单个字符串变量时必须保留下标与作用域，不能按数组输出的方式固定写 :0。
-void saveDocToVariable(const ExtensionContext& ctx, const ExpressionNode* target,
+void saveDocToVariable(const ExtensionContext& ctx, const execution::Expr* target,
                        const XNodePtr& doc)
 {
     if (!target) return;
@@ -722,10 +722,10 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     const ExtensionContext& ctx = context;
     // XML_GET / XML_GET_BYNAME: argument 3 is an output array or a nonzero RESULTS flag.
     auto xmlGet = [&ctx](bool byName) {
-        return [&ctx, byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        return [&ctx, byName](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes,
                                QVariant& out) {
             QString docId;
-            const ExpressionNode* saveToVar = nullptr;
+            const execution::Expr* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -737,7 +737,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
             if (!pathOk) { out = QVariant::fromValue<qint64>(0); return true; }
 
-            if (const ExpressionNode* output = nodes.value(2)) {
+            if (const execution::Expr* output = nodes.value(2)) {
                 const bool useFlag = output->valueType() == OperandType::Int;
                 const QString target = useFlag
                     ? (a.value(2).toLongLong() != 0 ? QStringLiteral("RESULTS") : QString())
@@ -759,10 +759,10 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 
     // XML_SET / XML_SET_BYNAME（Creator.Method.cs:791）
     auto xmlSet = [](bool byName) {
-        return [byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        return [byName](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes,
                         QVariant& out, const ExtensionContext* ctx) {
             QString docId;
-            const ExpressionNode* saveToVar = nullptr;
+            const execution::Expr* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -787,13 +787,13 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     {
         auto f = xmlSet(false);
         ext.regCompoundExpr({"SET", "XML_", ""}, OperandType::Int, 3, 5,
-            [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [f, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx);
                 return true;
             });
         auto g = xmlSet(true);
         ext.regCompoundExpr({"SET", "XML_", "_BYNAME"}, OperandType::Int, 3, 5,
-            [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [g, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx);
                 return true;
             });
@@ -802,10 +802,10 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // XML_ADDNODE / XML_ADDNODE_BYNAME（Creator.Method.cs:893）
     auto xmlAddNode = [](bool byName, bool attribute) {
         return [byName, attribute](const QList<QVariant>& a,
-                                   const QList<const ExpressionNode*>& nodes,
+                                   const QList<const execution::Expr*>& nodes,
                                    QVariant& out, const ExtensionContext* ctx) {
             QString docId;
-            const ExpressionNode* saveToVar = nullptr;
+            const execution::Expr* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -853,29 +853,29 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     {
         auto f = xmlAddNode(false, false);
         ext.regCompoundExpr({"ADDNODE", "XML_", ""}, OperandType::Int, 3, 5,
-            [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [f, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlAddNode(true, false);
         ext.regCompoundExpr({"ADDNODE", "XML_", "_BYNAME"}, OperandType::Int, 3, 5,
-            [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [g, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
         auto h = xmlAddNode(false, true);
         ext.regCompoundExpr({"ADDATTRIBUTE", "XML_", ""}, OperandType::Int, 3, 6,
-            [h, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [h, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 h(a, nodes, out, &ctx); return true; });
         auto i = xmlAddNode(true, true);
         ext.regCompoundExpr({"ADDATTRIBUTE", "XML_", "_BYNAME"}, OperandType::Int, 3, 6,
-            [i, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [i, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 i(a, nodes, out, &ctx); return true; });
     }
 
     // XML_REMOVENODE / XML_REMOVEATTRIBUTE（Creator.Method.cs:1048）
     auto xmlRemoveNode = [](bool byName, bool attribute) {
         return [byName, attribute](const QList<QVariant>& a,
-                                   const QList<const ExpressionNode*>& nodes,
+                                   const QList<const execution::Expr*>& nodes,
                                    QVariant& out, const ExtensionContext* ctx) {
             QString docId;
-            const ExpressionNode* saveToVar = nullptr;
+            const execution::Expr* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -900,25 +900,25 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     {
         auto f = xmlRemoveNode(false, false);
         ext.regCompoundExpr({"REMOVENODE", "XML_", ""}, OperandType::Int, 2, 4,
-            [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [f, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlRemoveNode(true, false);
         ext.regCompoundExpr({"REMOVENODE", "XML_", "_BYNAME"}, OperandType::Int, 2, 4,
-            [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [g, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
         auto h = xmlRemoveNode(false, true);
         ext.regCompoundExpr({"REMOVEATTRIBUTE", "XML_", ""}, OperandType::Int, 2, 4,
-            [h, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [h, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 h(a, nodes, out, &ctx); return true; });
         auto i = xmlRemoveNode(true, true);
         ext.regCompoundExpr({"REMOVEATTRIBUTE", "XML_", "_BYNAME"}, OperandType::Int, 2, 4,
-            [i, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [i, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 i(a, nodes, out, &ctx); return true; });
     }
 
     // XML_REPLACE / XML_REPLACE_BYNAME（Creator.Method.cs:1146）
     auto xmlReplace = [](bool byName) {
-        return [byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        return [byName](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes,
                         QVariant& out, const ExtensionContext* ctx) {
             // 裸写语句也走这里，不经过式中函数的参数个数校验。
             if (byName && a.size() < 3)
@@ -940,7 +940,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             }
 
             QString docId;
-            const ExpressionNode* saveToVar = nullptr;
+            const execution::Expr* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -974,11 +974,11 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     {
         auto f = xmlReplace(false);
         ext.regCompoundExpr({"REPLACE", "XML_", ""}, OperandType::Int, 2, 4,
-            [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [f, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlReplace(true);
         ext.regCompoundExpr({"REPLACE", "XML_", "_BYNAME"}, OperandType::Int, 3, 4,
-            [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            [g, &ctx](const QList<QVariant>& a, const QList<const execution::Expr*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
     }
 }

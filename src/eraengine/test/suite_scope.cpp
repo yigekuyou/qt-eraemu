@@ -2940,12 +2940,12 @@ struct Rig {
         table.setVariableStorage(&storage);
         evaluator.setExtensionFunctionInvoker(
             [this](const QString& name, const QList<QVariant>& args,
-                   const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                   const QList<const execution::Expr*>& nodes, QVariant& out) {
                 return engine.extensionDispatcher().runExpression(name, args, nodes, out);
             });
-        engine.extensionContext().parseVariableReference = [this](const QString& text) { return table.runtimeVariableReference(text); };
+        engine.extensionContext().parseVariableReference = [this](const QString& text) { return table.runtimeVariableValue(text); };
         engine.extensionContext().variableFlags = [this](const QString& name) { return table.variableFlags(name); };
-        engine.extensionContext().assignVariable = [this](const ExpressionNode& target, const QVariant& value) {
+        engine.extensionContext().assignVariable = [this](const execution::Expr& target, const QVariant& value) {
                 return evaluator.assignNodeValue(target, &storage, nullptr, value);
             };;
     }

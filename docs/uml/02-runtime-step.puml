@@ -104,9 +104,10 @@ ExecutionEngine ..> ScriptRunner : script execution service
 
 note right of ScriptRunner
   一个 slice 按指令 / 时间预算推进，可跨 CALL / RETURN 帧。
-  execution::SsaIr 提供跳转目标、分支和循环策略，行号与 AST 共用。
-  SSA 值直接执行已降低的整数条件、选择值和单值赋值右侧，
-  从当前存储读取数据。复杂指令和表达式叶节点委托原有处理器。
+  execution::SsaIr 持有指令、表达式、跳转目标和循环策略。
+  PC 保留源逻辑行号，供调用帧、等待恢复和调试定位使用。
+  整数 SSA 和通用表达式 IR 从当前存储读取数据，
+  命令与扩展处理器消费 IR 操作数。
   循环策略来自装载分析，见 [[12-load-pipeline.puml]]。
   CALL / CALLFORM 压入帧，RETURN 弹出帧；
   JUMP 改变当前位置但不新建返回帧。

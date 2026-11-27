@@ -83,6 +83,7 @@ GameData/identifier_dictionary.h
 
 GameData/ast/expression_ast.cpp
 GameData/ast/expression_ast.h
+GameData/ast/variable_access.h
 GameData/ast/csharp_identifier_names.h
 GameData/ast/index_bounds.cpp
 GameData/ast/index_bounds.h
@@ -136,6 +137,10 @@ GameProc/ast_analysis.h
 GameProc/program_analysis.h
 GameProc/program_analysis.cpp
 GameProc/ssa_ir.h
+GameProc/expression_ir.cpp
+GameProc/expression_ir.h
+GameProc/instruction_ir.cpp
+GameProc/instruction_ir.h
 GameProc/ssa_ir.cpp
 GameProc/ssa_values.cpp
 GameProc/program_values.cpp

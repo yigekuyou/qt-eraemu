@@ -55,11 +55,11 @@
 #include <QCoreApplication>
 
 namespace {
-QVariant evaluateOperand(ExpressionEvaluator& evaluator, const Operand& operand,
+QVariant evaluateOperand(ExpressionEvaluator& evaluator, const execution::Argument& operand,
                          VariableStorage* storage, GameBaseData* gameBaseData,
                          eravar::ScopeId scope) {
-    if (!operand.ast) throw std::runtime_error("Missing load-time operand AST");
-    const auto value = evaluator.evaluate(*operand.ast, storage, gameBaseData, scope);
+    if (!operand.value) throw std::runtime_error("Missing load-time operand AST");
+    const auto value = evaluator.evaluate(*operand.value, storage, gameBaseData, scope);
     if (!value.isValid()) throw std::runtime_error("Invalid operand expression");
     return value;
 }
@@ -122,7 +122,7 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
             ? QString() : GamePaths::join(m_gameDirectory, QStringLiteral("sav"));
     };
     // 语句形实参（式中函数裸写）：AST 直接求值。
-    m_extensionContext.evaluateNode = [this](const ExpressionNode* node) -> QVariant {
+    m_extensionContext.evaluateNode = [this](const execution::Expr* node) -> QVariant {
         if (node == nullptr) return QVariant();
         return getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
     };
@@ -280,7 +280,10 @@ bool ExecutionEngine::executeScript(const QString& scriptName) {
 }
 
 void ExecutionEngine::executeLogicalLine(const LogicalLine& line) {
-    // 完整 AST：一行即一个 LogicalLine。
+    executeLogicalLine(execution::Instruction::lower(line));
+}
+
+void ExecutionEngine::executeLogicalLine(const execution::Instruction& line) {
     if (line.kind == LineKind::FunctionLabel || line.kind == LineKind::GotoLabel) {
         // 标签只是跳转目标，不执行
         return;
@@ -304,13 +307,13 @@ int ExecutionEngine::lhsDimension(const QString& name) const
 }
 
 // 消费装载期变量节点，统一求值数值/CSV字符串下标。
-ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const ExpressionNode* ast)
+ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const execution::Expr* ast)
 {
     LhsRef ref;
     if (!ast || ast->kind() != NodeKind::Variable) {
-        const LogicalLine* line = m_activeInstruction;
+        const execution::Instruction* line = m_activeInstruction;
         if (!line && m_parseTable)
-            line = m_parseTable->lineAt(m_parseTable->currentScript(), m_parseTable->currentLine());
+            line = m_parseTable->instructionAt(m_parseTable->currentScript(), m_parseTable->currentLine());
         QStringList parameters;
         if (line) for (const auto& operand : line->arguments) parameters.append(operand.raw);
         reportError(QCoreApplication::translate("ExecutionWarnings", "变量引用缺少装载期 VariableNode；指令 %1；参数 [%2]；节点 %3")
@@ -319,7 +322,7 @@ ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const ExpressionNode* ast
                  ast ? ast->toString() : QStringLiteral("<null>")));
         return ref;
     }
-    const auto& variable = static_cast<const VariableNode&>(*ast);
+    const auto& variable = static_cast<const execution::Variable&>(*ast);
     ref.name = variable.name();
     try {
         ref.indices = getEvaluator().resolveIndices(variable, m_storage, m_gameBaseData, m_activeScope);
@@ -354,7 +357,7 @@ void ExecutionEngine::writeLhs(const LhsRef& ref, qint64 value) {
     m_storage->writeIntByName(ref.name, ref.indices, value, m_activeScope);
 }
 
-bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const QString& op, const QString& rhs, const QSharedPointer<ExpressionNode>& ast) {
+bool ExecutionEngine::handleCompoundAssignment(const execution::Expr* lhs, const QString& op, const QString& rhs, const QSharedPointer<execution::Expr>& ast) {
     Q_UNUSED(rhs);
     ExpressionEvaluator& evaluator = getEvaluator();
     const QVariant rhsVar = ast ? evaluator.evaluate(*ast, m_storage, m_gameBaseData, m_activeScope)
@@ -362,15 +365,15 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
     if (!rhsVar.isValid() || isStringValue(rhsVar)) return false;
     const LhsRef ref = resolveLhsRef(lhs);
     if (!ref.valid || !m_storage) return false;
-    const auto& target = static_cast<const VariableNode&>(*lhs);
+    const auto& target = static_cast<const execution::Variable&>(*lhs);
     if (target.readOnly) return false;
     const auto slot = m_storage->resolveCell(target, ref.indices, m_activeScope, asNumeric(target.valueType()));
     const QVariant current = m_storage->readValue(slot);
     const auto numericLiteral = [](const QVariant& value) {
         if (value.typeId() == QMetaType::Double) {
-            return QSharedPointer<LiteralNode>::create(LiteralNode::floating(value.toDouble()));
+            return QSharedPointer<execution::Literal>::create(execution::Literal::floating(value.toDouble()));
         }
-        return QSharedPointer<LiteralNode>::create(value.toLongLong());
+        return QSharedPointer<execution::Literal>::create(value.toLongLong());
     };
     // Fixed instruction opcode dispatch; no runtime lexer.
     static const QHash<QString, TokenType> operators = {
@@ -389,7 +392,7 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
         return m_storage->writeValue(slot, ExpressionEvaluator::evaluateIntBinary(
             operationType, current.toLongLong(), rhsVar.toLongLong()));
     }
-    BinaryOpNode operation(numericLiteral(current), ExpressionToken(operationType, op), numericLiteral(rhsVar));
+    execution::Binary operation(numericLiteral(current), ExpressionToken(operationType, op), numericLiteral(rhsVar));
     const QVariant result = evaluator.evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
     // The borrowed slot stays valid because the arithmetic above uses literals.
     return m_storage->writeValue(slot, result);
@@ -445,15 +448,15 @@ int ExecutionEngine::variableLength1D(const QString& name, const QString& functi
     return m_storage ? m_storage->shapeOf(name, eravar::internName(function)).lengthOf(0) : 0;
 }
 
-bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
+bool ExecutionEngine::handleVarSet(const execution::Instruction& line, bool eachChara) {
     if (!m_storage) return true;
 
     // 参数（剔除分隔符）。VarSet 走 argument_parser 的 params；兜底用 line.arguments。
-    QList<const Operand*> a;
+    QList<const execution::Argument*> a;
     if (!line.argument.params.isEmpty()) {
-        for (const Operand& o : line.argument.params) a.append(&o);
+        for (const execution::Argument& o : line.argument.params) a.append(&o);
     } else {
-        for (const Operand& o : line.arguments) {
+        for (const execution::Argument& o : line.arguments) {
             if (o.raw != QLatin1String(",") && o.raw != QLatin1String(":")) a.append(&o);
         }
     }
@@ -463,12 +466,12 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     }
 
     ExpressionEvaluator& ev = getEvaluator();
-    const auto evalInt = [&](const Operand& o) -> qint64 {
+    const auto evalInt = [&](const execution::Argument& o) -> qint64 {
         if (o.isString) return o.raw.toLongLong();
-        if (o.ast) return ev.evaluate(*o.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong();
+        if (o.value) return ev.evaluate(*o.value, m_storage, m_gameBaseData, m_activeScope).toLongLong();
         return evaluateOperand(ev, o, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     };
-    const LhsRef ref = resolveLhsRef(a[0]->ast.data());
+    const LhsRef ref = resolveLhsRef(a[0]->value.data());
     if (ref.name.isEmpty()) {
         qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] 左值无法解析，忽略:") << a[0]->raw;
         return true;
@@ -484,7 +487,7 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     // CVARSET uses registered character slots, with an exclusive end.
     if (eachChara) {
         if (!ref.valid) return true;
-        const auto& target = static_cast<const VariableNode&>(*a[0]->ast);
+        const auto& target = static_cast<const execution::Variable&>(*a[0]->value);
         const int dimension = m_storage->charaDataDimension(name);
         if (!isChara || dimension > 1 || target.readOnly) {
             reportError(QStringLiteral("CVARSET requires a writable character scalar or one-dimensional character array: %1").arg(name));
@@ -541,7 +544,7 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     }
 
     // ---------------- VARSET：一个变量的区间赋值 ----------------
-    const auto& target = static_cast<const VariableNode&>(*a[0]->ast);
+    const auto& target = static_cast<const execution::Variable&>(*a[0]->value);
     const OperandType type = asNumeric(target.valueType());
     const QVariant fill = a.size() >= 2
         ? evaluateOperand(ev, *a[1], m_storage, m_gameBaseData, m_activeScope)
@@ -692,23 +695,27 @@ QVariant ExecutionEngine::runDiagnostic(const std::function<QVariant()>& probe) 
     return probe();
 }
 
-bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope,
+bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope) {
+    return executeInstruction(execution::Instruction::lower(line), scope);
+}
+
+bool ExecutionEngine::executeInstruction(const execution::Instruction& line, eravar::ScopeId scope,
                                          const execution::SsaIr* ir, int pc) {
     if (line.skipDebugExecution) return true;
-    QScopedValueRollback<const LogicalLine*> context(m_activeInstruction, &line);
+    QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
     QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
     const QString& name = line.functionName;
     const auto token = line.instructionToken;
     using Key = InstructionKeyword;
     using Prefix = InstructionPrefix;
     using Suffix = InstructionSuffix;
-    const QList<Operand>& args = line.arguments;
+    const QList<execution::Argument>& args = line.arguments;
     m_totalInstructionsExecuted++;
     m_executionPosition++;
 
     // PRINT is frequent and its suffix parser excludes other PRINT* commands.
     // DEBUGPRINT has its own dispatch below and never goes to the console.
-    const auto printInfo = AstBuilder::printInfo(line);
+    const auto printInfo = AstBuilder::printInfo(line.instructionToken);
     if (!printInfo.debugPrefix && printInfo.mode != AstBuilder::PrintArgMode::NotPrint
         && handlePrintInstruction(line)) {
         return true;
@@ -717,17 +724,17 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）由 ScriptRunner 根据 SSA IR 执行。
     if (name == QLatin1String("REF") || name == QLatin1String("REFBYNAME")) {
-        QList<const Operand*> operands;
-        for (const Operand& operand : args) {
+        QList<const execution::Argument*> operands;
+        for (const execution::Argument& operand : args) {
             if (!operand.isString && operand.raw == QLatin1String(",")) continue;
             operands.append(&operand);
         }
-        if (operands.size() != 2 || !operands.at(0)->ast || !operands.at(1)->ast
-            || operands.at(0)->ast->kind() != NodeKind::Variable) {
+        if (operands.size() != 2 || !operands.at(0)->value || !operands.at(1)->value
+            || operands.at(0)->value->kind() != NodeKind::Variable) {
             reportError(QCoreApplication::translate("ExecutionWarnings", "%1 需要引用变量和变量名字符串").arg(name));
             return true;
         }
-        const auto& refNode = static_cast<const VariableNode&>(*operands.at(0)->ast);
+        const auto& refNode = static_cast<const execution::Variable&>(*operands.at(0)->value);
         const VariableDecl* refDecl = m_parseTable
             ? m_parseTable->variableTable().find(refNode.name(), line.scopeKey) : nullptr;
         if (!refDecl || (!refDecl->isReference && !refDecl->isReferenceByName)) {
@@ -735,7 +742,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             return true;
         }
         QString targetName;
-        if (!getEvaluator().evaluateStr(*operands.at(1)->ast, m_storage, targetName, m_activeScope)) {
+        if (!getEvaluator().evaluateStr(*operands.at(1)->value, m_storage, targetName, m_activeScope)) {
             m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
             return true;
         }
@@ -767,7 +774,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         if (!m_storage) return true;
         ExpressionEvaluator& ev = getEvaluator();
         QList<int> deletions;
-        for (const Operand& operand : args) {
+        for (const execution::Argument& operand : args) {
             if (!operand.isString && operand.raw == QLatin1String(",")) continue;
             const qint64 value = evaluateOperand(ev, operand, m_storage,
                                                 m_gameBaseData, m_activeScope).toLongLong();
@@ -822,7 +829,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             reportError(QCoreApplication::translate("ExecutionWarnings", "TIMES 的实数参数未通过装载期校验"));
             return true;
         }
-        const LhsRef ref = resolveLhsRef(ops.first().ast.data());
+        const LhsRef ref = resolveLhsRef(ops.first().value.data());
         if (ref.valid) {
             const double product = static_cast<double>(readLhs(ref)) * *ops.at(1).realValue;
             const RealRounding mode = m_realRoundingProvider ? m_realRoundingProvider() : RealRounding::Round;
@@ -844,19 +851,19 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // ast_builder 已把语句形式按指令解析（不走 isFunctionCall）。
     if (name == "POWER") {
         if (!m_storage) return true;
-        QList<const Operand*> ops;
-        for (const Operand& a : args) {
+        QList<const execution::Argument*> ops;
+        for (const execution::Argument& a : args) {
             if (a.isString || a.raw != QLatin1String(",")) ops.append(&a);
         }
         if (ops.size() >= 3) {
-            const LhsRef ref = resolveLhsRef(ops.first()->ast.data());
+            const LhsRef ref = resolveLhsRef(ops.first()->value.data());
             if (ref.valid) {
                 ExpressionEvaluator& ev = getEvaluator();
-                const qint64 x = ops.at(1)->ast
-                    ? ev.evaluate(*ops.at(1)->ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+                const qint64 x = ops.at(1)->value
+                    ? ev.evaluate(*ops.at(1)->value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                     : evaluateOperand(ev, *ops.at(1), m_storage, m_gameBaseData, m_activeScope).toLongLong();
-                const qint64 y = ops.at(2)->ast
-                    ? ev.evaluate(*ops.at(2)->ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+                const qint64 y = ops.at(2)->value
+                    ? ev.evaluate(*ops.at(2)->value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                     : evaluateOperand(ev, *ops.at(2), m_storage, m_gameBaseData, m_activeScope).toLongLong();
                 // 对齐 C# PowerMethod.GetIntValue：double 幂，非数值/无穷/超 64 位范围报错
                 const double pow = std::pow(static_cast<double>(x), static_cast<double>(y));
@@ -884,12 +891,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 形式按指令解析，argument_parser.h 用 ArgKind::GetInt 保证首参是可赋值变量。
     if (name == "SAVENOS" || name == "PRINTCPERLINE") {
         if (!m_storage) return true;
-        QList<const Operand*> ops;
-        for (const Operand& a : args) {
+        QList<const execution::Argument*> ops;
+        for (const execution::Argument& a : args) {
             if (a.isString || a.raw != QLatin1String(",")) ops.append(&a);
         }
         if (ops.isEmpty()) return true;          // 裸写：C# 会报缺参，这里按宽容处理
-        const LhsRef ref = resolveLhsRef(ops.first()->ast.data());
+        const LhsRef ref = resolveLhsRef(ops.first()->value.data());
         if (ref.valid) {
             ExpressionEvaluator& ev = getEvaluator();
             writeLhs(ref, name == QLatin1String("SAVENOS")
@@ -1007,11 +1014,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Space) {
         if (m_skipDisp) return true;
         QList<int> param;
-        for (const Operand& a : args) {
+        for (const execution::Argument& a : args) {
             if (!a.isString && a.raw == QLatin1String(",")) continue;
             ExpressionEvaluator& ev = getEvaluator();
-            param.append(static_cast<int>(a.ast
-                ? ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+            param.append(static_cast<int>(a.value
+                ? ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                 : evaluateOperand(ev, a, m_storage, m_gameBaseData, m_activeScope).toLongLong()));
             if (param.size() == 4) break;
         }
@@ -1027,20 +1034,20 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         ExpressionEvaluator& ev = getEvaluator();
         // 取第一个**非分隔符**操作数（`TOOLTIP_SETCOLOR a, b` 之外的单参指令；
         // 逗号族切分产生的 "," 没有 AST，不能拿它求值）
-        Operand noOperand;
-        const Operand* firstPtr = &noOperand;
-        for (const Operand& a : args) {
+        execution::Argument noOperand;
+        const execution::Argument* firstPtr = &noOperand;
+        for (const execution::Argument& a : args) {
             if (!a.isString && (a.raw == QLatin1String(",") || a.raw == QLatin1String(":"))) continue;
             firstPtr = &a;
             break;
         }
-        const Operand& first = *firstPtr;
+        const execution::Argument& first = *firstPtr;
         const auto evalInt = [&]() -> qint64 {
-            return first.ast ? ev.evaluate(*first.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+            return first.value ? ev.evaluate(*first.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                              : evaluateOperand(ev, first, m_storage, m_gameBaseData, m_activeScope).toLongLong();
         };
         const auto evalStr = [&]() -> QString {
-            return first.ast ? stringText(ev.evaluate(*first.ast, m_storage, m_gameBaseData, m_activeScope))
+            return first.value ? stringText(ev.evaluate(*first.value, m_storage, m_gameBaseData, m_activeScope))
                              : first.raw;
         };
         switch (token.mode<TooltipKind>()) {
@@ -1070,11 +1077,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             // 逗号族切分会把「,」本身也作为操作数（无 AST）—— 必须跳过，
             // 否则 evaluateOperand 会抛「Missing load-time operand AST」（FL3.8 崩溃点）。
             QList<qint64> colors;
-            for (const Operand& a : args) {
+            for (const execution::Argument& a : args) {
                 if (!a.isString && (a.raw == QLatin1String(",") || a.raw == QLatin1String(":")))
                     continue;
-                if (!a.ast && a.raw.trimmed().isEmpty()) continue;
-                colors.append(a.ast ? ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+                if (!a.value && a.raw.trimmed().isEmpty()) continue;
+                colors.append(a.value ? ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                                     : evaluateOperand(ev, a, m_storage, m_gameBaseData, m_activeScope).toLongLong());
             }
             if (colors.size() >= 2) {
@@ -1101,9 +1108,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         if (!m_storage) return true;
         QString text;
         if (!args.isEmpty()) {
-            const Operand& a = args.first();
-            if (a.ast) {
-                const QVariant value = getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope);
+            const execution::Argument& a = args.first();
+            if (a.value) {
+                const QVariant value = getEvaluator().evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope);
                 if (!value.isValid()) return false;
                 text = stringText(value);
             } else {
@@ -1147,9 +1154,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         QString text;
         ExpressionEvaluator& ev = getEvaluator();
         if (!args.isEmpty()) {
-            const Operand& a = args.first();
-            if (a.ast) {
-                text = stringText(ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
+            const execution::Argument& a = args.first();
+            if (a.value) {
+                text = stringText(ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope));
             } else {
                 reportError(QCoreApplication::translate("ExecutionWarnings", "REUSELASTLINE 缺少装载期字符串 AST"));
                 return true;
@@ -1169,22 +1176,22 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 以前没有实现 -> 那些标志位永远是 0。
     if (token.keyword == Key::Bit) {
         if (!m_storage) return true;
-        QList<const Operand*> ops;
+        QList<const execution::Argument*> ops;
         if (line.argument.kind == ArgKind::Bit && !line.argument.params.isEmpty()) {
-            for (const Operand& a : line.argument.params) ops.append(&a);
+            for (const execution::Argument& a : line.argument.params) ops.append(&a);
         } else {
-            for (const Operand& a : line.arguments) {
+            for (const execution::Argument& a : line.arguments) {
                 if (a.isString || a.raw != QLatin1String(",")) ops.append(&a);
             }
         }
         if (ops.isEmpty()) return true;
-        const LhsRef ref = resolveLhsRef(ops.first()->ast.data());
+        const LhsRef ref = resolveLhsRef(ops.first()->value.data());
         if (!ref.valid) return true;
         ExpressionEvaluator& ev = getEvaluator();
         qint64 bits = readLhs(ref);
         for (int i = 1; i < ops.size(); ++i) {
-            const qint64 x = ops.at(i)->ast
-                ? ev.evaluate(*ops.at(i)->ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+            const qint64 x = ops.at(i)->value
+                ? ev.evaluate(*ops.at(i)->value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                 : ops.at(i)->raw.toLongLong();
             if (x < 0 || x > 63) {
                 reportError(QCoreApplication::translate("ExecutionWarnings", "SETBIT 的第 %1 引数超出位范围(0..63)：%2")
@@ -1216,11 +1223,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // 这几条指令一次绘制执行上万次，重复解析是最大热点。行内容装载后不可变。
         // The function-call AST is produced by AstBuilder during script load.
         // There is deliberately no first-execution tokenizer or expression fallback.
-        if (line.arguments.isEmpty() || !line.arguments.first().ast) {
+        if (line.arguments.isEmpty() || !line.arguments.first().value) {
             reportError(QCoreApplication::translate("ExecutionWarnings", "字符串内置命令缺少装载期 AST"));
             return true;
         }
-        const QVariant value = getEvaluator().evaluate(*line.arguments.first().ast,
+        const QVariant value = getEvaluator().evaluate(*line.arguments.first().value,
                                                         m_storage, m_gameBaseData, m_activeScope);
         if (stringLength) {
             if (m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"), 0,
@@ -1232,12 +1239,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     if (token.keyword == InstructionKeyword::Var && token.has(InstructionSuffix::Size)) {
-        if (!m_storage || args.isEmpty() || !args.first().ast
-            || args.first().ast->kind() != NodeKind::Variable) {
+        if (!m_storage || args.isEmpty() || !args.first().value
+            || args.first().value->kind() != NodeKind::Variable) {
             reportError(QCoreApplication::translate("ExecutionWarnings", "VARSIZE 的参数必须是装载期变量节点"));
             return true;
         }
-        const auto& variable = static_cast<const VariableNode&>(*args.first().ast);
+        const auto& variable = static_cast<const execution::Variable&>(*args.first().value);
         // Array identity, not element value: do not evaluate any supplied indices.
         // 形状的唯一入口（声明 -> 装载期尺寸表）。REF 形参的键
         // 已在 storageName 里解析成目标数组，所以 VARSIZE 拿到的是目标的形状。
@@ -1272,12 +1279,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // 第 2 实参非 0 时保留待提交的 HTML 行，由显式换行或输出类型切换提交。
         const bool cellVariant = htmlInfo.isCellVariant();
         const bool toBuffer = !cellVariant && line.arguments.size() >= 2
-            && line.arguments.at(1).ast
+            && line.arguments.at(1).value
             && getEvaluator()
-                   .evaluate(*line.arguments.at(1).ast, m_storage, m_gameBaseData, m_activeScope)
+                   .evaluate(*line.arguments.at(1).value, m_storage, m_gameBaseData, m_activeScope)
                    .toLongLong() != 0;
-        if (line.arguments.isEmpty() || !line.arguments.first().ast) return false;
-        const auto value = getEvaluator().evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope);
+        if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
+        const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope);
         if (!value.isValid() || !isStringValue(value)) return false;
         const QString text = stringText(value);
         PrintTemplate markup = valueMarkup(value);
@@ -1296,8 +1303,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //      不进正文缓冲、不随滚动；HTML_PRINT_ISLAND_CLEAR 清空该层）----
     if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Island) {
         if (m_skipDisp) return true;
-        if (line.arguments.isEmpty() || !line.arguments.first().ast) return false;
-        const auto value = getEvaluator().evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope);
+        if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
+        const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope);
         if (!value.isValid() || !isStringValue(value)) return false;
         const QString text = stringText(value);
         PrintTemplate markup = valueMarkup(value);
@@ -1321,16 +1328,16 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // AST 为空 -> 按原文取（FORM 字面量语义）。
         // ArgKind::Expressions 会把顶层逗号也留成一个操作数，先剔除分隔符再按下标取，
         // 否则 `SETBGIMAGE bg_room.png, 10, 128` 的深度会落到分隔符上。
-        QList<const Operand*> operands;
+        QList<const execution::Argument*> operands;
         operands.reserve(line.arguments.size());
-        for (const Operand& a : line.arguments) {
+        for (const execution::Argument& a : line.arguments) {
             if (!a.isString && (a.raw == QLatin1String(",") || a.raw == QLatin1String(":"))) continue;
             operands.append(&a);
         }
         const auto argText = [&](int i) -> QString {
             if (i < 0 || i >= operands.size()) return QString();
-            const Operand& a = *operands.at(i);
-            return a.ast ? stringText(ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope)) : a.raw;
+            const execution::Argument& a = *operands.at(i);
+            return a.value ? stringText(ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope)) : a.raw;
         };
         const auto argInt = [&](int i, qint64 fallback) -> qint64 {
             const QString t = argText(i).trimmed();
@@ -1366,12 +1373,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // 按字面量当资源名——和 HTML_PRINT 的 <img src='裸名'> 行为一致，且可从
         // 日志看出到底找了哪个名字）。
         ExpressionEvaluator& ev = getEvaluator();
-        const Operand& operand = args.first();
+        const execution::Argument& operand = args.first();
         QString resName;
         if (operand.isString) {
             resName = operand.raw;
-        } else if (operand.ast) {
-            if (!ev.evaluateStr(*operand.ast, m_storage, resName, m_activeScope)) resName = operand.raw;
+        } else if (operand.value) {
+            if (!ev.evaluateStr(*operand.value, m_storage, resName, m_activeScope)) resName = operand.raw;
         } else {
             reportError(QCoreApplication::translate("ExecutionWarnings", "PRINT_IMG 的字符串参数缺少装载期 AST"));
             return true;
@@ -1385,11 +1392,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // （对齐 C# PrintButtonC -> CreateTypeCString：C=右对齐补左侧、LC=左对齐补右侧）
         // 注意：line.arguments 里逗号也是一个操作数，需要过滤掉
         if (m_skipDisp) return true;
-        QList<const Operand*> ops;
+        QList<const execution::Argument*> ops;
         if (line.argument.kind == ArgKind::Button && line.argument.params.size() >= 2) {
-            for (const Operand& a : line.argument.params) ops.append(&a);
+            for (const execution::Argument& a : line.argument.params) ops.append(&a);
         } else {
-            for (const Operand& a : args) {
+            for (const execution::Argument& a : args) {
                 if (a.isString || a.raw != QLatin1String(",")) ops.append(&a);
             }
         }
@@ -1397,9 +1404,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             ExpressionEvaluator& ev = getEvaluator();
             // AstBuilder 已把带引号的字面量标记为 isString 并去掉外层引号；
             // 再按 raw 解析会把 "123" 错当整数、把 "A" 错当变量。
-            const auto evaluateOperand = [&](const Operand& operand) -> QVariant {
+            const auto evaluateOperand = [&](const execution::Argument& operand) -> QVariant {
                 if (operand.isString) return toVariant(flatString(QVariant(operand.raw)));
-                if (operand.ast) return ev.evaluate(*operand.ast, m_storage, m_gameBaseData, m_activeScope);
+                if (operand.value) return ev.evaluate(*operand.value, m_storage, m_gameBaseData, m_activeScope);
                 throw std::runtime_error("Button operand has no load-time AST");
             };
             const QVariant textValue = evaluateOperand(*ops[0]);
@@ -1419,7 +1426,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             }
             const QVariant value = evaluateOperand(*ops[1]);
             const bool valueIsString = ops[1]->isString
-                                       || (ops[1]->ast && ops[1]->ast->valueType() == OperandType::Str);
+                                       || (ops[1]->value && ops[1]->value->valueType() == OperandType::Str);
             emit consolePrintButton(text, value.toLongLong(), stringText(value), valueIsString, columns, padding);
         }
         return true;
@@ -1443,8 +1450,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 后缀自增/自减语句：`I++` / `BAG:COUNT--`
     if (name == "++" || name == "--") {
         if (args.isEmpty()) return true;
-        const auto one = QSharedPointer<LiteralNode>::create(qint64{1});
-        return handleCompoundAssignment(args.first().ast.data(), name == "++" ? "+=" : "-=", {}, one);
+        const auto one = QSharedPointer<execution::Literal>::create(qint64{1});
+        return handleCompoundAssignment(args.first().value.data(), name == "++" ? "+=" : "-=", {}, one);
     }
 
     if (name == "RANDOMIZE") {
@@ -1492,7 +1499,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 三个实参都是**表达式**（`BAR 体力, MAXBASE:0, 10`），必须求值。
     if (name == QLatin1String("BAR") || name == QLatin1String("BARL")) {
         if (m_skipDisp) return true;
-        const QList<Operand>& ops = line.argument.params;
+        const QList<execution::Argument>& ops = line.argument.params;
         qint64 v[3] = {0, 0, 0};
         ExpressionEvaluator& ev = getEvaluator();
         for (int i = 0; i < 3 && i < ops.size(); ++i) {
@@ -1560,14 +1567,14 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             return true;
         }
         ExpressionEvaluator& ev = getEvaluator();
-        const auto evalOperand = [&](const Operand& a) -> QVariant {
-            if (a.ast) return ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope);
+        const auto evalOperand = [&](const execution::Argument& a) -> QVariant {
+            if (a.value) return ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope);
             const QString raw = a.raw.trimmed();
             if (raw.isEmpty()) return QVariant();
             return evaluateOperand(ev, a, m_storage, m_gameBaseData, m_activeScope);
         };
-        QList<Operand> parts;
-        for (const Operand& a : args) {
+        QList<execution::Argument> parts;
+        for (const execution::Argument& a : args) {
             const QString t = a.raw.trimmed();
             if (!t.isEmpty() && t != QLatin1String(",")) parts.append(a);
         }
@@ -1629,11 +1636,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         if (args.isEmpty()) {
             m_fontName.clear();
         } else {
-            const Operand& font = args.first();
+            const execution::Argument& font = args.first();
             if (font.isString) m_fontName = font.raw;
-            else if (font.ast)
+            else if (font.value)
                 m_fontName = stringText(getEvaluator().evaluate(
-                    *font.ast, m_storage, m_gameBaseData, m_activeScope));
+                    *font.value, m_storage, m_gameBaseData, m_activeScope));
             else
                 reportError(QCoreApplication::translate("ExecutionWarnings", "SETFONT 的字符串参数缺少装载期 AST"));
         }
@@ -1657,7 +1664,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 // （eraTW OPTION.ERB 的 `DRAWLINEFORM =` / `DRAWLINEFORM －`）
                 // 必须按**字面量**处理 —— 此前按表达式求值，`－` 被当负号求成 0、
                 // `=` 解析失败，分隔线成了 "0000…" 或空行。
-                const auto& ast = args.first().ast;
+                const auto& ast = args.first().value;
                 if (!ast) {
                     reportError(QCoreApplication::translate("ExecutionWarnings", "DRAWLINEFORM 缺少装载期字符串 AST"));
                     return true;
@@ -1684,13 +1691,13 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             // 目的类型优先读取已定型左值节点。
             // Type lookup must not evaluate indexed LHS expressions (e.g. A:I++).
             const OperandType destType =
-                args[0].ast ? args[0].ast->valueType() : OperandType::Unknown;
+                args[0].value ? args[0].value->valueType() : OperandType::Unknown;
             if (destType == OperandType::Str) {
-                return handleStringAssignment(args[0].ast.data(), args[1].raw, args[1].ast,
+                return handleStringAssignment(args[0].value.data(), args[1].raw, args[1].value,
                                               line.scopeKey);
             }
-            return handleAssignment(args[0].ast.data(), args[1].raw, args[1].ast,
-                                    line.assignmentAsts, line.scopeKey, ir, ir ? ir->expression(pc) : -1);
+            return handleAssignment(args[0].value.data(), args[1].raw, args[1].value,
+                                    line.assignmentValues, line.scopeKey, ir, ir ? ir->expression(pc) : -1);
         }
         return true;
     }
@@ -1728,13 +1735,13 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (name == QLatin1String("'=")) {
         if (args.size() >= 2) {
             const OperandType destType =
-                args[0].ast ? args[0].ast->valueType() : OperandType::Unknown;
+                args[0].value ? args[0].value->valueType() : OperandType::Unknown;
             if (isNumeric(destType)) {
                 reportError(QCoreApplication::translate("ExecutionWarnings", "数值型变量不能使用 '= 赋值"));
                 return false;
             }
-            const auto nodes = line.assignmentAsts.isEmpty()
-                ? QList<QSharedPointer<ExpressionNode>>{args[1].ast} : line.assignmentAsts;
+            const auto nodes = line.assignmentValues.isEmpty()
+                ? QList<QSharedPointer<execution::Expr>>{args[1].value} : line.assignmentValues;
             // Like C# SP_SET, check all RHS types before evaluating any item.
             for (const auto& node : nodes) {
                 if (!node) return false;
@@ -1749,7 +1756,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                     throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不能把数值赋给字符串变量").toStdString());
                 values.append(value);
             }
-            const auto ref = resolveLhsRef(args[0].ast.data());
+            const auto ref = resolveLhsRef(args[0].value.data());
             if (!ref.valid) return false;
             const auto* decl = m_parseTable ? m_parseTable->variableTable().find(ref.name, line.scopeKey) : nullptr;
             const int start = ref.indices.isEmpty() ? 0 : ref.indices.last();
@@ -1761,7 +1768,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             }
             if (values.size() == 1) {
                 // 单元素形式保留带类型的左值，否则重建 LhsRef 会丢掉私有键与 REF 别名
-                return getEvaluator().assignNodeValue(*args[0].ast, m_storage,
+                return getEvaluator().assignNodeValue(*args[0].value, m_storage,
                                                       m_gameBaseData, values.first(),
                                                       eravar::internName(line.scopeKey));
             }
@@ -1778,11 +1785,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
     if ((name == "+=" || name == "*=") && args.size() >= 2
-        && args[0].ast && args[0].ast->valueType() == OperandType::Str) {
-        if (!args[1].ast) return false;
-        const auto ref = resolveLhsRef(args[0].ast.data());
+        && args[0].value && args[0].value->valueType() == OperandType::Str) {
+        if (!args[1].value) return false;
+        const auto ref = resolveLhsRef(args[0].value.data());
         if (!ref.valid) return false;
-        const QVariant rhs = getEvaluator().evaluate(*args[1].ast, m_storage, m_gameBaseData, m_activeScope);
+        const QVariant rhs = getEvaluator().evaluate(*args[1].value, m_storage, m_gameBaseData, m_activeScope);
         if (!rhs.isValid()) return false;
         // Read the resolved slot directly: a rebuilt VariableNode loses array dimensions.
         const QVariant current = m_storage->hasParameter(ref.name)
@@ -1792,9 +1799,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             return writeStructuredValue(ref, concatenateStrings(current, rhs), line.scopeKey);
         if (isStringValue(rhs)) return false;
         // Reuse the expression evaluator's qint64 repetition bounds and error contract.
-        auto left = QSharedPointer<LiteralNode>::create(stringText(current));
-        auto right = QSharedPointer<LiteralNode>::create(rhs.toLongLong());
-        BinaryOpNode operation(left, ExpressionToken(TokenType::MULTIPLY, "*"), right);
+        auto left = QSharedPointer<execution::Literal>::create(stringText(current));
+        auto right = QSharedPointer<execution::Literal>::create(rhs.toLongLong());
+        execution::Binary operation(left, ExpressionToken(TokenType::MULTIPLY, "*"), right);
         const QVariant value = getEvaluator().evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
         if (!value.isValid()) return false;
         return writeStructuredValue(ref, value, line.scopeKey);
@@ -1802,15 +1809,15 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (name == "+=" || name == "-=" || name == "*=" || name == "/=" || name == "%="
         || name == "&=" || name == "|=" || name == "^=" || name == "<<=" || name == ">>=") {
         if (args.size() >= 2) {
-            return handleCompoundAssignment(args[0].ast.data(), name, args[1].raw, args[1].ast);
+            return handleCompoundAssignment(args[0].value.data(), name, args[1].raw, args[1].value);
         }
         return true;
     }
     if (name == "+" || name == "-" || name == "*" || name == "/" || name == "%") {
         // A + 1 等价 A = A + 1
         if (args.size() >= 2) {
-            const auto* lhs = args[0].ast.data();
-            return handleCompoundAssignment(lhs, name + "=", args[1].raw, args[1].ast);
+            const auto* lhs = args[0].value.data();
+            return handleCompoundAssignment(lhs, name + "=", args[1].raw, args[1].value);
         }
         return true;
     }
@@ -1844,8 +1851,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (printInfo.debugPrefix) {
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
-        for (const Operand& operand : args) {
-            if (operand.ast) text += stringText(ev.evaluate(*operand.ast, m_storage, m_gameBaseData, m_activeScope));
+        for (const execution::Argument& operand : args) {
+            if (operand.value) text += stringText(ev.evaluate(*operand.value, m_storage, m_gameBaseData, m_activeScope));
             else if (operand.isString) text += operand.raw;
         }
         if (!printInfo.newline)
@@ -1901,12 +1908,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 操作数由 EraParseTable::applyScopedVariableLine 接好：
     //   [0] = VariableNode（目标变量）；无 [1] 表示「无初值」。
     if (name == QLatin1String("VARI") || name == QLatin1String("VARS")) {
-        if (args.size() < 2 || !args.at(1).ast) return true;
-        const ExpressionNode* target = args.at(0).ast.data();
+        if (args.size() < 2 || !args.at(1).value) return true;
+        const execution::Expr* target = args.at(0).value.data();
         if (!target || target->kind() != NodeKind::Variable) return true;
         return name == QLatin1String("VARS")
-            ? handleStringAssignment(target, args.at(1).raw, args.at(1).ast, line.scopeKey)
-            : handleAssignment(target, args.at(1).raw, args.at(1).ast, {}, line.scopeKey);
+            ? handleStringAssignment(target, args.at(1).raw, args.at(1).value, line.scopeKey)
+            : handleAssignment(target, args.at(1).raw, args.at(1).value, {}, line.scopeKey);
     }
 
     // ---- 扩展分派器（普通语句形态：扩展语句在这里分发）----
@@ -1944,17 +1951,17 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 // STR_ARRAY 永不填充 -> eraTW 的 @TEXTR（COMMON.ERB:229）返回空串，
 // 特典/能力文本/処女喪失履歴 等随机抽选全链失效。
 // ---------------------------------------------------------------------------
-bool ExecutionEngine::handleSplit(const LogicalLine& line)
+bool ExecutionEngine::handleSplit(const execution::Instruction& line)
 {
     ExpressionEvaluator& ev = getEvaluator();
-    const auto evalStr = [&](const Operand& op) -> QString {
+    const auto evalStr = [&](const execution::Argument& op) -> QString {
         if (op.isString) return op.raw; // 已由共享字面量解码器在装载期解码
-        return op.ast ? stringText(ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope))
+        return op.value ? stringText(ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope))
                       : throw std::runtime_error("String operand has no load-time AST");
     };
     // 顶层逗号切分（逗号可能是独立 Operand，也可能是表达式的一部分）
-    QList<Operand> parts;
-    for (const Operand& op : line.arguments) {
+    QList<execution::Argument> parts;
+    for (const execution::Argument& op : line.arguments) {
         // 只跳过「标点逗号」——引号字面量 ","（分隔符实参）的 raw 也是 ","，
         // 但 isString 为真，必须保留（否则 SPLIT "a,b", ",", ARR 的分隔符丢失）。
         if (!op.isString && op.raw == QLatin1String(",")) continue;
@@ -1964,7 +1971,7 @@ bool ExecutionEngine::handleSplit(const LogicalLine& line)
 
     const QString target = evalStr(parts[0]);
     const QString delimiter = evalStr(parts[1]);
-    LhsRef array = resolveLhsRef(parts[2].ast.data());
+    LhsRef array = resolveLhsRef(parts[2].value.data());
     if (!array.valid) return false;
     const QStringList elements = delimiter.isEmpty()
         ? QStringList{ target }
@@ -1979,7 +1986,7 @@ bool ExecutionEngine::handleSplit(const LogicalLine& line)
 
     // 个数：第4变量（可省略）-> 否则 RESULT:0
     if (parts.size() >= 4 && !parts[3].raw.trimmed().isEmpty()) {
-        const auto count = resolveLhsRef(parts[3].ast.data());
+        const auto count = resolveLhsRef(parts[3].value.data());
         if (!count.valid) return false;
         writeLhs(count, elements.size());
     } else {
@@ -2004,7 +2011,7 @@ bool ExecutionEngine::handleSplit(const LogicalLine& line)
 //   if (term.GetOperandType() == typeof(Int64)) RESULT = term.GetIntValue();
 //   else                                         RESULTS = term.GetStrValue();
 // ---------------------------------------------------------------------------
-bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
+bool ExecutionEngine::executeFunctionCall(const execution::Instruction& line)
 {
     if (!m_storage) return true;
     const QString& name = line.functionName;
@@ -2016,8 +2023,8 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         ExpressionEvaluator& ev = getEvaluator();
         qint64 v = 0;
         if (!line.arguments.isEmpty()) {
-            const Operand& op = line.arguments.first();
-            v = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+            const execution::Argument& op = line.arguments.first();
+            v = op.value ? ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                        : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
         }
         if (!v) {
@@ -2034,9 +2041,9 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     //   （概要信息不应丢）。
     if (line.instructionToken.keyword == InstructionKeyword::Put) {
         QString text;
-        if (!line.arguments.isEmpty() && line.arguments.first().ast) {
+        if (!line.arguments.isEmpty() && line.arguments.first().value) {
             ExpressionEvaluator& ev = getEvaluator();
-            text = stringText(ev.evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope));
+            text = stringText(ev.evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope));
         } else if (!line.arguments.isEmpty()) {
             text = line.arguments.first().raw;
         }
@@ -2102,8 +2109,8 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
         if (!line.arguments.isEmpty()) {
-            const Operand& a = line.arguments.first();
-            if (a.ast) text = stringText(ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
+            const execution::Argument& a = line.arguments.first();
+            if (a.value) text = stringText(ev.evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope));
             else text = a.raw;
         }
         const qint64 len = line.instructionToken.has(InstructionSuffix::Unicode)
@@ -2113,7 +2120,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         return true;
     }
 
-    const bool unfinished = !line.arguments.isEmpty() && !line.arguments.first().ast;
+    const bool unfinished = !line.arguments.isEmpty() && !line.arguments.first().value;
 
     QVariant value;
     if (unfinished) {
@@ -2122,7 +2129,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         return true;
     }
     ExpressionEvaluator& ev = getEvaluator();
-    value = ev.evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope);
+    value = ev.evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope);
 
     // 返回类型决定写哪个寄存器（对齐 C#：Int64 -> RESULT，string -> RESULTS）
     const BuiltinFunctionSpec* functionSpec = findFunctionSpec(upper.toStdString());
@@ -2147,7 +2154,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
 // ---------------------------------------------------------------------------
 // 打印一条 DATAFORM/DATA 行：按 StrForm 求值后送入 console（不换行）。
 // 段内多行的换行、段后的换行（…L/…W）、以及 …W 的等键均由 ScriptRunner 驱动。
-void ExecutionEngine::printDataFormLine(const LogicalLine& line, bool defaultColor, bool kana) {
+void ExecutionEngine::printDataFormLine(const execution::Instruction& line, bool defaultColor, bool kana) {
     if (m_skipDisp) return;
     // PRINTDATAD 系（C# `UseSetColorStyle = !IsPrintDFunction()`）：忽略 SETCOLOR。
     const QString text = convertPrintKana(printDataFormText(line), kana);
@@ -2156,10 +2163,10 @@ void ExecutionEngine::printDataFormLine(const LogicalLine& line, bool defaultCol
 }
 
 // 只求值不显示：STRDATA 用（C# STRDATA 把所选段的字符串写进变量）
-QString ExecutionEngine::printDataFormText(const LogicalLine& line) {
+QString ExecutionEngine::printDataFormText(const execution::Instruction& line) {
     if (line.arguments.isEmpty()) return QString();
-    const Operand& a = line.arguments.first();
-    if (a.ast) return stringText(getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
+    const execution::Argument& a = line.arguments.first();
+    if (a.value) return stringText(getEvaluator().evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope));
     return a.raw;
 }
 
@@ -2174,7 +2181,7 @@ void ExecutionEngine::requestPrintDataWaitKey() {
     m_printWaitKey = true;
 }
 
-void ExecutionEngine::assignPrintDataIndex(const Operand& lhs, qint64 value,
+void ExecutionEngine::assignPrintDataIndex(const execution::Argument& lhs, qint64 value,
                                           eravar::ScopeId scope) {
     // 走「变量节点 -> 存储」的**唯一写路径**（ExpressionEvaluator::assignVariable）：
     // 它按节点自带的 accessKey / accessKind 分派，函数私有变量（`#DIM IDX`、
@@ -2182,20 +2189,20 @@ void ExecutionEngine::assignPrintDataIndex(const Operand& lhs, qint64 value,
     // 「名字 + 作用域」重新解析成存储键，而 ExecutionEngine 的 m_activeScope
     // 恒为全局 —— 私有变量被写进同名的广域槽，读回来还是旧值
     // （组23 `PRINTDATA IDX` 的 IDX 永远是 -1）。
-    if (!lhs.ast) return;
-    getEvaluator().assignNodeValue(*lhs.ast, m_storage, m_gameBaseData,
+    if (!lhs.value) return;
+    getEvaluator().assignNodeValue(*lhs.value, m_storage, m_gameBaseData,
                                    QVariant::fromValue<qint64>(value), scope);
 }
 
 // STRDATA <字符串变量>：把被选中段的文本写进变量（不显示）
-void ExecutionEngine::assignPrintDataString(const Operand& lhs, const QString& value,
+void ExecutionEngine::assignPrintDataString(const execution::Argument& lhs, const QString& value,
                                            eravar::ScopeId scope) {
     // 值已经是**求值后的字符串**，不能再当表达式文本走 handleStringAssignment
     // （裸文本会被解析成变量名 -> 0）。与 assignPrintDataIndex 一样走
     // 「变量节点 -> 存储」的唯一写路径（按节点的 accessKey/accessKind 落位，
     // 函数私有 #DIMS 变量也正确）。
-    if (!lhs.ast) return;
-    getEvaluator().assignNodeValue(*lhs.ast, m_storage, m_gameBaseData,
+    if (!lhs.value) return;
+    getEvaluator().assignNodeValue(*lhs.value, m_storage, m_gameBaseData,
                                    QVariant::fromValue<QString>(value), scope);
 }
 
@@ -2208,7 +2215,7 @@ void ExecutionEngine::reportRuntimeError(const QString& message)
 }
 
 void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
-                                       const LogicalLine& line)
+                                       const execution::Instruction& line)
 {
     emit unsupportedInstruction(what + QStringLiteral("尚未实现: ") + name);
     if (m_reportedUnfinished.contains(name)) return;
@@ -2218,8 +2225,8 @@ void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
                << QCoreApplication::translate("ExecutionWarnings", "原文:") << line.raw.left(100);
 }
 
-bool ExecutionEngine::handleStringAssignment(const ExpressionNode* lhs, const QString& rhs,
-                                             const QSharedPointer<ExpressionNode>& ast,
+bool ExecutionEngine::handleStringAssignment(const execution::Expr* lhs, const QString& rhs,
+                                             const QSharedPointer<execution::Expr>& ast,
                                              const QString& scopeKey) {
     const LhsRef ref = resolveLhsRef(lhs);
     if (ref.name.isEmpty()) {
@@ -2246,7 +2253,7 @@ bool ExecutionEngine::writeStructuredValue(const LhsRef& ref, const QVariant& va
     return m_storage->setStringSlot(ref.name, ref.indices, flatString(value), m_activeScope);
 }
 
-bool ExecutionEngine::writeStringValue(const ExpressionNode* lhs, const QString& value,
+bool ExecutionEngine::writeStringValue(const execution::Expr* lhs, const QString& value,
                                       const QString& scopeKey) {
     return writeStringValue(resolveLhsRef(lhs), value, scopeKey);
 }
@@ -2256,12 +2263,12 @@ bool ExecutionEngine::writeStringValue(const LhsRef& ref, const QString& value,
     return writeStructuredValue(ref, QVariant(value), scopeKey);
 }
 
-bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString& rhs, const QSharedPointer<ExpressionNode>& ast,
-                                       const QList<QSharedPointer<ExpressionNode>>& nodes,
+bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString& rhs, const QSharedPointer<execution::Expr>& ast,
+                                       const QList<QSharedPointer<execution::Expr>>& nodes,
                                        const QString& scopeKey, const execution::SsaIr* ir, int expression) {
     Q_UNUSED(rhs);
     ExpressionEvaluator& evaluator = getEvaluator();
-    const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<ExpressionNode>>{ast} : nodes;
+    const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<execution::Expr>>{ast} : nodes;
     QList<QVariant> values;
     for (const auto& node : expressions) {
         const QVariant value = expression >= 0
@@ -2272,7 +2279,7 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     }
     LhsRef ref = resolveLhsRef(lhs);
     if (!ref.valid || !m_storage) return false;
-    const auto& target = static_cast<const VariableNode&>(*lhs);
+    const auto& target = static_cast<const execution::Variable&>(*lhs);
     // 声明查询带作用域：函数内的同名私有变量优先于广域 CONST（否则 `#DIM SHADOW`
     // 会被广域的 `#DIM CONST SHADOW` 判成常量，赋值被丢弃且变量永远读不到写入）。
     const auto* decl = m_parseTable
@@ -2313,10 +2320,10 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
 //   forms  （FORMS 后缀）  ：将字符串表达式的求值结果再按 FORM 展开一次
 //   clearPad（C/LC 后缀）  ：按 PRINTC 的定宽列布局补齐后打印
 //   newline L/W            ：打印后换行（W 还要等一次按键）
-bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
+bool ExecutionEngine::handlePrintInstruction(const execution::Instruction& line) {
     const QString& name = line.functionName;
-    const QList<Operand>& args = line.arguments;
-    const AstBuilder::PrintArgInfo info = AstBuilder::printInfo(line);
+    const QList<execution::Argument>& args = line.arguments;
+    const AstBuilder::PrintArgInfo info = AstBuilder::printInfo(line.instructionToken);
     if (info.mode == AstBuilder::PrintArgMode::NotPrint) {
         return false;
     }
@@ -2326,9 +2333,9 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         return true;
     }
 
-    const auto valueOf = [&](const Operand& a) -> QString {
-        if (a.ast) {
-            return stringText(getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
+    const auto valueOf = [&](const execution::Argument& a) -> QString {
+        if (a.value) {
+            return stringText(getEvaluator().evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope));
         }
         return a.raw;
     };
@@ -2343,7 +2350,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         QString error;
         ParseDiagnostics diagnostics;
         auto form = m_parseTable
-            ? m_parseTable->runtimeForm(printFormsSource(stringText(value)), diagnostics, &error)
+            ? execution::ExpressionLowering{}.lower(m_parseTable->runtimeForm(printFormsSource(stringText(value)), diagnostics, &error))
             : nullptr;
         for (const auto& diagnostic : diagnostics.all()) {
             if (diagnostic.effect == DiagEffect::RejectLine) {
@@ -2352,7 +2359,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
                 break;
             }
             if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
-                reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line));
+                reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line.position, line.raw));
         }
         if (!form) {
             QString message = QStringLiteral("%1: FORM expansion failed").arg(name);
@@ -2364,7 +2371,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         text = stringText(expanded);
     } else if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
         const auto& parts = line.printTemplate->parts;
-        const auto partText = [&](const CompiledPrintTemplatePart& part) -> QString {
+        const auto partText = [&](const execution::MarkupFragment& part) -> QString {
             if (part.kind == PrintTemplatePart::Kind::Text) return part.text;
             if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
                 return stringText(getEvaluator().evaluate(*part.expression, m_storage, m_gameBaseData, m_activeScope));
@@ -2374,7 +2381,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         else for (const auto& part : parts) text += partText(part);
     } else switch (info.mode) {
     case AstBuilder::PrintArgMode::PrintV:
-        for (const Operand& a : args) text += valueOf(a);
+        for (const execution::Argument& a : args) text += valueOf(a);
         break;
     case AstBuilder::PrintArgMode::Literal:
         if (!args.isEmpty()) text = args.first().raw;
@@ -2532,13 +2539,13 @@ QString ExecutionEngine::makeLineString(const QString& pattern) const {
 // 的模板；`+=` 拼接 / 函数返回 / 读档恢复的值到这里才成为最终字符串。
 // 与 C# 一致的是「报错」这件事（HtmlManager.cs:906-910 抛 UnexpectedCloseTag），
 // 不一致的是强度：这里只告警，不中断打印，也不改变渲染结果。
-void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const LogicalLine& line) {
+void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const execution::Instruction& line) {
     if (markup.problems.isEmpty()) return;
     const QString position = line.position.toString();
     if (m_markupProblemsReported.contains(position)) return;   // 同一行只报一次
     m_markupProblemsReported.insert(position);
     for (const QString& problem : markup.problems)
-        reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line));
+        reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line.position, line.raw));
 }
 
 void ExecutionEngine::closeSqlConnections() {
@@ -2824,7 +2831,8 @@ bool ExecutionEngine::handleSaveGlobal() {
 qint64 ExecutionEngine::globalUniqueCode() const { return m_gameBaseData ? m_gameBaseData->scriptUniqueCode() : 0; }
 
 void ExecutionEngine::reportError(const QString& message) {
-    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kExecution, message, m_activeInstruction));
+    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kExecution, message, m_activeInstruction ? &m_activeInstruction->position : nullptr,
+        m_activeInstruction ? m_activeInstruction->raw : QString{}));
 }
 
 void ExecutionEngine::reportDiagnostic(const ScriptDiagnostic& diagnostic) {
@@ -2848,10 +2856,10 @@ void ExecutionEngine::setError(const QString& message) {
 // VariableEvaluator.SaveTo/LoadFrom：文件名 save{##}.sav（C# 1746）；
 // 存档采用C#1808协议；格式配置由宿主注入。
 // ---------------------------------------------------------------------------
-void ExecutionEngine::handleSaveData(const LogicalLine& line)
+void ExecutionEngine::handleSaveData(const execution::Instruction& line)
 {
-    QList<Operand> parts;
-    for (const Operand& op : saveCommandOperands(line)) {
+    QList<execution::Argument> parts;
+    for (const execution::Argument& op : saveCommandOperands(line)) {
         // 只跳过「标点逗号」——引号字面量 ","（分隔符实参）的 raw 也是 ","，
         // 但 isString 为真，必须保留（否则 SPLIT "a,b", ",", ARR 的分隔符丢失）。
         if (!op.isString && op.raw == QLatin1String(",")) continue;
@@ -2859,11 +2867,11 @@ void ExecutionEngine::handleSaveData(const LogicalLine& line)
     }
     if (parts.size() < 2) return;
     ExpressionEvaluator& ev = getEvaluator();
-    const auto evalOp = [&](const Operand& op) -> QVariant {
+    const auto evalOp = [&](const execution::Argument& op) -> QVariant {
         // 整段引号字面量（如 SAVEDATA 40, "标题"）：raw 与 AST
         // 均为装载期解码后的值；不可再把 raw 当表达式源码。
         if (op.isString) return QVariant(op.raw);
-        return op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope)
+        return op.value ? ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope)
                       : throw std::runtime_error("Operand has no load-time AST");
     };
     const qint64 idx = evalOp(parts[0]).toLongLong();
@@ -2882,13 +2890,13 @@ void ExecutionEngine::handleSaveData(const LogicalLine& line)
     }
 }
 
-void ExecutionEngine::handleLoadData(const LogicalLine& line)
+void ExecutionEngine::handleLoadData(const execution::Instruction& line)
 {
-    const QList<Operand> operands = saveCommandOperands(line);
+    const QList<execution::Argument> operands = saveCommandOperands(line);
     if (operands.isEmpty()) return;
     ExpressionEvaluator& ev = getEvaluator();
-    const Operand& op = operands.first();
-    const qint64 idx = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+    const execution::Argument& op = operands.first();
+    const qint64 idx = op.value ? ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                               : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     if (idx < 0 || idx > INT_MAX || !loadSaveSnapshot(idx)) {
         m_state.setErrorState();
@@ -2896,13 +2904,13 @@ void ExecutionEngine::handleLoadData(const LogicalLine& line)
     }
 }
 
-void ExecutionEngine::handleDelData(const LogicalLine& line)
+void ExecutionEngine::handleDelData(const execution::Instruction& line)
 {
-    const QList<Operand> operands = saveCommandOperands(line);
+    const QList<execution::Argument> operands = saveCommandOperands(line);
     if (operands.isEmpty()) return;
     ExpressionEvaluator& ev = getEvaluator();
-    const Operand& op = operands.first();
-    const qint64 idx = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+    const execution::Argument& op = operands.first();
+    const qint64 idx = op.value ? ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                               : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     if (idx < 0 || idx > INT_MAX) { setError(QStringLiteral("DELDATA 无效编号")); return; }
     const QString path = m_gameDataDir.isEmpty() ? QString() : resolveSavePath(
@@ -2925,28 +2933,28 @@ void ExecutionEngine::handleDelData(const LogicalLine& line)
 // 此前各 handle* 直接读 line.arguments：调用形态下会把「整条调用」当实参求值 ——
 // CHKDATA 变成 CHKDATA(CHKDATA(L_I))，实参恒为「0/1 的存在判定」，eraH 的读档
 // 界面因此把每个槽位都报成「存在」（[N] ＯＫ），选中空档位去 LOADDATA 才失败。
-QList<Operand> ExecutionEngine::saveCommandOperands(const LogicalLine& line) const
+QList<execution::Argument> ExecutionEngine::saveCommandOperands(const execution::Instruction& line) const
 {
     if (line.arguments.size() != 1) return line.arguments;
-    const Operand& first = line.arguments.first();
-    if (!first.ast || first.ast->kind() != NodeKind::Function) return line.arguments;
-    const auto& call = static_cast<const FunctionNode&>(*first.ast);
+    const execution::Argument& first = line.arguments.first();
+    if (!first.value || first.value->kind() != NodeKind::Function) return line.arguments;
+    const auto& call = static_cast<const execution::Call&>(*first.value);
     if (call.name().compare(line.functionName, Qt::CaseInsensitive) != 0) return line.arguments;
-    QList<Operand> out;
-    for (const QSharedPointer<ExpressionNode>& arg : call.arguments()) {
-        Operand op;
-        op.ast = arg;                    // raw 留空：求值一律走 AST
+    QList<execution::Argument> out;
+    for (const QSharedPointer<execution::Expr>& arg : call.arguments()) {
+        execution::Argument op;
+        op.value = arg;                    // raw 留空：求值一律走 AST
         out.append(op);
     }
     return out;
 }
 
-void ExecutionEngine::handleChkData(const LogicalLine& line)
+void ExecutionEngine::handleChkData(const execution::Instruction& line)
 {
     ExpressionEvaluator& ev = getEvaluator();
-    const QList<Operand> operands = saveCommandOperands(line);
-    const Operand& op = operands.isEmpty() ? Operand() : operands.first();
-    const qint64 idx = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
+    const QList<execution::Argument> operands = saveCommandOperands(line);
+    const execution::Argument& op = operands.isEmpty() ? execution::Argument() : operands.first();
+    const qint64 idx = op.value ? ev.evaluate(*op.value, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                               : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     const bool exists = chkData(idx) == 0;
     qDebug() << "[save] CHKDATA" << idx << (exists ? "存在" : "不存在")
@@ -2967,10 +2975,10 @@ void ExecutionEngine::handleChkData(const LogicalLine& line)
 namespace {
 
 // 操作数整理：剔除「标点逗号」（引号字面量 "," 的 raw 同为逗号但 isString 为真）
-QList<const Operand*> statusOperands(const LogicalLine& line) {
-    QList<const Operand*> ops;
+QList<const execution::Argument*> statusOperands(const execution::Instruction& line) {
+    QList<const execution::Argument*> ops;
     ops.reserve(line.arguments.size());
-    for (const Operand& a : line.arguments) {
+    for (const execution::Argument& a : line.arguments) {
         if (a.isString || a.raw != QLatin1String(",")) ops.append(&a);
     }
     return ops;
@@ -2978,16 +2986,16 @@ QList<const Operand*> statusOperands(const LogicalLine& line) {
 
 } // namespace
 
-bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
+bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
 {
     if (!m_storage) return true;
     const QString& name = line.functionName;
     ExpressionEvaluator& ev = getEvaluator();
-    const QList<const Operand*> ops = statusOperands(line);
-    const auto evalOp = [&](const Operand* op) -> QVariant {
+    const QList<const execution::Argument*> ops = statusOperands(line);
+    const auto evalOp = [&](const execution::Argument* op) -> QVariant {
         if (!op) return {};
         if (op->isString) return QVariant(op->raw);
-        return op->ast ? ev.evaluate(*op->ast, m_storage, m_gameBaseData, m_activeScope)
+        return op->value ? ev.evaluate(*op->value, m_storage, m_gameBaseData, m_activeScope)
                        : throw std::runtime_error("Operand has no load-time AST");
     };
     // C# PRINT_PALAM / PRINT_SHOPITEM 的每行列数（Config.PrintCPerLine）
@@ -3147,12 +3155,12 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
     //     未闭合 '<' -> 个数变量写 -1）
     if (name == QLatin1String("HTML_TAGSPLIT")) {
         if (ops.isEmpty()) return true;
-        const Operand* first = ops.first();
+        const execution::Argument* first = ops.first();
         // 实参可以是引号字面量 / 表达式；裸 HTML 文本（<b>～</b>）不是合法
         // 表达式 —— 求值失败时按原文取用（对齐 ecd/docs 的示例写法）
         QString str;
         if (first->isString) str = first->raw;
-        else if (first->ast) str = stringText(ev.evaluate(*first->ast, m_storage, m_gameBaseData, m_activeScope));
+        else if (first->value) str = stringText(ev.evaluate(*first->value, m_storage, m_gameBaseData, m_activeScope));
         else {
             reportError(QCoreApplication::translate("ExecutionWarnings", "HTML_TAGSPLIT 的字符串参数缺少装载期 AST"));
             return true;
@@ -3178,16 +3186,16 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         target.name = QStringLiteral("RESULTS");
         target.valid = true;
         if (ops.size() >= 2 && !ops.at(1)->raw.trimmed().isEmpty()) {
-            const auto* ast = ops.at(1)->ast.data();
+            const auto* ast = ops.at(1)->value.data();
             if (!ast || ast->kind() != NodeKind::Variable) {
                 (void)resolveLhsRef(ast); // emit the standard missing-LHS diagnostic
                 return false;
             }
             // C# retains only VariableToken: destination indices are ignored.
-            target.name = static_cast<const VariableNode&>(*ast).name();
+            target.name = static_cast<const execution::Variable&>(*ast).name();
         }
         if (ops.size() >= 3 && !ops.at(2)->raw.trimmed().isEmpty()) {
-            count = resolveLhsRef(ops.at(2)->ast.data());
+            count = resolveLhsRef(ops.at(2)->value.data());
             if (!count.valid) return false;
         }
         if (!ok) {
@@ -3225,8 +3233,8 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         QString keyName = QStringLiteral("NO");
         QList<int> keyIdx;
         bool ascending = true;
-        QList<const Operand*> rest = ops;
-        for (const Operand* op : ops) {
+        QList<const execution::Argument*> rest = ops;
+        for (const execution::Argument* op : ops) {
             const QString raw = op->raw.trimmed().toUpper();
             if (raw == QLatin1String("FORWARD") || raw == QLatin1String("BACK")) {
                 ascending = raw == QLatin1String("FORWARD");
@@ -3234,7 +3242,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
             }
         }
         if (!rest.isEmpty() && !rest.first()->raw.trimmed().isEmpty()) {
-            const LhsRef ref = resolveLhsRef(rest.first()->ast.data());
+            const LhsRef ref = resolveLhsRef(rest.first()->value.data());
             if (!ref.name.isEmpty()) {
                 keyName = ref.name;
                 keyIdx = ref.indices;
@@ -3310,15 +3318,15 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
 // 格式：C#1808 Var 二进制（命令约定为本移植扩展）（sav/ 目录）。只存全局、非角色变量（对齐 C# 参数构建期的
 // 限制：角色/局部/私有/常量/引用变量不可存）。
 // ---------------------------------------------------------------------------
-bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
+bool ExecutionEngine::handleSaveVarCommand(const execution::Instruction& line)
 {
     if (!m_storage) return true;
     ExpressionEvaluator& ev = getEvaluator();
-    const QList<const Operand*> ops = statusOperands(line);
-    const auto evalString = [&](const Operand* op) -> QString {
+    const QList<const execution::Argument*> ops = statusOperands(line);
+    const auto evalString = [&](const execution::Argument* op) -> QString {
         if (!op) return QString();
         if (op->isString) return op->raw;
-        if (op->ast) return stringText(ev.evaluate(*op->ast, m_storage, m_gameBaseData, m_activeScope));
+        if (op->value) return stringText(ev.evaluate(*op->value, m_storage, m_gameBaseData, m_activeScope));
         throw std::runtime_error("String operand has no load-time AST");
     };
 
@@ -3352,7 +3360,7 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     // ---- SAVEVAR：拆出 文件名 / 保存文字列 / 变量名表 ----
     QString fileName;
     QString message;
-    QList<const Operand*> varOps;
+    QList<const execution::Argument*> varOps;
     if (!ops.isEmpty() && ops.first()->isString) {
         // C# 原型：<文件名>, <保存文字列>, <变量>…
         if (ops.size() >= 2) {
@@ -3381,7 +3389,7 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     const auto global=m_storage->captureBinarySave(EraBinaryData::FileType::Global);
     snapshot.variables.append(global.variables);
     QSet<QString> selected;
-    for(const Operand* op:varOps) selected.insert(op->raw.trimmed().toUpper());
+    for(const execution::Argument* op:varOps) selected.insert(op->raw.trimmed().toUpper());
     for(auto it=snapshot.variables.begin();it!=snapshot.variables.end();) {
         if(!selected.contains(it->name)) it=snapshot.variables.erase(it); else ++it;
     }

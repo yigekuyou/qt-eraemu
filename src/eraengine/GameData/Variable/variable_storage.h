@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #ifndef VARIABLE_STORAGE_H
+#include <concepts>
 #include <QVariant>
 #define VARIABLE_STORAGE_H
 
@@ -529,13 +530,27 @@ public:
         };
         [[nodiscard]] ResolvedSlot resolveSlot(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
-        [[nodiscard]] ResolvedSlot resolveSlot(const VariableNode& node, const QList<int>& indices,
-                                               eravar::ScopeId scope, OperandType type) const;
+        template<class Variable>
+        [[nodiscard]] ResolvedSlot resolveSlot(const Variable& node, const QList<int>& indices,
+            eravar::ScopeId scope, OperandType type) const
+            requires std::derived_from<Variable, ::VariableAccess>
+        {
+            if (::VariableAccess::usesKey(node.accessKind) && node.accessKey.name != 0)
+                return resolveSlot(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
+            return resolveSlot(node.name(), indices, scope, type);
+        }
         // Single-cell access retains type and identity but leaves shape empty.
         [[nodiscard]] ResolvedSlot resolveCell(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
-        [[nodiscard]] ResolvedSlot resolveCell(const VariableNode& node, const QList<int>& indices,
-                                               eravar::ScopeId scope, OperandType type) const;
+        template<class Variable>
+        [[nodiscard]] ResolvedSlot resolveCell(const Variable& node, const QList<int>& indices,
+            eravar::ScopeId scope, OperandType type) const
+            requires std::derived_from<Variable, ::VariableAccess>
+        {
+            if (::VariableAccess::usesKey(node.accessKind) && node.accessKey.name != 0)
+                return resolveCell(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
+            return resolveCell(node.name(), indices, scope, type);
+        }
         // AST and extension callers retain the evaluated coordinates and use the
         // declared slot type for value conversion.
         [[nodiscard]] QVariant readValue(const ResolvedSlot& slot) const;

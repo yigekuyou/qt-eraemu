@@ -22,12 +22,12 @@
 #include <QString>
 #include <QVariant>
 
-#include "ast/logical_line.h"
+#include "instruction_ir.h"
 
 #include "extension_context.h"
 #include "extension_registry.h"
 
-class ExpressionNode;
+namespace execution { class Expr; }
 
 // ---------------------------------------------------------------------------
 // ExtensionDispatcher —— 扩展的**执行侧**
@@ -51,10 +51,13 @@ public:
     // 式中函数求值入口（ExpressionEvaluator 的 BuiltinOp::Extension 回调转来）。
     // 未命中的名字返回 false（调用方按求值失败处理）。名字大小写不敏感。
     bool runExpression(const QString& name, const QList<QVariant>& args,
-                       const QList<const ExpressionNode*>& argNodes, QVariant& out);
+                       const QList<const execution::Expr*>& argNodes, QVariant& out);
 
     // 命中即执行；未命中返回 false（调用方落到通用路径）。
-    bool runStatement(const QString& upperName, const LogicalLine& line);
+    bool runStatement(const QString& upperName, const execution::Instruction& line);
+    bool runStatement(const QString& upperName, const LogicalLine& line) {
+        return runStatement(upperName, execution::Instruction::lower(line));
+    }
 
 private:
     ExtensionRegistry& m_registry;

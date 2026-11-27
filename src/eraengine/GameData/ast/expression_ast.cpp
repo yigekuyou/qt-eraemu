@@ -18,6 +18,7 @@
 #include "logical_line.h"
 #include <stdexcept>
 #include "expression_ast.h"
+#include "GameProc/expression_ir.h"
 #include "parse_diagnostic.h"
 #include <QCoreApplication>
 #include "operator_table.h"
@@ -343,9 +344,11 @@ FunctionResolution resolveFunctionCall(const QString& name,
     return out;
 }
 
-OperandType resolvedFunctionReturnType(
+namespace {
+template<class Expression>
+OperandType promotedReturnType(
     const FunctionResolution& resolution,
-    const QList<QSharedPointer<ExpressionNode>>& args)
+    const QList<QSharedPointer<Expression>>& args)
 {
     const BuiltinFunctionSpec* spec = resolution.builtinIndex >= 0
         ? &builtinFunctionAt(resolution.builtinIndex) : resolution.extensionSpec;
@@ -355,6 +358,17 @@ OperandType resolvedFunctionReturnType(
             return OperandType::Float;
     }
     return OperandType::Int;
+}
+} // namespace
+
+OperandType resolvedFunctionReturnType(const FunctionResolution& resolution,
+                                      const QList<QSharedPointer<ExpressionNode>>& args) {
+    return promotedReturnType(resolution, args);
+}
+
+OperandType execution::resolvedFunctionReturnType(const FunctionResolution& resolution,
+                                                  const QList<ExprPtr>& args) {
+    return promotedReturnType(resolution, args);
 }
 
 namespace {
@@ -430,12 +444,12 @@ bool argMatches(BuiltinArg want, const QSharedPointer<ExpressionNode>& arg, QStr
 
 } // namespace
 
-QList<QSharedPointer<ExpressionNode>> extensionStatementArguments(const LogicalLine& line,
+QList<QSharedPointer<ExpressionNode>> extensionStatementArguments(const QList<Operand>& operands,
                                                                   bool requireAst) {
     QList<QSharedPointer<ExpressionNode>> args;
-    args.reserve(line.arguments.size());
+    args.reserve(operands.size());
     bool fieldEmpty = true;
-    for (const auto& operand : line.arguments) {
+    for (const auto& operand : operands) {
         if (!operand.isString && operand.raw == QLatin1String(",")) {
             if (fieldEmpty) args.append(QSharedPointer<ExpressionNode>());
             fieldEmpty = true;
@@ -687,9 +701,18 @@ QSharedPointer<ExpressionNode> cloneExpression(const QSharedPointer<ExpressionNo
     return {};
 }
 
-ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool requireIndices) {
-    const auto check = [](const QSharedPointer<ExpressionNode>& child, bool indices = true) {
-        return child ? validateExpressionIssue(*child, indices) : ExpressionIssue{
+namespace {
+template<class Expression>
+ExpressionIssue validateOperands(const Expression& node, bool requireIndices) {
+    constexpr bool parsed = std::is_same_v<Expression, ExpressionNode>;
+    using VariableOp = std::conditional_t<parsed, VariableNode, execution::Variable>;
+    using BinaryOp = std::conditional_t<parsed, BinaryOpNode, execution::Binary>;
+    using UnaryOp = std::conditional_t<parsed, UnaryOpNode, execution::Unary>;
+    using SelectOp = std::conditional_t<parsed, IfNode, execution::Select>;
+    using CallOp = std::conditional_t<parsed, FunctionNode, execution::Call>;
+    using FormOp = std::conditional_t<parsed, StrFormNode, execution::Form>;
+    const auto check = [](const QSharedPointer<Expression>& child, bool indices = true) {
+        return child ? validateOperands(*child, indices) : ExpressionIssue{
             QCoreApplication::translate("ParseDiagnostics", "缺少表达式"), std::nullopt};
     };
     const auto fail = [](const QString& message) {
@@ -701,7 +724,7 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
     switch (node.kind()) {
     case NodeKind::Literal: return {};
     case NodeKind::Variable: {
-        const auto& v = static_cast<const VariableNode&>(node);
+        const auto& v = static_cast<const VariableOp&>(node);
         const int n = v.indices().size();
         // 下标/维数判定与诊断文本只有 index_bounds 一份（3/6 与 6/6 共用）；
         // indexKind 让调用方按 issuePolicy 取 severity/effect（不再是两份 if）。
@@ -722,7 +745,11 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
             const indexbounds::ConstantIndex& ci = v.indices()[i]->constantIndex;
             if (ci.isInvalid()) {
                 // 是常量但装载期求值失败（除零/溢出…）：与运行期同一事实。
-                if (indexbounds::hasConstantDivisionByZero(*v.indices()[i]))
+                const bool divisionByZero = [&] {
+                    if constexpr (parsed) return indexbounds::hasConstantDivisionByZero(*v.indices()[i]);
+                    else return v.indices()[i]->constantDivisionByZero;
+                }();
+                if (divisionByZero)
                     return {indexbounds::divisionByZeroMessage(),
                             indexbounds::Kind::ConstantDivisionByZero};
                 return {indexbounds::constantEvalFailedMessage(),
@@ -740,22 +767,22 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
         return {};
     }
     case NodeKind::BinaryOp: {
-        const auto& b = static_cast<const BinaryOpNode&>(node);
+        const auto& b = static_cast<const BinaryOp&>(node);
         if (!b.typesValid()) return fail(QCoreApplication::translate("ParseDiagnostics", "二元运算类型错误"));
         return first(check(b.left()), check(b.right()));
     }
     case NodeKind::UnaryOp: {
-        const auto& u = static_cast<const UnaryOpNode&>(node);
+        const auto& u = static_cast<const UnaryOp&>(node);
         if (!u.typesValid()) return fail(QCoreApplication::translate("ParseDiagnostics", "单目运算类型错误"));
         if (u.op().type() == TokenType::INCREMENT || u.op().type() == TokenType::DECREMENT) {
-            const auto* v = dynamic_cast<const VariableNode*>(u.operand().data());
+            const auto* v = dynamic_cast<const VariableOp*>(u.operand().data());
             if (!v || v->readOnly || v->valueType() != OperandType::Int)
                 return fail(QCoreApplication::translate("ParseDiagnostics", "自增需要非const整数变量"));
         }
         return check(u.operand());
     }
     case NodeKind::If: {
-        const auto& i = static_cast<const IfNode&>(node);
+        const auto& i = static_cast<const SelectOp&>(node);
         if (!i.condition() || !i.thenExpr() || !i.elseExpr()
             || i.condition()->valueType() != OperandType::Int
             || i.thenExpr()->valueType() != i.elseExpr()->valueType())
@@ -763,7 +790,7 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
         return first(check(i.condition()), first(check(i.thenExpr()), check(i.elseExpr())));
     }
     case NodeKind::Function: {
-        const auto& f = static_cast<const FunctionNode&>(node);
+        const auto& f = static_cast<const CallOp&>(node);
         if (!f.arityError().isEmpty()) return fail(f.arityError());
         const auto* spec = f.builtinSpec();
         for (int i = 0; i < f.arguments().size(); ++i) {
@@ -781,7 +808,7 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
         return {};
     }
     case NodeKind::StrForm: {
-        const auto& f = static_cast<const StrFormNode&>(node);
+        const auto& f = static_cast<const FormOp&>(node);
         for (const auto& p : f.parts()) {
             if (p.type == StrFormPartType::Text) continue;
             if (isKnown(p.expectedType) && p.expression && p.expression->valueType() != p.expectedType)
@@ -799,6 +826,15 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
     }
     }
     return {};
+}
+} // namespace
+
+ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool requireIndices) {
+    return validateOperands(node, requireIndices);
+}
+
+QString execution::validateExpression(const Expr& value, bool requireIndices) {
+    return validateOperands(value, requireIndices).message;
 }
 
 QString validateExpression(const ExpressionNode& node, bool requireIndices) {

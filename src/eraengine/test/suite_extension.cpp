@@ -169,7 +169,7 @@ int run_extension_registry(int argc, char* argv[]) {
         check(!host.dispatcher.runStatement(QStringLiteral("PUTFORM"), LogicalLine()),
               "核心名 PUTFORM 不登记为扩展语句（否则会遮蔽核心实现）");
         ext.reg(QStringLiteral("FIND_CHARADATA"),
-                [](const LogicalLine&, const QList<Operand>&) { return true; });
+                [](const execution::Instruction&, const QList<execution::Argument>&) { return true; });
         check(!host.dispatcher.runStatement(QStringLiteral("FIND_CHARADATA"), LogicalLine()),
               "核心名 FIND_CHARADATA 不登记（带实现同样拒）");
     }
@@ -181,7 +181,7 @@ int run_extension_registry(int argc, char* argv[]) {
         ExtensionRegistry& ext = host.registry;
         int calls = 0;
         ext.reg(QStringLiteral("MYEXT"),
-                [&calls](const LogicalLine&, const QList<Operand>&) { ++calls; return true; });
+                [&calls](const execution::Instruction&, const QList<execution::Argument>&) { ++calls; return true; });
         ext.reg(QStringLiteral("MYEXT"));   // 重复 -> 拒绝（first-wins）
         LogicalLine line;
         line.functionName = "MYEXT";
@@ -268,12 +268,12 @@ int run_extension_registry(int argc, char* argv[]) {
               "复合表达式保留签名，正常求值");
         ExpressionEvaluator evaluator;
         evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args,
-                                                   const QList<const ExpressionNode*>& nodes, QVariant& value) {
+                                                   const QList<const execution::Expr*>& nodes, QVariant& value) {
             return host.dispatcher.runExpression(name, args, nodes, value);
         });
         VariableStorage storage;
         host.ctx.storage = &storage;
-        host.ctx.evaluateNode = [&](const ExpressionNode* node) {
+        host.ctx.evaluateNode = [&](const execution::Expr* node) {
             return evaluator.evaluate(*node, &storage, nullptr, eravar::kGlobalScope);
         };
         const auto line = AstBuilder::build(QStringLiteral("TEST_READS \"text\""), {}, parseExpr);
@@ -302,7 +302,7 @@ int run_extension_registry(int argc, char* argv[]) {
         QStringList errors;
         host.ctx.runtimeError = [&errors](const QString& message) { errors.append(message); };
         host.registry.reg(QStringLiteral("THROW_STMT"),
-            [](const LogicalLine&, const QList<Operand>&) -> bool {
+            [](const execution::Instruction&, const QList<execution::Argument>&) -> bool {
                 throw std::runtime_error("statement failure");
             });
         LogicalLine line;
@@ -312,7 +312,7 @@ int run_extension_registry(int argc, char* argv[]) {
               "语句实现异常经 runtimeError 回传");
 
         host.registry.regExpr(QStringLiteral("NEEDS_AST"), OperandType::Int, 1, 1,
-            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant&) -> bool {
+            [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant&) -> bool {
                 return true;
             });
         LogicalLine missingAst;
@@ -345,7 +345,7 @@ int run_extension_registry(int argc, char* argv[]) {
         first.ast.declareNameTable(QStringLiteral("LOCAL_BASE"), QStringLiteral("FIRST.CSV"));
         first.ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
         first.registry.regExpr(QStringLiteral("LOCAL_EXT_FN"), OperandType::Int, 1, 1,
-            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+            [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant& out) {
                 out = QVariant::fromValue<qint64>(1); return true;
             });
 
@@ -354,7 +354,7 @@ int run_extension_registry(int argc, char* argv[]) {
         second.ast.declareNameTable(QStringLiteral("LOCAL_BASE"), QStringLiteral("SECOND.CSV"));
         second.ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 8);
         second.registry.regExpr(QStringLiteral("LOCAL_EXT_FN"), OperandType::Str, 0, 0,
-            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+            [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant& out) {
                 out = QStringLiteral("overwritten"); return true;
             });
         check(sysvar::findExtensionSystemVariable("LOCAL_EXT_VAR")->type == OperandType::Int,
@@ -376,7 +376,7 @@ int run_extension_registry(int argc, char* argv[]) {
         ExtensionRegistry& ext = host.registry;
         ext.reg(QStringLiteral("OVL1"));
         ext.reg(QStringLiteral("OVL2"),
-                [](const LogicalLine&, const QList<Operand>&) { return true; });
+                [](const execution::Instruction&, const QList<execution::Argument>&) { return true; });
         for (const QString& name : QStringList{"OVL1", "OVL2"}) {
             const auto token = AstBuilder::tokenizeInstruction(name);
             check(AstBuilder::isKnownInstructionName(name) && token.keyword == InstructionKeyword::Bare
@@ -442,7 +442,7 @@ int run_extension_registry(int argc, char* argv[]) {
         engine.setExpressionEvaluator(&evaluator);
         evaluator.setExtensionFunctionInvoker(
             [&](const QString& name, const QList<QVariant>& args,
-                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                const QList<const execution::Expr*>& nodes, QVariant& out) {
                 return engine.extensionDispatcher().runExpression(name, args, nodes, out);
             });
         const auto load = [](const QString& text) {
@@ -580,7 +580,7 @@ int run_extension_registry(int argc, char* argv[]) {
         }
 
         auto& extensionContext = engine.extensionContext();
-        extensionContext.assignVariable = [&](const ExpressionNode& target, const QVariant& value) {
+        extensionContext.assignVariable = [&](const execution::Expr& target, const QVariant& value) {
             return evaluator.assignNodeValue(target, &storage, nullptr, value);
         };
         QStringList callSharpErrors;
@@ -765,7 +765,7 @@ int run_extension_registry(int argc, char* argv[]) {
     {
         ExtHost host;
         host.registry.regExpr(QStringLiteral("STABLE_EXT_FN"), OperandType::Int, 2, 5,
-            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+            [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant& out) {
                 out = QVariant::fromValue<qint64>(0);
                 return true;
             }, {"saiiw", "saiiw"});
@@ -778,7 +778,7 @@ int run_extension_registry(int argc, char* argv[]) {
         for (int i = 0; i < 64; ++i) {
             const QString name = QStringLiteral("STABLE_EXT_FILL_%1").arg(i);
             host.registry.regExpr(name, OperandType::Int, 0, 0,
-                [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+                [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant& out) {
                     out = QVariant::fromValue<qint64>(0);
                     return true;
                 });
@@ -794,7 +794,7 @@ int run_extension_registry(int argc, char* argv[]) {
         ExpressionEvaluator evaluator;
         ExecutionEngine engine(&storage);
         engine.setExpressionEvaluator(&evaluator);
-        evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+        evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const execution::Expr*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
         const auto load = [](const QString& text) { return AstBuilder::build(text, {}, parseExpr); };
@@ -1030,12 +1030,12 @@ int run_extension_registry(int argc, char* argv[]) {
         ExpressionEvaluator evaluator;
         ExecutionEngine engine(&storage);
         engine.setExpressionEvaluator(&evaluator);
-        engine.extensionContext().assignVariable = [&](const ExpressionNode& target, const QVariant& value) {
+        engine.extensionContext().assignVariable = [&](const execution::Expr& target, const QVariant& value) {
             return evaluator.assignNodeValue(target, &storage, nullptr, value);
         };
         evaluator.setExtensionFunctionInvoker(
             [&](const QString& name, const QList<QVariant>& args,
-                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                const QList<const execution::Expr*>& nodes, QVariant& out) {
                 return engine.extensionDispatcher().runExpression(name, args, nodes, out);
             });
         struct XmlEdit {
@@ -1091,7 +1091,7 @@ int run_extension_registry(int argc, char* argv[]) {
         engine.setExpressionEvaluator(&evaluator);
         evaluator.setExtensionFunctionInvoker(
             [&](const QString& name, const QList<QVariant>& args,
-                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                const QList<const execution::Expr*>& nodes, QVariant& out) {
                 return engine.extensionDispatcher().runExpression(name, args, nodes, out);
             });
         const auto eval = [&](const QString& text) -> QVariant {
@@ -1177,7 +1177,7 @@ int run_extension_registry(int argc, char* argv[]) {
         // 直接验扩展求值入口（表达式路径）与语句路径的**同一实现**
         QVariant out;
         QList<QVariant> args{ QStringLiteral("m") };
-        QList<const ExpressionNode*> nodes;
+        QList<const execution::Expr*> nodes;
         check(engine.extensionDispatcher().runExpression(QStringLiteral("MAP_CREATE"), args, nodes, out)
                   && out.toLongLong() == 1,
               "MAP_CREATE 新建返回 1（表达式求值入口）");

@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef ERAENGINE_GAMEPROC_INSTRUCTION_IR_H
+#define ERAENGINE_GAMEPROC_INSTRUCTION_IR_H
+
+#include "expression_ir.h"
+
+namespace execution {
+
+struct Argument {
+    QString raw;
+    bool isString = false;
+    bool isVariable = false;
+    bool omitted = false;
+    ExprPtr value;
+    std::optional<double> realValue;
+
+    Argument() = default;
+    explicit Argument(const QString& text) : raw(text) {}
+};
+
+QList<ExprPtr> statementArguments(const QList<Argument>&);
+
+struct Arguments {
+    QList<Argument> params;
+    QList<ExprPtr> exprs;
+    QString typeError;
+    ArgKind kind = ArgKind::Raw;
+    bool typeOk = true;
+};
+
+struct CaseTest {
+    CaseClause::Kind kind;
+    TokenType op;
+    QString textA, textB;
+    ExprPtr valueA, valueB;
+    bool isSimpleStr;
+    QString strLiteral;
+};
+
+struct Instruction {
+    ScriptPosition position;
+    QString raw;
+    QString functionName;
+    QString labelName;
+    QString ownerFunction;
+    QString assignOperator;
+    QString scopeKey;
+    int segmentStart = -1;
+    eravar::ScopeId scopeId = eravar::kGlobalScope;
+    LineKind kind = LineKind::Null;
+    RunnerInstruction runnerInstruction = RunnerInstruction::Other;
+    InstructionToken instructionToken;
+    bool isFunctionCall = false;
+    bool conditionNeedsScope = false;
+    bool conditionValidated = false;
+    bool isError = false;
+    bool skipDebugExecution = false;
+    bool caseCacheReady = false;
+    bool staticCallBound = false;
+
+    QList<Argument> arguments;
+    Arguments argument;
+    QList<ExprPtr> assignmentValues;
+    ExprPtr condition;
+    QSharedPointer<Markup> printTemplate;
+    QList<CaseTest> cases;
+
+    struct Details {
+        QString error;
+        QList<ExprPtr> columnDefaults;
+        QList<QList<int>> printDataGroups;
+        const UserFunctionDecl* callee = nullptr;
+    };
+    std::shared_ptr<const Details> details;
+
+    static Instruction lower(const LogicalLine&);
+    bool isInstruction() const { return kind == LineKind::Instruction; }
+    bool is(const char* upperName) const {
+        return isInstruction() && functionName == QLatin1String(upperName);
+    }
+    const QString& errMes() const;
+    const QList<ExprPtr>& columnDefaults() const;
+    const QList<QList<int>>& printDataGroups() const;
+    const UserFunctionDecl* staticCallee() const { return details ? details->callee : nullptr; }
+};
+
+} // namespace execution
+#endif

@@ -20,7 +20,7 @@
 #include <QString>
 #include <QVariant>
 
-class ExpressionNode;
+namespace execution { class Expr; }
 class VariableStorage;
 
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ namespace forksupport {
 
 // 实参节点是变量（VariableTerm）时返回其名字，否则返回空串
 // （字面量/表达式不能作为输出目标 —— 对齐 C#「只有 VariableTerm 才回写」）。
-[[nodiscard]] QString refTargetName(const ExpressionNode* node);
+[[nodiscard]] QString refTargetName(const execution::Expr* node);
 
 // 扩展层的作用域：扩展没有段身份，调用点就是「此刻正在跑的那一帧」。
 // 显式读 + 显式传参（存储层不再替调用方猜）；见 fork_extension.cpp 的说明。

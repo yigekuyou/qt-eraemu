@@ -80,8 +80,7 @@ void EraParseTable::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
     invalidateRuntimeRefCache();
     if (!evaluator) return;
     evaluator->setVariableDimProvider([this](const QString& name) {
-        const auto* line = lineAt(m_position.script, m_position.line);
-        const auto* decl = m_variables.find(name, line ? line->scopeKey : QString());
+        const auto* decl = m_variables.find(name, executionScopeKey());
         return decl ? decl->dimension : 1;
     });
 }
@@ -134,7 +133,7 @@ QSharedPointer<ExpressionNode> EraParseTable::expressionAst(const QString& expr,
     // 传 ownerFunction，否则会按「无作用域」解析。
     QString scope;
     if (isFinalized()) {
-        if (const auto* line = lineAt(m_position.script, m_position.line)) scope = line->scopeKey;
+        scope = executionScopeKey();
     }
     return expressionAstInScope(expr, scope, quiet);
 }
@@ -184,8 +183,17 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
         text, scope, /*quiet=*/true, /*foldConstants=*/false, /*allowAfterFinalize=*/true);
     if (!ast) return ast;   // 空文本/空 token：失败是冷路径，缓存它只会挤掉命中
     if (m_runtimeRefCache.size() >= kRuntimeRefCacheCapacity) evictRuntimeRefCache();
-    m_runtimeRefCache.insert(key, RuntimeRefEntry{ast, m_runtimeRefStamp});
+    m_runtimeRefCache.insert(key, RuntimeRefEntry{ast, {}, m_runtimeRefStamp});
     return ast;
+}
+
+execution::ExprPtr EraParseTable::runtimeVariableValue(const QString& text) {
+    const auto ast = runtimeVariableReference(text);
+    if (!ast) return {};
+    auto it = m_runtimeRefCache.find(qMakePair(text.trimmed(), executionScopeKey()));
+    if (it == m_runtimeRefCache.end()) return execution::ExpressionLowering{}.lower(ast);
+    if (!it->value) it->value = execution::ExpressionLowering{}.lower(ast);
+    return it->value;
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& text,
@@ -220,7 +228,7 @@ void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNod
     line.raw = text;
     line.scopeKey = scope;
     line.lineIndex = 0;
-    if (const auto* current = lineAt(currentScript(), currentLine())) {
+    if (const auto* current = instructionAt(currentScript(), currentLine())) {
         line.ownerFunction = current->ownerFunction;
         line.segmentStart = current->segmentStart;
     }
@@ -240,7 +248,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
         }, resolve, ignoreTripleSymbols());
     line.scopeKey = scope;
     line.lineIndex = 0; // A real compiled line, including strict identifier validation.
-    if (const auto* current = lineAt(currentScript(), currentLine())) {
+    if (const auto* current = instructionAt(currentScript(), currentLine())) {
         line.ownerFunction = current->ownerFunction;
         line.segmentStart = current->segmentStart;
     }
@@ -338,6 +346,13 @@ bool EraParseTable::hasCallableLabel(const QString& label) const {
 const QSet<QString>* EraParseTable::paramNamesOf(const QString& scopeKey) const
 {
     return loadpass::paramNamesOf(m_paramNamesBySegment, scopeKey);
+}
+
+const execution::Instruction* EraParseTable::instructionAt(const QString& scriptName, int pc) const {
+    const auto* data = script(scriptName);
+    if (!data || pc < 0) return nullptr;
+    const auto& instructions = data->ir().instructions();
+    return pc < instructions.size() ? &instructions.at(pc) : nullptr;
 }
 
 const LogicalLine* EraParseTable::lineAt(const QString& scriptName, int line) const {
@@ -441,15 +456,15 @@ bool EraParseTable::callLabelAt(const QString& scriptName, int line,
 // 只读区：条件求值（优先使用缓存 AST）
 // ---------------------------------------------------------------------------
 
-bool EraParseTable::evaluateAst(const QSharedPointer<ExpressionNode>& ast, bool& out,
+bool EraParseTable::evaluateValue(const execution::ExprPtr& value, bool& out,
                                 eravar::ScopeId scope) {
-    if (!ast) {
+    if (!value) {
         if (m_state) m_state->setErrorState();
         return false;
     }
     ExpressionEvaluator local;
     ExpressionEvaluator* ev = m_evaluator ? m_evaluator : &local;
-    const QVariant v = ev->evaluate(*ast, m_variableStorage, m_gameBaseData, scope);
+    const QVariant v = ev->evaluate(*value, m_variableStorage, m_gameBaseData, scope);
     if (!v.isValid()) {
         if (m_state) m_state->setErrorState();
         return false;
@@ -459,19 +474,19 @@ bool EraParseTable::evaluateAst(const QSharedPointer<ExpressionNode>& ast, bool&
 }
 
 bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool& out, int argIndex) {
-    const LogicalLine* ll = lineAt(scriptName, line);
+    const auto* ll = instructionAt(scriptName, line);
     if (!ll) {
         return false;
     }
     if (ll->condition) {
         // 装载期已定：这条条件是否消费执行位置（Param/Chara/Const/Dynamic 才要）。
         // false 时直接 kGlobalScope —— 不取位置、不查段身份；那些 kind 忽略它。
-        return evaluateAst(ll->condition, out,
+        return evaluateValue(ll->condition, out,
                            ll->conditionNeedsScope ? executionScopeId() : eravar::kGlobalScope);
     }
-    if (argIndex >= 0 && argIndex < ll->arguments.size() && ll->arguments.at(argIndex).ast) {
+    if (argIndex >= 0 && argIndex < ll->arguments.size() && ll->arguments.at(argIndex).value) {
         // 实参条件（非 condition 字段）没有装载期 datum，保持旧行为。
-        return evaluateAst(ll->arguments.at(argIndex).ast, out, executionScopeId());
+        return evaluateValue(ll->arguments.at(argIndex).value, out, executionScopeId());
     }
     if (m_state) m_state->setErrorState();
     return false;
@@ -1197,8 +1212,8 @@ QString EraParseTable::segmentKeyOfLabel(const QString& scriptName,
                                         const QString& labelName) const {
     const int line = getLabelPosition(scriptName, labelName);
     if (line < 0) return QString();
-    const LogicalLine* l = lineAt(scriptName, line);
-    return l ? l->scopeKey : QString();
+    const auto* row = instructionAt(scriptName, line);
+    return row ? row->scopeKey : QString();
 }
 
 int EraParseTable::firstGotoLabelPosition(const QString& scriptName, int functionSegmentLine,
@@ -1217,7 +1232,7 @@ int EraParseTable::currentFunctionSegment() const {
     if (!m_position.callStack.isEmpty()) return m_position.callStack.last().entryLine;
     // 没有帧（系统入口的直接执行）：直接读行的 segmentStart —— 装载期写入的
     // 段起点下标；**不再按函数名回查**（同名 @F 的两段会回查到错误的那一份）。
-    const LogicalLine* line = lineAt(m_position.script, m_position.line);
+    const auto* line = instructionAt(m_position.script, m_position.line);
     return line ? line->segmentStart : -1;
 }
 
@@ -1310,8 +1325,14 @@ bool EraParseTable::hasPosition() const {
 
 QString EraParseTable::executionScopeKey() const {
     // 段身份文本 = 装载期写进行里的 scopeKey（不是函数名）。空 = 尚未装载/手工行。
-    const LogicalLine* line = lineAt(m_position.script, m_position.line);
-    return line ? line->scopeKey : QString();
+    const auto* data = currentScriptData();
+    const int pc = m_position.line;
+    if (!data || pc < 0) return {};
+    if (data->ssaIr && !data->ssaIr->instructions().isEmpty()) {
+        const auto& code = data->ssaIr->instructions();
+        return pc < code.size() ? code.at(pc).scopeKey : QString{};
+    }
+    return pc < data->lines.size() ? data->lines.at(pc).scopeKey : QString{};
 }
 
 eravar::ScopeId EraParseTable::executionScopeId() const {

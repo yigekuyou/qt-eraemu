@@ -439,12 +439,12 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			return m_parseTable.functionExistsKind(name, caseInsensitive);
 		};
         extCtx.variadicArgumentCount = [this]() { return m_scriptRunner.variadicArgumentCount(); };
-        extCtx.evaluateDeferredNode = [this](const ExpressionNode* node) {
+        extCtx.evaluateDeferredNode = [this](const execution::Expr* node) {
             return m_expressionEvaluator.evaluate(*node, &m_variableStorage, &m_gameBaseData,
                                                   m_parseTable.executionScopeId());
         };
         extCtx.invokeUserMethod = [this](const QString& name, OperandType expectedReturn,
-                                        const QList<const ExpressionNode*>& nodes) -> std::optional<QVariant> {
+                                        const QList<const execution::Expr*>& nodes) -> std::optional<QVariant> {
             const auto* method = m_parseTable.userFunction(name);
             if (!method || method->isEvent) return std::nullopt;
             if (!method->isMethod)
@@ -453,17 +453,17 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
                 throw std::runtime_error(tr("%1 has the wrong method return type").arg(name).toStdString());
 
             // These already-compiled operands are borrowed for synchronous evaluation.
-            QList<QSharedPointer<ExpressionNode>> arguments;
+            QList<QSharedPointer<execution::Expr>> arguments;
             arguments.reserve(nodes.size());
             for (const auto* node : nodes) {
                 if (node) {
-                    arguments.append(QSharedPointer<ExpressionNode>(const_cast<ExpressionNode*>(node),
-                                                                    [](ExpressionNode*) {}));
+                    arguments.append(QSharedPointer<execution::Expr>(const_cast<execution::Expr*>(node),
+                                                                    [](execution::Expr*) {}));
                 } else {
-                    arguments.append(QSharedPointer<LiteralNode>::create(0));
+                    arguments.append(QSharedPointer<execution::Literal>::create(0));
                 }
             }
-            FunctionNode call(method->name, arguments);
+            execution::Call call(method->name, arguments);
             call.setUserFunction(true);
             call.setValueType(method->returnType);
             for (qsizetype i = 0; i < nodes.size(); ++i)
@@ -599,8 +599,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
         extCtx.rendering.clearImageLayers = [this](std::optional<qint64> depth) { m_console.clearImageLayers(depth); };
         extCtx.rendering.hasImageLayer = [this](qint64 depth) { return m_console.hasImageLayer(depth); };
         extCtx.rendering.lineY = [this](qint64 line) { return m_console.imageLayerLineY(line); };
-        extCtx.rendering.readColorMatrix = [this](const ExpressionNode& node) -> QList<float> {
-            const auto* variable = dynamic_cast<const VariableNode*>(&node);
+        extCtx.rendering.readColorMatrix = [this](const execution::Expr& node) -> QList<float> {
+            const auto* variable = dynamic_cast<const execution::Variable*>(&node);
             if (!variable || variable->valueType() != OperandType::Int) return {};
             const auto scope = m_parseTable.executionScopeId();
             const bool character = variable->characterData;
@@ -631,7 +631,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		// EM 私family「变量名字符串化」（GETVAR/GETVARS/SETVAR/EXISTVAR）：
 		// 解析与存在性判定由解析表提供（变量表/常数表/作用域都在那边），
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
-		extCtx.parseVariableReference = [this](const QString& text) { return m_parseTable.runtimeVariableReference(text); };
+		extCtx.parseVariableReference = [this](const QString& text) { return m_parseTable.runtimeVariableValue(text); };
         extCtx.canParseExpression = [this](const QString& text) {
             ParseDiagnostics diagnostics;
             return m_parseTable.runtimeExpression(text, diagnostics, /*foldConstants=*/false)
@@ -639,7 +639,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
         };
 		extCtx.variableFlags = [this](const QString& name) { return m_parseTable.variableFlags(name); };
 		extCtx.variableType = [this](const QString& name) { return m_parseTable.variableTable().typeOf(name, m_parseTable.executionScopeKey()); };
-		extCtx.assignVariable = [this](const ExpressionNode& target, const QVariant& value) {
+		extCtx.assignVariable = [this](const execution::Expr& target, const QVariant& value) {
 			return m_expressionEvaluator.assignNodeValue(target, &m_variableStorage, &m_gameBaseData,
 			                                             value, m_parseTable.executionScopeId());
 		};
@@ -648,7 +648,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		// BuiltinOp::Extension 的节点按名字转回注册类的 runExpression。
 		m_expressionEvaluator.setExtensionFunctionInvoker(
 			[this](const QString& name, const QList<QVariant>& args,
-			       const QList<const ExpressionNode*>& argNodes, QVariant& out) -> bool {
+			       const QList<const execution::Expr*>& argNodes, QVariant& out) -> bool {
 			return m_executionEngine.extensionDispatcher().runExpression(name, args, argNodes, out);
 			});
 		// ---- 音频播放（扩展能力；C# 原版没有）----

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "user_function.h"
+#include "GameProc/expression_ir.h"
 
 #include <QStringView>
 #include <QCoreApplication>
@@ -129,8 +130,9 @@ QString userArgumentMessage(const UserFunctionDecl& decl, qsizetype index, UserA
     return {};
 }
 
-QString checkUserCallArgs(const UserFunctionDecl& decl,
-                          const FunctionNode& call, bool legacyCompatibility) {
+namespace {
+template<class Call, class Variable>
+QString checkArguments(const UserFunctionDecl& decl, const Call& call, bool legacyCompatibility) {
     const auto& arguments = call.arguments();
     const qsizetype supplied = decl.consumedActualCount(arguments.size());
     const bool variadicFloat = decl.variadicIndex >= 0
@@ -147,7 +149,7 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
                     return userArgumentMessage(decl, i + 1, UserArgumentIssue::ReferenceByName);
                 continue;
             }
-            const auto* var = omitted ? nullptr : dynamic_cast<const VariableNode*>(actual);
+            const auto* var = omitted ? nullptr : dynamic_cast<const Variable*>(actual);
             if (!var || var->characterData || var->readOnly || var->dimension <= 0
                 || var->dimension != formal.referenceDimension || var->valueType() != formal.type)
                 return userArgumentMessage(decl, i + 1, UserArgumentIssue::ReferenceArray);
@@ -176,4 +178,14 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
         }
     }
     return {};
+}
+
+} // namespace
+
+QString checkUserCallArgs(const UserFunctionDecl& decl, const FunctionNode& call, bool legacyCompatibility) {
+    return checkArguments<FunctionNode, VariableNode>(decl, call, legacyCompatibility);
+}
+
+QString checkUserCallArgs(const UserFunctionDecl& decl, const execution::Call& call, bool legacyCompatibility) {
+    return checkArguments<execution::Call, execution::Variable>(decl, call, legacyCompatibility);
 }

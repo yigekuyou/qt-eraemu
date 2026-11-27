@@ -1402,28 +1402,10 @@ const QList<qint64>* VariableStorage::systemIntCells(const QString& key) const
 }
 
 VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
-    const VariableNode& node, const QList<int>& indices, eravar::ScopeId scope,
-    OperandType type) const
-{
-    if (VariableNode::usesKey(node.accessKind) && node.accessKey.name != 0)
-        return resolveSlot(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
-    return resolveSlot(node.name(), indices, scope, type);
-}
-
-VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
     const QString& name, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const
 {
     return resolveSlotImpl(name, indices, scope, type, true);
-}
-
-VariableStorage::ResolvedSlot VariableStorage::resolveCell(
-    const VariableNode& node, const QList<int>& indices, eravar::ScopeId scope,
-    OperandType type) const
-{
-    if (VariableNode::usesKey(node.accessKind) && node.accessKey.name != 0)
-        return resolveCell(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
-    return resolveCell(node.name(), indices, scope, type);
 }
 
 VariableStorage::ResolvedSlot VariableStorage::resolveCell(

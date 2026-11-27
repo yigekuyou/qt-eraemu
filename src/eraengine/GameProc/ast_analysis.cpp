@@ -252,7 +252,21 @@ void Pipeline::runLoad(EraParseTable& table) const {
     for (auto& script : table.m_scripts)
         script.executionFlow = execution::Flow::lower(script, true);
 
-    analyzeProgram(input, candidates, results);
+    auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
+        ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
+    table.m_hasLocalizedGlobals = !locals.isEmpty();
+    if (locals.isEmpty()) {
+        analyzeProgram(input, candidates, results);
+    } else {
+        // Generated declarations describe keyed AST accesses and frames only.
+        // Keep source-level name lookup and the save schema on the original table.
+        auto optimizedVariables = table.m_variables;
+        for (const auto& decl : locals) optimizedVariables.add(decl);
+        const Input optimized{input.scripts, optimizedVariables, input.functions,
+                              input.variableConfig, input.directEntry, input.variableStorage};
+        analyzeProgram(optimized, candidates, results);
+        table.m_variableStorage->installDynamicPrivateVars(optimizedVariables.declarationsRef());
+    }
     const auto& facts = *results.find<ProgramFacts>();
     ParseDiagnostics html;
     reportHtmlTraceProblems(input, facts, html);

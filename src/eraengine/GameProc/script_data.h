@@ -66,7 +66,8 @@ struct ScriptData {
     // **唯一**一份「哪些结构没配上」的判定 —— 跳转表是它的运行期投影。
     QList<StructureIssue> structureIssues;
     // Save changed rows for the next incremental load, which binds and validates
-    // the original expressions again against the new declarations.
+    // the original expressions again against the new declarations. Restore in
+    // reverse order when successive passes changed the same row.
     QList<LogicalLine> beforeOptimization;
     // Loading-phase callers can execute an unbound script. Lower on demand in
     // that phase and replace it after binding, validation and AST optimization.

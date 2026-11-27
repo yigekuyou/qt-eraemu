@@ -131,6 +131,7 @@ GameProc/era_parse_table.h
 GameProc/script_data.h
 GameProc/ast_analysis.cpp
 GameProc/ast_optimizer.cpp
+GameProc/global_localization.cpp
 GameProc/ast_analysis.h
 GameProc/program_analysis.h
 GameProc/program_analysis.cpp

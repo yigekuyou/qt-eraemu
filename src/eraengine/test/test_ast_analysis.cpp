@@ -111,6 +111,8 @@ private slots:
     void staticJumpAndLiteralBranches();
     void loweredBranchesPreserveTrace();
     void optimizesValidatedExpressions();
+    void localizesScratchGlobals();
+    void keepsGlobalsWithUnmodeledAccess();
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
@@ -1277,6 +1279,97 @@ void TestAstAnalysis::directEntryAndConfiguredBounds() {
     QVERIFY(index);
     QCOMPARE(index->bounds, indexbounds::IntervalBounds::InBounds);
     QCOMPARE(index->size, 4);
+}
+
+void TestAstAnalysis::localizesScratchGlobals() {
+    ProcessState state;
+    VariableStorage storage;
+    ExecutionEngine engine(&storage, nullptr);
+    EraParseTable table(&state, &engine);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    storage.setSaveVariableTable(&table.variableTable());
+    table.setGlobalLocalizationEnabled(true);
+
+    const QString script = QStringLiteral("SCRATCH.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("GLOBALS.ERH"), {
+        "#DIM SCRATCH_CELL = 99", "#DIM CARRY_CELL = 3", "#DIM SAVEDATA SAVED_CELL",
+        "#DIM CONDITIONAL_CELL = 5", "#DIM CALL_CELL = 0",
+    }, true));
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "CALL CALC, 0", "CALL OTHER", "CALL CALC, 1", "RETURN RESULT",
+        "@CALC(ARG)", "CALL_CELL = 7", "CALL NESTED", "LOCAL = ARG",
+        "IF ARG", "SCRATCH_CELL = 9 + LOCAL", "ELSE", "SCRATCH_CELL = 20", "ENDIF",
+        "CARRY_CELL = CARRY_CELL + 1", "SAVED_CELL = 4",
+        "SIF ARG", "CONDITIONAL_CELL = 8",
+        "RETURN SCRATCH_CELL + CARRY_CELL + SAVED_CELL + CONDITIONAL_CELL + CALL_CELL",
+        "@OTHER", "SCRATCH_CELL = 30 + 0", "RETURN SCRATCH_CELL",
+        "@NESTED", "CALL_CELL = 9", "RETURN",
+    }));
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    table.markLoadComplete();
+    const auto access = [&](QStringView source) {
+        const auto* line = table.lineAt(script, findLine(table, script, source).line);
+        if (!line || line->arguments.isEmpty() || !line->arguments.first().ast
+            || line->arguments.first().ast->kind() != NodeKind::Variable) return eravar::VariableKey{};
+        return static_cast<const VariableNode&>(*line->arguments.first().ast).accessKey;
+    };
+    const auto first = access(u"SCRATCH_CELL = 9 + LOCAL");
+    const auto second = access(u"SCRATCH_CELL = 30 + 0");
+    QVERIFY(first.isPrivate());
+    QVERIFY(second.isPrivate());
+    QVERIFY(first.scope != second.scope);
+    for (const auto source : {u"CARRY_CELL = CARRY_CELL + 1", u"SAVED_CELL = 4",
+                              u"CONDITIONAL_CELL = 8", u"CALL_CELL = 7", u"CALL_CELL = 9"}) {
+        const auto key = access(source);
+        QVERIFY(!key.isNull());
+        QVERIFY(!key.isPrivate());
+    }
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    QVERIFY(std::any_of(facts->variables.cbegin(), facts->variables.cend(), [](const auto& var) {
+        return var.name == u"SCRATCH_CELL" && !var.scope.isEmpty();
+    }));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(36));
+    QCOMPARE(storage.getGlobalInt1D(QStringLiteral("SCRATCH_CELL"), 0, eravar::kGlobalScope), qint64(99));
+    QCOMPARE(storage.allocatedSlots(eravar::storageKeyOf(first)), 0);
+
+    QVERIFY(table.beginIncrementalLoad());
+    QVERIFY(!access(u"SCRATCH_CELL = 9 + LOCAL").isPrivate());
+    QVERIFY(loadFixture(table, QStringLiteral("NEW.ERB"), {"@OBSERVE", "RETURN SCRATCH_CELL"}));
+    table.markLoadComplete();
+    QVERIFY(!access(u"SCRATCH_CELL = 9 + LOCAL").isPrivate());
+    QVERIFY(!access(u"SCRATCH_CELL = 30 + 0").isPrivate());
+    QVERIFY(!storage.hasDynamicPrivateVars(first.scope));
+}
+
+void TestAstAnalysis::keepsGlobalsWithUnmodeledAccess() {
+    for (const bool enabled : {false, true}) {
+        VariableStorage storage;
+        EraParseTable table(nullptr);
+        table.setVariableStorage(&storage);
+        table.setGlobalLocalizationEnabled(enabled);
+        const QString script = QStringLiteral("REFLECTION.ERB");
+        QVERIFY(loadFixture(table, QStringLiteral("GLOBALS.ERH"), {"#DIM SCRATCH_CELL"}, true));
+        QVERIFY(loadFixture(table, script, {"@WORK", "SCRATCH_CELL = 1", "RETURN SCRATCH_CELL"}));
+        if (enabled) {
+            QVERIFY(loadFixture(table, QStringLiteral("REFLECTION_USER.ERB"), {
+                "@OBSERVE", "RETURN GETVAR(\"SCRATCH_CELL\")",
+            }));
+        }
+        table.markLoadComplete();
+        const auto* write = table.lineAt(script, findLine(table, script, u"SCRATCH_CELL = 1").line);
+        QVERIFY(write && write->arguments.first().ast->kind() == NodeKind::Variable);
+        const auto& lhs = static_cast<const VariableNode&>(*write->arguments.first().ast);
+        QVERIFY(!lhs.accessKey.isNull());
+        QVERIFY(!lhs.accessKey.isPrivate());
+    }
 }
 
 void TestAstAnalysis::dynamicPrivateAllocation() {

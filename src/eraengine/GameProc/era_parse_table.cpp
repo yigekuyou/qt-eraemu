@@ -53,6 +53,7 @@
 
 EraParseTable::EraParseTable(ProcessState* state, ExecutionEngine* execEngine, QObject* parent)
     : QObject(parent)
+    , m_globalLocalizationEnabled(qEnvironmentVariableIntValue("EMUERA_LOCALIZE_GLOBALS") == 1)
     , m_state(state)
     , m_executionEngine(execEngine)
 {
@@ -495,6 +496,9 @@ void EraParseTable::clear() {
     m_diagnostics.clear();
     m_orphanDeclarationSites.clear();
     m_variables.clear();
+    if (m_hasLocalizedGlobals && m_variableStorage)
+        m_variableStorage->installDynamicPrivateVars({});
+    m_hasLocalizedGlobals = false;
     m_entryPoint.clear();
     // 执行位置一并复位：脚本已不存在，任何残留帧/位置都悬空。
     // 转移本身交给 position::reset（清栈 + PC=0）；它**不清 script** ——
@@ -1111,9 +1115,12 @@ bool EraParseTable::beginIncrementalLoad() {
     invalidateRuntimeRefCache();
     m_astAnalysisResults = {};
     m_currentScriptData = nullptr;
+    if (m_hasLocalizedGlobals && m_variableStorage)
+        m_variableStorage->installDynamicPrivateVars(m_variables.declarationsRef());
+    m_hasLocalizedGlobals = false;
     for (auto& script : m_scripts) {
-        for (auto& original : script.beforeOptimization)
-            script.lines[original.lineIndex] = std::move(original);
+        for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
+            script.lines[original->lineIndex] = std::move(*original);
         script.beforeOptimization.clear();
         script.executionFlow.reset();
     }

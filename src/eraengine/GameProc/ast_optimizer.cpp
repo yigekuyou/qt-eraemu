@@ -38,6 +38,9 @@ QList<Item> rewriteList(const QList<Item>& list, Optimize optimize) {
 
 class Optimizer {
 public:
+    explicit Optimizer(const QSet<quint32>* locals = nullptr, eravar::ScopeId scope = 0)
+        : m_locals(locals), m_scope(scope) {}
+
     void beginLine() { m_replacements.clear(); }
 
     std::optional<Expr> changed(const Expr& original) {
@@ -57,7 +60,13 @@ private:
         switch (expr->kind()) {
         case NodeKind::BinaryOp: {
             const auto& node = static_cast<const BinaryOpNode&>(*expr);
-            if (!node.left() || !node.right() || !node.typesValid()) return expr;
+            if (!node.left() || !node.right()) return expr;
+            if (m_locals) {
+                const auto left = rewrite(node.left()), right = rewrite(node.right());
+                if (left == node.left() && right == node.right()) return expr;
+                return atSource(QSharedPointer<BinaryOpNode>::create(left, node.op(), right), node);
+            }
+            if (!node.typesValid()) return expr;
             const auto left = rewrite(node.left());
             if (const auto* val = literal(left); val && val->isInteger() && node.right()->isInteger()) {
                 const auto op = node.op().type();
@@ -95,13 +104,13 @@ private:
             const auto operand = rewrite(node.operand());
             const auto replacement = operand != node.operand()
                 ? atSource(QSharedPointer<UnaryOpNode>::create(node.op(), operand, node.isPostfix()), node) : expr;
-            return literal(operand) ? foldOperator(replacement) : replacement;
+            return !m_locals && literal(operand) ? foldOperator(replacement) : replacement;
         }
         case NodeKind::If: {
             const auto& node = static_cast<const IfNode&>(*expr);
             const auto condition = rewrite(node.condition());
             auto yes = node.thenExpr(), no = node.elseExpr();
-            const auto* test = literal(condition);
+            const auto* test = m_locals ? nullptr : literal(condition);
             if (test && test->isInteger() && yes && no && yes->valueType() == no->valueType()) {
                 auto& selected = test->intValue() != 0 ? yes : no;
                 selected = rewrite(selected);
@@ -119,14 +128,28 @@ private:
         case NodeKind::Variable: {
             const auto& node = static_cast<const VariableNode&>(*expr);
             auto indices = rewriteList(node.indices(), [&](const Expr& index) { return changed(index); });
-            if (indices.isEmpty()) return expr;
+            const bool rebind = m_locals && node.accessKind == VariableNode::AccessKind::GlobalInt1
+                && !node.accessKey.isPrivate() && m_locals->contains(node.accessKey.name);
+            if (indices.isEmpty() && !rebind) return expr;
             auto copy = QSharedPointer<VariableNode>::create(node);
-            copy->setIndices(std::move(indices));
+            if (!indices.isEmpty()) copy->setIndices(std::move(indices));
+            if (rebind) copy->accessKey.scope = m_scope;
             return copy;
         }
-        // Calls may expose deferred or reference arguments. FORM and markup
-        // retain interpolation boundaries shared with compiled print templates.
-        case NodeKind::Function: case NodeKind::StrForm: case NodeKind::Literal:
+        case NodeKind::StrForm: {
+            if (!m_locals) return expr;
+            const auto& form = static_cast<const StrFormNode&>(*expr);
+            auto parts = rewriteList(form.parts(), [&](const StrFormPart& original) -> std::optional<StrFormPart> {
+                auto value = changed(original.expression), width = changed(original.width);
+                if (!value && !width) return {};
+                auto part = original;
+                if (value) part.expression = std::move(*value);
+                if (width) part.width = std::move(*width);
+                return part;
+            });
+            return parts.isEmpty() ? expr : atSource(QSharedPointer<StrFormNode>::create(std::move(parts)), form);
+        }
+        case NodeKind::Function: case NodeKind::Literal:
             return expr;
         }
         return expr;
@@ -141,14 +164,13 @@ private:
         return expr;
     }
 
+    const QSet<quint32>* m_locals;
+    eravar::ScopeId m_scope;
     ExpressionEvaluator m_evaluator;
     QVarLengthArray<std::pair<const ExpressionNode*, Expr>, 8> m_replacements;
 };
 
-} // namespace
-
-void optimizeAst(ScriptData& script) {
-    Optimizer optimizer;
+void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) {
     const auto expressions = [&](const QList<Expr>& list) {
         return rewriteList(list, [&](const Expr& expr) { return optimizer.changed(expr); });
     };
@@ -161,7 +183,7 @@ void optimizeAst(ScriptData& script) {
             return copy;
         });
     };
-    for (int pc = 0; pc < script.lines.size(); ++pc) {
+    for (int pc = begin; pc < end; ++pc) {
         const auto& line = script.lines.at(pc);
         if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution
             || line.printTemplate) continue;
@@ -193,6 +215,19 @@ void optimizeAst(ScriptData& script) {
         });
         if (!cases.isEmpty()) update().caseCache = std::move(cases);
     }
+}
+
+} // namespace
+
+void optimizeAst(ScriptData& script) {
+    Optimizer optimizer;
+    rewriteLines(script, optimizer, 0, int(script.lines.size()));
+}
+
+void rebindGlobalScalars(ScriptData& script, int begin, int end, eravar::ScopeId scope,
+                         const QSet<quint32>& names) {
+    Optimizer optimizer(&names, scope);
+    rewriteLines(script, optimizer, begin, end);
 }
 
 } // namespace astanalysis

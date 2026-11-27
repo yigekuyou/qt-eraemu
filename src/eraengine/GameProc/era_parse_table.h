@@ -460,6 +460,10 @@ public:
     }
     [[nodiscard]] const astanalysis::Results& astAnalysisResults() const { return m_astAnalysisResults; }
 
+    // Enable for the next load when the host never observes or changes script
+    // scratch globals by name, and enters scripts through function labels.
+    void setGlobalLocalizationEnabled(bool enabled) { m_globalLocalizationEnabled = enabled; }
+
     // ---- 「先预处理 → 先登记 #DIM/#DIMS → 再构造 AST」 ---------------------
     // 装载器按**预处理后**的行登记声明（与构建期所见逐字一致），随后结算
     // 维数/初值/用户函数类型；于是构建期解析器即可拿到完整用户变量类型，
@@ -741,6 +745,8 @@ private:
     VariableTable m_variables;
     astanalysis::Pipeline m_astAnalysisPipeline;
     astanalysis::Results m_astAnalysisResults;
+    bool m_globalLocalizationEnabled;
+    bool m_hasLocalizedGlobals = false;
 
     QString m_entryPoint;
     ProcessState* m_state;

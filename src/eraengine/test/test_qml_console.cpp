@@ -34,7 +34,6 @@
 #include <QMessageLogContext>
 #include <QObject>
 #include <QFileInfo>
-#include <QFontMetricsF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStringList>
@@ -141,9 +140,6 @@ public:
         for (const auto& code : commands)
             if (!printer->executeInstruction(AstBuilder::build(code, ScriptPosition{}, resolve))) return false;
         return true;
-    }
-    Q_INVOKABLE qreal textAdvance(const QString& text, const QFont& font) const {
-        return QFontMetricsF(font).horizontalAdvance(text);
     }
     Q_INVOKABLE void printWrappedLine(QObject* object, const QString& text) {
         auto* console = static_cast<ConsoleBackend*>(object);

@@ -12,6 +12,7 @@ participant AstBuilder as AST
 participant EraEngine as Host
 participant ConsoleBackend as Backend
 participant ConsoleLayout as Layout
+participant "Qt GUI 事件 / QQuickWindow 帧" as Qt
 participant "文档 / 舞台快照" as Snapshot
 participant "Console.qml / ConsoleBlock.qml" as QML
 
@@ -48,8 +49,9 @@ opt 按换行标志或由 C++ 调用 newline()
   end note
   Backend -> Layout : 按配置折行并定位
   note right of Layout
-    可打印 ASCII 每字符一列。
-    Unicode 字素及 tab 继续按原规则测量。
+    文本几何只由 ConsoleText::columns、固定列宽和 tab stop 决定；
+    字体宽度不参与区块定位、折行、对齐或 PRINTC 定宽。
+    Unicode 字素边界用于避免切开组合字符；字体只负责 QML 绘制。
   end note
   Backend -> Backend : 提交显示行并通知源模型
 end
@@ -58,12 +60,16 @@ note over Runner,Backend
   输入与呈现握手见 [[15-console-qml-handshake.puml]]。
 end note
 
-Backend -> Backend : GUI 事件队列合并 requestRefresh()，普通输出按 FPS 发布
+Backend -> Qt : requestRefresh() 合并请求 / scheduleFrame()
+Qt -> Backend : QQuickWindow::afterAnimating -> tick()（按帧节流）
 Backend -> Backend : flush() 发布尚未提交的尾行（如有变化）
 Backend -> Backend : lineBlocks(row) 投影文档脏后缀
 Backend -> Snapshot : 更新文档、图片索引和舞台尾部快照
 Snapshot --> QML : 模型区间通知，QML 读取 documentModel 的区块角色
 note over Backend,Snapshot
+  生产 GUI 只走排队帧发布；不会在输出调用栈内同步改写 QML 模型。
+  QML syncView()/backend.flush() 仅作为测试/诊断显式屏障，不是生产 GUI 路径。
+  未附着视图时的即时发布属于 headless 后端，不属于 GUI 模型。
   flattenLine(line, row) 直接填入 row / lineIndex，按需生成按钮身份。
   可缓存的提交行按 serial 保留一份带地址投影。
   行号变化时重绑地址，保留按钮身份和已发布快照的旧值。

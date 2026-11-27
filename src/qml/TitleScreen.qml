@@ -56,6 +56,7 @@ Item {
     readonly property string family: gui ? gui.consoleFontName : "Monospace"
     readonly property int  px:     gui ? gui.fontSize : 18
     readonly property real lineH:  px + 4
+    readonly property real cellW: Math.max(1, Math.floor(px / 2))
 
     // C#：gamebase.ScriptVersion != 0 时才打印版本行（版本串解析成整数；解析失败 = 0）
     readonly property bool showVersion: {
@@ -70,7 +71,7 @@ Item {
         return value === undefined || value === null ? "" : value;
     }
 
-    // PrintBar 重复 DRAWLINE文字；按实际字体宽度铺满，空串也保留空行。
+    // PrintBar 按固定逻辑列重复 DRAWLINE文字；字体只负责绘制。
     component DrawLine: Text {
         id: separator
         width: parent.width
@@ -81,14 +82,12 @@ Item {
         color: root.fore
         font.family: root.family
         font.pixelSize: root.px
-        text: metrics.advanceWidth > 0
-              ? metrics.text.repeat(Math.max(0, Math.floor(width / metrics.advanceWidth)))
-              : ""
-
-        TextMetrics {
-            id: metrics
-            font: separator.font
-            text: root.engine ? root.engine.drawLineText : ""
+        text: {
+            const pattern = root.engine ? root.engine.drawLineText : "";
+            const patternColumns = Array.from(pattern).length;
+            const repeats = patternColumns > 0
+                            ? Math.floor(width / root.cellW / patternColumns) : 0;
+            return pattern.repeat(Math.max(0, repeats));
         }
     }
 

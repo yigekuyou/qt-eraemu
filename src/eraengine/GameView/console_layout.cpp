@@ -21,10 +21,7 @@
 #include <QtMath>
 #include <QHash>
 #include <algorithm>
-#include <QFontMetricsF>
-#include <QGuiApplication>
 #include <QVarLengthArray>
-#include <optional>
 
 QFont ConsoleLayout::fontForStyle(const ConsoleStyle& style) const {
     QFont font(style.fontName.isEmpty() ? m_fontName : style.fontName);
@@ -36,13 +33,9 @@ QFont ConsoleLayout::fontForStyle(const ConsoleStyle& style) const {
     return font;
 }
 
-qreal ConsoleLayout::measureText(QStringView text, qreal startPx, const QFontMetricsF* metrics,
-                                 ConsoleSpan* part) const {
+qreal ConsoleLayout::measureText(QStringView text, qreal startPx, ConsoleSpan* part) const {
     const int cell = columnWidthPx();
-    const auto runWidth = [metrics, cell](QStringView run) -> qreal {
-        if (run.isEmpty()) return 0;
-        return metrics ? metrics->horizontalAdvance(run.toString()) : ConsoleText::columns(run) * cell;
-    };
+    const auto runWidth = [cell](QStringView run) -> qreal { return ConsoleText::columns(run) * cell; };
     const QChar tabChar = QLatin1Char('\t');
     if (!text.contains(tabChar)) return runWidth(text);
 
@@ -52,7 +45,7 @@ qreal ConsoleLayout::measureText(QStringView text, qreal startPx, const QFontMet
         if (run.isEmpty()) return;
         if (part) {
             part->expandedText += run;
-            if (metrics) part->textRuns.append({run.toString(), cursor - startPx});
+            part->textRuns.append({run.toString(), cursor - startPx});
         }
         cursor += runWidth(run);
     };
@@ -71,11 +64,7 @@ qreal ConsoleLayout::measureText(QStringView text, qreal startPx, const QFontMet
 
 int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const {
     if (!part.canDivide() || part.text.isEmpty()) return 0;
-    std::optional<QFontMetricsF> metrics;
-    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-        if (part.fieldColumns > 0) return 0; // Move a formatted field to the next row as a unit.
-        metrics.emplace(fontForStyle(part.style));
-    }
+    if (part.fieldColumns > 0) return 0; // Move a formatted field to the next row as a unit.
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, part.text);
     QVarLengthArray<int, 128> ends{0};
     for (qsizetype end; (end = boundary.toNextBoundary()) >= 0;)
@@ -84,8 +73,7 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool 
     qsizetype high = ends.size();
     while (low + 1 < high) {
         const qsizetype middle = low + (high - low) / 2;
-        if (measureText(QStringView(part.text).left(ends[middle]), part.tabStart, metrics ? &*metrics : nullptr)
-            <= remainingPx)
+        if (measureText(QStringView(part.text).left(ends[middle]), part.tabStart) <= remainingPx)
             low = middle;
         else
             high = middle;
@@ -96,42 +84,29 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool 
 }
 
 QString ConsoleLayout::fillLine(const QString& pattern, const ConsoleStyle& style, int columns) const {
-    if (pattern.isEmpty()) return {};
-    const QFontMetricsF metrics(fontForStyle(style));
-    const auto width = [&](QStringView text) { return measureText(text, 0, &metrics); };
-    if (width(pattern) <= 0) return {};
+    Q_UNUSED(style);
+    if (pattern.isEmpty() || columns <= 0 || ConsoleText::columns(pattern) <= 0) return {};
     const qreal limit = columns * qreal(columnWidthPx());
-    // Measure the whole candidate: kerning and ligatures can cross repeats.
     constexpr qsizetype maxLength = 1024 * 1024;
     const qsizetype maxRepeats = qMax<qsizetype>(1, maxLength / pattern.size());
     qsizetype low = 0;
     qsizetype high = 1;
-    while (width(pattern.repeated(high)) <= limit) {
+    while (high < maxRepeats && measureText(pattern.repeated(high), 0) <= limit) {
         low = high;
-        if (high == maxRepeats) break;
         high = qMin(high * 2, maxRepeats);
     }
+    if (high == maxRepeats && measureText(pattern.repeated(high), 0) <= limit) low = high;
     while (low + 1 < high) {
-        const qsizetype mid = low + (high - low) / 2;
-        if (width(pattern.repeated(mid)) <= limit) low = mid;
-        else high = mid;
+        const qsizetype middle = low + (high - low) / 2;
+        if (measureText(pattern.repeated(middle), 0) <= limit) low = middle;
+        else high = middle;
     }
-    QString text = pattern.repeated(low);
-    const qsizetype baseSize = text.size();
-    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, pattern);
-    for (qsizetype from = 0, end; (end = boundary.toNextBoundary()) >= 0; from = end) {
-        text += QStringView(pattern).sliced(from, end - from);
-        if (width(text) > limit) {
-            text.truncate(baseSize + from);
-            break;
-        }
-    }
-    return text;
+    return pattern.repeated(low);
 }
 
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
     const int cell = columnWidthPx();
-    return qRound(measureText(text, startColumn * qreal(cell), nullptr) / cell);
+    return qRound(measureText(text, startColumn * qreal(cell)) / cell);
 }
 
 int ConsoleLayout::maxCols() const {
@@ -223,16 +198,13 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal startPx) const {
         part.tabStart = startPx;
         part.expandedText = {};
         part.textRuns.clear();
-        std::optional<QFontMetricsF> metrics;
-        if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) && !part.text.isEmpty())
-            metrics.emplace(fontForStyle(part.style));
-        if (metrics && part.fieldColumns > 0) {
+        if (part.fieldColumns > 0) {
             // Preserve the padded string for script readback; spaces do not set visual positions.
             const auto text = part.fieldText();
-            const qreal advance = measureText(text, startPx, &*metrics, &part);
+            const qreal advance = measureText(text, startPx, &part);
             qreal used = advance;
             for (const auto& other : part.fieldOtherRuns)
-                used += measureText(other, startPx + used, &*metrics);
+                used += measureText(other, startPx + used);
             const qreal gap = qMax(0., part.fieldColumns * qreal(columnWidthPx()) - used);
             const qreal left = part.fieldPadding < 0 ? gap : 0;
             if (part.expandedText.isNull()) {
@@ -241,9 +213,9 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal startPx) const {
                 for (auto& run : part.textRuns) run.x += left;
                 part.expandedText = {};
             }
-            part.width = advance + gap;
+            part.width = qMax(advance + gap, part.fieldColumns * qreal(columnWidthPx()));
         } else {
-            part.width = measureText(part.text, startPx, metrics ? &*metrics : nullptr, &part);
+            part.width = measureText(part.text, startPx, &part);
         }
         part.cols = qRound(part.width / columnWidthPx());
         part.rows = 1;

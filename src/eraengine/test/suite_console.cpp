@@ -3223,7 +3223,7 @@ namespace console_plane {
 // test_console_plane —— 「最小单位区块 + 相对网格坐标 + 二维平面」的回归
 //
 //   1) ButtonStringCreator：一行文本 → 若干段（`[n]` 的识别规则）
-//   2) ConsoleLayout      ：单位换算与动态测量（cols/rows）
+//   2) ConsoleLayout      ：固定逻辑列换算与几何（cols/rows）
 //   3) ConsolePlane       ：分层区块 → 二维字符平面（列/行都是「单位」）
 //   4) ConsolePlane::inspect：几何自检（越界/重叠/尺寸缺失）
 // ---------------------------------------------------------------------------

@@ -22,7 +22,6 @@ TestCase {
     }
 
     Component { id: engineComponent; EraEngine {} }
-    TextMetrics { id: textMetrics }
     property var engine: null
     property var uiObjects: []
 
@@ -107,15 +106,13 @@ TestCase {
             compare(line.text, lines[0].text);
             verify(line.text.length > 0);
             compare(line.text.split(pattern).join(""), "");
-            textMetrics.font = line.font;
-            textMetrics.text = line.text;
-            verify(textMetrics.advanceWidth <= line.width + 0.01, "分隔文字不越过可用宽度");
-            textMetrics.text = line.text + pattern;
-            verify(textMetrics.advanceWidth > line.width, "当前字体下已经填满可用宽度");
+            const columns = Math.floor(line.width / Math.max(1, Math.floor(screen.px / 2)));
+            const repeats = Math.floor(columns / Array.from(pattern).length);
+            compare(line.text, pattern.repeat(Math.max(0, repeats)), "分隔文字按固定列数填充");
         }
     }
 
-    function test_drawLineTracksTextFontAndWidth() {
+    function test_drawLineTracksLogicalColumnsAndCanvasWidth() {
         engine.gui.fontName = "monospace";
         engine.gui.fontSize = 16;
         verify(engine.setConfigValue("DRAWLINE文字", "<>"));
@@ -158,12 +155,6 @@ TestCase {
         const screen = titleScreen();
         const line = drawLines(screen)[0];
         compare(line.font.family, fallback);
-        textMetrics.font = line.font;
-        textMetrics.text = "iiii";
-        const narrow = textMetrics.advanceWidth;
-        textMetrics.text = "WWWW";
-        compare(textMetrics.advanceWidth, narrow, "回退字体的半角字符等宽");
-
         engine.gui.fontName = "";
         compare(engine.gui.consoleFontName, fallback);
         engine.gui.fontName = "monospace";

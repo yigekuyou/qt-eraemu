@@ -24,10 +24,8 @@
 #include "console_types.h"
 
 // ---------------------------------------------------------------------------
-// 按像素排版，逻辑列只用于脚本坐标和字符平面。
+// 按固定逻辑列排版；字体只影响字形绘制，不参与几何计算。
 // ---------------------------------------------------------------------------
-class QFontMetricsF;
-
 class ConsoleLayout {
 public:
     void setFontName(const QString& name) { m_fontName = name; }
@@ -65,7 +63,7 @@ public:
     void setCompatiLinefeedAs1739(bool on) { m_compatiLinefeed = on; }
 
     // ---- 排版 ----
-    // 动态测量一个区块的格子数（cols/rows）与像素参考值
+    // 根据逻辑列和显式图片/形状尺寸计算区块几何
     void measurePart(ConsoleSpan& part, qreal startPx = 0) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
@@ -77,7 +75,7 @@ private:
         return flow == ConsoleFlow::Grid ? maxCols() * columnWidthPx() : maxWidthPx();
     }
     qreal layoutSegments(QList<ConsoleSegment>& segments) const;
-    [[nodiscard]] qreal measureText(QStringView text, qreal startPx, const QFontMetricsF* metrics,
+    [[nodiscard]] qreal measureText(QStringView text, qreal startPx,
                                     ConsoleSpan* part = nullptr) const;
     [[nodiscard]] int divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const;
 

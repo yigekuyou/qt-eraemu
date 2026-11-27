@@ -36,11 +36,6 @@ TestCase {
         Item { id: host; anchors.fill: parent }
     }
 
-    TextMetrics { id: layoutMetrics }
-    function textAdvance(text, font = Qt.font({family: view.fontName, pixelSize: view.renderFontSize})) {
-        return consoleFixture.textAdvance(text, font);
-    }
-
     property var backend: consoleFixture.create(tc)
     property var comp: null
     property var view: null
@@ -808,7 +803,7 @@ TestCase {
         verify(b.blockData.col !== undefined && b.blockData.row !== undefined, "区块带网格坐标 col/row");
         compare(b.x, b.blockData.col * view.cellWidth);
         compare(b.y, 0, "无 ypos 的区块 y == 0（锚点行即所属委托）");
-        fuzzyCompare(b.width, textAdvance("hello"), 0.01);
+        fuzzyCompare(b.width, 5 * view.cellWidth, 0.01);
         compare(b.blockData.cols, Math.round(b.width / view.cellWidth));
     }
 
@@ -864,20 +859,18 @@ TestCase {
         const first = view.blockAt(0, 1);
         const second = view.blockAt(1, 8);
         verify(first !== null && second !== null);
-        layoutMetrics.font = Qt.font({family: view.fontName, pixelSize: view.fontSize});
-        layoutMetrics.text = "iiiiiiii";
-        fuzzyCompare(first.x, 13 + layoutMetrics.advanceWidth, 0.01);
+        fuzzyCompare(first.x, 13 + 8 * view.cellWidth, 0.01);
         fuzzyCompare(second.x, first.x, 0.01);
         fuzzyCompare(second.blockData.clipWidth, first.blockData.clipWidth, 0.01);
         compare(first.y, 14);
         compare(second.y, 14);
     }
 
-    function test_textAlignmentUsesPixelAdvance_data() {
+    function test_textAlignmentUsesLogicalColumns_data() {
         return [ { tag: "left", alignment: 0 }, { tag: "center", alignment: 1 }, { tag: "right", alignment: 2 } ];
     }
 
-    function test_textAlignmentUsesPixelAdvance(data) {
+    function test_textAlignmentUsesLogicalColumns(data) {
         view.fontName = "DejaVu Sans";
         const text = "Wiあ";
         consoleFixture.setTextAlignment(backend, data.alignment);
@@ -890,8 +883,8 @@ TestCase {
         const block = view.blockAt(0, 0);
         verify(block !== null && block.kind === "text");
         compare(findChild(block, "gridGlyph").text, text);
-        const remaining = backend.gridColumns * view.cellWidth - textAdvance(text);
-        const offset = data.tag === "left" ? 0 : data.tag === "center" ? remaining / 2 : remaining;
+        const remaining = backend.gridColumns * view.cellWidth - 4 * view.cellWidth;
+        const offset = data.alignment === 0 ? 0 : data.alignment === 1 ? remaining / 2 : remaining;
         compare(block.blockData.col, Math.round(offset / view.cellWidth));
         fuzzyCompare(block.mapToItem(view, 0, 0).x, offset, 0.01);
     }
@@ -908,17 +901,17 @@ TestCase {
         verify(label !== null && label.kind === "text");
         compare(findChild(label, "gridGlyph").text, "NEXT");
         const first = view.blockAt(0, 0);
-        const bLeft = textAdvance("a") + 2 * view.cellWidth;
+        const bLeft = 3 * view.cellWidth;
         fuzzyCompare(first.blockData.textRuns[1].x, bLeft, 0.01);
-        fuzzyCompare(label.mapToItem(view, 0, 0).x, bLeft + textAdvance("b"), 0.01);
+        fuzzyCompare(label.mapToItem(view, 0, 0).x, bLeft + view.cellWidth, 0.01);
         compare(first.blockData.textRuns[1].text, "b");
     }
 
     function test_wrapUsesMeasuredPrefixWithTabs() {
         view.fontName = "DejaVu Sans";
         const text = "WWWiiii WWW\tAe\u0301";
-        const prefixWidth = textAdvance("WWWiiii WWW") + 2 * view.cellWidth + textAdvance("Ae\u0301");
-        backend.setGridColumns(Math.ceil(prefixWidth / view.cellWidth));
+        const prefixWidth = 15 * view.cellWidth;
+        backend.setGridColumns(15);
         consoleFixture.printWrappedLine(backend, text + "W");
         view.syncView();
 
@@ -930,11 +923,9 @@ TestCase {
         compare(backend.lineText(1), "W");
     }
 
-    function test_proportionalStyleSpansKeepFractionalAdvance() {
+    function test_fixedColumnLayoutIgnoresProportionalFontWidths() {
         view.fontSize = 19;
         view.fontName = "DejaVu Sans";
-        const advance = textAdvance("i");
-        verify(advance < view.cellWidth && advance < textAdvance("W"));
         const count = 12;
         for (let n = 0; n < count; ++n) {
             backend.setColor(n % 2 ? "#ff0000" : "#00ffff");
@@ -944,12 +935,12 @@ TestCase {
         backend.newline();
         view.syncView();
         const button = view.blockAt(0, count);
-        fuzzyCompare(button.x, count * advance, 0.01);
-        fuzzyCompare(button.width, textAdvance("WW"), 0.01);
+        fuzzyCompare(button.x, count * view.cellWidth, 0.01);
+        fuzzyCompare(button.width, 2 * view.cellWidth, 0.01);
         compare(findChild(button, "gridGlyph").scale, 1);
     }
 
-    function test_proportionalPrintCellsAlignAndKeepScriptText() {
+    function test_fixedColumnPrintCellsAlignAndKeepScriptText() {
         view.fontName = "DejaVu Sans";
         verify(consoleFixture.printWithEngine(backend, ["PRINTLC ii", "PRINTLC WW", "PRINTL",
                                                        "PRINTC ii", "PRINTC WW", "PRINTL"]));
@@ -963,7 +954,7 @@ TestCase {
                 compare(glyph.text, label);
                 fuzzyCompare(block.x, column * cell, 0.01);
                 fuzzyCompare(block.width, cell, 0.01);
-                const expected = row === 0 ? 0 : cell - textAdvance(label);
+                const expected = row === 0 ? 0 : 4 * view.cellWidth;
                 fuzzyCompare(glyph.mapToItem(block, 0, 0).x, expected, 0.01);
             }
         }
@@ -971,18 +962,15 @@ TestCase {
         compare(backend.lineText(1), "    ii    WW");
     }
 
-    function test_proportionalDrawLineFillsWithoutWrapping() {
+    function test_drawLineFillsByLogicalColumnsWithoutWrapping() {
         view.fontName = "DejaVu Sans";
         backend.setGridColumns(8);
         verify(consoleFixture.printWithEngine(backend, ["CUSTOMDRAWLINE iW"]));
         view.syncView();
         compare(view.rowCount, 1);
         const block = view.blockAt(0, 0);
-        const text = block.blockData.text;
-        const next = text.length % 2 === 0 ? "i" : "W";
-        const limit = backend.gridColumns * view.cellWidth;
-        verify(block.width <= limit);
-        verify(textAdvance(text + next) > limit);
+        compare(block.blockData.text, "iWiWiWiW");
+        fuzzyCompare(block.width, backend.gridColumns * view.cellWidth, 0.01);
     }
 
     function test_gridGlyphBounds() {
@@ -1007,7 +995,7 @@ TestCase {
         verify(scaleX > 0 && scaleX <= 1.001);
         compare(scaleX, 1, "glyph size does not depend on the column projection");
         compare(glyph.text, "WWiii■■□　");
-        fuzzyCompare(row.width, textAdvance(glyph.text, glyph.font), 0.01);
+        fuzzyCompare(row.width, block.blockData.cols * view.cellWidth, 0.01);
         compare(row.width, block.width);
         const next = view.blockAt(0, 1);
         verify(next !== null, "同一行还有第二个区块（按钮）");
@@ -1213,7 +1201,7 @@ TestCase {
         const gap = view.blockAt(0, 1);
         const button = view.blockAt(0, 2);
         const firstStop = 8 * view.cellWidth;
-        fuzzyCompare(gap.width, firstStop - textAdvance("月A"), 0.01);
+        fuzzyCompare(gap.width, firstStop - 3 * view.cellWidth, 0.01);
         fuzzyCompare(button.x, firstStop, 0.01);
         const runs = button.blockData.textRuns;
         compare(runs[0].text, "B");
@@ -1221,7 +1209,7 @@ TestCase {
         const glyphC = findChild(button, "tabGlyph1");
         verify(glyphC !== null);
         fuzzyCompare(glyphC.mapToItem(view, 0, 0).x, 2 * firstStop, 0.01);
-        fuzzyCompare(button.width, firstStop + textAdvance("C"), 0.01);
+        fuzzyCompare(button.width, firstStop + view.cellWidth, 0.01);
         mouseMove(button, button.width - 1, button.height / 2);
         wait(1);
         compare(backend.pointingButton(), "42");
@@ -1249,11 +1237,11 @@ TestCase {
         const firstStop = 4 * view.cellWidth;
         tryVerify(() => view.blockAt(0, 2)?.blockData.textRuns[1].x === firstStop);
         const gap = view.blockAt(0, 1);
-        fuzzyCompare(gap.width, firstStop - textAdvance("月A"), 0.01);
+        fuzzyCompare(gap.width, firstStop - 3 * view.cellWidth, 0.01);
         const button = view.blockAt(0, 2);
-        fuzzyCompare(button.width, firstStop + textAdvance("C"), 0.01);
+        fuzzyCompare(button.width, firstStop + view.cellWidth, 0.01);
         fuzzyCompare(findChild(button, "tabGlyph1").mapToItem(view, 0, 0).x, 2 * firstStop, 0.01);
-        const defaultWidth = 2 * view.cellWidth + textAdvance("B") + textAdvance("C");
+        const defaultWidth = 4 * view.cellWidth;
         gui.resetToDefaults();
         compare(gui.tabWidth, 0);
         compare(spin.value, 0);
@@ -1269,7 +1257,7 @@ TestCase {
         backend.newline(); backend.flush(); view.syncView();
 
         const block = view.blockAt(0, 0);
-        fuzzyCompare(block.width, textAdvance(text), 0.01);
+        fuzzyCompare(block.width, block.blockData.cols * view.cellWidth, 0.01);
         compare(block.blockData.cols, Math.round(block.width / view.cellWidth));
         const glyph = findChild(block, "gridGlyph");
         verify(glyph !== null);
@@ -1277,7 +1265,7 @@ TestCase {
         const button = view.blockAt(0, 1);
         fuzzyCompare(button.x, block.x + block.width, 0.01);
         compare(button.blockData.col, block.blockData.cols);
-        fuzzyCompare(button.width, textAdvance("X"), 0.01);
+        fuzzyCompare(button.width, view.cellWidth, 0.01);
         mouseMove(button, button.width / 2, button.height / 2);
         tryVerify(() => backend.pointingButton() === "42");
     }
@@ -1293,7 +1281,7 @@ TestCase {
         const row = findChild(block, "textCells");
         verify(row !== null && row.visible, "按钮 span 用网格文字容器渲染");
         compare(findChild(row, "gridGlyph").text, block.blockData.text);
-        fuzzyCompare(block.width, textAdvance(block.blockData.text), 0.01);
+        fuzzyCompare(block.width, block.blockData.cols * view.cellWidth, 0.01);
         compare(block.height, view.cellHeight);
     }
 

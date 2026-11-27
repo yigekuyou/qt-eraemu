@@ -70,7 +70,7 @@ struct ConsoleStyle {
     bool operator!=(const ConsoleStyle& o) const { return !(*this == o); }
 };
 
-// Approximate text columns for callers without a GUI font database.
+// Deterministic logical columns shared by GUI layout and headless callers.
 // Grapheme boundaries keep combining sequences and surrogate pairs intact.
 namespace ConsoleText {
 inline constexpr int defaultTabWidth = 0;

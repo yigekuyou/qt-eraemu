@@ -86,7 +86,10 @@ note bottom of ConsoleBackend
   Regressions: test_console_backend, test_clothes_preview (group 71),
   ConsoleView::test_clothes71HtmlReplayImage (QML Image.Ready and dimensions).
   QML subscribes to documentModel in both stage and log modes.
-  The live source rows change during script execution; publishing is queued.
+  The live source rows change during script execution; GUI publication is queued
+  and coalesced at the QQuickWindow frame boundary. No synchronous model update
+  runs on the script output call stack. Explicit flush barriers are test/diagnostic
+  only; headless immediate publication is not part of the GUI model.
   stageModel is a separate tail snapshot, not the scrolling document.
   ConsoleBackend defaults bitmapCacheEnabled to true. QML Image keeps cache disabled
   for mutable runtime sprites and ResourceImageProvider owns decoded/sprite/pinned

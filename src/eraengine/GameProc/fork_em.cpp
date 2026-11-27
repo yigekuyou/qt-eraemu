@@ -604,8 +604,8 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                         const auto match = matches.next();
                         for (int group : order) {
                             if (index == capacity) break;
-                            const auto slot = arrayOutput ? st->resolveSlot(*arrayOutput, {index}, scope, OperandType::Str)
-                                                          : st->resolveSlot(name, {index}, scope, OperandType::Str);
+                            const auto slot = arrayOutput ? st->resolveCell(*arrayOutput, {index}, scope, OperandType::Str)
+                                                          : st->resolveCell(name, {index}, scope, OperandType::Str);
                             st->writeString(slot, FlatStringValue(match.captured(group)));
                             ++index;
                         }

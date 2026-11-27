@@ -1246,21 +1246,14 @@ OperandType VariableStorage::typeForStorageKey(const QString& key) const
     return sysvar::systemVariableTypeDyn(name.toStdString());
 }
 
-VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString &name,
-                                                           const QList<int> &indices,
-                                                           eravar::ScopeId scope) const
+VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString& name, const QString& key,
+                                                           const QList<int>& indices, VariableAccess access) const
 {
         IntLocus l;
         l.e0 = indices.value(0);
-        l.key = storageName(name, scope);
-        const auto access = hasParameter(name)
-            ? VariableAccess{VariableNode::AccessKind::Param, {}}
-            : accessForStorageKey(l.key);
+        l.key = key;
         using Kind = VariableNode::AccessKind;
         switch (access.kind) {
-        case Kind::Param:
-            if (hasParameter(name)) { l.kind = IntLocusKind::Parameter; return l; }
-            break; // Unbound REF parameters use their resolved target storage.
         case Kind::Chara: {
             if (isCharaDataString(l.key)) {
                 l.kind = IntLocusKind::CharaStrAsInt;
@@ -1316,29 +1309,20 @@ VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString &name,
 		return l;
 }
 
-VariableStorage::StrLocus VariableStorage::resolveStrLocus(const QString &nameOrKey,
-                                                            const QList<int> &indices,
-                                                            eravar::ScopeId scope,
-                                                            StrKeyState keyState) const
+VariableStorage::StrLocus VariableStorage::resolveStrLocus(const QString& key,
+                                                           const QList<int>& indices,
+                                                           const VariableAccess* access) const
 {
-		// 行序即语义：这是「名字 -> 字符串存储」判定的**唯一定义点**。
-		// getStringSlot / getStringSlotRaw / setStringSlot 只按 StrLocusKind 施加；
-		// 新增/调整优先级必须改这里，并由 test_string_locus 的护栏钉住。
-		StrLocus l;
-		l.x = indices.value(0);
-		const int y = indices.value(1), z = indices.value(2);
-		// 1) 名字 -> 存储键只解析一次。Raw 入口（StrKeyState::ResolvedKey）的键
-		//    是装载期算好的静态键，**绝不再套一次 storageName**（否则就是按 scope
-		//    重新解析，私有名/REF 别名都会把键改道）。
-		l.key = keyState == StrKeyState::Name ? storageName(nameOrKey, scope) : nameOrKey;
-		// 2) 负下标：读写都不发生。放在键解析之后与旧实现同序（解析无副作用）。
-		if (l.x < 0 || y < 0 || z < 0) {
-				l.kind = StrLocusKind::NegativeIndex;
-				return l;
-		}
-        const auto access = accessForStorageKey(l.key);
+        StrLocus l;
+        l.key = key;
+        l.x = indices.value(0);
+        if (l.x < 0 || indices.value(1) < 0 || indices.value(2) < 0) {
+            l.kind = StrLocusKind::NegativeIndex;
+            return l;
+        }
+        const auto kind = access ? access->kind : accessForStorageKey(key).kind;
         using Kind = VariableNode::AccessKind;
-        switch (access.kind) {
+        switch (kind) {
         case Kind::LocalStr: l.kind = StrLocusKind::LocalStr; return l;
         case Kind::ArgStr: l.kind = StrLocusKind::ArgStr; return l;
         case Kind::Pseudo:
@@ -1430,14 +1414,37 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
     const QString& name, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const
 {
+    return resolveSlotImpl(name, indices, scope, type, true);
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveCell(
+    const VariableNode& node, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type) const
+{
+    if (VariableNode::usesKey(node.accessKind) && node.accessKey.name != 0)
+        return resolveCell(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
+    return resolveCell(node.name(), indices, scope, type);
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveCell(
+    const QString& name, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type) const
+{
+    return resolveSlotImpl(name, indices, scope, type, false);
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
+    const QString& name, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type, bool includeShape) const
+{
     ResolvedSlot slot;
-    const QString key = storageName(name, scope);
-    slot.elementType = typeForStorageKey(key);
-    slot.indices = indices;
     slot.requestedType = type;
-    slot.parameterName = name;
-    if (hasParameter(name)) {
-        const QVariant value = parameter(name);
+    const auto parameterIt = m_parameters.isEmpty() ? m_parameters.constEnd()
+        : m_parameters.constFind(eraUpperKey(name));
+    const bool hasValueParameter = parameterIt != m_parameters.constEnd();
+    if (hasValueParameter) {
+        const QVariant& value = parameterIt.value();
+        slot.parameterName = name;
         const OperandType parameterType = isStringValue(value) ? OperandType::Str
             : value.typeId() == QMetaType::Double ? OperandType::Float : OperandType::Int;
         // A scalar string argument is a value binding; an indexed reference
@@ -1447,11 +1454,15 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
             slot.access = {VariableNode::AccessKind::Param, {}};
             slot.elementType = parameterType;
             if (type == OperandType::Unknown) slot.requestedType = parameterType;
-            slot.shape = {{1}, 1};
+            if (includeShape) slot.shape = {{1}, 1};
             slot.integer.kind = IntLocusKind::Parameter;
             return slot;
         }
     }
+    const QString key = storageName(name, scope);
+    const auto compiled = m_compiledSlots.constFind(key);
+    const bool hasCompiledSlot = compiled != m_compiledSlots.constEnd();
+    slot.elementType = hasCompiledSlot ? compiled->elementType : typeForStorageKey(key);
     // Undeclared dynamic storage has no token type until its first use. Known
     // tokens always report their declaration's type, including REF targets.
     if (slot.elementType == OperandType::Unknown) slot.elementType = type;
@@ -1470,20 +1481,35 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         const bool local = key == QLatin1String("LOCALF");
         slot.access = {local ? VariableNode::AccessKind::LocalSlot : VariableNode::AccessKind::ArgSlot, {}};
         const auto& cells = local ? m_localFloatVars : m_argFloatVars;
-        slot.shape = {{int(cells.size())}, cells.size()};
+        if (includeShape) slot.shape = {{int(cells.size())}, cells.size()};
         slot.offset = indices.size() <= 1 ? indices.value(0) : -1;
         bind(cells);
         return slot;
     }
+    if (type != OperandType::Str && hasValueParameter) {
+        // Legacy integer reads with indices can still address a string value parameter.
+        slot.access = {VariableNode::AccessKind::Param, {}};
+        slot.integer.kind = IntLocusKind::Parameter;
+        if (includeShape) slot.shape = shapeOfKey(key);
+        slot.offset = indices.value(0);
+        return slot;
+    }
+    slot.access = hasCompiledSlot ? compiled->access : accessForStorageKey(key);
+    if (includeShape) slot.shape = shapeOfKey(key);
     if (type == OperandType::Str) {
-        slot.string = resolveStrLocus(key, indices, scope, StrKeyState::ResolvedKey);
+        slot.indices = indices;
+        slot.string = resolveStrLocus(key, indices, &slot.access);
         const auto& l = slot.string;
-        slot.access = accessForStorageKey(l.key);
-        slot.shape = shapeOfKey(l.key);
         slot.offset = l.x;
         switch (l.kind) {
-        case StrLocusKind::LocalStr: bind(m_localStrVars); slot.shape = {{int(m_localStrVars.size())}, m_localStrVars.size()}; break;
-        case StrLocusKind::ArgStr: bind(m_argStrVars); slot.shape = {{int(m_argStrVars.size())}, m_argStrVars.size()}; break;
+        case StrLocusKind::LocalStr:
+            bind(m_localStrVars);
+            if (includeShape) slot.shape = {{int(m_localStrVars.size())}, m_localStrVars.size()};
+            break;
+        case StrLocusKind::ArgStr:
+            bind(m_argStrVars);
+            if (includeShape) slot.shape = {{int(m_argStrVars.size())}, m_argStrVars.size()};
+            break;
         case StrLocusKind::GlobalStr: {
             ensureGeometry(l.key);
             const auto geometry = m_geometries.constFind(l.key);
@@ -1505,15 +1531,18 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         case StrLocusKind::SavedataText: break;
         }
     } else {
-        slot.integer = resolveIntLocus(name, indices, scope);
+        slot.integer = resolveIntLocus(name, key, indices, slot.access);
         const auto& l = slot.integer;
-        slot.access = l.kind == IntLocusKind::Parameter
-            ? VariableAccess{VariableNode::AccessKind::Param, {}} : accessForStorageKey(l.key);
-        slot.shape = shapeOfKey(l.key);
         slot.offset = l.e0;
         switch (l.kind) {
-        case IntLocusKind::Local: bind(m_localIntVars); slot.shape = {{int(m_localIntVars.size())}, m_localIntVars.size()}; break;
-        case IntLocusKind::Arg: bind(m_argIntVars); slot.shape = {{int(m_argIntVars.size())}, m_argIntVars.size()}; break;
+        case IntLocusKind::Local:
+            bind(m_localIntVars);
+            if (includeShape) slot.shape = {{int(m_localIntVars.size())}, m_localIntVars.size()};
+            break;
+        case IntLocusKind::Arg:
+            bind(m_argIntVars);
+            if (includeShape) slot.shape = {{int(m_argIntVars.size())}, m_argIntVars.size()};
+            break;
         case IntLocusKind::System:
             if (const auto* cells = systemIntCells(l.key)) bind(*cells);
             break;
@@ -1659,7 +1688,12 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
         writeCharaStrSlot(locus.key, locus.charaSlot, locus.elements, value);
         return true;
     case StrLocusKind::GlobalStr:
-        writeStrSlot(locus.key, slot.indices, value, "写");
+        if (slot.offset >= 0 && slot.offset < qint64(slot.strings.size())
+            && slot.offset < kMaxMultiDimElements) {
+            m_strSlots[locus.key][qsizetype(slot.offset)] = value;
+        } else {
+            writeStrSlot(locus.key, slot.indices, value, "写");
+        }
         return true;
     }
     return false;   // 编译器兜底：switch 已穷尽所有枚举值
@@ -1705,24 +1739,24 @@ bool VariableStorage::writeFloat(const ResolvedSlot& slot, double value)
 
 double VariableStorage::readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const
 {
-    return readFloat(resolveSlot(name, indices, scope, OperandType::Float));
+    return readFloat(resolveCell(name, indices, scope, OperandType::Float));
 }
 
 void VariableStorage::writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope)
 {
-    writeFloat(resolveSlot(name, indices, scope, OperandType::Float), value);
+    writeFloat(resolveCell(name, indices, scope, OperandType::Float), value);
 }
 
 qint64 VariableStorage::readIntByName(const QString& name, const QList<int>& indices,
                                     eravar::ScopeId scope) const
 {
-    return readInt(resolveSlot(name, indices, scope, OperandType::Int));
+    return readInt(resolveCell(name, indices, scope, OperandType::Int));
 }
 
 void VariableStorage::writeIntByName(const QString& name, const QList<int>& indices,
                                    qint64 value, eravar::ScopeId scope)
 {
-    writeInt(resolveSlot(name, indices, scope, OperandType::Int), value);
+    writeInt(resolveCell(name, indices, scope, OperandType::Int), value);
 }
 
 qint64 VariableStorage::readInt(const ResolvedSlot& slot) const
@@ -3554,7 +3588,7 @@ FlatStringValue VariableStorage::getStringSlotInCurrentFrame(const QString& name
 
 FlatStringValue VariableStorage::getStringSlot(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope) const {
-    return readString(resolveSlot(name, indices, scope, OperandType::Str));
+    return readString(resolveCell(name, indices, scope, OperandType::Str));
 }
 
 // 键已解析的 getStringSlot（「变量分词」快路径用）：跳过 storageName，其余分派
@@ -3563,15 +3597,13 @@ FlatStringValue VariableStorage::getStringSlot(const QString& name, const QList<
 // 角色/系统字符串名（CSTR/SAVEDATA_TEXT…）在分词期已判 Dynamic，不进这里。
 FlatStringValue VariableStorage::getStringSlotRaw(const QString& storageKey, const QList<int>& indices) const {
     // 键已解析：同一个判定链，但第 1 步跳过 storageName（不按 scope 重新解析）。
-    const StrLocus locus = resolveStrLocus(storageKey, indices, eravar::kGlobalScope,
-                                           StrKeyState::ResolvedKey);
+    const StrLocus locus = resolveStrLocus(storageKey, indices);
     return readStrLocus(locus, indices);
 }
 
 bool VariableStorage::setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
                                        const FlatStringValue& value) {
-    const StrLocus locus = resolveStrLocus(storageKey, indices, eravar::kGlobalScope,
-                                           StrKeyState::ResolvedKey);
+    const StrLocus locus = resolveStrLocus(storageKey, indices);
     switch (locus.kind) {
     case StrLocusKind::NegativeIndex: return false;
     case StrLocusKind::GlobalStr:
@@ -3592,7 +3624,7 @@ bool VariableStorage::setStringSlotInCurrentFrame(const QString& name, const QLi
 
 bool VariableStorage::setStringSlot(const QString& name, const QList<int>& indices,
                                     const FlatStringValue& value, eravar::ScopeId scope) {
-    return writeString(resolveSlot(name, indices, scope, OperandType::Str), value);
+    return writeString(resolveCell(name, indices, scope, OperandType::Str), value);
 }
 
 // ---------------------------------------------------------------------------

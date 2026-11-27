@@ -664,14 +664,14 @@ qint64 ExpressionEvaluator::readIntNode(const VariableNode& node, const QList<in
                                         eravar::ScopeId scope) const
 {
     if (!m_storage) return 0;
-    return m_storage->readInt(m_storage->resolveSlot(node, indices, scope, OperandType::Int));
+    return m_storage->readInt(m_storage->resolveCell(node, indices, scope, OperandType::Int));
 }
 
 void ExpressionEvaluator::writeIntNode(const VariableNode& node, const QList<int>& indices,
                                        qint64 value, eravar::ScopeId scope)
 {
     if (!m_storage) return;
-    m_storage->writeInt(m_storage->resolveSlot(node, indices, scope, OperandType::Int), value);
+    m_storage->writeInt(m_storage->resolveCell(node, indices, scope, OperandType::Int), value);
 }
 
 // ===========================================================================
@@ -717,7 +717,7 @@ ExpressionEvaluator::makeDynamicContext(const VariableNode& node, VariableStorag
 bool ExpressionEvaluator::readStorageVariable(DynamicContext& ctx, QVariant& out)
 {
     const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
-    out = ctx.storage->readValue(ctx.storage->resolveSlot(
+    out = ctx.storage->readValue(ctx.storage->resolveCell(
         *ctx.node, ids, ctx.scope, asNumeric(ctx.node->valueType())));
     return true;
 }
@@ -734,7 +734,7 @@ bool ExpressionEvaluator::readKeyedLocalArgStr(DynamicContext& ctx, QVariant& ou
     } else {
         const QList<int> indices = ctx.count == 0 ? QList<int>() : QList<int>{index};
         out = toVariant(ctx.storage->readString(
-            ctx.storage->resolveSlot(*ctx.node, indices, ctx.scope, OperandType::Str)));
+            ctx.storage->resolveCell(*ctx.node, indices, ctx.scope, OperandType::Str)));
     }
     return true;
 }
@@ -803,7 +803,7 @@ bool ExpressionEvaluator::readParameter(DynamicContext& ctx, QVariant& out)
     // This is the actual parameter read, including an unbound REF's typed
     // default. Preserve its empty-index semantics and do not evaluate indices.
     out = ctx.storage->readValue(
-        ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope, OperandType::Unknown));
+        ctx.storage->resolveCell(ctx.varName, {}, ctx.scope, OperandType::Unknown));
     return true;
 }
 
@@ -985,7 +985,7 @@ bool ExpressionEvaluator::readLastLoad(DynamicContext& ctx, QVariant& out)
     if (ctx.varName != QLatin1String("LASTLOAD_NO")
         && ctx.varName != QLatin1String("LASTLOAD_VERSION")) return false;
     out = QVariant::fromValue<qint64>(ctx.storage->readInt(
-        ctx.storage->resolveSlot(*ctx.node, {}, ctx.scope, OperandType::Int)));
+        ctx.storage->resolveCell(*ctx.node, {}, ctx.scope, OperandType::Int)));
     return true;
 }
 
@@ -1432,7 +1432,7 @@ QList<Value> readArraySlice(const VariableNode& var, VariableStorage* storage,
     out.reserve(size);
     for (int i = 0; i < size; ++i) {
         indices.last() = i;
-        out.append(read(storage->resolveSlot(var, indices, scope, type)));
+        out.append(read(storage->resolveCell(var, indices, scope, type)));
     }
     return out;
 }
@@ -2116,7 +2116,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             }
             const QList<int> indices = characterData ? QList<int>{static_cast<int>(charaId), index}
                                                      : QList<int>{index};
-            return storage->readInt(storage->resolveSlot(*var, indices, scope, OperandType::Int));
+            return storage->readInt(storage->resolveCell(*var, indices, scope, OperandType::Int));
         };
         // VariableEvaluator seeds at start even when the range is empty or reversed.
         qint64 result = read(static_cast<int>(start));
@@ -3577,7 +3577,7 @@ bool ExpressionEvaluator::assignNodeValue(const ExpressionNode& target, Variable
     const auto& var = static_cast<const VariableNode&>(target);
     if (var.readOnly) return false;
     const auto ids = resolveIndices(var, storage, gameBaseData, scope);
-    return storage->writeValue(storage->resolveSlot(var, ids, scope, asNumeric(var.valueType())), value);
+    return storage->writeValue(storage->resolveCell(var, ids, scope, asNumeric(var.valueType())), value);
 }
 
 bool ExpressionEvaluator::readColorMatrix(const FunctionNode &node, int argNo,

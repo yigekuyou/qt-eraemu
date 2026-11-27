@@ -50,24 +50,56 @@ int main(int argc, char* argv[])
         {"chara-1d", QStringLiteral("CFLAG"), {0, 3}, 29},
         {"chara-2d", QStringLiteral("CH_MATRIX"), {0, 2, 3}, 31},
     };
-    for (const auto& access : cases) {
-        const auto read = [&] {
-            return storage.readInt(storage.resolveSlot(access.name, access.indices, scope, OperandType::Int));
-        };
+    const auto measure = [iterations](const char* label, auto read, auto write, const auto& initial,
+                                      const auto& alternate, auto sample) {
+        write(initial);
+        if (read() != initial) return false;
         for (int i = 0; i < 1000; ++i) {
-            if (read() != access.expected) {
-                qCritical() << "invalid benchmark fixture:" << access.label;
-                return 1;
-            }
+            const auto& expected = (i & 1) ? initial : alternate;
+            write(expected);
+            if (read() != expected) return false;
         }
+        const auto startRead = std::chrono::steady_clock::now();
         qint64 checksum = 0;
-        const auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < iterations; ++i) checksum += read();
-        const auto elapsed = std::chrono::steady_clock::now() - start;
-        if (checksum != access.expected * qint64(iterations)) return 1;
-        const double ns = std::chrono::duration<double, std::nano>(elapsed).count() / iterations;
-        std::printf("%s iterations=%d ns/read=%.2f checksum=%lld\n", access.label, iterations,
-                    ns, static_cast<long long>(checksum));
+        for (int i = 0; i < iterations; ++i) checksum += sample(read());
+        const auto endRead = std::chrono::steady_clock::now();
+        if (checksum != qint64(iterations) * sample(initial)) return false;
+
+        const auto startWrite = std::chrono::steady_clock::now();
+        for (int i = 0; i < iterations; ++i) write((i & 1) ? initial : alternate);
+        const auto endWrite = std::chrono::steady_clock::now();
+        if (read() != ((iterations & 1) ? alternate : initial)) return false;
+
+        using Nanoseconds = std::chrono::duration<double, std::nano>;
+        std::printf("%s iterations=%d ns/read=%.2f ns/write=%.2f checksum=%lld\n", label, iterations,
+                    Nanoseconds(endRead - startRead).count() / iterations,
+                    Nanoseconds(endWrite - startWrite).count() / iterations,
+                    static_cast<long long>(checksum));
+        return true;
+    };
+    for (const auto& access : cases) {
+        if (!measure(access.label,
+                     [&] { return storage.readIntByName(access.name, access.indices, scope); },
+                     [&](qint64 value) { storage.writeIntByName(access.name, access.indices, value, scope); },
+                     access.expected, access.expected + 1, [](qint64 value) { return value; })) {
+            qCritical() << "invalid benchmark fixture:" << access.label;
+            return 1;
+        }
+    }
+    const QList<int> index{3};
+    const QString floatName = QStringLiteral("USER_FLOAT");
+    const QString textName = QStringLiteral("USER_STRING");
+    if (!measure("float-1d",
+                 [&] { return storage.readFloatByName(floatName, index, scope); },
+                 [&](double value) { storage.writeFloatByName(floatName, index, value, scope); },
+                 1.25, 2.5, [](double value) { return qint64(value * 4); })
+        || !measure("string-1d",
+                    [&] { return storage.getStringSlot(textName, index, scope).text; },
+                    [&](const QString& value) { storage.setStringSlot(textName, index, FlatStringValue(value), scope); },
+                    QStringLiteral("value"), QStringLiteral("another"),
+                    [](const QString& value) { return value.size(); })) {
+        qCritical() << "invalid float or string benchmark fixture";
+        return 1;
     }
     return 0;
 }

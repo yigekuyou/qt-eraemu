@@ -3349,6 +3349,16 @@ int run_string_locus(int argc, char* argv[]) {
                   && raw.markup.parts.at(0).buttonValue == QStringLiteral("7"),
               QStringLiteral("MK: getStringSlotRaw 带回 markup.parts"));
 
+        // An overwrite hits the already allocated cell and must retain markup too.
+        const auto replacement = marked(QStringLiteral("新按钮"), QStringLiteral("9"));
+        check(vs.setStringSlotInCurrentFrame(QStringLiteral("MK"), {2}, replacement),
+              QStringLiteral("MK: overwrite the existing string cell"));
+        const auto updated = vs.getStringSlotRaw(QStringLiteral("MK"), {2});
+        check(updated.text == replacement.text && updated.markup.parts.size() == 1
+                  && updated.markup.parts.at(0).buttonValue == QStringLiteral("9")
+                  && vs.getStringSlotRaw(QStringLiteral("MK"), {1}).text.isEmpty(),
+              QStringLiteral("MK: overwrite preserves new markup and leaves adjacent cells intact"));
+
         // 特殊槽也一样（LOCALS / ARGS 的值是原地存的 FlatStringValue）。
         vs.setStringSlotInCurrentFrame(QStringLiteral("LOCALS"), {0}, value);
         vs.setStringSlotInCurrentFrame(QStringLiteral("ARGS"), {0}, value);

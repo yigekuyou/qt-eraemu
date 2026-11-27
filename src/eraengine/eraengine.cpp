@@ -622,7 +622,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
                 indices[rowIndex] = startRow + row;
                 for (int column = 0; column < 5; ++column) {
                     indices[colIndex] = startCol + column;
-                    const auto cell = m_variableStorage.resolveSlot(*variable, indices, scope, OperandType::Int);
+                    const auto cell = m_variableStorage.resolveCell(*variable, indices, scope, OperandType::Int);
                     coefficients.append(static_cast<float>(m_variableStorage.readInt(cell)) / 256.0f);
                 }
             }

@@ -531,6 +531,11 @@ public:
                                                eravar::ScopeId scope, OperandType type) const;
         [[nodiscard]] ResolvedSlot resolveSlot(const VariableNode& node, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
+        // Single-cell access retains type and identity but leaves shape empty.
+        [[nodiscard]] ResolvedSlot resolveCell(const QString& name, const QList<int>& indices,
+                                               eravar::ScopeId scope, OperandType type) const;
+        [[nodiscard]] ResolvedSlot resolveCell(const VariableNode& node, const QList<int>& indices,
+                                               eravar::ScopeId scope, OperandType type) const;
         // AST and extension callers retain the evaluated coordinates and use the
         // declared slot type for value conversion.
         [[nodiscard]] QVariant readValue(const ResolvedSlot& slot) const;
@@ -802,19 +807,14 @@ private:
         void writeSystemIntKey(const QString& key, int index, qint64 value);
         [[nodiscard]] VariableAccess accessForStorageKey(const QString& key) const;
         [[nodiscard]] OperandType typeForStorageKey(const QString& key) const;
-		[[nodiscard]] IntLocus resolveIntLocus(const QString& name, const QList<int>& indices,
-		                                       eravar::ScopeId scope) const;
-
-		// ---- 「名字 -> 字符串存储」的解析结果 ----
-		// 判定顺序**只在 resolveStrLocus 的 if 链里定义一次**（行序即语义）；
-		// getStringSlot / getStringSlotRaw / setStringSlot 只按 kind 施加，
-		// 读一个 switch、写一个 switch（与 IntLocus 同形），漏 case 编译失败。
-		// 入参是「名字」还是「已经解析过的存储键」。Raw 入口传 ResolvedKey：
-		// 同一个 if 链，只是第 1 步不再套 storageName（键不重新按 scope 解析；
-		// 此时 scope 参数不参与任何查询，传 kGlobalScope 即可）。
-		enum class StrKeyState : quint8 { Name, ResolvedKey };
-		[[nodiscard]] StrLocus resolveStrLocus(const QString& nameOrKey, const QList<int>& indices,
-		                                       eravar::ScopeId scope, StrKeyState keyState) const;
+        [[nodiscard]] ResolvedSlot resolveSlotImpl(const QString& name, const QList<int>& indices,
+                                                   eravar::ScopeId scope, OperandType type,
+                                                   bool includeShape) const;
+        [[nodiscard]] IntLocus resolveIntLocus(const QString& name, const QString& key,
+                                               const QList<int>& indices, VariableAccess access) const;
+        // The key is already resolved. Raw callers let the locus look up its identity.
+        [[nodiscard]] StrLocus resolveStrLocus(const QString& key, const QList<int>& indices,
+                                               const VariableAccess* access = nullptr) const;
 		// 读侧唯一的施加点（getStringSlot 与 getStringSlotRaw 共用）：
 		// 返回 FlatStringValue（含 markup 分片），不在这里做任何解析。
 		[[nodiscard]] FlatStringValue readStrLocus(const StrLocus& locus,

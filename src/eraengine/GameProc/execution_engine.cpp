@@ -363,7 +363,7 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
     if (!ref.valid || !m_storage) return false;
     const auto& target = static_cast<const VariableNode&>(*lhs);
     if (target.readOnly) return false;
-    const auto slot = m_storage->resolveSlot(target, ref.indices, m_activeScope, asNumeric(target.valueType()));
+    const auto slot = m_storage->resolveCell(target, ref.indices, m_activeScope, asNumeric(target.valueType()));
     const QVariant current = m_storage->readValue(slot);
     const auto numericLiteral = [](const QVariant& value) {
         if (value.typeId() == QMetaType::Double) {
@@ -525,7 +525,7 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
         }
         for (qint64 cid = start; cid < end; ++cid) {
             const QList<int> indices = dimension == 0 ? QList<int>{int(cid)} : QList<int>{int(cid), int(index)};
-            const auto slot = m_storage->resolveSlot(target, indices, varScope, type);
+            const auto slot = m_storage->resolveCell(target, indices, varScope, type);
             if (!m_storage->writeValue(slot, fill)) {
                 reportError(QStringLiteral("CVARSET could not write %1").arg(name));
                 return true;
@@ -585,7 +585,7 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
 
     // ---- 引用变量（参数别名）----
     if (m_storage->hasParameter(name)) {
-        const auto slot = m_storage->resolveSlot(target, {}, varScope, OperandType::Unknown);
+        const auto slot = m_storage->resolveCell(target, {}, varScope, OperandType::Unknown);
         return m_storage->writeValue(slot, isString ? QVariant(svalue) : fill);
     }
 
@@ -620,7 +620,7 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
 
     // User arrays share the typed slot lookup with assignment and expression reads.
     const auto write = [&](const QList<int>& indices) {
-        const auto slot = m_storage->resolveSlot(target, indices, varScope, type);
+        const auto slot = m_storage->resolveCell(target, indices, varScope, type);
         return m_storage->writeValue(slot, type == OperandType::Str ? QVariant(svalue) : fill);
     };
     const auto lengths = m_storage->shapeOf(name, varScope).lengths;
@@ -2289,7 +2289,7 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     const OperandType type = asNumeric(target.valueType());
     for (int i = 0; i < values.size(); ++i) {
         ref.indices.last() = start + i;
-        const auto slot = m_storage->resolveSlot(target, ref.indices, m_activeScope, type);
+        const auto slot = m_storage->resolveCell(target, ref.indices, m_activeScope, type);
         if (!m_storage->writeValue(slot, values.at(i))) return false;
     }
     return true;

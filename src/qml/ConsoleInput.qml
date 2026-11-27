@@ -66,7 +66,7 @@ FocusScope {
             return false;
         // While an ERB input wait is active, the textbox also accepts literal
         // backslashes and input macros such as \e and \n.
-        return !backend.waitingInput || root.titleActive
+        return backend.queuedInputKind === "" || root.titleActive
             || /^\\\s*(CONFIG|QUIT|EXIT|REBOOT|OUTPUT|OUTPUTLOG|DEBUG)(\s|$)/i.test(text);
     }
 
@@ -88,7 +88,7 @@ FocusScope {
 
     // 提交一段文本（不读输入栏）：回车路径与单字符即时提交共用。
     function submitText(text) {
-        if (!backend || !backend.waitingInput || root.titleActive || backend.inputKind === "INPUTMOUSEKEY")
+        if (!backend || backend.queuedInputKind === "" || root.titleActive || backend.queuedInputKind === "INPUTMOUSEKEY")
             return;
         backend.queueTextboxText(text);
     }
@@ -99,7 +99,7 @@ FocusScope {
     //   * 删除或内容没有变化不算输入（长度不增长）；
     //   * 否则收到第一个字符就提交，不用回车。
     function handleTextEdited() {
-        if (!backend || !backend.waitingInput)
+        if (!backend)
             return;
         if (!oneInputKind && !anyKeyInput)
             return;

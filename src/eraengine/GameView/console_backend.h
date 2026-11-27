@@ -288,6 +288,7 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(bool acceptsIntegerButtons READ acceptsIntegerButtons NOTIFY waitingInputChanged)
     Q_PROPERTY(bool acceptsStringButtons READ acceptsStringButtons NOTIFY waitingInputChanged)
     Q_PROPERTY(bool waitingInput     READ waitingInput                         NOTIFY waitingInputChanged)
+    Q_PROPERTY(QString queuedInputKind READ queuedInputKind NOTIFY waitingInputChanged)
     // 本次等待是否开了鼠标输入（INPUT/INPUTS 族第 2 实参）。
     // QML 用它决定按钮是否接受右/中键 —— 没开鼠标输入时右中键不该选中按钮。
     Q_PROPERTY(bool mouseInputEnabled READ mouseInputEnabled                   NOTIFY waitingInputChanged)
@@ -473,6 +474,9 @@ public:
     [[nodiscard]] int  maxSpanReach() const { return m_maxSpanReach; }
     [[nodiscard]] int  frameMs() const { return m_frameMs; }
     [[nodiscard]] QString inputKind() const { return m_inputKind; }
+    [[nodiscard]] QString queuedInputKind() const {
+        return m_waitingInput || repeatableInput() ? m_inputSeriesKind : QString();
+    }
     [[nodiscard]] bool inputNoFocus() const { return m_inputNoFocus; }
     [[nodiscard]] bool anyKeyInput() const;
     [[nodiscard]] bool stringInput() const;
@@ -485,10 +489,10 @@ public:
     // ---- 输入类型 ↔ 按钮类型的裁决（**唯一事实**）----------------------------
     // C# EmueraConsole.SelectedString（任意类型按钮都接受，整数按钮交
     // Input.ToString()）/ SelectedInteger（只在字符串按钮上返回 null）。
-    // clickAt 与 QML 的 clickable（经下面两个只读属性）都从这里取值。
+    // clickAt 裁决当前等待，QML 属性还允许在连续限时输入之间排队。
     [[nodiscard]] bool buttonValueAccepted(bool isIntegerButton) const;
-    [[nodiscard]] bool acceptsIntegerButtons() const { return buttonValueAccepted(true); }
-    [[nodiscard]] bool acceptsStringButtons() const { return buttonValueAccepted(false); }
+    [[nodiscard]] bool acceptsIntegerButtons() const { return canQueueButton(true); }
+    [[nodiscard]] bool acceptsStringButtons() const { return canQueueButton(false); }
     [[nodiscard]] bool waitingInput() const { return m_waitingInput; }
     [[nodiscard]] bool mouseInputEnabled() const { return m_mouseInput; }
     [[nodiscard]] quint64 generation() const { return m_generation; }
@@ -617,6 +621,7 @@ public:
     void setInputMacroEnabled(bool enabled) { m_inputMacroEnabled = enabled; }
     void queueSequenceInput(const QString& text);
     void clearSequenceInput();
+    void resetQueuedInput();
     int animeTimer() const { return m_animeTimer.isActive() ? m_animeTimer.interval() : 0; }
     void setAnimeTimer(int milliseconds);
     // C# private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false):
@@ -805,7 +810,7 @@ private:
     void noteButtonsIn(const QList<ConsoleSegment>& segments);
     // C# EmueraConsole.newGeneration()：脚本挂到输入等待时决定世代推进。
     // lineChanged = 本次等待所在行与上一次不同（C# process.getCurrentLine != lastInputLine）。
-    void advanceGenerationForInput(bool lineChanged);
+    void advanceGenerationForInput(const QString& lineKey);
     ConsoleDisplayLine buildLine() const;
     // 提交当前待打包的行（C# addDisplayLine）。
     // temporary：本行是「一時行」（C# PrintSingleLine(str, temporary=true)），
@@ -826,7 +831,17 @@ private:
     void scheduleFrame();
     void requestWindowUpdate();
     [[nodiscard]] bool needsFrame() const;
-    void queueWaitInput(std::function<void()> deliver);
+    struct QueuedInput {
+        quint64 series;
+        // Zero permits delivery at a later wait in the same series.
+        quint64 request;
+        Command deliver;
+    };
+    bool repeatableInput() const { return m_timedInput && !m_inputLine.isEmpty(); }
+    void queueWaitInput(Command deliver, bool acrossFrames);
+    void enqueueInput(QueuedInput input);
+    void scheduleInputDrain();
+    bool canQueueButton(bool isInteger) const;
     void publishSpriteChanges();
     void submitSequenceInput(quint64 request);
     void submitIntegerText(const QString& text, bool truncateOneInput);
@@ -841,6 +856,7 @@ private:
         std::optional<int> modifierBits;
     };
     std::optional<ButtonPress> buttonPress(const QVariantMap& block, int mouseButton) const;
+    std::optional<ConsoleSegment> resolveButton(const ButtonPress& press) const;
     void deliverBlockClick(const ButtonPress& press);
     void deliverButton(const ConsoleSegment& button, int mouseButton, bool hasModifiers, int modifierBits);
     QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
@@ -929,9 +945,9 @@ private:
     bool m_updatedGeneration = false;
     // C# lastButtonIsInput：上一次输入等待是整数型（IntValue/IntButton）还是字符串型。
     bool m_lastButtonIsInput = true;
-    // C# lastInputLine：上一次输入等待所在的脚本行（`文件:行号`）。同一行原地
+    // C# lastInputLine：上一次需要取值的等待所在的脚本行（`文件:行号`）。同一行原地
     // 重等（ASK_YN 的非法值循环）不作废旧按钮；换行才强制推进。
-    QString m_lastInputLine;
+    QString m_lastValueInputLine;
 
     // ---- SK 渲染状态 ------------------------------------------------------
     bool m_bitmapCacheEnabled = true;
@@ -967,7 +983,12 @@ private:
     bool m_inputNoFocus = false;
     bool m_timedInput = false;
     quint64 m_inputRequest = 0;
-    QList<ButtonPress> m_deferredButtonPresses; // Presses received between two waits.
+    quint64 m_inputSeries = 0;
+    QString m_inputLine;
+    QString m_inputSeriesKind;
+    quint64 m_buttonInvalidation = 0;
+    QList<QueuedInput> m_queuedInput;  // Interpreter only. Publications carry stamps, not pending events.
+    bool m_inputDrainScheduled = false;
     bool m_inputMacroEnabled = true;
     bool m_sequenceInputParsesMacros = true;
     std::optional<QString> m_pendingSequenceInput;

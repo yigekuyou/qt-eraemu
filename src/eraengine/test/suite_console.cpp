@@ -811,9 +811,7 @@ int run_console_backend(int argc, char* argv[]) {
     }
     // INPUTMOUSEKEY（C# InputType.PrimitiveMouseKey）在 newGeneration() 里
     // **两个分支都不进**：不 ++newButtonGeneration，也不翻 lastButtonIsInput。
-    // 所以它不作废屏上已有按钮。旧实现把它并进「整数分支」，一次鼠标等待就把
-    // 常驻菜单的世代推走 —— FL3.8 的界面随即「点不动」（QML 的 clickable 读
-    // 同一个判据，MouseArea 整片 disabled）。
+    // 等待行仍参与换行判定。刚打印的按钮会保留，不应因鼠标等待走错类型分支而失效。
     {
         ConsoleBackend c;
         const QString key = QStringLiteral("SHOP/SHOP.ERB:179");
@@ -862,6 +860,28 @@ int run_console_backend(int argc, char* argv[]) {
               "WAIT 之后的同句重等：按钮仍可点（旧实现此处整屏按钮过期）");
         check(c.clickableGeneration() == 1,
               QString("WAIT 不推进可点击世代（实际 %1）").arg(c.clickableGeneration()));
+    }
+    // A no-value WAIT leaves the last value-input site intact. Mouse-key
+    // waits track their own site but must never switch the value-type branch.
+    for (const bool primitive : {false, true}) {
+        ConsoleBackend c;
+        c.printButton("menu", 7);
+        c.newline();
+        c.notifyInputRequested("INPUTS", QVariant(), false, "MENU.ERB:10");
+        const auto generation = c.clickableGeneration();
+        c.notifyInputDone();
+        c.notifyInputRequested(primitive ? "INPUTMOUSEKEY" : "WAIT", QVariant(), false, "MENU.ERB:12");
+        if (primitive) {
+            check(c.clickableGeneration() > generation && !c.hasEnabledButton(),
+                  "INPUTMOUSEKEY at a different input site retires the previous menu");
+            check(c.generationDebug().contains("lastButtonIsInput=0"),
+                  "INPUTMOUSEKEY preserves the previous value input type");
+        } else {
+            c.notifyInputDone();
+            c.notifyInputRequested("INPUTS", QVariant(), false, "MENU.ERB:10");
+            check(c.clickableGeneration() == generation && c.hasEnabledButton(),
+                  "WAIT on another line leaves same-site menu buttons alive");
+        }
     }
     // FLpedia reserves panel height with empty body lines after a div. Empty
     // lines and ordinary text do not invalidate buttons; generation changes do.
@@ -1566,6 +1586,50 @@ int run_console_backend(int argc, char* argv[]) {
             check(submissions == 1 && mouseWrites == 1
                       && submitted == (change == "tail" ? "99" : "1"),
                   change + ": 刷新后当前按钮交付正确值");
+        }
+    }
+
+    // Drive the rollover before dispatching any queued events, so the race
+    // reproduces without depending on timer or machine speed.
+    for (const QString& change : {QStringLiteral("redraw"), QStringLiteral("different-value"),
+                                  QStringLiteral("break"), QStringLiteral("other-prompt"),
+                                  QStringLiteral("clear"), QStringLiteral("reset")}) {
+        ConsoleBackend c;
+        QList<qint64> values;
+        QObject::connect(&c, &ConsoleBackend::inputSubmitted, [&](qint64 value) {
+            values.append(value);
+            c.notifyInputDone();
+        });
+        const auto request = [&](const QString& site = QStringLiteral("GAME.ERB:10")) {
+            c.notifyInputRequested("TONEINPUT", QVariant(), false, site, false, true);
+        };
+        c.printButton("old", 4);
+        c.newline();
+        request();
+        c.queueBlockClick(c.lineBlocks(0).first().toMap(), Qt::LeftButton);
+        c.notifyInputDone();
+        c.queueTextboxText("6");
+        c.queueTextboxText("7");
+        if (change == "break") c.breakButtons();
+        if (change == "reset") c.resetQueuedInput();
+        if (change == "clear") c.clearAll();
+        else c.clearLines(1);
+        c.printButton("new", change == "different-value" ? 9 : 4);
+        c.newline();
+        request(change == "other-prompt" ? QStringLiteral("GAME.ERB:20") : QStringLiteral("GAME.ERB:10"));
+        QCoreApplication::processEvents();
+        if (change == "redraw") {
+            check(values == QList<qint64>{4}, "queued button survives a same-site redraw");
+            request();
+            QCoreApplication::processEvents();
+            check(values == QList<qint64>{4, 6}, "queued text follows the button in FIFO order");
+            request();
+            QCoreApplication::processEvents();
+            check(values == QList<qint64>{4, 6, 7}, "a wait consumes at most one queued input");
+        } else if (change == "other-prompt" || change == "reset") {
+            check(values.isEmpty(), change + ": queued inputs cannot reach another prompt or session");
+        } else {
+            check(values == QList<qint64>{6}, change + ": invalidated button is discarded before queued text");
         }
     }
 

@@ -449,7 +449,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_lastGeneration = m_lastGeneration,
         m_updatedGeneration = m_updatedGeneration,
         m_lastButtonIsInput = m_lastButtonIsInput,
-        m_lastInputLine = m_lastInputLine,
+        m_lastValueInputLine = m_lastValueInputLine,
         m_bitmapCacheEnabled = m_bitmapCacheEnabled,
         m_textBackground = m_textBackground,
         m_textDrawingMode = m_textDrawingMode,
@@ -474,7 +474,10 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_inputNoFocus = m_inputNoFocus,
         m_timedInput = m_timedInput,
         m_inputRequest = m_inputRequest,
-        m_deferredButtonPresses = m_deferredButtonPresses,
+        m_inputLine = m_inputLine,
+        m_inputSeries = m_inputSeries,
+        m_inputSeriesKind = m_inputSeriesKind,
+        m_buttonInvalidation = m_buttonInvalidation,
         m_inputMacroEnabled = m_inputMacroEnabled,
         m_sequenceInputParsesMacros = m_sequenceInputParsesMacros,
         m_pendingSequenceInput = m_pendingSequenceInput,
@@ -599,7 +602,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         target.m_lastGeneration = m_lastGeneration;
         target.m_updatedGeneration = m_updatedGeneration;
         target.m_lastButtonIsInput = m_lastButtonIsInput;
-        target.m_lastInputLine = m_lastInputLine;
+        target.m_lastValueInputLine = m_lastValueInputLine;
         target.m_bitmapCacheEnabled = m_bitmapCacheEnabled;
         target.m_textBackground = m_textBackground;
         target.m_textDrawingMode = m_textDrawingMode;
@@ -624,7 +627,10 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         target.m_inputNoFocus = m_inputNoFocus;
         target.m_timedInput = m_timedInput;
         target.m_inputRequest = m_inputRequest;
-        target.m_deferredButtonPresses = m_deferredButtonPresses;
+        target.m_inputLine = m_inputLine;
+        target.m_inputSeries = m_inputSeries;
+        target.m_inputSeriesKind = m_inputSeriesKind;
+        target.m_buttonInvalidation = m_buttonInvalidation;
         target.m_inputMacroEnabled = m_inputMacroEnabled;
         target.m_sequenceInputParsesMacros = m_sequenceInputParsesMacros;
         target.m_pendingSequenceInput = m_pendingSequenceInput;
@@ -1726,6 +1732,7 @@ QVariantList ConsoleBackend::htmlIsland() const {
 //   newButtonGeneration++; lastButtonGeneration = newButtonGeneration;
 // —— 屏上旧按钮的 generation 比新值小，点击/输入判定一律忽略。
 void ConsoleBackend::breakButtons() {
+    ++m_buttonInvalidation;
     // Freeze inline buttons while they still belong to the old generation.
     // Model reads must not reparse old pending text using the new generation.
     sealSpan();
@@ -2057,7 +2064,7 @@ void ConsoleBackend::clearAll() {
         entry = std::move(layer);
     }
     ++m_documentEpoch;   // Buffer serials restart; old published addresses must not.
-    m_deferredButtonPresses.clear();
+    ++m_buttonInvalidation;
     m_pendingParts.clear();
     m_sealed.clear();
     m_pendingDiv.clear();
@@ -2081,7 +2088,7 @@ void ConsoleBackend::clearAll() {
     ++m_newGeneration;
     m_lastGeneration = m_newGeneration;
     m_updatedGeneration = false;
-    m_lastInputLine.clear();
+    m_lastValueInputLine.clear();
     m_inputSubmitted = false;
     if (!framePacingAttached()) endResetModel();
     m_documentResetPending = true;
@@ -2695,7 +2702,8 @@ bool ConsoleBackend::stringInput() const {
 }
 
 bool ConsoleBackend::oneInput() const {
-    return m_waitingInput && m_inputToken.has(InstructionSuffix::OneInput);
+    if (m_waitingInput) return m_inputToken.has(InstructionSuffix::OneInput);
+    return repeatableInput() && AstBuilder::tokenizeInstruction(m_inputSeriesKind).has(InstructionSuffix::OneInput);
 }
 
 void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
@@ -2743,10 +2751,15 @@ void ConsoleBackend::notifyFramePresented(quint64 generation) {
 //   SelectedInteger（:1700-1706）才拒绝字符串按钮。
 // 所以：字符串输入**不**拒绝整数按钮（此前写反了，BINPUTS 那一屏的 [取消] 点不动）。
 bool ConsoleBackend::buttonValueAccepted(bool isIntegerButton) const {
-    if (!m_waitingInput || m_inputSubmitted) return false;
-    if (isInputKind(m_inputToken, InputKind::Any)) return true;   // INPUTANY：两种按钮都收
-    if (isIntegerButton) return true;                // 整数按钮：任何输入类型都收
-    return inputExpectsString(m_inputToken, m_inputKind);          // 字符串按钮：只有字符串输入收
+    return m_waitingInput && !m_inputSubmitted && canQueueButton(isIntegerButton);
+}
+
+bool ConsoleBackend::canQueueButton(bool isInteger) const {
+    if ((!m_waitingInput || m_inputSubmitted) && !repeatableInput()) return false;
+    const auto& kind = m_waitingInput ? m_inputKind : m_inputSeriesKind;
+    const auto token = m_waitingInput ? m_inputToken : AstBuilder::tokenizeInstruction(kind);
+    if (isInputKind(token, InputKind::MouseKey)) return false;
+    return isInteger || isInputKind(token, InputKind::Any) || inputExpectsString(token, kind);
 }
 
 // D-Bus 调试探针：一次看清世代两个计数器与两个粘滞标志。
@@ -2755,15 +2768,16 @@ QString ConsoleBackend::generationDebug() const {
     return QStringLiteral(
                "lastGeneration=%1\nnewGeneration=%2\nlastButtonIsInput=%3\n"
                "updatedGeneration=%4\nlastInputLine=%5\n"
-               "waitingInput=%6 inputSubmitted=%7 inputKind=%8")
+               "waitingInput=%6 inputSubmitted=%7 inputKind=%8\nlastValueInputLine=%9")
         .arg(m_lastGeneration)
         .arg(m_newGeneration)
         .arg(m_lastButtonIsInput ? 1 : 0)
         .arg(m_updatedGeneration ? 1 : 0)
-        .arg(m_lastInputLine)
+        .arg(m_inputLine)
         .arg(m_waitingInput ? 1 : 0)
         .arg(m_inputSubmitted ? 1 : 0)
-        .arg(m_inputKind);
+        .arg(m_inputKind)
+        .arg(m_lastValueInputLine);
 }
 
 // C# EmueraConsole.newGeneration()（:538）的移植。两个细节决定了 ASK_YN 这类
@@ -2772,7 +2786,7 @@ QString ConsoleBackend::generationDebug() const {
 //   * 上一轮新建了按钮（批内 last == new）-> new++，让下一次打印的按钮换世代，
 //     但本轮刚打印的按钮仍等于 last，保持可点。
 // 旧实现只有一个计数器并在每次提交时自增，于是「点错一次 -> 整屏按钮全死」。
-void ConsoleBackend::advanceGenerationForInput(bool lineChanged) {
+void ConsoleBackend::advanceGenerationForInput(const QString& lineKey) {
     // C# newGeneration() 的首行闸门：不要求取值的等待直接返回。
     // ★ 少了这道闸，一次 WAIT/ANYKEY 就会被当成「整数等待」把
     //   m_lastButtonIsInput 置真；紧随其后的 INPUTS（同一句原地重等，
@@ -2783,10 +2797,9 @@ void ConsoleBackend::advanceGenerationForInput(bool lineChanged) {
     //   enabled=false / currentButtons=NoButton —— 界面真的「点不动」，
     //   而且不会自行恢复（FL3.8 的常驻命令菜单正是这种情况）。
     const InputGenerationKind generationKind = inputGenerationKind(m_inputToken, m_inputKind);
-    if (generationKind == InputGenerationKind::NoValue
-        || generationKind == InputGenerationKind::MouseKey) {
-        return;
-    }
+    if (generationKind == InputGenerationKind::NoValue) return;
+    const bool lineChanged = lineKey.isEmpty() || lineKey != m_lastValueInputLine;
+    m_lastValueInputLine = lineKey;
 
     // The runner already found usable buttons in this generation for BINPUT(S).
     // Keep that generation active, even across a change of input line or type.
@@ -2808,7 +2821,8 @@ void ConsoleBackend::advanceGenerationForInput(bool lineChanged) {
     }
 
     // 对齐 C#：AnyValue 与字符串输入共享字符串世代分支；
-    // PrimitiveMouseKey 在两个分支之外，已在上面的闸门直接返回。
+    // PrimitiveMouseKey 更新输入行，但不走整数或字符串分支。
+    if (generationKind == InputGenerationKind::MouseKey) return;
     if (generationKind == InputGenerationKind::String) {
         if (m_lastGeneration == m_newGeneration)
             ++m_newGeneration;
@@ -2836,6 +2850,13 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
         emit sequenceSkipChanged(false);
     }
     const auto request = ++m_inputRequest;
+    if (lineKey.isEmpty() || lineKey != m_inputLine || kind != m_inputSeriesKind
+        || timed != m_timedInput || mouseInput != m_mouseInput) {
+        ++m_inputSeries;
+        m_queuedInput.clear();
+    }
+    m_inputLine = lineKey;
+    m_inputSeriesKind = kind;
     // C# MainWindow.cs:215-217 assigns SETTEXTBOX immediately; WaitInput
     // never consumes text. endTimer (:874-885) bypasses updateInputs, so both
     // script text and user edits survive a timeout. Clear only at submission.
@@ -2857,8 +2878,7 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     if (!currentLineEmpty()) newline();
     // C# newGeneration()：脚本挂到输入等待时决定世代推进。必须在 waitingInput
     // 置真之后、发布这一帧之前完成，QML 才不会先按旧可点击世代画一帧。
-    advanceGenerationForInput(lineKey.isEmpty() || lineKey != m_lastInputLine);
-    if (!lineKey.isEmpty()) m_lastInputLine = lineKey;
+    advanceGenerationForInput(lineKey);
     // The UI snapshot is published after this script turn. REDRAW 0 still
     // needs one forced frame for the input prompt.
     if (!framePacingAttached()) requestRefresh(!m_autoRedraw);
@@ -2872,14 +2892,7 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
         m_presentationFallback.start();
         requestRefresh(!m_autoRedraw);
     }
-    if (!m_deferredButtonPresses.isEmpty()) {
-        QMetaObject::invokeMethod(this, [this] {
-            // A submission may synchronously open another wait. Preserve FIFO
-            // and leave subsequent presses queued if the script is still running.
-            while (m_waitingInput && !m_inputSubmitted && !m_deferredButtonPresses.isEmpty())
-                deliverBlockClick(m_deferredButtonPresses.takeFirst());
-        }, Qt::QueuedConnection);
-    }
+    scheduleInputDrain();
     if (m_pendingSequenceInput || !m_sequenceInput.isEmpty()) {
         // Wait publication may still be inside the script/system pump.
         QTimer::singleShot(0, this, [this, request] { submitSequenceInput(request); });
@@ -3382,36 +3395,66 @@ QString ConsoleBackend::clickIdentity(const ConsoleDisplayLine& line) const {
     return QStringLiteral("%1:%2").arg(m_documentEpoch).arg(location);
 }
 
-void ConsoleBackend::queueWaitInput(std::function<void()> deliver) {
-    const auto request = m_inputRequest;
-    QMetaObject::invokeMethod(this, [this, request, deliver = std::move(deliver)] {
-        if (request == m_inputRequest && m_waitingInput && !m_inputSubmitted) deliver();
+void ConsoleBackend::queueWaitInput(Command deliver, bool acrossFrames) {
+    if ((!m_waitingInput || m_inputSubmitted) && !(acrossFrames && repeatableInput())) return;
+    QueuedInput input{m_inputSeries, acrossFrames ? 0 : m_inputRequest, std::move(deliver)};
+    if (m_commandSink) {
+        m_commandSink([input = std::move(input)](ConsoleBackend& target) mutable {
+            target.enqueueInput(std::move(input));
+        });
+    } else enqueueInput(std::move(input));
+}
+
+void ConsoleBackend::enqueueInput(QueuedInput input) {
+    // Ignore events from a previous prompt and bound type-ahead if the script stalls.
+    constexpr qsizetype capacity = 32;
+    if (input.series != m_inputSeries || m_queuedInput.size() >= capacity) return;
+    m_queuedInput.append(std::move(input));
+    scheduleInputDrain();
+}
+
+void ConsoleBackend::scheduleInputDrain() {
+    if (m_inputDrainScheduled || m_queuedInput.isEmpty() || !m_waitingInput || m_inputSubmitted) return;
+    m_inputDrainScheduled = true;
+    QMetaObject::invokeMethod(this, [this] {
+        // Finish any already-started input macro before consuming later UI events.
+        if (!m_queuedInput.isEmpty()) submitSequenceInput(m_inputRequest);
+        while (m_waitingInput && !m_inputSubmitted && !m_queuedInput.isEmpty()) {
+            auto input = m_queuedInput.takeFirst();
+            if (input.request == 0 || input.request == m_inputRequest) input.deliver(*this);
+        }
+        m_inputDrainScheduled = false;
     }, Qt::QueuedConnection);
 }
 
+void ConsoleBackend::resetQueuedInput() {
+    ++m_inputSeries;
+    m_queuedInput.clear();
+    m_inputLine.clear();
+    if (!m_inputSeriesKind.isEmpty()) {
+        m_inputSeriesKind.clear();
+        emit waitingInputChanged();
+    }
+}
+
 void ConsoleBackend::queueBlankClick(int mouseButton, int qtModifiers) {
-    if (m_commandSink) { m_commandSink([mouseButton, qtModifiers](ConsoleBackend& t) { t.queueBlankClick(mouseButton, qtModifiers); }); return; }
-    queueWaitInput([this, mouseButton, qtModifiers] { clickBlank(mouseButton, qtModifiers); });
+    queueWaitInput([mouseButton, qtModifiers](ConsoleBackend& target) { target.clickBlank(mouseButton, qtModifiers); }, false);
 }
 
 void ConsoleBackend::queueAnyKey() {
-    if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.queueAnyKey(); }); return; }
-    queueWaitInput([this] { submitAnyKey(); });
+    queueWaitInput([](ConsoleBackend& target) { target.submitAnyKey(); }, repeatableInput());
 }
 
 void ConsoleBackend::queueMouseKey(int type, int r1, int r2, int r3, int r4) {
-    if (m_commandSink) { m_commandSink([type, r1, r2, r3, r4](ConsoleBackend& t) { t.queueMouseKey(type, r1, r2, r3, r4); }); return; }
-    queueWaitInput([this, type, r1, r2, r3, r4] { submitMouseKey(type, r1, r2, r3, r4); });
+    queueWaitInput([type, r1, r2, r3, r4](ConsoleBackend& target) { target.submitMouseKey(type, r1, r2, r3, r4); }, repeatableInput());
 }
 
 void ConsoleBackend::queueQtKey(int qtKey, int qtModifiers) {
-    if (m_commandSink) { m_commandSink([qtKey, qtModifiers](ConsoleBackend& t) { t.queueQtKey(qtKey, qtModifiers); }); return; }
-    queueWaitInput([this, qtKey, qtModifiers] { submitQtKey(qtKey, qtModifiers); });
+    queueWaitInput([qtKey, qtModifiers](ConsoleBackend& target) { target.submitQtKey(qtKey, qtModifiers); }, repeatableInput());
 }
 
 void ConsoleBackend::queueTextboxText(const QString& text) {
-    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.queueTextboxText(text); }); return; }
-    queueWaitInput([this, text] { submitTextboxText(text); });
+    queueWaitInput([text](ConsoleBackend& target) { target.submitTextboxText(text); }, repeatableInput());
 }
 
 std::optional<ConsoleBackend::ButtonPress> ConsoleBackend::buttonPress(const QVariantMap& block,
@@ -3430,15 +3473,27 @@ std::optional<ConsoleBackend::ButtonPress> ConsoleBackend::buttonPress(const QVa
 }
 
 void ConsoleBackend::queueBlockClick(const QVariantMap& block, int mouseButton) {
-    if (m_commandSink) { m_commandSink([block, mouseButton](ConsoleBackend& t) { t.queueBlockClick(block, mouseButton); }); return; }
     const auto press = buttonPress(block, mouseButton);
     if (!press) return;
-    QMetaObject::invokeMethod(this, [this, press = *press] {
-        if (!m_waitingInput || !m_deferredButtonPresses.isEmpty())
-            m_deferredButtonPresses.append(press);
-        else
-            deliverBlockClick(press);
-    }, Qt::QueuedConnection);
+    const auto button = resolveButton(*press);
+    if (!button || button->generation != m_lastGeneration || !canQueueButton(button->isInteger)) return;
+    const auto request = m_inputRequest;
+    const auto invalidation = m_buttonInvalidation;
+    queueWaitInput([press = *press, button = *button, request, invalidation](ConsoleBackend& target) {
+        if (target.m_buttonInvalidation != invalidation) return;
+        if (request == target.m_inputRequest || !target.repeatableInput()) {
+            target.deliverBlockClick(press);
+            return;
+        }
+        // CLEARLINE can replace every button between timed frames. Replay the
+        // pressed value only if the new generation still offers that choice.
+        if (!target.buttonValueAccepted(button.isInteger) || !target.anyEnabledButton([&](const ConsoleSegment& candidate) {
+            return candidate.isInteger == button.isInteger && (button.isInteger
+                ? candidate.intValue == button.intValue : candidate.strValue == button.strValue);
+        })) return;
+        if (target.anyKeyInput()) target.submitAnyKey();
+        else target.deliverButton(button, press.mouseButton, press.modifierBits.has_value(), press.modifierBits.value_or(0));
+    }, !m_inputLine.isEmpty());
 }
 
 void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int qtModifiers) {
@@ -3446,11 +3501,11 @@ void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int q
     if (const auto press = buttonPress(block, mouseButton)) deliverBlockClick(*press);
 }
 
-void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
+std::optional<ConsoleSegment> ConsoleBackend::resolveButton(const ButtonPress& press) const {
     // Resolve by identity even if a history trim moved the model row.
     const QString& identity = press.identity;
     const QString epoch = QString::number(m_documentEpoch) + QLatin1Char(':');
-    if (!identity.startsWith(epoch)) return;
+    if (!identity.startsWith(epoch)) return std::nullopt;
     const auto location = QStringView(identity).mid(epoch.size());
     bool serialOk = false;
     const quint64 serial = location.toULongLong(&serialOk);
@@ -3459,22 +3514,25 @@ void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
         const auto& lines = m_buffer.lines();
         const auto it = std::lower_bound(lines.cbegin(), lines.cend(), serial,
             [](const ConsoleDisplayLine& line, quint64 id) { return line.serial < id; });
-        if (it == lines.cend() || it->serial != serial) return;
+        if (it == lines.cend() || it->serial != serial) return std::nullopt;
         row = int(it - lines.cbegin());
     }
-    if (row >= bufferedRowCount()) return;
+    if (row >= bufferedRowCount()) return std::nullopt;
     const ConsoleDisplayLine line = displayLine(row);
-    if (identity != clickIdentity(line) || press.segment >= line.segments.size()) return;
+    if (identity != clickIdentity(line) || press.segment >= line.segments.size()) return std::nullopt;
     const ConsoleSegment& button = line.segments.at(press.segment);
-    if (!button.isButton || !button.enabled || button.generation != m_lastGeneration
-        || press.generation != button.generation || !buttonValueAccepted(button.isInteger))
-        return;
-    if (inputExpectsAnyKey(m_inputToken, m_inputKind)) {
+    if (!button.isButton || !button.enabled || press.generation != button.generation) return std::nullopt;
+    return button;
+}
+
+void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
+    const auto button = resolveButton(press);
+    if (!button || button->generation != m_lastGeneration || !buttonValueAccepted(button->isInteger)) return;
+    if (anyKeyInput()) {
         submitAnyKey();
         return;
     }
-    deliverButton(button, press.mouseButton, press.modifierBits.has_value(),
-                  press.modifierBits.value_or(0));
+    deliverButton(*button, press.mouseButton, press.modifierBits.has_value(), press.modifierBits.value_or(0));
 }
 
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
@@ -3567,15 +3625,15 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
 }
 
 void ConsoleBackend::notifyKeyDown(int qtModifiers) {
-    if (m_commandSink) { m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyDown(qtModifiers); }); return; }
-    if (!m_waitingInput || !m_mouseInput) return;
+    if (m_commandSink) m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyDown(qtModifiers); });
+    if ((!m_waitingInput && !repeatableInput()) || !m_mouseInput) return;
     m_hasModifierState = true;
     m_modifierState = qtModifiers;
 }
 
 void ConsoleBackend::notifyKeyUp(int qtModifiers) {
-    if (m_commandSink) { m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyUp(qtModifiers); }); return; }
-    if (!m_waitingInput || !m_mouseInput) return;
+    if (m_commandSink) m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyUp(qtModifiers); });
+    if ((!m_waitingInput && !repeatableInput()) || !m_mouseInput) return;
     m_hasModifierState = false;
     m_modifierState = 0;
 }
@@ -3667,7 +3725,7 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
     clearTextboxForSubmission();
     emit clickableGenerationChanged();   // 「可点集合」变了：QML 立即刷新 clickable
     sealSpan();
-    ++m_generation;   // 提交后旧按钮失效（C# forceUpdateGeneration）
+    ++m_generation;   // Advance the presentation version without retiring the button generation.
     emit generationChanged();
     emit inputSubmitted(value);
 }

@@ -884,7 +884,7 @@ FocusScope {
     }
 
     // 等待类型分支（与旧实现一致）
-    readonly property bool primitiveInput: backend && backend.waitingInput && backend.inputKind === "INPUTMOUSEKEY"
+    readonly property bool primitiveInput: backend && backend.queuedInputKind === "INPUTMOUSEKEY"
     readonly property bool anyKeyInput: backend && backend.anyKeyInput
     readonly property bool stringInputKind: backend && backend.stringInput
 

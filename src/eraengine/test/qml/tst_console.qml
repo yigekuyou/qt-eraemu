@@ -3233,6 +3233,84 @@ TestCase {
         }
     }
 
+    function test_workerQueuesKeystrokesBetweenTimedFrames() {
+        const engine = consoleFixture.createThreadedScriptEngine([
+            '@SYSTEM_TITLE',
+            'REPEAT 3',
+            'TONEINPUT 1, 0, 0',
+            'PRINTFORML frame-{COUNT}-{RESULT}',
+            'AWAIT 450',
+            'REND',
+            'INPUT',
+            'PRINTFORML menu-{RESULT}',
+            'WAIT'
+        ].join("\n") + "\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryVerify(() => !backend.waitingInput && backend.queuedInputKind === "TONEINPUT"
+                            && backend.lineText(backend.lineCount - 1) === "frame-0-0");
+            const field = findChild(inputBar, "consoleInputField");
+            win.requestActivate();
+            field.forceActiveFocus();
+            tryCompare(field, "activeFocus", true);
+            keyClick("4");
+            keyClick("6");
+            keyClick("7");   // The last key has no compatible frame to consume it.
+            tryCompare(backend, "inputKind", "INPUT");
+            let text = "";
+            for (let row = 0; row < backend.lineCount; ++row) text += backend.lineText(row) + "\n";
+            verify(text.includes("frame-1-4\n"), text);
+            verify(text.includes("frame-2-6\n"), text);
+            backend.queueTextboxText("8");
+            tryCompare(backend, "inputKind", "WAIT");
+            compare(backend.lineText(backend.lineCount - 1), "menu-8");
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
+    function test_workerQueuesButtonAcrossTimedRedraw() {
+        const engine = consoleFixture.createThreadedScriptEngine([
+            '@SYSTEM_TITLE',
+            'REPEAT 2',
+            'PRINTBUTTON "[Left]", 4',
+            'PRINTL',
+            'TONEINPUT 1, 0, 0',
+            'PRINTFORML frame-{COUNT}-{RESULT}',
+            'IF COUNT == 0',
+            'AWAIT 600',
+            'CLEARLINE 3',
+            'ENDIF',
+            'REND',
+            'WAIT'
+        ].join("\n") + "\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryVerify(() => !backend.waitingInput && backend.queuedInputKind === "TONEINPUT"
+                            && backend.lineText(backend.lineCount - 1) === "frame-0-0");
+            tryVerify(() => view.blockAt(0, 0) !== null);
+            const button = view.blockAt(0, 0);
+            verify(button.clickable, "The displayed timed-frame button can queue a press between waits");
+            mouseClick(findChild(button, "blockButtonMouse"));
+            tryCompare(backend, "inputKind", "WAIT");
+            compare(backend.lineText(backend.lineCount - 1), "frame-1-4");
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerOwnsTextboxAndInputMacros() {
         const engine = consoleFixture.createThreadedScriptEngine(
             "@SYSTEM_TITLE\nSETTEXTBOX \"preset\"\nPRINTL editing\nAWAIT 150\nPRINTFORML live-{GETTEXTBOX()}\nINPUTS\nPRINTFORML text-%RESULTS%\nINPUT\nPRINTFORML second-{RESULT}\nSETTEXTBOX \"discard\"\nCLEARTEXTBOX\nPRINTFORML clear-{GETTEXTBOX()}\nWAIT\n", tc);

@@ -783,8 +783,10 @@ static void scriptWaitInitializesConsoleOnce() {
                   "scriptWaitInitializesConsoleOnce: WAIT retains its request kind");
             check(!console->mouseInputEnabled(),
                   "scriptWaitInitializesConsoleOnce: WAIT does not inherit timed mouse flag");
-            check(console->generationDebug().contains("lastInputLine=AUDIT.ERB:4\n"),
-                  "scriptWaitInitializesConsoleOnce: WAIT owns its instruction lineKey");
+            const auto generation = console->generationDebug();
+            check(generation.contains("lastInputLine=AUDIT.ERB:4\n")
+                      && generation.endsWith("lastValueInputLine=AUDIT.ERB:3"),
+                  "scriptWaitInitializesConsoleOnce: WAIT owns its line without changing the last value-input site");
         }
     }
 }

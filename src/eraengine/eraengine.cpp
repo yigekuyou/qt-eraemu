@@ -180,6 +180,7 @@ void EraEngine::clearLoadedGame() {
         m_eventManager.clearEventQueue();
         m_console.notifyInputDone();
         m_console.clearSequenceInput();
+        m_console.resetQueuedInput();
         m_console.setInputMacroEnabled(true);
         m_console.setAnimeTimer(0);
         setDefaultTitleVisible(false);
@@ -940,8 +941,10 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
         connect(&m_processState, &ProcessState::execStateChanged, this, [this](ExecState state) {
             if (state == ExecState::Continue || state == ExecState::Halt || state == ExecState::Error)
                 m_console.notifyInputDone();
-            if (state == ExecState::Halt || state == ExecState::Error)
+            if (state == ExecState::Halt || state == ExecState::Error) {
                 m_console.clearSequenceInput();
+                m_console.resetQueuedInput();
+            }
         });
 
         // C# endTimer (:874-885) also echoes the default via RunEmueraProgram,
@@ -2710,6 +2713,7 @@ void EraEngine::gotoTitle()
 		m_processState.clearRestartRequest();
 		m_processState.setExecState(ExecState::Continue);
 		m_console.notifyInputDone();
+		m_console.resetQueuedInput();
 		m_console.clearAll();
 		m_audio.stopBgm();
 		m_audio.stopSounds();

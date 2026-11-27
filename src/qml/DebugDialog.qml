@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -193,8 +195,10 @@ Dialog {
                             currentIndex = Math.max(0, dlg.modeModel.indexOf(mode));
                         }
                         Component.onCompleted: syncFromSetting()
-                        onActivated: if (dlg.engine)
-                            dlg.engine.gui.postEffectMode = model[index]
+                        onActivated: function(index) {
+                            if (dlg.engine)
+                                dlg.engine.gui.postEffectMode = dlg.modeModel[index];
+                        }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("全局舞台设置：与「设置」窗口里的「后处理（全局舞台）」是同一项")
                         Connections {
@@ -313,12 +317,13 @@ Dialog {
                     model: dlg.effects ? dlg.effects.layers : []
 
                     delegate: Rectangle {
+                        id: layerRow
                         required property var modelData
                         required property int index
 
                         width: layerList.width
                         height: 36
-                        color: index % 2 === 0 ? palette.base : palette.alternateBase
+                        color: layerRow.index % 2 === 0 ? palette.base : palette.alternateBase
 
                         RowLayout {
                             anchors.fill: parent
@@ -327,35 +332,35 @@ Dialog {
                             spacing: 6
 
                             Label {
-                                text: "#" + index
+                                text: "#" + layerRow.index
                                 color: palette.mid
                                 Layout.preferredWidth: 28
                             }
                             Label {
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
-                                text: modelData.id + "  ·  " + dlg.describeTarget(modelData)
-                                      + "  ·  " + dlg.describeParams(modelData)
+                                text: layerRow.modelData.id + "  ·  " + dlg.describeTarget(layerRow.modelData)
+                                      + "  ·  " + dlg.describeParams(layerRow.modelData)
                             }
                             Button {
                                 text: "↑"
                                 implicitWidth: 34
-                                enabled: index > 0 && !dlg.isGlobalStage(modelData)
-                                         && !dlg.isGlobalStage(dlg.effects.layers[index - 1])
-                                onClicked: dlg.effects.moveLayer(modelData.id, -1)
+                                enabled: layerRow.index > 0 && !dlg.isGlobalStage(layerRow.modelData)
+                                         && !dlg.isGlobalStage(dlg.effects.layers[layerRow.index - 1])
+                                onClicked: dlg.effects.moveLayer(layerRow.modelData.id, -1)
                             }
                             Button {
                                 text: "↓"
                                 implicitWidth: 34
-                                enabled: index < layerList.count - 1 && !dlg.isGlobalStage(modelData)
-                                         && !dlg.isGlobalStage(dlg.effects.layers[index + 1])
-                                onClicked: dlg.effects.moveLayer(modelData.id, 1)
+                                enabled: layerRow.index < layerList.count - 1 && !dlg.isGlobalStage(layerRow.modelData)
+                                         && !dlg.isGlobalStage(dlg.effects.layers[layerRow.index + 1])
+                                onClicked: dlg.effects.moveLayer(layerRow.modelData.id, 1)
                             }
                             Button {
                                 text: "✕"
                                 implicitWidth: 34
-                                enabled: !dlg.isGlobalStage(modelData)
-                                onClicked: dlg.effects.removeLayer(modelData.id)
+                                enabled: !dlg.isGlobalStage(layerRow.modelData)
+                                onClicked: dlg.effects.removeLayer(layerRow.modelData.id)
                             }
                         }
                     }

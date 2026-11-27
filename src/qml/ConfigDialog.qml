@@ -44,10 +44,10 @@ Dialog {
         engine.applyConfigEdits(edits);
     }
     Connections {
-        target: engine
+        target: dlg.engine
         function onConfigEditsFinished(ok) {
-            if (ok) accept();
-            else saveError = qsTr("无法保存配置。请检查输入、固定配置和游戏目录的写入权限。");
+            if (ok) dlg.accept();
+            else dlg.saveError = qsTr("无法保存配置。请检查输入、固定配置和游戏目录的写入权限。");
         }
     }
 

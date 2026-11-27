@@ -69,11 +69,7 @@ FocusScope {
     Connections {
         target: root.backend
         function onPresentationRequested(generation) {
-            root.presentationToken = generation;
-            // Coalesce tail positioning outside this notification handler.
-            // Qt's normal polish phase lays out only the visible delegates.
-            if (root.backend.waitingInput && !root.backend.inputNoFocus) root.showCurrent();
-            if (root.pacingWindow) root.pacingWindow.update();
+            Qt.callLater(root.prepareInputFrame, root.backend, generation);
         }
     }
 
@@ -83,6 +79,15 @@ FocusScope {
     }
 
     property var presentationToken: null
+    function prepareInputFrame(presenter: ConsoleBackend, generation: var): void {
+        if (!presenter || presenter !== backend)
+            return;
+        if (presenter.waitingInput && !presenter.inputNoFocus)
+            showCurrent();
+        presentationToken = generation;
+        if (pacingWindow) pacingWindow.update();
+    }
+
     function presentInputFrame(): void {
         if (!backend || presentationToken === null)
             return;
@@ -253,9 +258,9 @@ FocusScope {
         height: root.cellHeight
         Rectangle {
             anchors.fill: parent
-            color: model.textBackground !== undefined && model.textBackground !== ""
-                   ? model.textBackground : "transparent"
-            visible: model.textBackground !== undefined && model.textBackground !== ""
+            readonly property var background: lineItem.model.textBackground
+            visible: background !== undefined && background !== ""
+            color: visible ? background : "transparent"
             z: -2
         }
         // 行内区块：文本在行首（col 从 0 算），跨行图/ypos 图层溢出本行绘制，
@@ -705,20 +710,22 @@ FocusScope {
             property bool followPending: true
             onModelChanged: followPending = true
 
-            // Uniform row geometry lets the view locate the tail without
-            // synchronously materializing all intermediate rows. Coalesce
-            // requests in the event-loop idle phase; Qt polishes the view.
+            // Model and input notifications coalesce tail requests before positioning.
             function scrollToTail() {
                 followPending = true;
-                // Rows have fixed height, so positioning itself needs no view
-                // layout. Creation and glyph work stay in normal Qt polish.
                 positionTail();
             }
 
             function positionTail() {
                 if (dragging || flicking) { followPending = false; return; }
                 if (!followPending || count === 0 || height <= 0) return;
-                contentY = originY + Math.max(0, count * root.cellHeight - height);
+                const tailY = originY + Math.max(0, count * root.cellHeight - height);
+                // Large jumps use the view's index-based positioning so it
+                // can skip the delegates between the viewport and the tail.
+                if (Math.abs(tailY - contentY) > height)
+                    positionViewAtEnd();
+                else
+                    contentY = tailY;
                 followPending = false;
                 root.syncPointerViewport();
             }

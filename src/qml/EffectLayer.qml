@@ -30,7 +30,7 @@ import io.yigekuoyou.eraengine
 // shader 使用 params.shader 或 shaderBase + "/" + params.kind + ".frag.qsb"。
 // ---------------------------------------------------------------------------
 Item {
-    id: layer
+    id: effectLayer
 
     // ---- 接口（EffectHost 注入）----
     property var descriptor: ({})       // EffectController 的描述符
@@ -135,24 +135,24 @@ Item {
     Item {
         id: visual
         objectName: "effectOutput"
-        parent: layer.namedTarget ? (layer.targetItem ? layer.targetItem.parent : null)
-                                 : (layer.targetKind === EffectController.Rect
-                                    ? layer.rectParent : layer.parent)
-        visible: layer.renders
-        x: layer.namedTarget ? (layer.targetItem ? layer.targetItem.x : 0) : layer.captureRect.x
-        y: layer.namedTarget ? (layer.targetItem ? layer.targetItem.y : 0) : layer.captureRect.y
-        width: layer.namedTarget ? (layer.targetItem ? layer.targetItem.width : 0)
-                                 : (layer.targetKind === EffectController.Rect
-                                    ? layer.captureRect.width : (parent ? parent.width : 0))
-        height: layer.namedTarget ? (layer.targetItem ? layer.targetItem.height : 0)
-                                  : (layer.targetKind === EffectController.Rect
-                                     ? layer.captureRect.height : (parent ? parent.height : 0))
-        z: layer.namedTarget && layer.targetItem ? layer.targetItem.z : layer.layerZ
-        scale: layer.namedTarget && layer.targetItem ? layer.targetItem.scale : 1
-        rotation: layer.namedTarget && layer.targetItem ? layer.targetItem.rotation : 0
-        transformOrigin: layer.namedTarget && layer.targetItem
-                         ? layer.targetItem.transformOrigin : Item.Center
-        opacity: layer.namedTarget && layer.targetItem ? layer.targetItem.opacity : 1
+        parent: effectLayer.namedTarget ? (effectLayer.targetItem ? effectLayer.targetItem.parent : null)
+                                 : (effectLayer.targetKind === EffectController.Rect
+                                    ? effectLayer.rectParent : effectLayer.parent)
+        visible: effectLayer.renders
+        x: effectLayer.namedTarget ? (effectLayer.targetItem ? effectLayer.targetItem.x : 0) : effectLayer.captureRect.x
+        y: effectLayer.namedTarget ? (effectLayer.targetItem ? effectLayer.targetItem.y : 0) : effectLayer.captureRect.y
+        width: effectLayer.namedTarget ? (effectLayer.targetItem ? effectLayer.targetItem.width : 0)
+                                 : (effectLayer.targetKind === EffectController.Rect
+                                    ? effectLayer.captureRect.width : (parent ? parent.width : 0))
+        height: effectLayer.namedTarget ? (effectLayer.targetItem ? effectLayer.targetItem.height : 0)
+                                  : (effectLayer.targetKind === EffectController.Rect
+                                     ? effectLayer.captureRect.height : (parent ? parent.height : 0))
+        z: effectLayer.namedTarget && effectLayer.targetItem ? effectLayer.targetItem.z : effectLayer.layerZ
+        scale: effectLayer.namedTarget && effectLayer.targetItem ? effectLayer.targetItem.scale : 1
+        rotation: effectLayer.namedTarget && effectLayer.targetItem ? effectLayer.targetItem.rotation : 0
+        transformOrigin: effectLayer.namedTarget && effectLayer.targetItem
+                         ? effectLayer.targetItem.transformOrigin : Item.Center
+        opacity: effectLayer.namedTarget && effectLayer.targetItem ? effectLayer.targetItem.opacity : 1
     }
 
     function refresh() {
@@ -161,23 +161,23 @@ Item {
 
     ShaderEffectSource {
         id: capture
-        objectName: "effectCapture:" + layer.layerId
+        objectName: "effectCapture:" + effectLayer.layerId
         visible: false  // 只作纹理，透传时也不额外画一份原图。
         anchors.fill: visual
         parent: visual
-        sourceItem: layer.renders ? (layer.chained ? layer.inputItem : layer.targetItem) : null
-        sourceRect: layer.chained ? Qt.rect(0, 0, 0, 0) : layer.captureRect
-        live: layer.layerLive
-        hideSource: layer.renders
-                    && (layer.chained || layer.targetKind !== EffectController.Rect)
+        sourceItem: effectLayer.renders ? (effectLayer.chained ? effectLayer.inputItem : effectLayer.targetItem) : null
+        sourceRect: effectLayer.chained ? Qt.rect(0, 0, 0, 0) : effectLayer.captureRect
+        live: effectLayer.layerLive
+        hideSource: effectLayer.renders
+                    && (effectLayer.chained || effectLayer.targetKind !== EffectController.Rect)
     }
 
     Binding {
         target: capture
         property: "textureSize"
-        when: layer.renderScale !== 1 && visual.width > 0 && visual.height > 0
-        value: Qt.size(Math.max(1, Math.round(visual.width * layer.renderScale)),
-                       Math.max(1, Math.round(visual.height * layer.renderScale)))
+        when: effectLayer.renderScale !== 1 && visual.width > 0 && visual.height > 0
+        value: Qt.size(Math.max(1, Math.round(visual.width * effectLayer.renderScale)),
+                       Math.max(1, Math.round(visual.height * effectLayer.renderScale)))
     }
 
     // ---- 效果：stub 用 MultiEffect（无需 qsb）----
@@ -186,7 +186,7 @@ Item {
         parent: visual
         anchors.fill: parent
         source: capture
-        visible: layer.renderMode === "stub"
+        visible: effectLayer.renderMode === "stub"
         // 验证用：整块去色。管线一通，画面立刻变灰；关掉 enabled 恢复。
         saturation: -1.0
     }
@@ -201,21 +201,21 @@ Item {
         id: shaderEffect
         parent: visual
         anchors.fill: parent
-        visible: layer.renderMode === "shader" && layer.shaderUrl !== ""
-                 && layer.shaderStatus !== ShaderEffect.Error
-        fragmentShader: layer.renderMode === "shader" ? layer.shaderUrl : ""
+        visible: effectLayer.renderMode === "shader" && effectLayer.shaderUrl !== ""
+                 && effectLayer.shaderStatus !== ShaderEffect.Error
+        fragmentShader: effectLayer.renderMode === "shader" ? effectLayer.shaderUrl : ""
         property variant source: capture
 
         // 用声明式绑定而不是 onCompleted 里赋值：delegate 的 descriptor 可能晚于
         // ShaderEffect 完成才赋值，命令式写法会读到默认空 map（且不会再重试）。
         // 注意：这里不能再声明一个 var 型的辅助属性 —— ShaderEffect 把**所有**
-        // 声明属性都当 uniform，var 类型会被判为非法 uniform。直接读 layer.fxParams。
-        property real intensity: layer.fxParams.intensity !== undefined ? Number(layer.fxParams.intensity) : 0
-        property real amount: layer.fxParams.amount !== undefined ? Number(layer.fxParams.amount) : 0
-        property real aux0: layer.fxParams.aux0 !== undefined ? Number(layer.fxParams.aux0) : 0
-        property real aux1: layer.fxParams.aux1 !== undefined ? Number(layer.fxParams.aux1) : 0
+        // 声明属性都当 uniform，var 类型会被判为非法 uniform。直接读 effectLayer.fxParams。
+        property real intensity: effectLayer.fxParams.intensity !== undefined ? Number(effectLayer.fxParams.intensity) : 0
+        property real amount: effectLayer.fxParams.amount !== undefined ? Number(effectLayer.fxParams.amount) : 0
+        property real aux0: effectLayer.fxParams.aux0 !== undefined ? Number(effectLayer.fxParams.aux0) : 0
+        property real aux1: effectLayer.fxParams.aux1 !== undefined ? Number(effectLayer.fxParams.aux1) : 0
         property vector4d vec0: {
-            const v = layer.fxParams.vec0;
+            const v = effectLayer.fxParams.vec0;
             if (!v || v.length < 3)
                 return Qt.vector4d(0, 0, 0, 0);
             // 允许只给 rgb：[r,g,b] 时 a 按 1 处理（当作「有这个颜色」）。

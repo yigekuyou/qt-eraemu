@@ -2383,25 +2383,30 @@ TestCase {
 
     function test_noFocusInputKeepsHistoryPosition() {
         backend.stageMode = true;
-        printLines(80);
+        printLines(512);
         const document = findChild(view, "consoleListView");
-        view.scrollHistory(10);
+        view.scrollHistory(160);
         tryCompare(document, "atYEnd", false);
         const first = document.indexAt(1, document.contentY + 1);
+        const presented = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        presented.target = backend;
+        presented.signalName = "framePresented";
         consoleFixture.requestNoFocus(backend);
         tryCompare(backend, "inputNoFocus", true);
-        wait(1);
+        tryCompare(presented, "count", 1);
         compare(document.indexAt(1, document.contentY + 1), first);
         consoleFixture.finishInput(backend);
         backend.clearLines(2);
         backend.print("next frame");
         backend.newline();
         consoleFixture.requestNoFocus(backend);
-        wait(1);
+        tryCompare(presented, "count", 2);
         compare(document.indexAt(1, document.contentY + 1), first);
         consoleFixture.finishInput(backend);
         consoleFixture.request(backend, "TINPUTS");
+        tryCompare(presented, "count", 3);
         tryCompare(document, "atYEnd", true);
+        tryVerify(() => view.blockAt(document.count - 1, 0)?.blockData.text === "next frame");
     }
 
     function test_historyPositionSurvivesStagePublication() {

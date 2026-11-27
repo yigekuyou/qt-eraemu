@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import io.yigekuoyou.eraengine
 
@@ -166,8 +168,8 @@ Item {
             mode: host.mode
             shaderBase: host.shaderBase
             inputItem: {
-                host.delegateRevision;
-                return host.stacking ? host.previousOutput(pass, index) : null;
+                return host.stacking && host.delegateRevision !== 0
+                       ? host.previousOutput(pass, index) : null;
             }
             onTargetItemChanged: Qt.callLater(host.stackNamedOutputs)
             onVisualParentChanged: Qt.callLater(host.stackNamedOutputs)

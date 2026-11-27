@@ -222,8 +222,10 @@ Dialog {
                         const mode = dlg.gui ? dlg.gui.postEffectMode : "off";
                         currentIndex = Math.max(0, modes.indexOf(mode));
                     }
-                    onActivated: if (dlg.gui)
-                        dlg.gui.postEffectMode = modes[index]
+                    onActivated: function(index) {
+                        if (dlg.gui)
+                            dlg.gui.postEffectMode = effectModeBox.modes[index];
+                    }
                     Connections {
                         target: dlg.gui
                         ignoreUnknownSignals: true

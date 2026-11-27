@@ -90,6 +90,12 @@ int main(int argc, char** argv) {
     ThreadedEraEngine engine;
     auto* console = engine.console();
 #endif
+    // Match EraRender's gameplay console when measuring stage/history costs.
+    const bool stageMode = qEnvironmentVariableIsSet("EMUERA_BENCH_STAGE");
+    if (stageMode) {
+        console->setStageInputRowReserved(true);
+        console->setStageMode(true);
+    }
     QQuickWindow window;
     QQmlEngine::setObjectOwnership(&window, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(console, QQmlEngine::CppOwnership);

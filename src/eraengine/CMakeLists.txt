@@ -135,9 +135,9 @@ GameProc/global_localization.cpp
 GameProc/ast_analysis.h
 GameProc/program_analysis.h
 GameProc/program_analysis.cpp
-GameProc/program_flow.cpp
-GameProc/execution_ir.cpp
-GameProc/value_ir.cpp
+GameProc/ssa_ir.h
+GameProc/ssa_ir.cpp
+GameProc/ssa_values.cpp
 GameProc/program_values.cpp
 GameProc/parallel_loop_execution.cpp
 GameProc/parallel_loop_execution.h

@@ -23,7 +23,7 @@
 #include <QString>
 #include "ast/logical_line.h"
 #include "structure_issue.h"
-#include "execution_ir.h"
+#include "ssa_ir.h"
 
 // ---------------------------------------------------------------------------
 // ScriptData - 只读区：一个脚本的完整 AST + 跳转标记（扁平，无树）
@@ -71,10 +71,10 @@ struct ScriptData {
     QList<LogicalLine> beforeOptimization;
     // Loading-phase callers can execute an unbound script. Lower on demand in
     // that phase and replace it after binding, validation and AST optimization.
-    mutable std::optional<execution::Flow> executionFlow;
-    const execution::Flow& flow() const {
-        if (!executionFlow) executionFlow = execution::Flow::lower(*this, false);
-        return *executionFlow;
+    mutable std::optional<execution::SsaIr> ssaIr;
+    const execution::SsaIr& ir() const {
+        if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
+        return *ssaIr;
     }
     QString             path;           // 源文件路径（供入口点/诊断显示）
 };

@@ -1122,7 +1122,7 @@ bool EraParseTable::beginIncrementalLoad() {
         for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
             script.lines[original->lineIndex] = std::move(*original);
         script.beforeOptimization.clear();
-        script.executionFlow.reset();
+        script.ssaIr.reset();
     }
     m_phase = LoadPhase::Loading;
     m_declarationsPreRegistered = false;

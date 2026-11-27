@@ -23,7 +23,6 @@
 #include <QSet>
 
 class ParseDiagnostics;
-namespace execution { class ValueFlow; }
 
 namespace astanalysis {
 
@@ -192,33 +191,19 @@ using LoopCandidates = QHash<QString, QList<LoopCandidate>>;
 QList<LoopCandidate> findLoopCandidates(const ScriptData&);
 // The graph is borrowed for the visit. Its row numbers are relative to the
 // given segment start. Uncertain CFGs have no value graph.
-using VisitValueFlow = std::function<void(const LineId&, const execution::ValueFlow&)>;
-void analyzeProgram(const Input&, const LoopCandidates&, Results&, const VisitValueFlow& = {});
+using VisitSsa = std::function<void(const LineId&, const execution::SsaIr::Segment&)>;
+void analyzeProgram(const Input&, const LoopCandidates&, Results&, const VisitSsa& = {});
 void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
 
 namespace detail {
 
-// Scratch CFG for one segment. Successors and reachability are relative to begin.
-struct LineFlow {
-    QList<int> next;
-    int whenTrue = -2;  // -2 = not modeled, -1 = exits the segment
-    int whenFalse = -2;
-    bool reachable = false;
-    bool advancesCounterOnBreak = false;
-};
-struct SegmentFlow {
-    int begin = 0;
-    QList<LineFlow> lines;
-    bool uncertain = false;
-};
-
-void buildFlow(const ScriptData&, SegmentFlow&);
-void traceHtmlStrings(const QString& script, const ScriptData&, const SegmentFlow&, QList<HtmlStringFact>&);
+void traceHtmlStrings(const QString& script, const ScriptData&, const execution::SsaIr::Segment&,
+                      QList<HtmlStringFact>&);
 // Scan each distinct expression root in the line (some representations share pointers).
 void forEachExpression(const LogicalLine&, const std::function<void(const ExpressionNode&)>&);
-void analyzeVariables(const Input&, const QString& script, const ScriptData&, SegmentFlow&,
+void analyzeVariables(const Input&, const QString& script, const ScriptData&, execution::SsaIr::Segment&,
                       std::span<const LoopCandidate>, FunctionFacts*,
-                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&, const VisitValueFlow&);
+                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&, const VisitSsa&);
 
 } // namespace detail
 } // namespace astanalysis

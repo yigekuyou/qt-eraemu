@@ -118,21 +118,21 @@ struct Segment {
 // Trace paths on which the original global value could still be observed.
 // A call can overwrite the same name in another activation, so its outgoing
 // edges reintroduce an uninitialized state even after a dominating write.
-bool initializedBeforeReads(const detail::SegmentFlow& flow, const QHash<int, Use>& uses,
+bool initializedBeforeReads(const execution::SsaIr::Segment& segment, const QHash<int, Use>& uses,
                             const QList<int>& calls) {
     QList<int> pending{0};
     for (int call : calls) {
-        if (!flow.lines.at(call).reachable) continue;
-        pending.append(flow.lines.at(call).next);
+        if (!segment.lines.at(call).reachable) continue;
+        pending.append(segment.lines.at(call).next);
     }
-    QList<bool> visited(flow.lines.size(), false);
+    QList<bool> visited(segment.lines.size(), false);
     while (!pending.isEmpty()) {
         const int pc = pending.takeLast();
         if (visited.at(pc)) continue;
         visited[pc] = true;
         const auto use = uses.value(pc);
         if (use.read) return false;
-        if (!use.write) pending.append(flow.lines.at(pc).next);
+        if (!use.write) pending.append(segment.lines.at(pc).next);
     }
     return true;
 }
@@ -214,16 +214,13 @@ QList<VariableDecl> localizeGlobals(const Input& input, QHash<QString, ScriptDat
                 if (opaque || candidates.isEmpty()) return {};
             }
             if (uses.isEmpty()) continue;
-            detail::SegmentFlow flow;
-            flow.begin = begin;
-            flow.lines.resize(end - begin);
-            detail::buildFlow(data, flow);
+            const auto cfg = data.ir().buildSegment(data, begin, end);
             Segment segment{scriptName, begin, end, {}};
             // Bound worst-case verifier work in large generated functions.
-            const bool withinBudget = qint64(uses.size()) * flow.lines.size() <= 1'000'000;
+            const bool withinBudget = qint64(uses.size()) * cfg.lines.size() <= 1'000'000;
             for (auto it = uses.cbegin(); it != uses.cend(); ++it) {
                 if (!candidates.contains(it.key())) continue;
-                if (flow.uncertain || !withinBudget || !initializedBeforeReads(flow, it.value(), calls)) {
+                if (cfg.uncertain || !withinBudget || !initializedBeforeReads(cfg, it.value(), calls)) {
                     candidates.remove(it.key());
                 } else {
                     segment.names.insert(it.key());

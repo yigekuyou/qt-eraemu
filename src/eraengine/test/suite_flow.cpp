@@ -3462,14 +3462,14 @@ static void testLiteralSelectAfterReload() {
     };
     load(false);
     const auto* sd = h.table.script(script);
-    check(sd && sd->flow().stringCases(sd->flow().exit(1)), "large literal SELECTCASE has a load-time lookup");
+    check(sd && sd->ir().stringCases(sd->ir().exit(1)), "large literal SELECTCASE has a load-time lookup");
     expect(QStringLiteral("字😀"), 10);
     expect(QString(), 10);
     expect(QStringLiteral("a"), 80);
     check(h.table.beginIncrementalLoad(), "reopen literal SELECTCASE script");
     load(true);
     sd = h.table.script(script);
-    check(sd && !sd->flow().stringCases(sd->flow().exit(1)), "replacement with a dynamic CASE uses ordered evaluation");
+    check(sd && !sd->ir().stringCases(sd->ir().exit(1)), "replacement with a dynamic CASE uses ordered evaluation");
     expect(QStringLiteral("字😀"), 20);
 }
 

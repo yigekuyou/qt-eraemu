@@ -104,7 +104,7 @@ ExecutionEngine ..> ScriptRunner : script execution service
 
 note right of ScriptRunner
   一个 slice 按指令 / 时间预算推进，可跨 CALL / RETURN 帧。
-  execution::Flow 提供跳转目标、分支和循环策略，行号与 AST 共用。
+  execution::SsaIr 提供跳转目标、分支和循环策略，行号与 AST 共用。
   AST 保留指令与表达式操作数。循环策略来自 IR 后的分析，见 [[12-load-pipeline.puml]]。
   CALL / CALLFORM 压入帧，RETURN 弹出帧；
   JUMP 改变当前位置但不新建返回帧。

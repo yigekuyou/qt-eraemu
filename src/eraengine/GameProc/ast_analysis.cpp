@@ -250,7 +250,7 @@ void Pipeline::runLoad(EraParseTable& table) const {
         if (!loops.isEmpty()) candidates.insert(script.key(), std::move(loops));
     }
     for (auto& script : table.m_scripts)
-        script.executionFlow = execution::Flow::lower(script, true);
+        script.ssaIr = execution::SsaIr::lower(script, true);
 
     auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
         ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
@@ -278,7 +278,7 @@ void Pipeline::runLoad(EraParseTable& table) const {
         if (loops == facts.loops.cend()) continue;
         for (auto loop = loops->cbegin(); loop != loops->cend(); ++loop) {
             if (loop->stableCounter || loop->maxIterations)
-                script->executionFlow->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
+                script->ssaIr->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
         }
     }
 }

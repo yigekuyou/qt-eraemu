@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "program_analysis.h"
-#include "value_ir.h"
 
 #include <QVarLengthArray>
 
@@ -41,8 +40,8 @@ using Interval = indexbounds::IntInterval;
 using Range = std::optional<Interval>;
 using Op = RunnerInstruction;
 using Access = VariableNode::AccessKind;
-using ValueFlow = execution::ValueFlow;
-using ValueOp = ValueFlow::Op;
+using Segment = execution::SsaIr::Segment;
+using ValueOp = Segment::Op;
 constexpr auto minimum = std::numeric_limits<qint64>::min();
 constexpr auto maximum = std::numeric_limits<qint64>::max();
 const VariableConfig& defaultVariableSizes() {
@@ -354,17 +353,17 @@ bool disjointIterations(const AffineIndex& a, const AffineIndex& b, qint64 step,
 class SegmentValues {
 public:
     SegmentValues(const Input& input, const QString& script, const ScriptData& data,
-                  SegmentFlow& flow, FunctionFacts* function, QHash<const UserFunctionDecl*, bool>& frameSafe,
+                  Segment& segment, FunctionFacts* function, QHash<const UserFunctionDecl*, bool>& frameSafe,
                   ProgramFacts& output)
-        : m_input(input), m_script(script), m_data(data), m_flow(flow), m_output(output),
-          m_function(function), m_frameSafe(frameSafe), m_scope(line(0).scopeKey), m_lines(flow.lines.size()),
+        : m_input(input), m_script(script), m_data(data), m_segment(segment), m_output(output),
+          m_function(function), m_frameSafe(frameSafe), m_scope(line(0).scopeKey), m_lines(segment.lines.size()),
           m_statements(size_t(m_lines)), m_freshFrame(function && function->normalCallFrame) {}
 
-    void run(std::span<const LoopCandidate>, const VisitValueFlow&);
+    void run(std::span<const LoopCandidate>, const VisitSsa&);
 
 private:
-    const LogicalLine& line(int i) const { return m_data.lines.at(m_flow.begin + i); }
-    LineId id(int i) const { return {m_script, m_flow.begin + i}; }
+    const LogicalLine& line(int i) const { return m_data.lines.at(m_segment.begin + i); }
+    LineId id(int i) const { return {m_script, m_segment.begin + i}; }
     int addVariable(const QString&, const VariableDecl*, OperandType);
     int track(const VariableNode&, int);
     int findSlot(const VariableNode&, bool exact = true) const;
@@ -380,12 +379,12 @@ private:
     Range evaluate(const ExpressionNode*, std::span<const Range>) const;
     Range writeValue(int, std::span<const Range>) const;
     void solve(bool recordEdges);
-    ValueFlow::Id lowerValue(const ExpressionNode*, ValueFlow::Row&) const;
-    bool lowerAssignment(int, ValueFlow::Row&) const;
-    ValueFlow::Id storeScalar(const Statement&, ValueFlow::Row&, ValueFlow::Id) const;
-    void lowerRow(int, ValueFlow::Row&) const;
+    Segment::Id lowerValue(const ExpressionNode*, Segment::Row&) const;
+    bool lowerAssignment(int, Segment::Row&) const;
+    Segment::Id storeScalar(const Statement&, Segment::Row&, Segment::Id) const;
+    void lowerRow(int, Segment::Row&) const;
     bool canReportDeadStores() const;
-    void analyzeValueFlow(const VisitValueFlow&, bool reportDeadStores);
+    void analyzeSsa(const VisitSsa&, bool reportDeadStores);
     void publish();
     void recordType(int, OperandType);
     void recordRange(int, Range);
@@ -399,7 +398,7 @@ private:
     const Input& m_input;
     const QString& m_script;
     const ScriptData& m_data;
-    SegmentFlow& m_flow;
+    Segment& m_segment;
     ProgramFacts& m_output;
     FunctionFacts* m_function;
     QHash<const UserFunctionDecl*, bool>& m_frameSafe;
@@ -413,7 +412,7 @@ private:
     std::vector<int> m_slotIds;
     std::vector<Range> m_states;
     std::vector<bool> m_seen;
-    std::vector<QList<int>> m_valueSuccessors;
+    std::vector<QList<int>> m_feasibleSuccessors;
     int m_width = 0;
     bool m_freshFrame = false;
     bool m_frameEscapes = false;
@@ -439,7 +438,7 @@ int SegmentValues::addVariable(const QString& name, const VariableDecl* decl, Op
                 if (VariableTable::baseName(param).toUpper() == name) info.frameLocal = false;
         }
         if ((info.frameLocal || decl->isConst) && decl->type == OperandType::Int
-            && info.facts.defaultValue.isValid() && !m_flow.uncertain) {
+            && info.facts.defaultValue.isValid() && !m_segment.uncertain) {
             const auto value = info.facts.defaultValue.toLongLong();
             info.facts.values = Interval{value, value};
             info.bounded = true;
@@ -696,19 +695,19 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
     // point suffice to reject every edge into a loop's interior from outside.
     std::vector<int> first(size_t(m_lines), m_lines), last(size_t(m_lines), -1);
     for (int i = 0; i < m_lines; ++i) {
-        if (m_flow.uncertain || !m_flow.lines.at(i).reachable) continue;
-        for (const int next : m_flow.lines.at(i).next) {
+        if (m_segment.uncertain || !m_segment.lines.at(i).reachable) continue;
+        for (const int next : m_segment.lines.at(i).next) {
             first[size_t(next)] = std::min(first[size_t(next)], i);
             last[size_t(next)] = std::max(last[size_t(next)], i);
         }
     }
     for (const auto& candidate : candidates) {
-        const int head = candidate.head - m_flow.begin;
+        const int head = candidate.head - m_segment.begin;
         auto& open = m_statements[size_t(head)];
         const auto op = line(head).runnerInstruction;
-        auto& fact = m_loopFacts[m_flow.begin + head];
+        auto& fact = m_loopFacts[m_segment.begin + head];
         fact.head = id(head);
-        const int latch = m_data.flow().exit(candidate.head).secondary - m_flow.begin;
+        const int latch = m_data.ir().exit(candidate.head).secondary - m_segment.begin;
         fact.tail = {m_script, -1};
         const bool isFor = op == Op::FOR;
         if (isFor) {
@@ -726,11 +725,11 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
             continue;
         }
         fact.tail = id(latch);
-        if (m_flow.uncertain) {
+        if (m_segment.uncertain) {
             blockLoop(fact, LoopReason::UncertainControlFlow, fact.head);
             continue;
         }
-        if (!m_flow.lines.at(head).reachable) {
+        if (!m_segment.lines.at(head).reachable) {
             blockLoop(fact, LoopReason::Unreachable, fact.head);
             continue;
         }
@@ -756,7 +755,7 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
         const int back = op == Op::WHILE ? head : head + 1;
         for (int i = head + 1; i <= latch && fact.reason == LoopReason::None; ++i) {
             const auto& st = m_statements[size_t(i)];
-            if (!m_flow.lines.at(i).reachable) continue;
+            if (!m_segment.lines.at(i).reachable) continue;
             if (first[size_t(i)] < head || last[size_t(i)] > latch) {
                 blockLoop(fact, LoopReason::ExternalEntry, id(i));
             } else if (!safeLoopControl(line(i).runnerInstruction)) {
@@ -770,7 +769,7 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
                            && st.target->name().compare(u"COUNT", Qt::CaseInsensitive) == 0)))) {
                 blockLoop(fact, LoopReason::UnstableCounter, id(i));
             } else {
-                for (const int next : m_flow.lines.at(i).next) {
+                for (const int next : m_segment.lines.at(i).next) {
                     if (i == latch && (next == back || next == latch + 1)) continue;
                     if (next <= i || next > latch) {
                         blockLoop(fact, LoopReason::UnsupportedControl, id(i));
@@ -779,7 +778,7 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
                 }
             }
         }
-        for (const int next : m_flow.lines.at(head).next)
+        for (const int next : m_segment.lines.at(head).next)
             if (next != head + 1 && next != latch + 1)
                 blockLoop(fact, LoopReason::UnsupportedControl, fact.head);
         if (fact.reason != LoopReason::None || !countedOp(op)) continue;
@@ -866,8 +865,8 @@ std::optional<AffineIndex> SegmentValues::affineIndex(const ExpressionNode& node
 }
 
 void SegmentValues::analyzeLoopAccesses(LoopFact& fact) const {
-    const int head = fact.head.line - m_flow.begin;
-    const int latch = fact.tail.line - m_flow.begin;
+    const int head = fact.head.line - m_segment.begin;
+    const int latch = fact.tail.line - m_segment.begin;
     const auto op = line(head).runnerInstruction;
     const auto counter = fact.counterStorage;
     constexpr qsizetype pairBudget = 4096;
@@ -922,7 +921,7 @@ void SegmentValues::analyzeLoopAccesses(LoopFact& fact) const {
         // Do not compare it coordinate-wise with a multidimensional access.
         const bool flat = rank > 1 && v.indices().size() < 2;
         const int axes = flat ? 1 : rank;
-        LoopAccessFact site{m_flow.begin + i, v.span(), key, write, flat, {}};
+        LoopAccessFact site{m_segment.begin + i, v.span(), key, write, flat, {}};
         for (int n = 0; n < axes; ++n) {
             const auto idx = v.indices().value(n);
             std::optional<AffineIndex> affine = idx ? affineIndex(*idx, counter, fact.counterRange)
@@ -949,7 +948,7 @@ void SegmentValues::analyzeLoopAccesses(LoopFact& fact) const {
     const int first = op == Op::WHILE ? head : head + 1;
     const int last = op == Op::DO ? latch : latch - 1;
     for (int i = first; i <= last && comparable; ++i) {
-        if (!m_flow.lines.at(i).reachable) continue;
+        if (!m_segment.lines.at(i).reachable) continue;
         const auto& current = line(i);
         if (!current.isInstruction() || current.skipDebugExecution) continue;
         const auto& st = m_statements[size_t(i)];
@@ -1068,11 +1067,11 @@ void SegmentValues::analyzeLoopAccesses(LoopFact& fact) const {
 void SegmentValues::publishLoops() {
     for (auto it = m_loopFacts.begin(); it != m_loopFacts.end(); ++it) {
         auto& fact = it.value();
-        const int head = fact.head.line - m_flow.begin;
+        const int head = fact.head.line - m_segment.begin;
         const auto& open = line(head);
         const auto& statement = m_statements[size_t(head)];
         const auto op = open.runnerInstruction;
-        if (!statement.active || statement.barrier || m_flow.uncertain) continue;
+        if (!statement.active || statement.barrier || m_segment.uncertain) continue;
         if (!m_seen[size_t(head)]) {
             fact.stableCounter = false;
             blockLoop(fact, LoopReason::Unreachable, fact.head);
@@ -1109,7 +1108,7 @@ void SegmentValues::publishLoops() {
             const auto test = evaluate(open.condition.data(), before);
             if (test && test->min == 0 && test->max == 0) fact.maxIterations = 0;
         } else if (op == Op::DO && fact.tail.line >= 0) {
-            const auto test = evaluate(line(fact.tail.line - m_flow.begin).condition.data(), {});
+            const auto test = evaluate(line(fact.tail.line - m_segment.begin).condition.data(), {});
             if (test && test->min == 0 && test->max == 0) fact.maxIterations = 1;
         }
         if (fact.reason == LoopReason::None) analyzeLoopAccesses(fact);
@@ -1153,8 +1152,8 @@ Range SegmentValues::writeValue(int i, std::span<const Range> state) const {
 void SegmentValues::solve(bool recordEdges) {
     m_states.assign(size_t(m_lines * m_width), {});
     m_seen.assign(size_t(m_lines), false);
-    if (recordEdges) m_valueSuccessors.assign(size_t(m_lines), {});
-    if (!m_flow.lines.first().reachable) return;
+    if (recordEdges) m_feasibleSuccessors.assign(size_t(m_lines), {});
+    if (!m_segment.lines.first().reachable) return;
     std::vector<bool> queued(size_t(m_lines), false);
     QList<int> work{0};
     m_seen[0] = queued[0] = true;
@@ -1177,16 +1176,16 @@ void SegmentValues::solve(bool recordEdges) {
         }
         if (st.slot >= 0) after[size_t(st.slot)] = writeValue(i, before);
         const auto* loop = st.loop < 0 ? nullptr : &m_loops[size_t(st.loop)];
-        const auto& flow = m_flow.lines.at(i);
+        const auto& block = m_segment.lines.at(i);
         int chosen = -2;
-        if (!st.barrier && flow.whenTrue != -2 && flow.whenFalse != -2) {
+        if (!st.barrier && block.whenTrue != -2 && block.whenFalse != -2) {
             if (const auto test = evaluate(line(i).condition.data(), before)) {
-                if (test->min == 0 && test->max == 0) chosen = flow.whenFalse;
-                else if (test->min > 0 || test->max < 0) chosen = flow.whenTrue;
+                if (test->min == 0 && test->max == 0) chosen = block.whenFalse;
+                else if (test->min > 0 || test->max < 0) chosen = block.whenTrue;
             }
         }
-        for (const int next : flow.next) {
-            if (chosen != -2 && next != chosen && (next == flow.whenTrue || next == flow.whenFalse))
+        for (const int next : block.next) {
+            if (chosen != -2 && next != chosen && (next == block.whenTrue || next == block.whenFalse))
                 continue;
             if (loop && loop->known) {
                 if (next == loop->head + 1) {
@@ -1203,7 +1202,7 @@ void SegmentValues::solve(bool recordEdges) {
             // Keep every edge selected by the interval solver. Later widening
             // may add edges, but cannot take back an earlier possibility.
             if (recordEdges) {
-                auto& successors = m_valueSuccessors[size_t(i)];
+                auto& successors = m_feasibleSuccessors[size_t(i)];
                 if (!successors.contains(next)) successors.append(next);
             }
             auto incoming = row(next);
@@ -1241,8 +1240,8 @@ bool keyedStorage(const VariableNode& node) {
     }
 }
 
-ValueFlow::Id SegmentValues::lowerValue(const ExpressionNode* node, ValueFlow::Row& row) const {
-    constexpr auto invalid = ValueFlow::invalid;
+Segment::Id SegmentValues::lowerValue(const ExpressionNode* node, Segment::Row& row) const {
+    constexpr auto invalid = Segment::invalid;
     if (!node || node->markupTemplate) return invalid;
     const auto type = node->valueType();
     switch (node->kind()) {
@@ -1258,7 +1257,7 @@ ValueFlow::Id SegmentValues::lowerValue(const ExpressionNode* node, ValueFlow::R
         const int slot = findSlot(v);
         if (slot >= 0) return row.current(slot);
         if (!keyedStorage(v)) return invalid;
-        QVarLengthArray<ValueFlow::Id, 5> inputs{row.current(m_width)};
+        QVarLengthArray<Segment::Id, 5> inputs{row.current(m_width)};
         for (const auto& index : v.indices()) {
             const auto value = lowerValue(index.data(), row);
             if (value == invalid) return invalid;
@@ -1298,8 +1297,8 @@ ValueFlow::Id SegmentValues::lowerValue(const ExpressionNode* node, ValueFlow::R
     return invalid;
 }
 
-bool SegmentValues::lowerAssignment(int i, ValueFlow::Row& row) const {
-    constexpr auto invalid = ValueFlow::invalid;
+bool SegmentValues::lowerAssignment(int i, Segment::Row& row) const {
+    constexpr auto invalid = Segment::invalid;
     const auto& st = m_statements[size_t(i)];
     const auto& current = line(i);
     const auto& assign = current.assignOperator;
@@ -1319,7 +1318,7 @@ bool SegmentValues::lowerAssignment(int i, ValueFlow::Row& row) const {
     if (st.exactTarget) {
         storeScalar(st, row, value);
     } else {
-        QVarLengthArray<ValueFlow::Id, 5> inputs{row.current(m_width), value};
+        QVarLengthArray<Segment::Id, 5> inputs{row.current(m_width), value};
         for (const auto& index : st.target->indices()) {
             const auto subscript = lowerValue(index.data(), row);
             if (subscript == invalid) return false;
@@ -1330,14 +1329,14 @@ bool SegmentValues::lowerAssignment(int i, ValueFlow::Row& row) const {
     return true;
 }
 
-ValueFlow::Id SegmentValues::storeScalar(const Statement& st, ValueFlow::Row& row, ValueFlow::Id value) const {
+Segment::Id SegmentValues::storeScalar(const Statement& st, Segment::Row& row, Segment::Id value) const {
     // Evaluating a discarded RHS can still raise a runtime error.
     row.observe(value);
     const auto store = row.define(ValueOp::Store, st.slot, value);
     if (!m_variables[size_t(st.targetId)].frameLocal) {
         // An externally visible scalar write participates in the same state
         // chain as memory writes and unknown observers.
-        const ValueFlow::Id inputs[]{row.current(m_width), store};
+        const Segment::Id inputs[]{row.current(m_width), store};
         const auto& facts = m_variables[size_t(st.targetId)].facts;
         const auto key = eravar::VariableKey{eravar::internName(facts.scope), eravar::internName(facts.name)};
         row.observe(row.storeMemory(m_width, key, inputs));
@@ -1345,7 +1344,7 @@ ValueFlow::Id SegmentValues::storeScalar(const Statement& st, ValueFlow::Row& ro
     return store;
 }
 
-void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
+void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     const auto& st = m_statements[size_t(i)];
     if (!st.active) return;
     const auto& current = line(i);
@@ -1361,8 +1360,8 @@ void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
     if (!st.barrier) {
         if (!current.assignOperator.isEmpty() && row.attempt([&] { return lowerAssignment(i, row); })) return;
         if (op == Op::FOR && st.exactTarget && st.source && st.source->isInteger()) {
-            ValueFlow::Id start = ValueFlow::invalid;
-            if (row.attempt([&] { return (start = lowerValue(st.source, row)) != ValueFlow::invalid; })) {
+            Segment::Id start = Segment::invalid;
+            if (row.attempt([&] { return (start = lowerValue(st.source, row)) != Segment::invalid; })) {
                 definedCounter = true;
                 const auto counter = storeScalar(st, row, start);
                 // End and step read the state *after* the counter is assigned.
@@ -1372,8 +1371,8 @@ void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
                     const auto end = lowerValue(arg(params, 2), row);
                     const auto step = params.size() == 3 ? row.literal(OperandType::Int, QVariant::fromValue(qint64(1)))
                                                          : lowerValue(arg(params, 3), row);
-                    if (end == ValueFlow::invalid || step == ValueFlow::invalid) return false;
-                    const ValueFlow::Id inputs[]{row.current(m_width), counter, end, step};
+                    if (end == Segment::invalid || step == Segment::invalid) return false;
+                    const Segment::Id inputs[]{row.current(m_width), counter, end, step};
                     row.observe(row.define(ValueOp::Clobber, m_width, row.opaque(inputs)));
                     return true;
                 })) return;
@@ -1382,7 +1381,7 @@ void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
         if ((op == Op::If || op == Op::ElseIf || op == Op::SIF || op == Op::WHILE)
             && row.attempt([&] {
                 const auto predicate = lowerValue(line(i).condition.data(), row);
-                if (predicate == ValueFlow::invalid) return false;
+                if (predicate == Segment::invalid) return false;
                 row.observe(predicate);
                 return true;
             })) return;
@@ -1390,7 +1389,7 @@ void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
     // Calls, implicit writes and expressions with unknown evaluation order
     // consume prior state and produce a new version. Potentially affected
     // scalar cells get separate clobber definitions.
-    QVarLengthArray<ValueFlow::Id, 8> inputs{row.current(m_width)};
+    QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
     quint64 reads = st.reads;
     if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
     for (int slot = 0; slot < m_width; ++slot) {
@@ -1413,8 +1412,8 @@ bool SegmentValues::canReportDeadStores() const {
     });
 }
 
-void SegmentValues::analyzeValueFlow(const VisitValueFlow& visitValues, bool reportDeadStores) {
-    std::vector<ValueFlow::Cell> cells;
+void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
+    std::vector<Segment::Cell> cells;
     cells.reserve(size_t(m_width) + 1);
     for (const int id : m_slotIds) {
         const auto& info = m_variables[size_t(id)];
@@ -1424,14 +1423,14 @@ void SegmentValues::analyzeValueFlow(const VisitValueFlow& visitValues, bool rep
     }
     // The last cell is the shared state for all unpromoted storage and effects.
     cells.push_back({OperandType::Void, {}, {}});
-    const auto graph = ValueFlow::lower(m_valueSuccessors, cells,
-                                        [this](int i, ValueFlow::Row& row) { lowerRow(i, row); });
-    if (visitValues) visitValues(id(0), graph);
+    m_segment.lowerValues(m_feasibleSuccessors, cells,
+                          [this](int i, Segment::Row& row) { lowerRow(i, row); });
+    if (visitSsa) visitSsa(id(0), m_segment);
     if (!reportDeadStores) return;
-    const auto used = graph.usedValues();
+    const auto used = m_segment.usedValues();
     std::vector<bool> dead(size_t(m_lines), false);
-    for (ValueFlow::Id value = 0; value < graph.size(); ++value) {
-        const auto& def = graph.value(value);
+    for (Segment::Id value = 0; value < m_segment.size(); ++value) {
+        const auto& def = m_segment.value(value);
         if (def.op != ValueOp::Store && def.op != ValueOp::Clobber) continue;
         const auto& st = m_statements[size_t(def.row)];
         if (def.cell != st.slot || !st.overwrite || st.barrier || line(def.row).runnerInstruction == Op::FOR)
@@ -1448,10 +1447,10 @@ void SegmentValues::publish() {
     for (int i = 0; i < m_lines; ++i) {
         const auto& st = m_statements[size_t(i)];
         if (!st.active) continue;
-        if (!m_flow.uncertain && !m_seen[size_t(i)]) continue;
-        const auto before = m_flow.uncertain ? std::span<const Range>{} : std::span<const Range>{row(i)};
-        if (st.targetId >= 0) recordRange(st.targetId, m_flow.uncertain ? Range{} : writeValue(i, before));
-        if (m_flow.uncertain) continue;
+        if (!m_segment.uncertain && !m_seen[size_t(i)]) continue;
+        const auto before = m_segment.uncertain ? std::span<const Range>{} : std::span<const Range>{row(i)};
+        if (st.targetId >= 0) recordRange(st.targetId, m_segment.uncertain ? Range{} : writeValue(i, before));
+        if (m_segment.uncertain) continue;
         quint64 reads = st.reads;
         while (reads) {
             const int slot = std::countr_zero(reads);
@@ -1500,13 +1499,13 @@ void SegmentValues::publish() {
     }
     for (auto& info : m_variables) {
         if (info.frameLocal && m_frameEscapes) info.facts.values.reset();
-        info.facts.pureLocal = info.frameLocal && !m_frameEscapes && !m_flow.uncertain;
+        info.facts.pureLocal = info.frameLocal && !m_frameEscapes && !m_segment.uncertain;
         if (info.facts.scope.isEmpty() && info.facts.writtenTypes.isEmpty()) continue;
         m_output.variables.append(std::move(info.facts));
     }
 }
 
-void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitValueFlow& visitValues) {
+void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSsa& visitSsa) {
     if (!m_scope.isEmpty()) {
         for (const auto& decl : m_input.variables.localsOfRef(m_scope))
             addVariable(decl.name.toUpper(), &decl, decl.type);
@@ -1524,7 +1523,7 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
             st.barrier = true;
             return;
         }
-        if (!m_flow.uncertain && zeroCell(*target)) {
+        if (!m_segment.uncertain && zeroCell(*target)) {
             st.slot = track(*target, st.targetId);
             st.exactTarget = st.slot >= 0;
         }
@@ -1532,7 +1531,7 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
     for (int i = 0; i < m_lines; ++i) {
         const auto& current = line(i);
         auto& st = m_statements[size_t(i)];
-        st.active = (m_flow.uncertain || m_flow.lines.at(i).reachable) && current.isInstruction()
+        st.active = (m_segment.uncertain || m_segment.lines.at(i).reachable) && current.isInstruction()
             && !current.isError && current.argument.typeOk && !current.skipDebugExecution;
         if (!st.active) continue;
         if (!current.assignOperator.isEmpty()) {
@@ -1556,7 +1555,7 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
             st.overwrite = st.target && st.slot >= 0 && st.source && zeroCell(*st.target);
             recordType(st.targetId, OperandType::Int);
         } else if (current.runnerInstruction == Op::NEXT) {
-            const int head = current.jumpTo - m_flow.begin;
+            const int head = current.jumpTo - m_segment.begin;
             if (head >= 0 && head < i && line(head).runnerInstruction == Op::FOR) {
                 prepareTarget(st, variable(arg(line(head).argument.params, 0)));
                 if (st.target) noteAccess(*st.target, false);
@@ -1570,10 +1569,10 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
             // Counted BREAK advances the saved counter before taking the exit
             // edge. Without its captured stride/target, forget values and keep
             // stores live instead of propagating the pre-BREAK state.
-            st.barrier = !readOnlyInstruction(current) || m_flow.lines.at(i).advancesCounterOnBreak;
+            st.barrier = !readOnlyInstruction(current) || m_segment.lines.at(i).advancesCounterOnBreak;
             if (m_function) {
                 const auto op = current.runnerInstruction;
-                const int head = current.jumpTo - m_flow.begin;
+                const int head = current.jumpTo - m_segment.begin;
                 const bool repeatLatch = op == Op::REND || (op == Op::LOOP && head >= 0 && head < i
                                                            && line(head).runnerInstruction == Op::REPEAT);
                 if (op == Op::REPEAT || repeatLatch) m_function->globalWrites.insert(QStringLiteral("COUNT"));
@@ -1595,7 +1594,7 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
         if (st.targetId >= 0 && st.slot < 0)
             st.slot = m_variables[size_t(st.targetId)].slot; // forget after an unknown element write
     }
-    for (int i = 0; !m_flow.uncertain && i < int(m_variables.size()); ++i) {
+    for (int i = 0; !m_segment.uncertain && i < int(m_variables.size()); ++i) {
         auto& info = m_variables[size_t(i)];
         if (!info.frameLocal || info.slot >= 0 || m_width == 64
             || qint64(m_lines) * (m_width + 1) > 262144) continue;
@@ -1610,10 +1609,10 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
         scan(i);
     }
     collectLoops(candidates);
-    if (!m_flow.uncertain) {
+    if (!m_segment.uncertain) {
         const bool reportDeadStores = canReportDeadStores();
-        const bool needValueFlow = visitValues || reportDeadStores;
-        solve(needValueFlow);
+        const bool needSsa = visitSsa || reportDeadStores;
+        solve(needSsa);
         // The first solution treats each NEXT's counter as unknown. Its FOR
         // entry states still bound every start/end that we can prove without
         // assuming the loop invariant. The second solution applies that proof.
@@ -1633,24 +1632,24 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitVa
             if (loop.step == -1 && start->max > end->min)
                 loop.body = Interval{end->min + 1, start->max};
         }
-        if (refined) solve(needValueFlow);
-        if (needValueFlow) analyzeValueFlow(visitValues, reportDeadStores);
+        if (refined) solve(needSsa);
+        if (needSsa) analyzeSsa(visitSsa, reportDeadStores);
     }
     publishLoops();
     publish();
-    if (!m_flow.uncertain) {
-        for (int i = 0; i < m_lines; ++i) m_flow.lines[i].reachable = m_seen[size_t(i)];
+    if (!m_segment.uncertain) {
+        for (int i = 0; i < m_lines; ++i) m_segment.lines[i].reachable = m_seen[size_t(i)];
     }
 }
 
 } // namespace
 
 void analyzeVariables(const Input& input, const QString& script, const ScriptData& data,
-                      SegmentFlow& flow, std::span<const LoopCandidate> candidates, FunctionFacts* function,
+                      Segment& segment, std::span<const LoopCandidate> candidates, FunctionFacts* function,
                       QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts& output,
-                      const VisitValueFlow& visitValues) {
-    if (!flow.lines.isEmpty())
-        SegmentValues(input, script, data, flow, function, frameSafe, output).run(candidates, visitValues);
+                      const VisitSsa& visitSsa) {
+    if (!segment.lines.isEmpty())
+        SegmentValues(input, script, data, segment, function, frameSafe, output).run(candidates, visitSsa);
 }
 
 } // namespace astanalysis::detail

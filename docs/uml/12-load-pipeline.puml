@@ -12,7 +12,7 @@ participant "Content::ConstantTable" as Constants
 participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
 participant "astanalysis::Pipeline" as Analysis
-participant "execution::Flow" as IR
+participant "execution::SsaIr" as IR
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
@@ -91,10 +91,11 @@ note right of Analysis
   Record lexically paired loops as candidates at their original line IDs.
 end note
 Analysis -> IR : lower optimized AST (no dependence facts)
-Analysis -> Analysis : analyzeProgram(lowered flow, AST operands, candidates)
+Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
 note right of Analysis
-  Build the segment CFG from lowered edges for detailed loop analysis,
-  data flow and HTML string reverse tracing. Publish owned ProgramFacts.
+  Build each SSA segment CFG from the sparse terminators. Use it for loop
+  analysis and HTML tracing. Lower SSA values over feasible edges when needed
+  for dead-store analysis. Publish owned ProgramFacts.
   See [[10-static-checks.puml]].
 end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)

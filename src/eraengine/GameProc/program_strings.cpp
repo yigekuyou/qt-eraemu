@@ -247,7 +247,7 @@ bool stepBack(const LogicalLine& line, const Demand& demand, Demands& before,
 
 using Predecessors = QList<QList<int>>;
 
-QStringList trace(const ScriptData& data, const detail::SegmentFlow& flow, const Predecessors& incoming,
+QStringList trace(const ScriptData& data, const execution::SsaIr::Segment& segment, const Predecessors& incoming,
                   int print, Demands demands, bool& hasDynamicMarkup, int remaining) {
     QList<TraceState> pending;
     QSet<TraceState> seen;
@@ -272,12 +272,12 @@ QStringList trace(const ScriptData& data, const detail::SegmentFlow& flow, const
             if (candidates.size() > maxCandidates) return {};
             continue;
         }
-        if (flow.uncertain || state.line == 0 || incoming.at(state.line).isEmpty()) return {};
+        if (segment.uncertain || state.line == 0 || incoming.at(state.line).isEmpty()) return {};
         for (const int prev : incoming.at(state.line)) {
             if (remaining == 0) return {};
             --remaining;
             Demands before;
-            if (!stepBack(data.lines.at(flow.begin + prev), state.demand, before, hasDynamicMarkup, remaining)) return {};
+            if (!stepBack(data.lines.at(segment.begin + prev), state.demand, before, hasDynamicMarkup, remaining)) return {};
             for (auto& demand : before)
                 if (!enqueue(prev, std::move(demand))) return {};
         }
@@ -289,12 +289,12 @@ QStringList trace(const ScriptData& data, const detail::SegmentFlow& flow, const
 } // namespace
 
 namespace detail {
-void traceHtmlStrings(const QString& script, const ScriptData& data, const SegmentFlow& flow,
+void traceHtmlStrings(const QString& script, const ScriptData& data, const execution::SsaIr::Segment& segment,
                       QList<HtmlStringFact>& output) {
     Predecessors incoming;
-    for (int i = 0; i < flow.lines.size(); ++i) {
-        const auto& line = data.lines.at(flow.begin + i);
-        if (!flow.lines.at(i).reachable || !line.isInstruction() || line.skipDebugExecution
+    for (int i = 0; i < segment.lines.size(); ++i) {
+        const auto& line = data.lines.at(segment.begin + i);
+        if (!segment.lines.at(i).reachable || !line.isInstruction() || line.skipDebugExecution
             || line.isError || !line.argument.typeOk || line.arguments.isEmpty()
             || !htmlPrint(AstBuilder::htmlPrintInfo(line.instructionToken).mode)) continue;
         // HTML_PRINT evaluates the optional buffer flag before its text.
@@ -306,13 +306,13 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const Segme
         int remaining = maxSteps;
         if (!source || !source->isString() || !readStrings(source.data(), demands, hasDynamicMarkup, remaining)) continue;
         if (incoming.isEmpty()) {
-            incoming.resize(flow.lines.size());
-            for (int from = 0; from < flow.lines.size(); ++from)
-                if (flow.lines.at(from).reachable)
-                    for (int to : flow.lines.at(from).next) incoming[to].append(from);
+            incoming.resize(segment.lines.size());
+            for (int from = 0; from < segment.lines.size(); ++from)
+                if (segment.lines.at(from).reachable)
+                    for (int to : segment.lines.at(from).next) incoming[to].append(from);
         }
-        HtmlStringFact fact{{script, flow.begin + i}, {}};
-        for (auto& text : trace(data, flow, incoming, i, std::move(demands), hasDynamicMarkup, remaining)) {
+        HtmlStringFact fact{{script, segment.begin + i}, {}};
+        for (auto& text : trace(data, segment, incoming, i, std::move(demands), hasDynamicMarkup, remaining)) {
             const auto markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
             QStringList sources;
             for (const auto& part : markup.parts) {

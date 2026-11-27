@@ -19,6 +19,9 @@
 
 #include "ast/ast_builder.h"
 #include "ast/variable_table.h"
+#include "jump_markings.h"
+
+#include <QVarLengthArray>
 
 #include <algorithm>
 #include <deque>
@@ -298,8 +301,66 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 
 } // namespace
 
+QList<LoopCandidate> findLoopCandidates(const ScriptData& script) {
+    QList<LoopCandidate> candidates;
+    for (int pc = 0; pc < script.lines.size(); ++pc) {
+        const auto& line = script.lines.at(pc);
+        if (!line.isInstruction() || !jumpmark::isLoopOpener(line.runnerInstruction)) continue;
+        const int tail = jumpmark::loopEndTarget(&script, pc);
+        const bool paired = tail > pc && tail < script.lines.size()
+            && jumpmark::canCloseLoop(script.lines.at(tail).runnerInstruction, line.runnerInstruction)
+            && script.lines.at(tail).jumpTo == pc;
+        candidates.append({pc, paired});
+    }
+    return candidates;
+}
+
+namespace detail {
+
+void forEachExpression(const LogicalLine& line,
+                       const std::function<void(const ExpressionNode&)>& visitor) {
+    // The same root can appear in the runner's operands, typed argument and template.
+    // A small flat set avoids allocating a hash table for ordinary statements.
+    QVarLengthArray<const ExpressionNode*, 8> seen;
+    const auto visit = [&](const QSharedPointer<ExpressionNode>& expr) {
+        if (!expr || std::find(seen.cbegin(), seen.cend(), expr.data()) != seen.cend()) return;
+        seen.append(expr.data());
+        visitor(*expr);
+    };
+    const auto operands = [&](const QList<Operand>& ops) {
+        for (const auto& op : ops) visit(op.ast);
+    };
+    operands(line.arguments);
+    visit(line.condition);
+    for (const auto& expr : line.assignmentAsts) visit(expr);
+    operands(line.argument.operands);
+    operands(line.argument.params);
+    for (const auto& expr : line.argument.exprs) visit(expr);
+    operands(line.argument.cases);
+    for (const auto& clause : line.caseCache) {
+        visit(clause.astA);
+        visit(clause.astB);
+    }
+    for (const auto& expr : line.columnDefaults()) visit(expr);
+    if (line.printTemplate) {
+        for (const auto& part : line.printTemplate->rawParts) {
+            visit(part.expression);
+            visit(part.width);
+        }
+        for (const auto& part : line.printTemplate->parts) {
+            visit(part.expression);
+            auto keys = part.attributes.keys();
+            std::sort(keys.begin(), keys.end());
+            for (const auto& key : keys) visit(part.attributes.value(key));
+            for (const auto& expr : part.tagHoles) visit(expr);
+        }
+    }
+}
+
+} // namespace detail
+
 void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results,
-                    const VisitValueFlow& visitValues) {
+                    const VisitSsa& visitSsa) {
     ProgramFacts facts;
     const auto directEntry = input.directEntry.toUpper();
     QHash<QString, Names> names;
@@ -337,38 +398,36 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
         std::span<const LoopCandidate> loops;
         if (const auto it = candidates.constFind(script); it != candidates.cend())
             loops = {it->constData(), size_t(it->size())};
+        const auto& ir = data.ir();
         const int lines = int(data.lines.size());
         for (int begin = 0, end; begin < lines; begin = end) {
             for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
-            detail::SegmentFlow flow;
-            flow.begin = begin;
-            flow.lines.resize(end - begin);
-            detail::buildFlow(data, flow);
-            detail::traceHtmlStrings(script, data, flow, facts.htmlStrings);
+            auto segment = ir.buildSegment(data, begin, end);
+            detail::traceHtmlStrings(script, data, segment, facts.htmlStrings);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &facts.functions[functionIndex++] : nullptr;
             size_t count = 0;
             while (count < loops.size() && loops[count].head < end) ++count;
-            detail::analyzeVariables(input, script, data, flow, loops.first(count), fn, frameSafe, facts, visitValues);
+            detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, facts, visitSsa);
             loops = loops.subspan(count);
             QHash<int, Op> listOps;
             for (int i = begin; i < end; ++i) {
                 const auto op = data.lines.at(i).runnerInstruction;
                 if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
-                for (const auto& member : data.flow().arms(data.flow().exit(i)))
+                for (const auto& member : ir.arms(ir.exit(i)))
                     listOps.insert(member.source, op);
             }
             for (int i = begin; i < end; ++i) {
                 const auto& line = data.lines.at(i);
                 if (line.kind != LineKind::Instruction) continue;
-                const auto& node = flow.lines.at(i - begin);
+                const auto& node = segment.lines.at(i - begin);
                 if (fn) {
                     ++fn->instructionCount;
                     if (node.reachable) {
                         ++fn->reachableInstructions;
                         fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
                     }
-                    if (!line.skipDebugExecution && (node.reachable || flow.uncertain)) scanCalls(line, listOps.value(i), names, *fn);
+                    if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) scanCalls(line, listOps.value(i), names, *fn);
                 }
                 switch (line.runnerInstruction) {
                 case Op::Else: case Op::ElseIf: case Op::EndIf:
@@ -376,7 +435,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                 case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
                     break; // Structural markers are not reported as dead statements.
                 default:
-                    if (fn && !flow.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
+                    if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
                         facts.unreachable.append({script, i});
                 }
             }

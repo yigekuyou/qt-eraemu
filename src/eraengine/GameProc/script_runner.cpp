@@ -992,14 +992,14 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 指令名在装载期已经分类；执行期只消费 enum，避免重复字符串比较。
     switch (line.runnerInstruction) {
     case RunnerInstruction::If: {
-        const auto& flow = sd->flow();
-        const auto& exit = flow.exit(pc);
+        const auto& ir = sd->ir();
+        const auto& exit = ir.exit(pc);
         bool condition = false;
         if (evalCondition(line, condition, exit.test) && condition) {
             advance();
             return ExecState::Continue;
         }
-        for (const auto& arm : flow.arms(exit)) {
+        for (const auto& arm : ir.arms(exit)) {
             bool matched = false;
             if (evalCondition(sd->lines.at(arm.source), matched) && matched) {
                 gotoLine(arm.target);
@@ -1011,7 +1011,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::ElseIf:
     case RunnerInstruction::Else:
-        gotoLine(sd->flow().exit(pc).target);
+        gotoLine(sd->ir().exit(pc).target);
         return ExecState::Continue;
     case RunnerInstruction::EndIf:
         advance();
@@ -1028,15 +1028,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const bool stringValue = isStringValue(value);
         const QString text = stringValue ? stringText(value) : QString();
         const qint64 number = stringValue ? 0 : value.toLongLong();
-        const auto& flow = sd->flow();
-        const auto& exit = flow.exit(pc);
+        const auto& ir = sd->ir();
+        const auto& exit = ir.exit(pc);
         if (stringValue && bound) {
-            if (const auto* lookup = flow.stringCases(exit)) {
+            if (const auto* lookup = ir.stringCases(exit)) {
                 gotoLine(lookup->value(text, exit.target));
                 return ExecState::Continue;
             }
         }
-        for (const auto& arm : flow.arms(exit)) {
+        for (const auto& arm : ir.arms(exit)) {
             if (caseMatches(sd->lines.at(arm.source), stringValue, text, number)) {
                 gotoLine(arm.target);
                 return ExecState::Continue;
@@ -1047,13 +1047,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::Case:
     case RunnerInstruction::CaseElse:
-        gotoLine(sd->flow().exit(pc).target);
+        gotoLine(sd->ir().exit(pc).target);
         return ExecState::Continue;
     case RunnerInstruction::EndSelect:
         advance();
         return ExecState::Continue;
     case RunnerInstruction::Catch: {
-        const int target = sd->flow().exit(pc).target;
+        const int target = sd->ir().exit(pc).target;
         if (target >= 0) gotoLine(target); else advance();
         return ExecState::Continue;
     }
@@ -1106,7 +1106,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const QString fn = line.ownerFunction;
         // RESTART 回到**本段**的 @ 行：段起点是装载期写入的事实，同名 @F 的
         // 第二段不会被误跳回第一段。
-        int entry = sd->flow().exit(pc).target;
+        int entry = sd->ir().exit(pc).target;
         if (entry < 0 && !fn.isEmpty()) {
             const int labelLine = m_table->getLabelPosition(script, fn);
             if (labelLine >= 0) entry = labelLine + 1;
@@ -1123,7 +1123,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
 
     case RunnerInstruction::SIF: {
-        const auto& exit = sd->flow().exit(pc);
+        const auto& exit = sd->ir().exit(pc);
         bool cond = false;
         evalCondition(line, cond, exit.test);
         if (cond) advance();
@@ -1136,7 +1136,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         qint64 count = 0;
         writeLoopCounter(QStringLiteral("COUNT"), 0);
         if (!evalInt(line.condition, line.raw, count)) return ExecState::Error;
-        const auto& exit = sd->flow().exit(pc);
+        const auto& exit = sd->ir().exit(pc);
         if (count <= 0) {
             gotoLine(exit.target);
             return ExecState::Continue;
@@ -1149,7 +1149,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.end = count;
         f.startLine = pc;
         f.endLine = exit.secondary;
-        applyLoopPolicy(f, sd->flow().loopPolicy(exit));
+        applyLoopPolicy(f, sd->ir().loopPolicy(exit));
         if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
@@ -1161,9 +1161,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.depth = m_table->depth();
         f.script = script;
         f.startLine = pc;
-        const auto& exit = sd->flow().exit(pc);
+        const auto& exit = sd->ir().exit(pc);
         f.endLine = exit.secondary;
-        applyLoopPolicy(f, sd->flow().loopPolicy(exit));
+        applyLoopPolicy(f, sd->ir().loopPolicy(exit));
         if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
@@ -1203,7 +1203,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         return ExecState::Continue;
     }
     case RunnerInstruction::WHILE: {
-        const auto& exit = sd->flow().exit(pc);
+        const auto& exit = sd->ir().exit(pc);
         LoopFrame* existing = topLoop(LoopFrame::Kind::While);
         if (existing && existing->startLine == pc) {
             // 由 WEND 回跳而来：重新判断，不重复压栈
@@ -1229,7 +1229,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f.script = script;
             f.startLine = pc;
             f.endLine = exit.secondary;
-            applyLoopPolicy(f, sd->flow().loopPolicy(exit));
+            applyLoopPolicy(f, sd->ir().loopPolicy(exit));
             if (!enterLoopBody(f)) return ExecState::Error;
             m_loops.append(f);
             advance();
@@ -1258,7 +1258,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                 if (a.raw != QLatin1String(",")) ops.append(&a);
             }
         }
-        const auto& exit = sd->flow().exit(pc);
+        const auto& exit = sd->ir().exit(pc);
         if (ops.size() >= 3) {
             LoopFrame f;
             f.kind = LoopFrame::Kind::For;
@@ -1277,7 +1277,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             if (!enters) {
                 gotoLine(exit.target);
             } else {
-                applyLoopPolicy(f, sd->flow().loopPolicy(exit));
+                applyLoopPolicy(f, sd->ir().loopPolicy(exit));
                 if (!enterLoopBody(f)) return ExecState::Error;
                 m_loops.append(f);
                 advance();
@@ -2271,7 +2271,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // `STRDATA <字符串变量>` 的变量里。之前没有这个分支，整段被逐行当普通
     // 指令执行，于是 `DATA`/`ENDDATA` 报 [未完成]（02_PRINT 的回归）。
     case RunnerInstruction::StrData: {
-        const int next = sd->flow().exit(pc).target;
+        const int next = sd->ir().exit(pc).target;
         if (sd && !line.printDataGroups().isEmpty() && !line.arguments.isEmpty() && m_engine) {
             const int count = line.printDataGroups().size();
             const int choice = static_cast<int>(getEvaluator().random().nextInt(count));
@@ -2289,7 +2289,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
 
     // ---- PRINTDATA 系（C# PRINT_DATA_Instruction）----
     case RunnerInstruction::PrintData: {
-        const int next = sd->flow().exit(pc).target;
+        const int next = sd->ir().exit(pc).target;
         if (sd && !line.printDataGroups().isEmpty()) {
             const int count = line.printDataGroups().size();
             const int choice = static_cast<int>(getEvaluator().random().nextInt(count));
@@ -2572,7 +2572,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         const QString sc = m_table->currentScript();
         const auto* sd = m_table->currentScriptData();
         const int pc = m_table->currentLine();
-        const int handler = sd ? sd->flow().exit(pc).missingTarget : -1;
+        const int handler = sd ? sd->ir().exit(pc).missingTarget : -1;
         const LogicalLine* current = sd && pc >= 0 && pc < sd->lines.size() ? &sd->lines.at(pc) : nullptr;
         const QString source = current
             ? current->position.toString()
@@ -2780,11 +2780,11 @@ ExecState ScriptRunner::doTryListLine(const LogicalLine& line, const ScriptData&
     const bool isJumpList = key == InstructionKeyword::Jump;
 
     const QString script = m_table->currentScript();
-    const auto& flow = scriptData.flow();
-    const auto& exit = flow.exit(m_table->currentLine());
+    const auto& ir = scriptData.ir();
+    const auto& exit = ir.exit(m_table->currentLine());
     const int afterEnd = exit.target;
 
-    for (const auto& arm : flow.arms(exit)) {
+    for (const auto& arm : ir.arms(exit)) {
         const auto* entry = &scriptData.lines.at(arm.source);
         if (entry->arguments.isEmpty()) continue;
         QString target = entry->arguments.first().raw;
@@ -2821,7 +2821,7 @@ ExecState ScriptRunner::doGotoLine(const LogicalLine& line, const ScriptData* sc
                                   bool isForm, bool isTry) {
     const QString script = m_table->currentScript();
     QString label;
-    const auto& exit = scriptData->flow().exit(m_table->currentLine());
+    const auto& exit = scriptData->ir().exit(m_table->currentLine());
     int target = exit.secondary;
     if (isForm || !m_table->isBoundOrLater() || target == LogicalLine::kUnboundGoto
         || (m_table->depth() > 0 && m_table->currentFunctionSegment() != line.segmentStart)) {

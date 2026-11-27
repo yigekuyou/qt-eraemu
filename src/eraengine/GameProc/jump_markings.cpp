@@ -113,7 +113,7 @@ struct Open {
 //   * 静态检查只在栈顶命中时弹出，运行期按族顶消费。
 // ---------------------------------------------------------------------------
 void buildJumpMarkings(ScriptData& data) {
-    data.executionFlow.reset();
+    data.ssaIr.reset();
     data.loopEndLines.clear();
     data.ifBranches.clear();
     data.catchLines.clear();

@@ -15,55 +15,148 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "program_analysis.h"
+#include "ssa_ir.h"
 
 #include "jump_markings.h"
 #include "position_state.h"
+#include "script_data.h"
 
-#include <QVarLengthArray>
 #include <algorithm>
 #include <limits>
+#include <utility>
 
-namespace astanalysis {
+namespace execution {
 namespace {
-
 using Op = RunnerInstruction;
 
-bool opensLoop(Op op) {
-    return op == Op::REPEAT || op == Op::FOR || op == Op::WHILE || op == Op::DO;
+Test specializeTest(const LogicalLine& line, bool specialize) {
+    const auto* expr = line.condition.data();
+    if (!specialize || !line.conditionValidated || !expr || expr->markupTemplate
+        || expr->kind() != NodeKind::Literal || line.isError || !line.argument.typeOk)
+        return Test::Evaluate;
+    const auto& value = static_cast<const LiteralNode&>(*expr);
+    if (!value.isInteger()) return Test::Evaluate;
+    return value.intValue() == 0 ? Test::Never : Test::Always;
 }
-
-bool closesLoop(Op op) {
-    return op == Op::REND || op == Op::NEXT || op == Op::WEND || op == Op::LOOP;
-}
-
-bool canClose(Op closer, Op opener) {
-    switch (closer) {
-    case Op::REND: return opener == Op::REPEAT;
-    case Op::NEXT: return opener == Op::FOR;
-    case Op::WEND: return opener == Op::WHILE;
-    case Op::LOOP: return opener == Op::DO || opener == Op::REPEAT;
-    default: return false;
-    }
-}
-
 } // namespace
 
-QList<LoopCandidate> findLoopCandidates(const ScriptData& script) {
-    QList<LoopCandidate> candidates;
-    for (int pc = 0; pc < script.lines.size(); ++pc) {
+SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
+    SsaIr ir;
+    const int end = script.lines.size();
+    for (int pc = 0; pc < end; ++pc) {
         const auto& line = script.lines.at(pc);
-        if (!line.isInstruction() || !opensLoop(line.runnerInstruction)) continue;
-        const int tail = jumpmark::loopEndTarget(&script, pc);
-        const bool paired = tail > pc && tail < script.lines.size()
-            && canClose(script.lines.at(tail).runnerInstruction, line.runnerInstruction)
-            && script.lines.at(tail).jumpTo == pc;
-        candidates.append({pc, paired});
+        if (!line.isInstruction()) continue;
+        Exit exit;
+        const auto op = line.runnerInstruction;
+        if (line.instructionToken.prefix == InstructionPrefix::TryCatch) {
+            const int handler = jumpmark::catchTarget(&script, pc);
+            if (handler >= 0) exit.missingTarget = handler + 1;
+        }
+        const auto addArm = [&](int source, int target) {
+            ir.m_arms.append(Arm{source, target});
+            ++exit.armsCount;
+        };
+        exit.armsBegin = ir.m_arms.size();
+        switch (op) {
+        case Op::If:
+        case Op::SelectCase: {
+            exit.target = line.jumpTo;
+            if (op == Op::If) exit.test = specializeTest(line, specialize);
+            if (exit.test == Test::Always) break;
+            const auto branches = jumpmark::ifBranches(&script, pc);
+            for (int arm : branches) {
+                const auto& predicate = script.lines.at(arm);
+                const auto test = predicate.runnerInstruction == Op::Else
+                        || predicate.runnerInstruction == Op::CaseElse
+                    ? Test::Always
+                    : op == Op::If ? specializeTest(predicate, specialize) : Test::Evaluate;
+                // Preserve the order of all runtime predicates. A constant true
+                // arm becomes the default edge and makes later arms unreachable.
+                if (test == Test::Always) {
+                    exit.target = arm + 1;
+                    break;
+                }
+                if (test == Test::Evaluate) addArm(arm, arm + 1);
+            }
+            if (specialize && op == Op::SelectCase && branches.size() >= 8 && line.jumpTo >= 0) {
+                // Only index literal equalities. Preserve first-match behavior
+                // for duplicates and keep ordered predicates for numeric selectors.
+                QHash<QString, int> targets;
+                bool allLiteral = true;
+                for (const auto& arm : ir.arms(exit)) {
+                    const auto& predicate = script.lines.at(arm.source);
+                    if (!predicate.caseCacheReady) {
+                        allLiteral = false;
+                        break;
+                    }
+                    for (const auto& clause : predicate.caseCache) {
+                        if (!clause.isSimpleStr) {
+                            allLiteral = false;
+                            break;
+                        }
+                        if (!targets.contains(clause.strLiteral))
+                            targets.insert(clause.strLiteral, arm.target);
+                    }
+                    if (!allLiteral) break;
+                }
+                if (allLiteral) {
+                    exit.detail = ir.m_stringCases.size();
+                    ir.m_stringCases.append(std::move(targets));
+                }
+            }
+            break;
+        }
+        case Op::SIF:
+            exit.test = specializeTest(line, specialize);
+            [[fallthrough]];
+        case Op::ElseIf: case Op::Else: case Op::Case: case Op::CaseElse:
+            exit.target = line.jumpTo;
+            break;
+        case Op::Catch: {
+            const int close = jumpmark::endCatchTarget(&script, pc);
+            if (close >= 0) exit.target = close + 1;
+            break;
+        }
+        case Op::WHILE:
+            exit.test = specializeTest(line, specialize);
+            [[fallthrough]];
+        case Op::FOR: case Op::REPEAT: case Op::DO:
+            exit.secondary = jumpmark::loopEndTarget(&script, pc);
+            exit.target = exit.secondary >= 0 ? exit.secondary + 1 : pc + 1;
+            break;
+        case Op::GOTO: case Op::GOTOFORM: case Op::TRYGOTO: case Op::TRYGOTOFORM:
+        case Op::TRYCGOTO: case Op::TRYCGOTOFORM:
+            exit.secondary = specialize ? line.staticGotoLine : LogicalLine::kUnboundGoto;
+            break;
+        case Op::TRYCALLLIST: case Op::TRYJUMPLIST: case Op::TRYGOTOLIST: case Op::GOTOLIST: {
+            const int close = jumpmark::endFuncTarget(&script, pc);
+            exit.target = close >= 0 ? close + 1 : pc + 1;
+            for (int entry : jumpmark::funcEntryLines(&script, pc)) addArm(entry, -1);
+            break;
+        }
+        case Op::PrintData: case Op::StrData:
+            exit.target = line.printDataEndLine() >= 0 ? line.printDataEndLine() + 1 : pc + 1;
+            break;
+        case Op::RESTART:
+            if (line.segmentStart >= 0) exit.target = line.segmentStart + 1;
+            break;
+        default:
+            if (exit.missingTarget < 0) continue;
+            break;
+        }
+        if (ir.m_exitByLine.isEmpty()) ir.m_exitByLine.fill(-1, end);
+        ir.m_exitByLine[pc] = static_cast<int>(ir.m_exits.size());
+        ir.m_exits.append(exit);
     }
-    return candidates;
+    return ir;
+}
+void SsaIr::setLoopPolicy(int pc, LoopPolicy policy) {
+    auto& exit = m_exits[m_exitByLine.at(pc)];
+    Q_ASSERT(exit.detail < 0);
+    exit.detail = m_loopPolicies.size();
+    m_loopPolicies.append(policy);
 }
 
-namespace detail {
 namespace {
 
 bool branchMarker(Op op) {
@@ -180,12 +273,12 @@ std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& 
     return unknown ? std::nullopt : std::optional<bool>(false);
 }
 
-class FlowBuilder {
+class SegmentBuilder {
 public:
-    FlowBuilder(const ScriptData& script, SegmentFlow& flow)
-        : script(script), ir(script.flow()), flow(flow), begin(flow.begin), end(begin + int(flow.lines.size())),
-          loopAt(flow.lines.size(), -1), ordinaryEntry(flow.lines.size()),
-          inlineMember(flow.lines.size(), false) {}
+    SegmentBuilder(const ScriptData& script, const SsaIr& ir, SsaIr::Segment& segment)
+        : script(script), ir(ir), segment(segment), begin(segment.begin), end(begin + int(segment.lines.size())),
+          loopAt(segment.lines.size(), -1), ordinaryEntry(segment.lines.size()),
+          inlineMember(segment.lines.size(), false) {}
 
     void build() {
         indexLines();
@@ -193,17 +286,17 @@ public:
         // Non-loop edges can bypass frame pushes or pops. Establish that
         // uncertainty before using lexical pairs for loop-control edges.
         for (int pc : loopControls) addLoopControl(pc);
-        for (auto& node : flow.lines) {
+        for (auto& node : segment.lines) {
             std::sort(node.next.begin(), node.next.end());
             node.next.erase(std::unique(node.next.begin(), node.next.end()), node.next.end());
         }
         QList<int> work{0};
-        flow.lines[0].reachable = true;
+        segment.lines[0].reachable = true;
         while (!work.isEmpty()) {
             const int pc = work.takeLast();
-            for (int next : std::as_const(flow.lines).at(pc).next) {
-                if (!flow.lines.at(next).reachable) {
-                    flow.lines[next].reachable = true;
+            for (int next : std::as_const(segment.lines).at(pc).next) {
+                if (!segment.lines.at(next).reachable) {
+                    segment.lines[next].reachable = true;
                     work.append(next);
                 }
             }
@@ -230,16 +323,16 @@ private:
                     labelTargets.append(pc);
                 }
             }
-            if (opensLoop(op)) {
+            if (jumpmark::isLoopOpener(op)) {
                 loopOpeners.append(pc);
                 const int close = loopEnd(pc);
                 if (close <= pc || !contains(close) || line(close).jumpTo != pc
-                    || !canClose(line(close).runnerInstruction, op)) {
+                    || !jumpmark::canCloseLoop(line(close).runnerInstruction, op)) {
                     flagLoopUncertainty();
                 } else {
                     stack.append(pc);
                 }
-            } else if (closesLoop(op)) {
+            } else if (jumpmark::isLoopCloser(op)) {
                 if (!stack.isEmpty() && loopEnd(stack.last()) == pc) stack.removeLast();
                 else flagLoopUncertainty();
             } else if ((op == Op::BREAK || op == Op::CONTINUE) && stack.isEmpty()) {
@@ -274,7 +367,7 @@ private:
 
     void flagLoopUncertainty() {
         nonlexicalLoops = true;
-        flow.uncertain = true;
+        segment.uncertain = true;
     }
 
     int edge(int source, int target, int expectedLoop, bool evaluateMember = false) {
@@ -286,7 +379,7 @@ private:
         if (!evaluateMember && contains(target)) target = ordinaryEntry.at(target - begin);
         if (context(target) != expectedLoop) flagLoopUncertainty();
         if (!contains(target)) return -1;
-        flow.lines[source - begin].next.append(target - begin);
+        segment.lines[source - begin].next.append(target - begin);
         return target - begin;
     }
 
@@ -304,7 +397,7 @@ private:
         int probe = pc;
         if (isIf) {
             const auto cond = conditionTest(pc);
-            if (cond.value_or(true)) flow.lines[pc - begin].whenTrue = next(pc);
+            if (cond.value_or(true)) segment.lines[pc - begin].whenTrue = next(pc);
             if (cond.value_or(false)) return;
         }
         for (const auto& branch : ir.arms(exit)) {
@@ -321,17 +414,17 @@ private:
                 continue;
             }
             const int evaluated = evaluate(probe, marker);
-            if (isIf) flow.lines[probe - begin].whenFalse = evaluated;
+            if (isIf) segment.lines[probe - begin].whenFalse = evaluated;
             const auto match = isIf ? conditionTest(marker) : literalCase(selector, arm);
             if (match.value_or(true)) {
                 const int matched = next(marker, branch.target);
-                if (op == Op::ElseIf) flow.lines[marker - begin].whenTrue = matched;
+                if (op == Op::ElseIf) segment.lines[marker - begin].whenTrue = matched;
             }
             if (match.value_or(false)) return;
             probe = marker;
         }
         const int noMatch = next(probe, exit.target);
-        if (isIf) flow.lines[probe - begin].whenFalse = noMatch;
+        if (isIf) segment.lines[probe - begin].whenFalse = noMatch;
     }
 
     // Returns whether the target can be missing. A dynamic GOTO can target any first
@@ -361,9 +454,9 @@ private:
 
     std::optional<bool> conditionTest(int pc) const {
         switch (ir.exit(pc).test) {
-        case execution::Test::Always: return true;
-        case execution::Test::Never: return false;
-        case execution::Test::Evaluate: return std::nullopt;
+        case Test::Always: return true;
+        case Test::Never: return false;
+        case Test::Evaluate: return std::nullopt;
         }
         return std::nullopt;
     }
@@ -467,8 +560,8 @@ private:
         }
         case Op::SIF: {
             const auto cond = conditionTest(pc);
-            if (cond.value_or(true)) flow.lines[pc - begin].whenTrue = next(pc);
-            if (!cond.value_or(false)) flow.lines[pc - begin].whenFalse = next(pc, ir.exit(pc).target);
+            if (cond.value_or(true)) segment.lines[pc - begin].whenTrue = next(pc);
+            if (!cond.value_or(false)) segment.lines[pc - begin].whenFalse = next(pc, ir.exit(pc).target);
             return;
         }
         case Op::If: case Op::SelectCase:
@@ -528,11 +621,11 @@ private:
             const int close = loopEnd(opener);
             if (op == Op::BREAK) {
                 if (kind == Op::FOR || kind == Op::REPEAT)
-                    flow.lines[pc - begin].advancesCounterOnBreak = true;
+                    segment.lines[pc - begin].advancesCounterOnBreak = true;
                 edge(pc, close < 0 ? pc + 1 : close + 1, context(opener));
             } else if (op == Op::CONTINUE) {
                 edge(pc, close < 0 ? opener + 1 : close, opener);
-            } else if (canClose(op, kind)) {
+            } else if (jumpmark::canCloseLoop(op, kind)) {
                 if (op == Op::WEND) {
                     edge(pc, opener, context(opener));
                     return;
@@ -550,13 +643,13 @@ private:
             return;
         }
         const int opener = context(pc);
-        if (opener >= 0 && (transfer || canClose(op, line(opener).runnerInstruction))) from(opener);
+        if (opener >= 0 && (transfer || jumpmark::canCloseLoop(op, line(opener).runnerInstruction))) from(opener);
         else next(pc);
     }
 
     const ScriptData& script;
-    const execution::Flow& ir;
-    SegmentFlow& flow;
+    const SsaIr& ir;
+    SsaIr::Segment& segment;
     const int begin;
     const int end;
     QList<int> loopAt;
@@ -571,57 +664,13 @@ private:
 
 } // namespace
 
-void buildFlow(const ScriptData& script, SegmentFlow& flow) {
-    flow.uncertain = false;
-    for (auto& node : flow.lines) node = {};
-    if (flow.lines.isEmpty()) return;
-    if (flow.begin < 0 || flow.begin > script.lines.size()
-        || flow.lines.size() > script.lines.size() - flow.begin) {
-        flow.uncertain = true;
-        return;
-    }
-    FlowBuilder(script, flow).build();
+SsaIr::Segment SsaIr::buildSegment(const ScriptData& script, int begin, int end) const {
+    Q_ASSERT(begin >= 0 && begin <= end && end <= script.lines.size());
+    Segment segment;
+    segment.begin = begin;
+    segment.lines.resize(end - begin);
+    if (!segment.lines.isEmpty()) SegmentBuilder(script, *this, segment).build();
+    return segment;
 }
 
-void forEachExpression(const LogicalLine& line,
-                       const std::function<void(const ExpressionNode&)>& visitor) {
-    // The same root can appear in the runner's operands, typed argument and template.
-    // A small flat set avoids allocating a hash table for ordinary statements.
-    QVarLengthArray<const ExpressionNode*, 8> seen;
-    const auto visit = [&](const QSharedPointer<ExpressionNode>& expr) {
-        if (!expr || std::find(seen.cbegin(), seen.cend(), expr.data()) != seen.cend()) return;
-        seen.append(expr.data());
-        visitor(*expr);
-    };
-    const auto operands = [&](const QList<Operand>& ops) {
-        for (const auto& op : ops) visit(op.ast);
-    };
-    operands(line.arguments);
-    visit(line.condition);
-    for (const auto& expr : line.assignmentAsts) visit(expr);
-    operands(line.argument.operands);
-    operands(line.argument.params);
-    for (const auto& expr : line.argument.exprs) visit(expr);
-    operands(line.argument.cases);
-    for (const auto& clause : line.caseCache) {
-        visit(clause.astA);
-        visit(clause.astB);
-    }
-    for (const auto& expr : line.columnDefaults()) visit(expr);
-    if (line.printTemplate) {
-        for (const auto& part : line.printTemplate->rawParts) {
-            visit(part.expression);
-            visit(part.width);
-        }
-        for (const auto& part : line.printTemplate->parts) {
-            visit(part.expression);
-            auto keys = part.attributes.keys();
-            std::sort(keys.begin(), keys.end());
-            for (const auto& key : keys) visit(part.attributes.value(key));
-            for (const auto& expr : part.tagHoles) visit(expr);
-        }
-    }
-}
-
-} // namespace detail
-} // namespace astanalysis
+} // namespace execution

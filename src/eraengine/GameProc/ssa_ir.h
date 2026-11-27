@@ -1,0 +1,196 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef ERAENGINE_GAMEPROC_SSA_IR_H
+#define ERAENGINE_GAMEPROC_SSA_IR_H
+
+#include "ast/expression_lexer.h"
+#include "ast/name_interner.h"
+#include "ast/operand_type.h"
+
+#include <QHash>
+#include <QList>
+#include <QVariant>
+#include <functional>
+#include <initializer_list>
+#include <optional>
+#include <span>
+
+struct ScriptData;
+
+namespace execution {
+
+enum class Test : quint8 { Evaluate, Never, Always };
+
+struct Arm {
+    int source;  // AST row containing the predicate or FUNC payload
+    int target;  // body entry on a match (unused by FUNC)
+};
+
+// The AST opcode selects the terminator's operation. Target means:
+//   IF/SIF/SELECT      miss (true SIF/IF falls through)
+//   ELSE/CASE/CATCH    skip body; -1 for CATCH with no closing marker
+//   loop opener      exit; secondary = latch for the live loop frame
+//   TRY*LIST / DATA   continuation after the complete region
+//   RESTART           entry after the current segment's label
+// For GOTO, secondary is the statically bound label, or the AST's unbound
+// sentinel. Dynamic destinations and loop latches use the live runtime state.
+struct Exit {
+    int target = -1;
+    int secondary = -1;
+    int missingTarget = -1; // entry to the catch body, if any
+    int armsBegin = 0;
+    int armsCount = 0;
+    int detail = -1; // index into the opcode-specific cold payload
+    Test test = Test::Evaluate;
+};
+
+struct LoopPolicy {
+    std::optional<quint64> maxIterations;
+    bool stableCounter;
+};
+
+// The script owns sparse terminators. PCs are AST row IDs, shared with call
+// frames, waits and the debugger. Straight-line fallthrough is implicit.
+class SsaIr {
+public:
+    class Segment;
+
+    static SsaIr lower(const ScriptData& script, bool specialize);
+    Segment buildSegment(const ScriptData& script, int begin, int end) const;
+    void setLoopPolicy(int pc, LoopPolicy policy);
+
+    const Exit& exit(int pc) const {
+        static constexpr Exit fallthrough{};
+        if (pc < 0 || pc >= m_exitByLine.size()) return fallthrough;
+        const int id = m_exitByLine.at(pc);
+        return id < 0 ? fallthrough : m_exits.at(id);
+    }
+
+    std::span<const Arm> arms(const Exit& exit) const {
+        if (exit.armsCount == 0) return {};
+        return {m_arms.constData() + exit.armsBegin, static_cast<size_t>(exit.armsCount)};
+    }
+
+    const LoopPolicy* loopPolicy(const Exit& exit) const {
+        return exit.detail >= 0 ? &m_loopPolicies.at(exit.detail) : nullptr;
+    }
+
+    const QHash<QString, int>* stringCases(const Exit& exit) const {
+        return exit.detail >= 0 ? &m_stringCases.at(exit.detail) : nullptr;
+    }
+
+private:
+    QList<LoopPolicy> m_loopPolicies;
+    QList<QHash<QString, int>> m_stringCases;
+    QList<int> m_exitByLine;
+    QList<Exit> m_exits;
+    QList<Arm> m_arms;
+};
+
+class SsaIr::Segment {
+public:
+    // The conservative CFG uses segment-relative row indices.
+    struct Block {
+        QList<int> next;
+        int whenTrue = -2; // -2 = not modeled, -1 = exits the segment
+        int whenFalse = -2;
+        bool reachable = false;
+        bool advancesCounterOnBreak = false;
+    };
+    int begin = 0;
+    QList<Block> lines;
+    bool uncertain = false;
+
+    // Each segment-local ID names one definition, including state versions.
+    // Phi operands follow the order of predecessor rows (-1 for synthetic entry).
+    using Id = int;
+    static constexpr Id invalid = -1;
+    enum class Op : quint8 {
+        Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber
+    };
+    // A promoted scalar or the shared state for unmodeled storage and effects.
+    struct Cell {
+        OperandType type;
+        eravar::VariableKey storage{};
+        QVariant initial; // invalid for a value supplied by the caller / runtime
+    };
+    struct Observation {
+        int row;
+        Id input;
+    };
+    struct Value {
+        Op op;
+        OperandType type;
+        TokenType token = TokenType::UNKNOWN;
+        int row;
+        int cell = -1;
+        int first = 0;
+        int count = 0;
+        int literal = -1;
+        eravar::VariableKey storage{};
+    };
+
+    class Row {
+    public:
+        Id current(int cell) const { return m_cells[cell]; }
+        Id literal(OperandType, QVariant);
+        // Binary preserves operand roles even for short-circuit operators.
+        // Select inputs are [condition, true value, false value].
+        Id operation(Op, OperandType, std::initializer_list<Id>, TokenType = TokenType::UNKNOWN);
+        // Load inputs are [state, subscripts...]. Store inputs are
+        // [state, written value, subscripts...]. No subscript means cell zero.
+        Id load(OperandType, eravar::VariableKey, std::span<const Id> inputs);
+        Id storeMemory(int cell, eravar::VariableKey, std::span<const Id> inputs);
+        Id define(Op, int cell, Id input);
+        Id opaque(std::span<const Id> inputs);
+        void observe(Id);
+
+        // Failed expression lowering may have emitted a prefix. The caller
+        // commits row state and observations only on success.
+        template<class Lower>
+        bool attempt(Lower lower) {
+            const auto values = m_segment.m_values.size();
+            const auto inputs = m_segment.m_inputs.size();
+            const auto literals = m_segment.m_literals.size();
+            if (lower()) return true;
+            m_segment.m_values.resize(values);
+            m_segment.m_inputs.resize(inputs);
+            m_segment.m_literals.resize(literals);
+            return false;
+        }
+
+    private:
+        friend class Segment;
+        Row(Segment& segment, int row, std::span<Id> cells)
+            : m_segment(segment), m_row(row), m_cells(cells) {}
+        Segment& m_segment;
+        int m_row;
+        std::span<Id> m_cells;
+    };
+
+    // Lower values once, using the feasible edges found by value analysis.
+    // Only rows reached from 0 get definitions. Phi inputs use the feasible
+    // predecessors, while the conservative CFG remains available to other passes.
+    void lowerValues(std::span<const QList<int>> feasibleSuccessors, std::span<const Cell> cells,
+                     const std::function<void(int, Row&)>& lowerRow);
+
+    const Value& value(Id id) const { return m_values.at(id); }
+    const QVariant& literal(Id id) const { return m_literals.at(value(id).literal); }
+    std::span<const Id> operands(Id) const;
+    const QList<int>& predecessors(int row) const { return m_predecessors.at(row); }
+    const Cell& cell(int id) const { return m_cells.at(id); }
+    const QList<Observation>& observations() const { return m_observations; }
+    qsizetype size() const { return m_values.size(); }
+    QList<bool> usedValues() const;
+
+private:
+    Id add(Value, std::span<const Id> inputs = {});
+    QList<Value> m_values;
+    QList<Id> m_inputs;
+    QList<QVariant> m_literals;
+    QList<QList<int>> m_predecessors;
+    QList<Cell> m_cells;
+    QList<Observation> m_observations;
+};
+
+} // namespace execution
+#endif

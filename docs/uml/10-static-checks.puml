@@ -12,8 +12,8 @@ rectangle "loadpass::finalizeBindings" as Bindings
 rectangle "ParseDiagnostics::replaceOrigin" as Sink
 rectangle "optimizeAst" as Optimize
 rectangle "findLoopCandidates" as Candidates
-rectangle "execution::Flow::lower" as IR
-rectangle "execution::ValueFlow" as ValueIR
+rectangle "execution::SsaIr" as IR
+rectangle "execution::SsaIr::Segment" as Segment
 rectangle "astanalysis::analyzeProgram" as Analysis
 rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
@@ -31,10 +31,10 @@ Bindings --> Sink : Pass2 / binding diagnostics
 Optimize --> Candidates : validated AST / preserve source rows
 Optimize --> IR : optimized AST
 Candidates --> Analysis : lexically paired loop candidates
-IR --> Analysis : lowered control-flow edges
+IR --> Segment : build CFG from sparse terminators
 Analysis --> LoopFacts : detailed dependence / owned facts
-Analysis --> ValueIR : feasible segment CFG and bound operands
-ValueIR --> Analysis : definition-use edges for dead stores
+Analysis --> Segment : lower values from AST operands and feasible edges
+Segment --> Analysis : control-flow and definition-use edges
 
 note bottom of Targets
   CALL / GOTO / TRY* targets, undefined function warnings,
@@ -54,11 +54,11 @@ note bottom of Values
   A missing runtime function such as @GAMEOVER remains a real
   content diagnostic; this diagram does not invent a fallback function.
 end note
-note bottom of ValueIR
+note bottom of Segment
   可跟踪的标量写入产生有类型的值 ID，读取直接引用到达定义。
   φ 的每个操作数对应一条前驱边，循环回边在完成降低后接入。
   数组访问记录存储键、下标值和共享状态版本。动态调用、别名和复杂指令
-  用保守的状态依赖表示。无法确定控制流的段不生成值图。
+  用保守的状态依赖表示。无法确定控制流的段只保留保守 CFG。
   死写入分析从可观察的求值和效果逆向追踪，包括可能抛错的赋值右值。
 end note
 note bottom of LoopFacts

@@ -21,7 +21,7 @@
 #include "ast/expression_evaluator.h"
 #include "script_runner.h"
 #include "program_analysis.h"
-#include "value_ir.h"
+#include "ssa_ir.h"
 #include "parallel_loop_execution.h"
 #include "variable_storage.h"
 
@@ -117,8 +117,8 @@ private slots:
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
-    void valueFlowDefinitions();
-    void valueFlowPrunesUntakenEdges();
+    void ssaDefinitions();
+    void ssaPrunesUntakenEdges();
     void exclusiveForBounds();
     void scopedEffectsAndLoopFacts();
     void loopDependence_data();
@@ -318,12 +318,12 @@ void TestAstAnalysis::loweredBranchesPreserveTrace() {
     QCOMPARE(storage.getResult(0), qint64(21));
     const auto before = executed;
     const auto positionsBefore = positions;
-    const auto& generic = table.script(script)->flow();
+    const auto& generic = table.script(script)->ir();
     QCOMPARE(generic.arms(generic.exit(head)).size(), size_t(4));
     QCOMPARE(generic.exit(head).test, execution::Test::Evaluate);
 
     table.markLoadComplete();
-    const auto& lowered = table.script(script)->flow();
+    const auto& lowered = table.script(script)->ir();
     const auto& exit = lowered.exit(head);
     QCOMPARE(exit.test, execution::Test::Never);
     QCOMPARE(exit.target, body);
@@ -374,7 +374,7 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     QCOMPARE(line(sif).condition->kind(), NodeKind::Literal);
     QCOMPARE(line(sif).condition->span().begin, span.begin);
     QCOMPARE(line(sif).condition->span().end, span.end);
-    const auto& flow = table.script(script)->flow();
+    const auto& flow = table.script(script)->ir();
     QCOMPARE(flow.exit(sif).test, execution::Test::Never);
     QCOMPARE(rhs(ternary).kind(), NodeKind::Literal);
     QCOMPARE(static_cast<const LiteralNode&>(rhs(ternary)).intValue(), qint64(7));
@@ -389,10 +389,11 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
 
     QVERIFY(table.beginIncrementalLoad());
     QCOMPARE(line(sif).condition->kind(), NodeKind::BinaryOp);
+    QCOMPARE(table.script(script)->ir().exit(sif).test, execution::Test::Evaluate);
     QCOMPARE(rhs(ternary).kind(), NodeKind::If);
     QCOMPARE(rhs(identity).kind(), NodeKind::BinaryOp);
     table.markLoadComplete();
-    QCOMPARE(table.script(script)->flow().exit(sif).test, execution::Test::Never);
+    QCOMPARE(table.script(script)->ir().exit(sif).test, execution::Test::Never);
 }
 
 void TestAstAnalysis::callGraph() {
@@ -535,8 +536,8 @@ void TestAstAnalysis::privateDefaultsAndDeadStores() {
     QVERIFY(!findLineFact(facts->deadStores, persistent, u"FIXED_LOCAL"));
 }
 
-void TestAstAnalysis::valueFlowDefinitions() {
-    using Graph = execution::ValueFlow;
+void TestAstAnalysis::ssaDefinitions() {
+    using Graph = execution::SsaIr::Segment;
     using Op = Graph::Op;
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("VALUE_FLOW.ERB");
@@ -590,9 +591,12 @@ void TestAstAnalysis::valueFlowDefinitions() {
         const auto loopPhi = graph.operands(increment)[0];
         QCOMPARE(graph.value(loopPhi).op, Op::Phi);
         QCOMPARE(graph.value(loopPhi).row, row(u"WHILE RAND:2"));
-        const auto& incoming = graph.predecessors(graph.value(loopPhi).row);
+        const int head = row(u"WHILE RAND:2");
+        const int latch = row(u"WEND");
+        QVERIFY(graph.lines.at(latch).next.contains(head));
+        const auto& incoming = graph.predecessors(head);
         QCOMPARE(incoming.size(), 2);
-        const auto backedge = incoming.indexOf(row(u"WEND"));
+        const auto backedge = incoming.indexOf(latch);
         QVERIFY(backedge >= 0);
         QCOMPARE(graph.operands(loopPhi)[size_t(backedge)], updated);
         QCOMPARE(graph.operands(loopPhi)[size_t(1 - backedge)], join);
@@ -616,7 +620,7 @@ void TestAstAnalysis::valueFlowDefinitions() {
     QVERIFY(visited);
 }
 
-void TestAstAnalysis::valueFlowPrunesUntakenEdges() {
+void TestAstAnalysis::ssaPrunesUntakenEdges() {
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("VALUE_EDGE.ERB");
     QVERIFY(loadFixture(table, script, {
@@ -628,6 +632,24 @@ void TestAstAnalysis::valueFlowPrunesUntakenEdges() {
     QVERIFY(facts);
     QVERIFY(findLineFact(facts->deadStores, findLine(table, script, u"TEMP_VALUE = 11"), u"TEMP_VALUE"));
     QVERIFY(!findLineFact(facts->deadStores, findLine(table, script, u"TEMP_VALUE = 22"), u"TEMP_VALUE"));
+
+    astanalysis::Results results;
+    const astanalysis::Input input{table.scripts(), table.variableTable(), table.userFunctions()};
+    bool visited = false;
+    astanalysis::analyzeProgram(input, {}, results, [&](const auto& start, const auto& segment) {
+        if (start != findLine(table, script, u"@WORK")) return;
+        visited = true;
+        const int branch = findLine(table, script, u"IF TAKE_BRANCH").line - start.line;
+        const int body = findLine(table, script, u"TEMP_VALUE = 22").line - start.line;
+        const int join = findLine(table, script, u"PRINTV TEMP_VALUE").line - start.line;
+        const auto& block = segment.lines.at(branch);
+        QCOMPARE(block.whenTrue, body);
+        QCOMPARE(block.whenFalse, join);
+        QVERIFY(block.next.contains(join));
+        QVERIFY(segment.predecessors(body).contains(branch));
+        QVERIFY(!segment.predecessors(join).contains(branch));
+    });
+    QVERIFY(visited);
 }
 
 void TestAstAnalysis::exclusiveForBounds() {

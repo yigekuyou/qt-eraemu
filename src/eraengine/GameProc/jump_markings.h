@@ -58,6 +58,24 @@ void buildJumpMarkings(ScriptData& data);
 // ---------------------------------------------------------------------------
 bool isLoopOpener(const QString& name);       // REPEAT / FOR / WHILE / DO
 
+inline bool isLoopOpener(RunnerInstruction op) {
+    return op == RunnerInstruction::REPEAT || op == RunnerInstruction::FOR || op == RunnerInstruction::WHILE || op == RunnerInstruction::DO;
+}
+
+inline bool isLoopCloser(RunnerInstruction op) {
+    return op == RunnerInstruction::REND || op == RunnerInstruction::NEXT || op == RunnerInstruction::WEND || op == RunnerInstruction::LOOP;
+}
+
+inline bool canCloseLoop(RunnerInstruction closer, RunnerInstruction opener) {
+    switch (closer) {
+    case RunnerInstruction::REND: return opener == RunnerInstruction::REPEAT;
+    case RunnerInstruction::NEXT: return opener == RunnerInstruction::FOR;
+    case RunnerInstruction::WEND: return opener == RunnerInstruction::WHILE;
+    case RunnerInstruction::LOOP: return opener == RunnerInstruction::DO || opener == RunnerInstruction::REPEAT;
+    default: return false;
+    }
+}
+
 // 收尾指令 -> 它要求的开块名（"" = 不是收尾指令）。LOOP 的特例（DO 或 REPEAT）
 // 见 buildJumpMarkings 的判定；这里返回固定的 "REPEAT"（与诊断文案一致）。
 QString requiredOpener(const QString& closer);

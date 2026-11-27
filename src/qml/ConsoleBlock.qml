@@ -323,6 +323,7 @@ Item {
                     objectName: "tabGlyph" + index
                     text: modelData.text
                     x: modelData.x * block.enginePxToLocalW
+                    transform: Scale { xScale: modelData.scaleX ?? 1 }
                 }
             }
         }

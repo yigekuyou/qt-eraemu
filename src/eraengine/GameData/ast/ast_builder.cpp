@@ -839,12 +839,12 @@ bool AstBuilder::splitAssignment(const QString& line, QString& lhs, QString& op,
             } else {
                 lhs = line.left(i).trimmed();
                 op = QStringLiteral("=");
-                rhs = line.mid(i + 1).trimmed();
+                rhs = line.mid(i + 1);
             }
         } else {
             lhs.clear();
             op = QStringLiteral("=");
-            rhs = line.mid(1).trimmed();
+            rhs = line.mid(1);
         }
 
         // Keep malformed targets in assignment grammar. The load pass diagnoses
@@ -1044,7 +1044,9 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     const bool firstIsInstruction = knownHead && wcHead.words().first().kind == WordKind::Identifier;
 
     QString lhs, op, rhs;
-    if (!firstIsInstruction && splitAssignment(trimmed, lhs, op, rhs)) {
+    if (!firstIsInstruction && splitAssignment(source, lhs, op, rhs)) {
+        const QString rawRhs = rhs;
+        rhs = rhs.trimmed();
         // Skia ReduceArguments consumes a single trailing comma without adding
         // an empty term. Interior commas still separate assignment targets.
         const bool trailingLhsComma = lhs.endsWith(QLatin1Char(','))
@@ -1093,7 +1095,14 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             // 就做完，因此不需要再在收尾重编译一次 FORM 来报这条诊断。
             const AstResolver& formResolver = resolve ? resolve : lookup;
             if (assignType == OperandType::Str) {
-                value.ast = parseForm(rhs, formResolver);   // 构建期即按 FORM 定型
+                // C# AnalyseFormattedString(..., trim: true) trims only ASCII
+                // spaces and tabs. U+3000 at either edge is part of the map row.
+                QStringView form(rawRhs);
+                const auto halfSpace = [](QChar ch) { return ch == u' ' || ch == u'\t'; };
+                while (!form.isEmpty() && halfSpace(form.front())) form = form.sliced(1);
+                while (!form.isEmpty() && halfSpace(form.back())) form.chop(1);
+                value.raw = form.toString();
+                value.ast = parseForm(value.raw, formResolver);
                 // 左值末尾逗号按 Skia 的 ReduceArguments 静默丢弃（见上面 trailingLhsComma），
                 // `S = ,` / `S ,= ,` 都不再额外报 Info —— 与 C# 侧一致：不产生任何诊断。
             }

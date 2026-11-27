@@ -79,6 +79,16 @@ inline int glyphColumns(QStringView glyph) {
     const ushort ch = first.unicode();
     if (ch < 0x80 || ch == 0x00a5 || (ch >= 0xff61 && ch <= 0xffdc)
         || (ch >= 0xffe8 && ch <= 0xffee)) return 1;
+    // MS Gothic at 18px, measured with WinForms TextRenderer under Wine.
+    // Unicode's Ambiguous class includes both 9px and 18px glyphs in this
+    // face, e.g. —/―, ▪/■ and ╬/┼. Keep the distinction without font lookup.
+    if (ch == 0x00a0 || ch == 0x00a9 || ch == 0x00ad || ch == 0x00b7
+        || ch == 0x2000 || ch == 0x2002 || (ch >= 0x2004 && ch <= 0x200b)
+        || (ch >= 0x2011 && ch <= 0x2014) || ch == 0x2022 || ch == 0x2122
+        || (ch >= 0x2194 && ch <= 0x21ae) || ch == 0x21e7 || ch == 0x2219
+        || ch == 0x2264 || ch == 0x2265 || (ch >= 0x254c && ch <= 0x2595)
+        || (ch >= 0x25a2 && ch <= 0x25b1) || (ch >= 0x2660 && ch <= 0x2667)
+        || ch == 0x2669 || ch == 0x266b || ch == 0x266c) return 1;
     // Fullwidth Latin letters belong to Script_Latin too.
     if (ch < 0xff00 && first.script() == QChar::Script_Latin) return 1;
     return 2;

@@ -31,6 +31,8 @@ public:
     void setFontName(const QString& name) { m_fontName = name; }
     [[nodiscard]] const QString& fontName() const { return m_fontName; }
     [[nodiscard]] QFont fontForStyle(const ConsoleStyle& style) const;
+    [[nodiscard]] bool usesMsGothic(const ConsoleStyle& style) const;
+    [[nodiscard]] int textColumnWidthPx(const ConsoleStyle& style) const;
     void setFontSize(int px) { if (px > 0) m_fontSize = px; }
     [[nodiscard]] int fontSize() const { return m_fontSize; }
 
@@ -75,7 +77,7 @@ private:
         return flow == ConsoleFlow::Grid ? maxCols() * columnWidthPx() : maxWidthPx();
     }
     qreal layoutSegments(QList<ConsoleSegment>& segments) const;
-    [[nodiscard]] qreal measureText(QStringView text, qreal startPx,
+    [[nodiscard]] qreal measureText(QStringView text, qreal startPx, int textCell,
                                     ConsoleSpan* part = nullptr) const;
     [[nodiscard]] int divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const;
 

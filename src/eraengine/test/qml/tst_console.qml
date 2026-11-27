@@ -637,29 +637,41 @@ TestCase {
         }
     }
 
-    function test_textMapScene24KeepsGlyphsOnTheirColumns() {
+    function test_textMapScene24KeepsGlyphsOnTheirColumns_data() {
+        // WinForms TextRenderer (MS Gothic) under Wine, using the original ERB map.
+        return [
+            {tag: "18px", fontSize: 18, half: 9, rowWidth: 702},
+            {tag: "19px", fontSize: 19, half: 10, rowWidth: 780}
+        ];
+    }
+
+    function test_textMapScene24KeepsGlyphsOnTheirColumns(data) {
         const engine = consoleFixture.createTextMapEngine(tc);
         verify(engine !== null);
         const previous = backend;
         try {
             backend = engine.console;
-            view.width = 760;
+            view.width = 820;
             view.height = 500;
             view.backend = backend;
-            view.fontSize = 19;
-            backend.setGridColumns(84);
-            backend.flush();
+            view.fontSize = data.fontSize;
+            backend.setGridColumns(91);
             view.syncView();
             compare(backend.lineCount, 23);
             compare(backend.inputKind, "INPUT");
 
-            // The script prints each terrain cell separately, and prints
-            // both digits of location 56 in a single button span.
-            const terrain = view.blockAt(0, 0);
-            verify(terrain !== null);
-            compare(terrain.blockData.text, "■");
-            const row = view.lineItem(3);
-            verify(row !== null);
+            // Every row contains 39 full-width cells in the reference. Some
+            // rows substitute pairs of half-width blanks, pipes or digits.
+            for (let row = 0; row < backend.lineCount; ++row) {
+                const blocks = backend.lineBlocks(row);
+                let cursor = 0;
+                for (const block of blocks) {
+                    fuzzyCompare(block.pxLeft, cursor, 0.01);
+                    cursor += block.width;
+                }
+                fuzzyCompare(cursor, data.rowWidth, 0.01, "right edge of map row " + row);
+            }
+
             let button = null;
             for (let i = 0; view.blockAt(3, i) !== null; ++i) {
                 const block = view.blockAt(3, i);
@@ -670,23 +682,58 @@ TestCase {
             }
             verify(button !== null, "scene 24 prints location 56");
             compare(button.blockData.text, "56");
-            compare(button.width, 2 * view.cellWidth);
+            fuzzyCompare(button.width, 2 * data.half, 0.01);
             const second = findChild(button, "tabGlyph1");
             if (second !== null) {
-                compare(second.mapToItem(button, 0, 0).x, view.cellWidth);
+                fuzzyCompare(second.mapToItem(button, 0, 0).x, data.half, 0.01);
             } else {
                 const run = findChild(button, "gridGlyph");
                 verify(run !== null);
                 const metrics = createTemporaryQmlObject('import QtQuick; FontMetrics {}', tc);
                 metrics.font = run.font;
-                fuzzyCompare(metrics.advanceWidth("5"), view.cellWidth, 0.01,
-                             "an unsplit run must already put the second digit on its column");
+                fuzzyCompare(metrics.advanceWidth("5"), data.half, 0.01);
             }
         } finally {
             view.backend = previous;
             backend = previous;
             engine.destroy();
         }
+    }
+
+    function test_mapSpacesAndSymbolsAgreeWithWineTextRenderer() {
+        view.fontName = "ＭＳ ゴシック";
+        // The C# probe measured this as 117px, both as a run and per glyph.
+        const tiles = "| \u00a0\u2002—▪█│■\u3000";
+        const widths = [9, 9, 9, 9, 9, 9, 9, 18, 18, 18];
+        backend.print(tiles);
+        backend.printButton("END", 42);
+        backend.newline();
+        for (let i = 0; i < tiles.length; ++i) {
+            backend.setColor(i % 2 ? "#008000" : "#800000");
+            backend.print(tiles[i]);
+        }
+        backend.resetColor();
+        backend.printButton("END", 42);
+        backend.newline();
+        view.syncView();
+
+        fuzzyCompare(view.blockAt(0, 0).width, 117, 0.01);
+        fuzzyCompare(view.blockAt(0, 1).x, 117, 0.01);
+        let x = 0;
+        for (let i = 0; i < tiles.length; ++i) {
+            const tile = view.blockAt(1, i);
+            compare(tile.blockData.text, tiles[i]);
+            fuzzyCompare(tile.x, x, 0.01);
+            fuzzyCompare(tile.width, widths[i], 0.01);
+            const glyph = findChild(tile, "tabGlyph0") ?? findChild(tile, "gridGlyph");
+            verify(glyph !== null);
+            const metrics = createTemporaryQmlObject('import QtQuick; FontMetrics {}', tc);
+            metrics.font = glyph.font;
+            const inkEnd = glyph.mapToItem(tile, metrics.advanceWidth(tiles[i]), 0).x;
+            fuzzyCompare(inkEnd, tile.width, 0.01, "painted advance at index " + i);
+            x += widths[i];
+        }
+        fuzzyCompare(view.blockAt(1, tiles.length).x, 117, 0.01);
     }
 
     function test_printcScene29OnScaledStage() {

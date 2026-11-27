@@ -33,9 +33,23 @@ QFont ConsoleLayout::fontForStyle(const ConsoleStyle& style) const {
     return font;
 }
 
-qreal ConsoleLayout::measureText(QStringView text, qreal startPx, ConsoleSpan* part) const {
-    const int cell = columnWidthPx();
-    const auto runWidth = [cell](QStringView run) -> qreal { return ConsoleText::columns(run) * cell; };
+bool ConsoleLayout::usesMsGothic(const ConsoleStyle& style) const {
+    const QString& family = style.fontName.isEmpty() ? m_fontName : style.fontName;
+    return family.compare(QLatin1String("MS Gothic"), Qt::CaseInsensitive) == 0
+        || family == QStringLiteral("ＭＳ ゴシック");
+}
+
+int ConsoleLayout::textColumnWidthPx(const ConsoleStyle& style) const {
+    // TextRenderer rounds MS Gothic's half-width advance to 10px at 19px,
+    // and its full-width characters advance by 20px. This is a text metric;
+    // columnWidthPx() is still the coordinate unit for the console canvas.
+    return columnWidthPx() + (m_fontSize > 1 && m_fontSize % 2 && usesMsGothic(style) ? 1 : 0);
+}
+
+qreal ConsoleLayout::measureText(QStringView text, qreal startPx, int textCell, ConsoleSpan* part) const {
+    const auto runWidth = [textCell](QStringView run) -> qreal {
+        return ConsoleText::columns(run) * qreal(textCell);
+    };
     const QChar tabChar = QLatin1Char('\t');
     if (!text.contains(tabChar)) return runWidth(text);
 
@@ -49,6 +63,7 @@ qreal ConsoleLayout::measureText(QStringView text, qreal startPx, ConsoleSpan* p
         }
         cursor += runWidth(run);
     };
+    const int cell = m_tabWidth > 0 ? columnWidthPx() : textCell;
     for (qsizetype tab; (tab = text.indexOf(tabChar, from)) >= 0; from = tab + 1) {
         advanceRun(text.sliced(from, tab - from));
         const int column = qFloor(cursor / cell);
@@ -70,9 +85,10 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool 
         ends.append(static_cast<int>(end));
     qsizetype low = 0;
     qsizetype high = ends.size();
+    const int textCell = textColumnWidthPx(part.style);
     while (low + 1 < high) {
         const qsizetype middle = low + (high - low) / 2;
-        if (measureText(QStringView(part.text).left(ends[middle]), part.tabStart) <= remainingPx)
+        if (measureText(QStringView(part.text).left(ends[middle]), part.tabStart, textCell) <= remainingPx)
             low = middle;
         else
             high = middle;
@@ -83,21 +99,21 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool 
 }
 
 QString ConsoleLayout::fillLine(const QString& pattern, const ConsoleStyle& style, int columns) const {
-    Q_UNUSED(style);
+    const int textCell = textColumnWidthPx(style);
     if (pattern.isEmpty() || columns <= 0 || ConsoleText::columns(pattern) <= 0) return {};
     const qreal limit = columns * qreal(columnWidthPx());
     constexpr qsizetype maxLength = 1024 * 1024;
     const qsizetype maxRepeats = qMax<qsizetype>(1, maxLength / pattern.size());
     qsizetype low = 0;
     qsizetype high = 1;
-    while (high < maxRepeats && measureText(pattern.repeated(high), 0) <= limit) {
+    while (high < maxRepeats && measureText(pattern.repeated(high), 0, textCell) <= limit) {
         low = high;
         high = qMin(high * 2, maxRepeats);
     }
-    if (high == maxRepeats && measureText(pattern.repeated(high), 0) <= limit) low = high;
+    if (high == maxRepeats && measureText(pattern.repeated(high), 0, textCell) <= limit) low = high;
     while (low + 1 < high) {
         const qsizetype middle = low + (high - low) / 2;
-        if (measureText(pattern.repeated(middle), 0) <= limit) low = middle;
+        if (measureText(pattern.repeated(middle), 0, textCell) <= limit) low = middle;
         else high = middle;
     }
     return pattern.repeated(low);
@@ -105,7 +121,7 @@ QString ConsoleLayout::fillLine(const QString& pattern, const ConsoleStyle& styl
 
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
     const int cell = columnWidthPx();
-    return qRound(measureText(text, startColumn * qreal(cell)) / cell);
+    return qRound(measureText(text, startColumn * qreal(cell), textColumnWidthPx({})) / cell);
 }
 
 int ConsoleLayout::maxCols() const {
@@ -197,13 +213,14 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal startPx) const {
         part.tabStart = startPx;
         part.expandedText = {};
         part.textRuns.clear();
+        const int textCell = textColumnWidthPx(part.style);
         if (part.fieldColumns > 0) {
             // Preserve the padded string for script readback; spaces do not set visual positions.
             const auto text = part.fieldText();
-            const qreal advance = measureText(text, startPx, &part);
+            const qreal advance = measureText(text, startPx, textCell, &part);
             qreal used = advance;
             for (const auto& other : part.fieldOtherRuns)
-                used += measureText(other, startPx + used);
+                used += measureText(other, startPx + used, textCell);
             const qreal gap = qMax(0., part.fieldColumns * qreal(columnWidthPx()) - used);
             const qreal left = part.fieldPadding < 0 ? gap : 0;
             if (part.expandedText.isNull()) {
@@ -214,7 +231,7 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal startPx) const {
             }
             part.width = qMax(advance + gap, part.fieldColumns * qreal(columnWidthPx()));
         } else {
-            part.width = measureText(part.text, startPx, &part);
+            part.width = measureText(part.text, startPx, textCell, &part);
         }
         part.cols = qRound(part.width / columnWidthPx());
         part.rows = 1;

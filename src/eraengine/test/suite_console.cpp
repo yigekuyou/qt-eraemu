@@ -3298,8 +3298,8 @@ int run_console_plane(int argc, char** argv) {
         layout.setGridColumns(84);            // 760px ÷ 9px ≈ 84 列（列数只由配置网格决定）
         check(layout.columnWidthPx() == 9, "列宽 = FontSize/2 = 9px");
         check(layout.maxCols() == 84, "网格 84 列");
-        check(layout.measureUnits(QStringLiteral("A·—♥▪█■あＡｶ😀e\u0301")) == 21,
-              "mixed half-width and full-width grapheme advances");
+        check(layout.measureUnits(QStringLiteral("A·—♥▪█■あＡｶ😀e\u0301")) == 16,
+              "MS Gothic half-width symbols and full-width grapheme advances");
 
         ConsoleBackend wrapped;
         wrapped.setFontSize(18);
@@ -3330,7 +3330,7 @@ int run_console_plane(int argc, char** argv) {
         check(ConsolePlane::render(buffer, wrapped.layout(), options)
                   == QStringList{QStringLiteral("Ae\u0301😀"), QStringLiteral("Ａ")},
               "console plane uses the same widths as line wrapping");
-        check(ConsolePlane::toTerminalSafe(QStringLiteral("—▪■")) == QStringLiteral("--[]##"),
+        check(ConsolePlane::toTerminalSafe(QStringLiteral("—▪■")) == QStringLiteral("-[##"),
               "terminal substitutions preserve the layout advance");
 
         ConsoleSpan text;

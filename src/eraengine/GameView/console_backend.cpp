@@ -65,33 +65,41 @@ QString strictFontText(const QString& text, const QString& family, int pixelSize
     return result;
 }
 
-// MS Gothic is the fixed-pitch face used by ERB character maps. Keep its
-// painted glyph positions on the same grid as adjacent terrain and buttons,
-// including when an odd pixel size or a substitute font changes the advance.
-void appendGridPaintRuns(QVariantList& runs, const ConsoleSpan::TextRun& run,
+// Map glyphs share the advances used by ConsoleLayout, even when Qt's
+// rasterizer or a substitute font gives a glyph a different native advance.
+bool appendGridPaintRuns(QVariantList& runs, const ConsoleSpan::TextRun& run,
                          const QFontMetricsF& metrics, int cellWidth) {
     const QStringView text(run.text);
-    if (text.isEmpty()) return;
-    const auto append = [&runs](QStringView chunk, qreal x) {
-        runs.append(QVariantMap{{QStringLiteral("text"), chunk.toString()}, {QStringLiteral("x"), x}});
+    if (text.isEmpty()) return false;
+    const auto append = [&runs](QStringView chunk, qreal x, qreal scale = 1.) {
+        runs.append(QVariantMap{{QStringLiteral("text"), chunk.toString()},
+                                {QStringLiteral("x"), x}, {QStringLiteral("scaleX"), scale}});
     };
+    if (text.isRightToLeft()) {
+        append(text, run.x);
+        return false;
+    }
     qreal x = run.x;
     qreal chunkX = x;
     qsizetype chunkStart = 0;
+    bool adjusted = false;
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
     for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
         const QStringView glyph = text.sliced(start, end - start);
-        const int advance = ConsoleText::glyphColumns(glyph) * cellWidth;
+        const qreal advance = ConsoleText::glyphColumns(glyph) * cellWidth;
         const qreal natural = glyph.size() == 1 ? metrics.horizontalAdvance(glyph.front())
                                                : metrics.horizontalAdvance(glyph.toString());
-        x += advance;
-        if (end < text.size() && !qFuzzyCompare(natural, qreal(advance))) {
-            append(text.sliced(chunkStart, end - chunkStart), chunkX);
+        if (!qFuzzyCompare(natural, advance)) {
+            if (start > chunkStart) append(text.sliced(chunkStart, start - chunkStart), chunkX);
+            append(glyph, x, natural > 0 ? advance / natural : 1.);
             chunkStart = end;
-            chunkX = x;
+            chunkX = x + advance;
+            adjusted = true;
         }
+        x += advance;
     }
-    append(text.sliced(chunkStart), chunkX);
+    if (chunkStart < text.size()) append(text.sliced(chunkStart), chunkX);
+    return adjusted;
 }
 
 // 当前等待的输入是否为**字符串型**（INPUTS/SINPUTS/TONEINPUTS/ARGS 系）。
@@ -3302,25 +3310,22 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("height", spanRows * m_lineHeight);
             if (part.kind == ConsoleSpanKind::Text
                 && qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-                const QFont font = m_layout.fontForStyle(part.style);
-                const QFontMetricsF metrics(font);
-                const QString family = font.family();
+                const QFontMetricsF metrics(m_layout.fontForStyle(part.style));
                 const QString displayed = m.value("text").toString();
-                const bool gridFace = !part.inputEcho
-                    && (family.compare(QLatin1String("MS Gothic"), Qt::CaseInsensitive) == 0
-                        || family == QStringLiteral("ＭＳ ゴシック"));
+                const bool gridFace = !part.inputEcho && m_layout.usesMsGothic(part.style);
+                const int textCell = m_layout.textColumnWidthPx(part.style);
                 if (!part.expandedText.isNull() || part.fieldColumns > 0) {
                     QVariantList runs;
                     runs.reserve(part.textRuns.size());
                     for (const auto& run : part.textRuns) {
-                        if (gridFace) appendGridPaintRuns(runs, run, metrics, m_layout.columnWidthPx());
+                        if (gridFace) appendGridPaintRuns(runs, run, metrics, textCell);
                         else runs.append(QVariantMap{{QStringLiteral("text"), run.text}, {QStringLiteral("x"), run.x}});
                     }
                     m.insert("textRuns", runs);
-                } else if (gridFace && displayed.size() > 1) {
+                } else if (gridFace) {
                     QVariantList runs;
-                    appendGridPaintRuns(runs, {displayed, 0}, metrics, m_layout.columnWidthPx());
-                    if (runs.size() > 1) m.insert("textRuns", runs);
+                    if (appendGridPaintRuns(runs, {displayed, 0}, metrics, textCell))
+                        m.insert("textRuns", runs);
                 }
                 m.insert("inkRect", metrics.tightBoundingRect(displayed));
                 m.insert("fontHeight", metrics.height());

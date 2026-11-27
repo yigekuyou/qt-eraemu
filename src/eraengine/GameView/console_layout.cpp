@@ -64,7 +64,6 @@ qreal ConsoleLayout::measureText(QStringView text, qreal startPx, ConsoleSpan* p
 
 int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const {
     if (!part.canDivide() || part.text.isEmpty()) return 0;
-    if (part.fieldColumns > 0) return 0; // Move a formatted field to the next row as a unit.
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, part.text);
     QVarLengthArray<int, 128> ends{0};
     for (qsizetype end; (end = boundary.toNextBoundary()) >= 0;)
@@ -361,6 +360,11 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
                     b.cols = -1;
                     a.width = -1;
                     b.width = -1;
+                    // Once a formatted field wraps, its padded text is the content.
+                    a.fieldColumns = b.fieldColumns = 0;
+                    a.fieldPadding = b.fieldPadding = 0;
+                    a.fieldOtherRuns.clear();
+                    b.fieldOtherRuns.clear();
                     head.spans.append(a);
                     if (!b.text.isEmpty()) tail.spans.append(b);
                 } else if (k < headCount) {

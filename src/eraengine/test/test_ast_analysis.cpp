@@ -131,6 +131,8 @@ private slots:
     void parallelLoopDiscard();
     void stringVariableUses();
     void htmlStringPaths();
+    void htmlFiniteStringAsts();
+    void htmlStringLoopsAndLimits();
     void htmlTraceDiagnostics();
     void globalDefaultsInStorage();
     void directEntryAndConfiguredBounds();
@@ -1181,6 +1183,88 @@ void TestAstAnalysis::htmlStringPaths() {
         QVERIFY(fact.candidates.at(0).problems.isEmpty());
         QVERIFY(fact.candidates.at(1).problems.isEmpty());
     }
+}
+
+void TestAstAnalysis::htmlFiniteStringAsts() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("HTML.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN",
+        "LOCALS:0 '= LOCAL:0 ? \"a\" # \"b\"",
+        "HTML_PRINT LOCALS:0 + LOCALS:0",
+        "HTML_PRINT (LOCAL:0 ? \"\" # \"x\")",
+        "HTML_PRINT @\"value={LOCAL:0 ? 1 # 2}\"",
+        "HTML_PRINT (LOCAL:0 ? \"same\" # \"same\")",
+        "HTML_PRINT (LOCAL:0 ? \"known\" # LOCALS:1)",
+        "HTML_PRINT (LOCAL:0++ ? \"a\" # \"b\")",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const QList<QStringList> expected{{"aa", "bb"}, {"", "x"}, {"value=1", "value=2"}, {"same"}};
+    QCOMPARE(facts->htmlStrings.size(), expected.size());
+    const auto& lines = table.script(script)->lines;
+    VariableStorage storage;
+    ExpressionEvaluator evaluator;
+    for (qsizetype i = 0; i < expected.size(); ++i) {
+        const auto& fact = facts->htmlStrings.at(i);
+        const auto& operand = lines.at(fact.line.line).arguments.first().ast;
+        QVERIFY(operand);
+        QCOMPARE(fact.candidates.size(), expected.at(i).size());
+        for (qsizetype j = 0; j < fact.candidates.size(); ++j) {
+            const auto& candidate = fact.candidates.at(j);
+            QCOMPARE(candidate.text, expected.at(i).at(j));
+            QVERIFY(candidate.ast);
+            QCOMPARE(candidate.ast->kind(), NodeKind::Literal);
+            QCOMPARE(candidate.ast->valueType(), OperandType::Str);
+            QCOMPARE(candidate.ast->span().begin, operand->span().begin);
+            QCOMPARE(candidate.ast->span().end, operand->span().end);
+            QString value;
+            QVERIFY(evaluator.evaluateStr(*candidate.ast, &storage, value));
+            QCOMPARE(value, candidate.text);
+        }
+    }
+}
+
+void TestAstAnalysis::htmlStringLoopsAndLimits() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("HTML.ERB");
+    QStringList source{
+        "@MAIN",
+        "LOCALS:0 '= \"before\"",
+        "WHILE LOCAL:0",
+        "SIF LOCAL:1",
+        "LOCALS:0 '= \"inside\"",
+        "WEND",
+        "HTML_PRINT LOCALS:0",
+        "LOCALS:1 '= \"\"",
+        "WHILE LOCAL:0",
+        "LOCALS:1 += \"x\"",
+        "WEND",
+        "HTML_PRINT LOCALS:1",
+        "RETURN",
+        "@LIMIT",
+    };
+    QStringList parts;
+    for (int i = 0; i < 4; ++i) parts.append(QStringLiteral("(LOCAL:%1 ? \"a\" # \"b\")").arg(i));
+    const auto atLimit = QStringLiteral("HTML_PRINT ") + parts.join(QStringLiteral(" + "));
+    source.append(atLimit);
+    source.append(atLimit + QStringLiteral(" + (LOCAL:4 ? \"a\" # \"b\")"));
+    QVERIFY(loadFixture(table, script, source));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    QCOMPARE(facts->htmlStrings.size(), 2);
+    const auto& loop = facts->htmlStrings.at(0);
+    QCOMPARE(loop.line, findLine(table, script, u"HTML_PRINT LOCALS:0"));
+    QCOMPARE(loop.candidates.size(), 2);
+    QCOMPARE(loop.candidates.at(0).text, QStringLiteral("before"));
+    QCOMPARE(loop.candidates.at(1).text, QStringLiteral("inside"));
+    const auto& limit = facts->htmlStrings.at(1);
+    QCOMPARE(limit.line, findLine(table, script, atLimit));
+    QCOMPARE(limit.candidates.size(), 16);
+    QCOMPARE(limit.candidates.first().text, QStringLiteral("aaaa"));
+    QCOMPARE(limit.candidates.last().text, QStringLiteral("bbbb"));
 }
 
 void TestAstAnalysis::htmlTraceDiagnostics() {

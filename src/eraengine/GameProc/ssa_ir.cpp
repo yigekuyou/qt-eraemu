@@ -446,6 +446,7 @@ public:
         // uncertainty before using lexical pairs for loop-control edges.
         for (int pc : loopControls) addLoopControl(pc);
         for (auto& node : segment.lines) {
+            if (node.next.size() < 2) continue;
             std::sort(node.next.begin(), node.next.end());
             node.next.erase(std::unique(node.next.begin(), node.next.end()), node.next.end());
         }

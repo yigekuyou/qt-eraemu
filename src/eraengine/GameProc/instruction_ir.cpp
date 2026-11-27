@@ -1,8 +1,50 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
+#include <algorithm>
 #include <stdexcept>
 
 namespace execution {
+TokenType compoundAssignmentToken(const QString& op) {
+    static const QHash<QString, TokenType> operators = {
+        {"+=", TokenType::PLUS}, {"-=", TokenType::MINUS},
+        {"*=", TokenType::MULTIPLY}, {"/=", TokenType::DIVIDE},
+        {"%=", TokenType::MODULO}, {"&=", TokenType::BIT_AND},
+        {"|=", TokenType::BIT_OR}, {"^=", TokenType::BIT_XOR},
+        {"<<=", TokenType::SHIFT_LEFT}, {">>=", TokenType::SHIFT_RIGHT}
+    };
+    return operators.value(op, TokenType::UNKNOWN);
+}
+
+namespace {
+const Literal* integerLiteral(const ExprPtr& expr) {
+    return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal && expr->isInteger()
+        ? static_cast<const Literal*>(expr.data()) : nullptr;
+}
+
+std::optional<Instruction::IntegerCompound> lowerIntegerCompound(const Instruction& line) {
+    if (line.assignOperator.size() < 2 || line.assignOperator != line.functionName
+        || line.arguments.size() != 2 || line.isError || !line.argument.typeOk) return {};
+    const auto& lhs = line.arguments.at(0).value;
+    const auto* rhs = integerLiteral(line.arguments.at(1).value);
+    if (!rhs || !lhs || lhs->kind() != NodeKind::Variable || !lhs->isInteger()) return {};
+    const auto& variable = static_cast<const Variable&>(*lhs);
+    if (variable.readOnly) return {};
+    const auto operation = compoundAssignmentToken(line.assignOperator);
+    // Division and remainder keep their expression diagnostics.
+    if (operation == TokenType::UNKNOWN || operation == TokenType::DIVIDE
+        || operation == TokenType::MODULO) return {};
+    QList<int> indices;
+    indices.reserve(std::max(qsizetype(1), variable.indices().size()));
+    for (const auto& expr : variable.indices()) {
+        const auto* index = integerLiteral(expr);
+        if (!index) return {};
+        indices.append(static_cast<int>(index->intValue()));
+    }
+    if (indices.isEmpty()) indices.append(0);
+    return Instruction::IntegerCompound{operation, rhs->intValue(), std::move(indices)};
+}
+} // namespace
+
 QList<ExprPtr> statementArguments(const QList<Argument>& operands) {
     QList<ExprPtr> args;
     args.reserve(operands.size());
@@ -68,10 +110,12 @@ Instruction Instruction::lower(const LogicalLine& line) {
         result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,
             expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
     }
-    if (!line.errMes().isEmpty() || !line.columnDefaults().isEmpty()
+    auto integerCompound = lowerIntegerCompound(result);
+    if (integerCompound || !line.errMes().isEmpty() || !line.columnDefaults().isEmpty()
         || !line.printDataGroups().isEmpty() || line.staticCallee()) {
         result.details = std::make_shared<Details>(Details{
-            line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(), line.staticCallee()});
+            line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
+            line.staticCallee(), std::move(integerCompound)});
     }
     return result;
 }

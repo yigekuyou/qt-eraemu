@@ -123,7 +123,7 @@ bool initializedBeforeReads(const execution::SsaIr::Segment& segment, const QHas
     QList<int> pending{0};
     for (int call : calls) {
         if (!segment.lines.at(call).reachable) continue;
-        pending.append(segment.lines.at(call).next);
+        for (int next : segment.lines.at(call).next) pending.append(next);
     }
     QList<bool> visited(segment.lines.size(), false);
     while (!pending.isEmpty()) {
@@ -132,7 +132,8 @@ bool initializedBeforeReads(const execution::SsaIr::Segment& segment, const QHas
         visited[pc] = true;
         const auto use = uses.value(pc);
         if (use.read) return false;
-        if (!use.write) pending.append(segment.lines.at(pc).next);
+        if (!use.write)
+            for (int next : segment.lines.at(pc).next) pending.append(next);
     }
     return true;
 }

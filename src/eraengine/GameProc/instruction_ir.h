@@ -19,6 +19,7 @@ struct Argument {
 };
 
 QList<ExprPtr> statementArguments(const QList<Argument>&);
+TokenType compoundAssignmentToken(const QString& op);
 
 struct Arguments {
     QList<Argument> params;
@@ -65,11 +66,18 @@ struct Instruction {
     QSharedPointer<Markup> printTemplate;
     QList<CaseTest> cases;
 
+    struct IntegerCompound {
+        TokenType operation;
+        qint64 value;
+        QList<int> indices;
+    };
+
     struct Details {
         QString error;
         QList<ExprPtr> columnDefaults;
         QList<QList<int>> printDataGroups;
         const UserFunctionDecl* callee = nullptr;
+        std::optional<IntegerCompound> integerCompound;
     };
     std::shared_ptr<const Details> details;
 

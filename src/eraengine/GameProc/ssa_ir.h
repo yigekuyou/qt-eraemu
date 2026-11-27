@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QList>
 #include <QVariant>
+#include <QVarLengthArray>
 #include <functional>
 #include <initializer_list>
 #include <optional>
@@ -159,7 +160,7 @@ class SsaIr::Segment : public SsaIr::Values {
 public:
     // The conservative CFG uses segment-relative row indices.
     struct Block {
-        QList<int> next;
+        QVarLengthArray<int, 2> next; // Most rows have a fallthrough or two branch edges.
         int whenTrue = -2; // -2 = not modeled, -1 = exits the segment
         int whenFalse = -2;
         bool reachable = false;

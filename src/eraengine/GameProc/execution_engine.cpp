@@ -375,17 +375,8 @@ bool ExecutionEngine::handleCompoundAssignment(const execution::Expr* lhs, const
         }
         return QSharedPointer<execution::Literal>::create(value.toLongLong());
     };
-    // Fixed instruction opcode dispatch; no runtime lexer.
-    static const QHash<QString, TokenType> operators = {
-        {"+=", TokenType::PLUS}, {"-=", TokenType::MINUS},
-        {"*=", TokenType::MULTIPLY}, {"/=", TokenType::DIVIDE},
-        {"%=", TokenType::MODULO}, {"&=", TokenType::BIT_AND},
-        {"|=", TokenType::BIT_OR}, {"^=", TokenType::BIT_XOR},
-        {"<<=", TokenType::SHIFT_LEFT}, {">>=", TokenType::SHIFT_RIGHT}
-    };
-    const auto token = operators.constFind(op);
-    if (token == operators.constEnd()) return false;
-    const TokenType operationType = token.value();
+    const auto operationType = execution::compoundAssignmentToken(op);
+    if (operationType == TokenType::UNKNOWN) return false;
     // Division and remainder retain the AST path for expression diagnostics.
     if (current.typeId() != QMetaType::Double && rhsVar.typeId() != QMetaType::Double
         && operationType != TokenType::DIVIDE && operationType != TokenType::MODULO) {
@@ -712,6 +703,20 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     const QList<execution::Argument>& args = line.arguments;
     m_totalInstructionsExecuted++;
     m_executionPosition++;
+
+    if (line.details && line.details->integerCompound) {
+        if (!m_storage) return false;
+        const auto& update = *line.details->integerCompound;
+        const auto& target = static_cast<const execution::Variable&>(*args.at(0).value);
+        // Resolve the live cell each time so call frames and REF bindings stay valid.
+        const auto slot = m_storage->resolveCell(target, update.indices, scope, OperandType::Int);
+        const auto value = ExpressionEvaluator::evaluateIntBinary(
+            update.operation, m_storage->readInt(slot), update.value);
+        if (slot.elementType != OperandType::Int || slot.access.kind == VariableNode::AccessKind::Const)
+            return false;
+        m_storage->writeInt(slot, value.toLongLong());
+        return true;
+    }
 
     // PRINT is frequent and its suffix parser excludes other PRINT* commands.
     // DEBUGPRINT has its own dispatch below and never goes to the console.

@@ -637,6 +637,58 @@ TestCase {
         }
     }
 
+    function test_textMapScene24KeepsGlyphsOnTheirColumns() {
+        const engine = consoleFixture.createTextMapEngine(tc);
+        verify(engine !== null);
+        const previous = backend;
+        try {
+            backend = engine.console;
+            view.width = 760;
+            view.height = 500;
+            view.backend = backend;
+            view.fontSize = 19;
+            backend.setGridColumns(84);
+            backend.flush();
+            view.syncView();
+            compare(backend.lineCount, 23);
+            compare(backend.inputKind, "INPUT");
+
+            // The script prints each terrain cell separately, and prints
+            // both digits of location 56 in a single button span.
+            const terrain = view.blockAt(0, 0);
+            verify(terrain !== null);
+            compare(terrain.blockData.text, "■");
+            const row = view.lineItem(3);
+            verify(row !== null);
+            let button = null;
+            for (let i = 0; view.blockAt(3, i) !== null; ++i) {
+                const block = view.blockAt(3, i);
+                if (block.blockData.isButton && Number(block.blockData.btnValue) === 56) {
+                    button = block;
+                    break;
+                }
+            }
+            verify(button !== null, "scene 24 prints location 56");
+            compare(button.blockData.text, "56");
+            compare(button.width, 2 * view.cellWidth);
+            const second = findChild(button, "tabGlyph1");
+            if (second !== null) {
+                compare(second.mapToItem(button, 0, 0).x, view.cellWidth);
+            } else {
+                const run = findChild(button, "gridGlyph");
+                verify(run !== null);
+                const metrics = createTemporaryQmlObject('import QtQuick; FontMetrics {}', tc);
+                metrics.font = run.font;
+                fuzzyCompare(metrics.advanceWidth("5"), view.cellWidth, 0.01,
+                             "an unsplit run must already put the second digit on its column");
+            }
+        } finally {
+            view.backend = previous;
+            backend = previous;
+            engine.destroy();
+        }
+    }
+
     function test_printcScene29OnScaledStage() {
         const engine = consoleFixture.createExampleEngine(tc);
         verify(engine !== null);
@@ -846,6 +898,36 @@ TestCase {
         tryCompare(findChild(second, "blockImage"), "status", Image.Ready);
         compare(first.mapToItem(view, first.width, 0).x, 14, "第一张图片的右边缘");
         compare(second.mapToItem(view, 0, 0).x, 14, "第二张图片应紧贴第一张的右边缘");
+    }
+
+    function test_htmlMapTilesUseImageBoundsForButtons() {
+        const tile = "<button value='%1'><img src='offset_atlas' width='16px' height='16px'></button>";
+        consoleFixture.printHtml(backend, "<nobr>" + tile.replace("%1", "1")
+            + tile.replace("%1", "2") + "<br>" + tile.replace("%1", "3") + "</nobr>");
+        consoleFixture.request(backend, "INPUT");
+        view.syncView();
+
+        compare(view.rowCount, 2);
+        const first = view.blockAt(0, 0);
+        const second = view.blockAt(0, 1);
+        const next = view.blockAt(1, 0);
+        verify(first !== null && second !== null && next !== null);
+        compare(second.mapToItem(first, 0, 0).x, 16);
+        compare(next.mapToItem(first, 0, 0).y, view.cellHeight);
+        // ConsoleImagePart.Bottom = Top + image height. The gap between rows
+        // stays outside the QML button even when the row itself is taller.
+        const hitArea = findChild(first, "blockButtonMouse");
+        verify(hitArea !== null);
+        compare(hitArea.height, 16);
+        const submitted = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        submitted.target = backend;
+        submitted.signalName = "inputSubmitted";
+        const gap = first.mapToItem(view, 8, 18);
+        mouseClick(view, gap.x, gap.y);
+        compare(submitted.count, 0, "the gap between map rows is not clickable");
+        mouseClick(hitArea, 8, 8);
+        tryCompare(submitted, "count", 1);
+        compare(submitted.signalArguments[0][0], 1);
     }
 
     function test_htmlDivAdvanceKeepsFractionalPixelsAcrossColorSpans() {
@@ -2537,19 +2619,18 @@ TestCase {
         compare(loops.length, 0, "Image.visible 不得成环：" + loops.join(" | "));
     }
 
-    // 跨行图片：区块按 C++ 给的 rows 撑开（否则 PreserveAspectFit 把整张立絵
-    // 压进一行），并应用 ypos 的纵向偏移（画像枠/特效靠它盖在立絵边缘）。
+    // 模型记录图片覆盖的行数，绘制和命中使用图片像素高度。
     // 行高恒一格：图片溢出绘制，不推挤后续行。
     function test_imageBlockSpansRowsAndYpos() {
         backend.clearAll();
-        backend.printImage("face_01", 400, 400);   // 400% * 16px = 64px = 4 行
+        backend.printImage("face_01", 400, 400);   // 400% × 18px = 72px，覆盖 4 行
         backend.newline();
         backend.flush(); view.syncView();
 
         const b = view.blockAt(0, 0).blockData;
         compare(b.rows, 4, "C++ 给出 rows == 4");
         const item = view.blockAt(0, 0);
-        compare(item.height, b.rows * view.cellHeight, "区块高度 = rows × 行高（跨行）");
+        compare(item.height, 72, "区块使用图片原始像素高度");
         compare(view.lineItem(0).height, view.cellHeight, "行高仍是一格");
 
         // ypos：C++ 折算成行数偏移（负 = 往上盖）；y 在**行内**相对定位

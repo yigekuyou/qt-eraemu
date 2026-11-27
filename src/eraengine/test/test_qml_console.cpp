@@ -358,6 +358,22 @@ WAIT
     Q_INVOKABLE int intResult(QObject* object, int index) {
         return static_cast<int>(static_cast<EraEngine*>(object)->getVariableStorage()->getResult(index));
     }
+    Q_INVOKABLE QObject* createTextMapEngine(QObject* parent) {
+        const QDir example(QFileInfo(QStringLiteral(EXAMPLE_RESOURCES_DIR)).absolutePath());
+        QFile map(example.filePath(QStringLiteral("ERB/24_MAP_PATH.ERB")));
+        if (!map.open(QIODevice::ReadOnly)) return nullptr;
+        const QString script = QStringLiteral("@SYSTEM_TITLE\nCALL DRAW_MAP_TEST\nINPUT\n")
+            + QString::fromUtf8(map.readAll());
+        auto engine = std::make_unique<EraEngine>(parent, false);
+        auto* table = engine->getParseTable();
+        const QString fileName = QStringLiteral("24_MAP_PATH.ERB");
+        if (!table->loadScript(fileName, table->buildScriptAst(fileName, script.split(QLatin1Char('\n')))))
+            return nullptr;
+        table->markLoadComplete();
+        engine->getSystemStateMachine()->setPacingEnabled(false);
+        engine->runSystem();
+        return engine.release();
+    }
     // Load the shared ERB examples; Qt Quick supplies menu choices.
     Q_INVOKABLE QObject* createExampleEngine(QObject* parent) {
         auto* engine = new EraEngine(parent);

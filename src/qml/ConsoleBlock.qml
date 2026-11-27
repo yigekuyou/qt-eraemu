@@ -210,7 +210,7 @@ Item {
                                                  ? boxHeightPx * cellHeight / Math.max(1, lineHeightPx)
                                                  : fixedHeight > 0
                                                  ? fixedHeight
-                                                 : (imageWidthPx > 0 && blockData.pointXLocked && blockData.pxHeight > 0
+                                                 : (imageWidthPx > 0 && blockData.pxHeight > 0
                                                     ? blockData.pxHeight
                                                     : gridRows * cellHeight)
     clip: divClipped

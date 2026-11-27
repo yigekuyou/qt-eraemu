@@ -62,9 +62,19 @@
 #DIM QCOLS
 #DIM QPX
 #DIM SENT
+#DIM OLD_ANIME_TIMER
 
 PRINTL == 场景11：绘制 / 图像 / HTML / 提示框 / 音频 ==
 DRAWLINE
+
+;-------------------------------------------------------------
+; 动画重绘间隔：保存旧值、设置并回读，避免只验证名字能被解析
+;-------------------------------------------------------------
+OLD_ANIME_TIMER = GETANIMETIMER()
+SETANIMETIMER 30
+CALL ASSERT_EQ, GETANIMETIMER(), 30, "GETANIMETIMER 回读 SETANIMETIMER 设置的 30ms 间隔"
+FAILS += RESULT
+SETANIMETIMER OLD_ANIME_TIMER
 
 ;-------------------------------------------------------------
 ; 1. 画布状态回读 —— GGETFONT / GGETFONTSIZE / GGETFONTSTYLE /

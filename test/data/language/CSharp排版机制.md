@@ -3,7 +3,7 @@
 > 本文记录 C# 参考实现里「打印出来的文字如何量宽、在哪里折行、如何左右居中」的语义。
 > 依据树是 `emuera.em/Emuera/`（EMv18/EEv56），并与仓库根 `Emuera/`（1.824.x 经典树）逐项对照。
 > 绘制/刷新流程见 [`CSharp绘制机制.md`](CSharp绘制机制.md)，配置项默认值见 [`CSharp默认配置.md`](CSharp默认配置.md)。
-> 本文只写 C# 事实；本移植（`src/eraengine`）的差异与取舍见 [`../../change/README.md`](../../change/README.md)。
+> 本文以 C# 源码和 Wine 实测为依据，附字符地图的 C++ 回归链接。移植取舍见 [`../../change/README.md`](../../change/README.md)。
 
 ## 一、量纲：排版单位是像素，不是字符格
 
@@ -20,7 +20,7 @@ C# 的内部排版**没有"第几列"这种单位**（"格"只出现在 `HTML_ST
 | 可用宽 = 窗口宽 − 形状外扩余量 | `Runtime/Config/Config.cs:226-228` |
 
 ```
-DrawingParam_ShapePositionShift = (TextDrawingMode == GRAPHICS) ? max(2, FontSize / 6) : 0
+DrawingParam_ShapePositionShift = (TextDrawingMode != WINAPI) ? max(2, FontSize / 6) : 0
 DrawableWidth                   = WindowX - DrawingParam_ShapePositionShift
 ```
 
@@ -38,7 +38,8 @@ DrawableWidth                   = WindowX - DrawingParam_ShapePositionShift
 
 > 这张表是**由字体度量推算**的结果（42×18=756 ≤ 757 < 43×18=774），不是代码里的常量；
 > 换字体、换字号都会变。已在 wine + 真 `msgothic.ttc` 下实测成立（42/84），`GRAPHICS` 模式则是 41/83，
-> 见 §九「实测」。
+> 见 §九「实测」。在 `TEXTRENDERER` 下改用 19 px 字号时，Wine 实测普通半角推进 10 px，常见全角推进 20 px。
+> 同一字体里的地图符号还需逐字符区分，见 §九.7。
 
 `XsubPixel` 只记录小数部分，不参与落点：`PointX` 始终是 `int`，`CalcPointX` 用整数累加。
 百分比定位（`<img xpos>` 等）走 `LockPointX`：`PointX = rel * FontSize / 100`，小数部分进 `XsubPixel` 后丢弃。
@@ -210,9 +211,9 @@ CreateTypeCString(str, alignmentRight):
 - **字段宽 = `Config.PrintCLength` 个半角空格的实测像素宽**（默认 25），不是「N 个字符宽」，也不是「N 个字节宽」。
 - 字节数只决定先补多少空格；补完再按实际测宽修剪，所以换成比例字体（空格比半角窄）时，
   最终留下的空格数会变，字段宽度仍锁在 `Config.PrintCLength × 空格宽`。
-- **量的是尺，不是数**：`printCWidth` 就是「N 个半角空格」这把尺的实测像素长。等宽字体（`ＭＳ ゴシック` 等，见 §一）
-  里每个半角推进 = `FontSize/2` 像素、按 §七 的定义正好 **1 格**，全角 **2 格**，于是尺长 = `N × FontSize/2` 像素，
-  像素字段退化成「补齐到 N 格」，上表的修剪循环一次也不进。只有比例字体（空格宽 ≠ 半角宽）才靠修剪把字段拉回尺长。
+- `printCWidth` 取 `Config.DefaultFont` 下 N 个普通空格的实测宽。`ＭＳ ゴシック` 的 `TEXTRENDERER` 实测中，
+  空格在 18 px 字号下推进 9 px，在 19 px 字号下推进 10 px。`PRINTLC` 初填的额外空格也参与实际测宽与修剪，
+  比例字体或符号宽度与 Shift-JIS 字节数不对应时，修剪结果随文本变化。
 - 这条退化要求**字节数 == 格数**：ASCII／半角片假名 1 字节 ↔ 1 格，汉字／假名／全角字母 2 字节 ↔ 2 格，
   此时 `length` 恰好是内容格数，补齐量 = `N − 格数`、总宽恰 N 格（`PRINTLC` 则是先补到 N+1 再裁回 N）。
   脱离该字族（结合字符、符号/emoji —— Shift-JIS 记账与显示格数不一致）才看得到「字节只是初始估计」这层含义：
@@ -258,8 +259,8 @@ return 2 * len / Config.FontSize + (2 * len % Config.FontSize != 0 ? 1 : 0);   /
 ```
 
 即：**1 列 = `Config.FontSize / 2` 像素**、向上取整。18px 字号下全角字符换算结果正好是 2 列，
-半角是 1 列。这是 C# 侧唯一把"像素宽"与"格"绑死的地方，也是理解 `HTML_STRINGLEN` 省略第 2 参数时
-返回值的钥匙。
+半角是 1 列。换算分母是配置字号，`TextRenderer` 的推进宽来自字体和 GDI 整数取整，两者在奇数字号下也各自计算。
+`HTML_STRINGLEN` 省略第 2 参数时使用上述换算。
 
 ## 八、Windows 侧机制（为什么代码要这么写）
 
@@ -426,6 +427,37 @@ nTabPositions=1, stops={18})` = 27，说明显式 tab stop 时 TAB 落在 18 的
 真 `msgothic.ttc` 的整数度量（18/9 精确），且 `TextRenderer` 与 `GetTextExtentPoint32` 互证，
 这部分可以直接照用。
 
+### 7. 字符地图中的空格、符号和奇数字号（2026-11-27）
+
+使用 Wine 11.22 和 MS .NET Framework 4.8，`new Font("ＭＳ ゴシック", size, Regular, Pixel)` 解析为 `MS Gothic`。
+探针使用和 `StringMeasure.GetDisplayLength` 相同的测宽参数 `NoPadding | NoPrefix`。对单独字符及夹在两个 `X` 之间的字符分别测量，表中两种测法得出的推进量一致。[StringMeasure.cs](../../../emuera.em/Emuera/UI/Game/StringMeasure.cs#L48)
+
+| 字符 | 18 px 字号 | 19 px 字号 |
+|---|---:|---:|
+| 普通空格 `U+0020`、不换行空格 `U+00A0`、EN SPACE `U+2002`、`U+2004`–`U+200B` | 9 px | 10 px |
+| 全角空格 `U+3000`、EM SPACE `U+2003` | 18 px | 20 px |
+| `\|`、`·`、`—`（`U+2014`）、`▪`、`█`、`♥`、`╬` | 9 px | 10 px |
+| `│`、`─`、`―`（`U+2015`）、`■`、`□`、`→`、`┼` | 18 px | 20 px |
+| 窄不换行空格 `U+202F` | 3 px | 3 px |
+| 数学中空格 `U+205F` | 4 px | 4 px |
+
+同类符号也会有不同推进宽。例如，18 px 字号下的 `—` 和 `―` 相差一个半角。
+补测 5–25 px 的整数字号时，普通空格和 `|` 的推进宽是半字号向上取整，全角空格和 `■` 是半角推进量的两倍。
+表中的 `U+202F` 和 `U+205F` 宽度来自此次 Wine 环境。
+
+对场景 24 的 `AA:00`–`AA:22`，探针按脚本替换 `#A`、`#B`、`#C` 后测量行宽，保留每行末尾的 `U+3000`。
+C# 字符串变量的裸 `=` 赋值先调用 `SkipHalfSpace`，再调用带 `trim: true` 的 `AnalyseFormattedString`。
+这个分支只在文本两端裁掉 ASCII 空格和 Tab，全角空格仍进入字符串和排版。[地图文件](../../example/ERB/24_MAP_PATH.ERB) · [ArgumentBuilder.cs](../../../emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs#L1147) · [LexicalAnalyzer.cs](../../../emuera.em/Emuera/Runtime/Script/Parser/LexicalAnalyzer.cs#L1267)
+
+| 测量对象 | 18 px 字号 | 19 px 字号 |
+|---|---:|---:|
+| 场景 24 的每一行，共 23 行 | 702 px | 780 px |
+| 混合空格、线条和方块的探针前缀（见下节） | 117 px | 130 px |
+| 地图按钮 `56` | 18 px | 20 px |
+
+C++ 回归逐行比对地图的右边界，并校验混合前缀在整段打印与逐字换色打印时的宽度、绘制推进量和后续按钮位置。
+旧版把 18 px 下的混合前缀算成 162 px，第 2 号地图行丢掉末尾全角空格后只剩 684 px。更新后均与上表一致。[QML 回归](../../../src/eraengine/test/qml/tst_console.qml#L640)
+
 ## 十、复现方法
 
 在 Windows 上用一个最小 WinForms 程序即可核对（不需要启动游戏）：
@@ -480,6 +512,62 @@ wine "$WINEPREFIX/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe" 
   6.1.7601 —— 与排版无关，看日志别被误导。
 - `GetTabbedTextExtent` 的 `nTabPositions` 必须与数组长度一致；传 `nTabPositions=8` 配单元素数组
   会读到栈外，返回值是垃圾。
+
+### Wine 字符地图探针
+
+把下面的探针保存为 `map-width.cs`。输入是仓库自带的场景 24 脚本。探针保留行尾全角空格，并在 `PX` 行输出字符的 Unicode 编码、单独测量宽度和串内推进宽。
+
+```csharp
+using System;
+using System.Drawing;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+class MapWidth
+{
+    static int Width(Graphics graphics, Font font, string text)
+    {
+        return TextRenderer.MeasureText(graphics, text, font, new Size(1520, 20),
+            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+    }
+
+    static void Main(string[] args)
+    {
+        const string prefix = "| \u00A0\u2002—▪█│■\u3000";
+        string[] rows = File.ReadAllLines(args[0]);
+        using (var bmp = new Bitmap(16, 16))
+        using (var graphics = Graphics.FromImage(bmp))
+        foreach (int size in new[] { 18, 19 })
+        using (var font = new Font("ＭＳ ゴシック", size, FontStyle.Regular, GraphicsUnit.Pixel))
+        {
+            Console.WriteLine("{0} {1}px", font.Name, size);
+            foreach (char ch in prefix + "·―─□→♥╬┼\u2003\u202F\u205F")
+                Console.WriteLine("PX U+{0:X4} {1} {2}", (int)ch,
+                    Width(graphics, font, ch.ToString()),
+                    Width(graphics, font, "X" + ch + "X") - Width(graphics, font, "XX"));
+            foreach (string line in rows)
+            {
+                Match row = Regex.Match(line, @"^AA:(\d\d) = (.+)$");
+                if (!row.Success) continue;
+                string text = row.Groups[2].Value.Replace("#A", "□").Replace("#B", "■").Replace("#C", "ニ");
+                Console.WriteLine("ROW {0} {1}", row.Groups[1].Value, Width(graphics, font, text));
+            }
+            Console.WriteLine("mixed-prefix {0}", Width(graphics, font, prefix));
+            Console.WriteLine("two-digits {0}", Width(graphics, font, "56"));
+        }
+    }
+}
+```
+
+在仓库根目录运行。把 `WINEPREFIX` 设为自己的 .NET Framework 4.8 prefix。
+
+```sh
+export WINEPREFIX="$HOME/.local/share/wineprefixes/dotnet48"
+wine 'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' \
+  /nologo /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:map-width.exe map-width.cs
+wine ./map-width.exe "$(winepath -w "$PWD/test/example/ERB/24_MAP_PATH.ERB")"
+```
 
 ## 相关文档
 

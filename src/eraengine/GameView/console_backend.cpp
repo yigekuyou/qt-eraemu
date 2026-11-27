@@ -874,12 +874,22 @@ void ConsoleBackend::print(const QString& text) {
 }
 
 // C# PrintC uses Append(force_button: true): seal both sides of the cell.
-void ConsoleBackend::printCell(const QString& text, bool defaultColor) {
+void ConsoleBackend::printCell(const QString& text, bool defaultColor, int columns, qsizetype padding) {
     if (text.isEmpty()) return;
     sealSpan();
+    // Opening a different flow may commit the previous row and clear m_sealed.
+    ensureLineOpen();
+    const qsizetype first = m_sealed.size();
     if (defaultColor) printIgnoringSetColor(text);
     else print(text);
     sealSpan();
+    if (columns <= 0 || first == m_sealed.size()) return;
+    auto& edge = padding < 0 ? m_sealed[first].spans.first() : m_sealed.last().spans.last();
+    edge.fieldColumns = columns;
+    edge.fieldPadding = padding;
+    for (qsizetype i = first; i < m_sealed.size(); ++i)
+        for (const auto& span : std::as_const(m_sealed[i].spans))
+            if (&span != &edge) edge.fieldOtherRuns.append(span.text);
 }
 
 // C# PrintSingleLine flushes existing text normally, then commits one unwrapped line.
@@ -1885,6 +1895,15 @@ void ConsoleBackend::printButtonStr(const QString& text, const QString& value, c
     markDirty();
 }
 
+void ConsoleBackend::printButtonCell(const QString& text, const QVariant& value, int columns, qsizetype padding) {
+    if (text.isEmpty()) return;
+    if (value.metaType().id() == QMetaType::QString) printButtonStr(text, value.toString());
+    else printButton(text, value.toLongLong());
+    auto& part = m_sealed.last().spans.last();
+    part.fieldColumns = columns;
+    part.fieldPadding = padding;
+}
+
 // 区块生成时钉住像素；解析不到就把**资源名**交给上层（EraEngine 用当前执行
 // 位置落一条可定位诊断）。空名字不算「缺资源」（`<img>` 没写 src 是排版问题，
 // 不是资源问题）。
@@ -2390,8 +2409,7 @@ void ConsoleBackend::setLineHeight(int px) {
     if (px <= 0 || px == m_lineHeight) return;
     m_lineHeight = px;
     m_layout.setLineHeight(px);     // 区块「高」也按行高算
-    invalidateLineCache();          // 行高被烘焙进区块 height/offsetRows
-    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    relayoutHistory();             // 行高也限制实际用于测量和绘制的字号
 }
 
 void ConsoleBackend::setMaxLog(int lines) {
@@ -3223,7 +3241,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("col", qRound(column));
             m.insert("layoutCol", column);
             m.insert("pxLeft", column * m_layout.columnWidthPx());
-            m.insert("pixelLayout", line.flow != ConsoleFlow::Grid);
+            m.insert("pixelLayout", true);
             // 所属 <div> 的裁剪量（**引擎像素**，-1 = 不裁；在生成 span 时按
             // 「内容框 - 已用掉的部分」算好）。C# graph.SetClip(内容框) 只裁
             // 绘制，排版推进不变 —— QML 用这两个值收窄区块自己的宽高。
@@ -3255,9 +3273,14 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("height", spanRows * m_lineHeight);
             if (part.kind == ConsoleSpanKind::Text
                 && qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-                QFont font = m_layout.fontForStyle(part.style);
-                font.setPixelSize(qMax(1, qMin(m_layout.fontSize(), m_lineHeight)));
-                const QFontMetricsF metrics(font);
+                const QFontMetricsF metrics(m_layout.fontForStyle(part.style));
+                if (!part.expandedText.isNull() || part.fieldColumns > 0) {
+                    QVariantList runs;
+                    runs.reserve(part.textRuns.size());
+                    for (const auto& run : part.textRuns)
+                        runs.append(QVariantMap{{QStringLiteral("text"), run.text}, {QStringLiteral("x"), run.x}});
+                    m.insert("textRuns", runs);
+                }
                 const QString displayed = m.value("text").toString();
                 m.insert("inkRect", metrics.tightBoundingRect(displayed));
                 m.insert("fontHeight", metrics.height());

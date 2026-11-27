@@ -277,45 +277,53 @@ Item {
         z: -1
     }
 
-    // Shape the full span inside its allocated logical cells.
+    // Shape each run at its natural size. Ink overhang is allowed, as in Qt text layout.
+    component ConsoleGlyph: Text {
+        objectName: "gridGlyph"
+        textFormat: Text.PlainText
+        font.family: block.effectiveFontName
+        font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
+        renderType: block.backend && block.backend.textDrawingMode === 1
+                    ? Text.NativeRendering : Text.QtRendering
+        readonly property rect ink: block.blockData.inkRect || Qt.rect(0, 0, 0, 0)
+        readonly property real inkTop: baselineOffset + ink.y
+        y: Math.max(-inkTop,
+                    Math.min((parent.height - (block.blockData.fontHeight || 0)) / 2,
+                             parent.height - (inkTop + ink.height)))
+        color: block.effectiveTextColor
+        font.bold: block.blockData.bold === true
+        font.italic: block.blockData.italic === true
+        font.underline: block.blockData.underline === true
+        font.strikeout: block.blockData.strike === true
+    }
+
     Loader {
         objectName: "textCells"
-        anchors.verticalCenter: parent.verticalCenter
         width: block.naturalLayoutWidth
         height: block.gridRows * block.cellHeight
-        visible: block.kind === "text" && !block.inputEcho && block.textInViewport
-        // Crossing the viewport edge changes painting, not the span's
-        // identity. Keep the shaped Text in its pooled line delegate.
-        active: block.kind === "text" && !block.inputEcho && block.blockData && !!block.blockData.text
-        sourceComponent: Item {
-            Text {
-                id: glyph
-                objectName: "gridGlyph"
-                textFormat: Text.PlainText
-                text: block.blockData.text
-                font.family: block.effectiveFontName
-                font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
-                renderType: block.backend && block.backend.textDrawingMode === 1
-                            ? Text.NativeRendering : Text.QtRendering
-                // Keep ink overhang inside the measured layout box for viewport edges.
-                readonly property rect ink: block.blockData.inkRect || Qt.rect(0, 0, 0, 0)
-                readonly property real inkTop: baselineOffset + ink.y
-                readonly property real inkLeft: Math.min(0, ink.x)
-                readonly property real inkWidth: ink.x + ink.width - inkLeft
-                transformOrigin: Item.TopLeft
-                scale: Math.min(1,
-                                inkWidth > 0 ? parent.width / inkWidth : 1,
-                                ink.height > 0 ? parent.height / ink.height : 1)
-                x: -inkLeft * scale
-                // Keep the normal baseline unless the painted glyphs would cross an edge.
-                y: Math.max(-inkTop * scale,
-                            Math.min((parent.height - (block.blockData.fontHeight || 0) * scale) / 2,
-                                     parent.height - (inkTop + ink.height) * scale))
-                color: block.effectiveTextColor
-                font.bold: block.blockData ? block.blockData.bold === true : false
-                font.italic: block.blockData ? block.blockData.italic === true : false
-                font.underline: block.blockData ? block.blockData.underline === true : false
-                font.strikeout: block.blockData ? block.blockData.strike === true : false
+        visible: block.kind === "text" && (!block.inputEcho || block.blockData.textRuns !== undefined) && block.textInViewport
+        // Keep the shaped Text in its pooled line delegate across viewport moves.
+        active: block.kind === "text" && block.blockData && (!block.inputEcho || block.blockData.textRuns !== undefined) && !!block.blockData.text
+        sourceComponent: block.blockData.textRuns === undefined ? plainText : tabbedText
+    }
+    Component {
+        id: plainText
+        Item {
+            ConsoleGlyph { text: block.blockData.text }
+        }
+    }
+    Component {
+        id: tabbedText
+        Item {
+            Repeater {
+                model: block.blockData.textRuns
+                delegate: ConsoleGlyph {
+                    required property var modelData
+                    required property int index
+                    objectName: "tabGlyph" + index
+                    text: modelData.text
+                    x: modelData.x * block.enginePxToLocalW
+                }
             }
         }
     }
@@ -324,7 +332,7 @@ Item {
     // the line height and coordinates; no extra input row or offset is added.
     Loader {
         anchors.fill: parent
-        active: block.inputEcho
+        active: block.inputEcho && block.blockData.textRuns === undefined
         visible: block.textInViewport
         sourceComponent: TextField {
             objectName: "consoleInputEcho"

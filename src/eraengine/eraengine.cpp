@@ -715,6 +715,10 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		// 显示层的排版口径：DRAWLINE 用字符（C# 「DRAWLINE文字」，默认 "-"）与
 		// 一行最大单位数（DrawableWidth / 列宽）—— 与 GuiManager 的窗口宽保持同步
 		m_executionEngine.setDrawLineString(drawLineText());
+        if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+            m_executionEngine.setDrawLineFormatter([this](const QString& pattern, int columns) {
+                return m_console.fillLine(pattern, columns);
+            });
 		m_executionEngine.setMaxLineUnits(
 			qMax(1, m_guiManager.windowWidth() / qMax(1, m_guiManager.fontSize() / 2)));
 		// 逻辑网格：脚本看到的列/行数固定为「配置窗口 ÷ 单元格像素」。
@@ -879,8 +883,11 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		connect(&m_executionEngine, &ExecutionEngine::consoleClearLines,
 				&m_console, &ConsoleBackend::clearLines);
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintButton, this,
-				[this](const QString& text, qint64 intValue, const QString& strValue, bool isString) {
-					if (isString) m_console.printButtonStr(text, strValue);
+				[this](const QString& text, qint64 intValue, const QString& strValue, bool isString,
+                       int columns, qsizetype padding) {
+                    if (columns > 0)
+                        m_console.printButtonCell(text, isString ? QVariant(strValue) : QVariant(intValue), columns, padding);
+                    else if (isString) m_console.printButtonStr(text, strValue);
 					else m_console.printButton(text, intValue);
 				});
 		connect(&m_executionEngine, &ExecutionEngine::consoleResetColor,
@@ -2491,8 +2498,10 @@ void EraEngine::buildSystemHost()
 		};
 		host.print = [this](const QString& text) { m_console.print(text); };
 		host.printC = [this](const QString& text, bool alignmentRight) {
-				if (!text.isEmpty())
-					m_console.printCell(m_executionEngine.padPrintC(text, alignmentRight));
+                if (text.isEmpty()) return;
+                qsizetype padding = 0;
+                const QString padded = m_executionEngine.padPrintC(text, alignmentRight, &padding);
+                m_console.printCell(padded, false, m_executionEngine.printCLength(), padding);
 		};
 		host.printTemporaryLine = [this](const QString& text) {
 				// C# PrintTemporaryLine == PrintSingleLine(str, temporary: true)：

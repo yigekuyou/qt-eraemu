@@ -522,7 +522,10 @@ public:
     // ---- 显示写入接口（对齐 C# EmueraConsole.Print）----
     Q_INVOKABLE void print(const QString& text);                  // 追加文本（不换行）
     // PRINTC seals the cell separately so automatic buttons cannot absorb adjacent PRINTs.
-    void printCell(const QString& text, bool defaultColor = false);
+    void printCell(const QString& text, bool defaultColor = false, int columns = 0, qsizetype padding = 0);
+    [[nodiscard]] QString fillLine(const QString& pattern, int columns) const {
+        return m_layout.fillLine(pattern, m_style, columns);
+    }
     void printSingleLine(const QString& text, bool defaultColor = false, bool temporary = false);
     void printContinuing(const QString& text);
     Q_INVOKABLE void printPlain(const QString& text);             // 整段不可点击（PRINTPLAIN）
@@ -533,6 +536,7 @@ public:
     Q_INVOKABLE void newline();                                   // 结束当前行（flush）
     Q_INVOKABLE void printButton(const QString& text, qint64 value, const QString& tooltip = QString());
     Q_INVOKABLE void printButtonStr(const QString& text, const QString& value, const QString& tooltip = QString());
+    void printButtonCell(const QString& text, const QVariant& value, int columns, qsizetype padding);
     // 内联图（C# PrintImg / <img>）：只给资源名与目标像素尺寸，QML 侧 Image 自己加载
     Q_INVOKABLE QRectF spritePaintRect(const QString& resourceName, qreal width, qreal height) const;
     Q_INVOKABLE void printImage(const QString& resourceName, int width = 0, int height = 0, int ypos = 0);

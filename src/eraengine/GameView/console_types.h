@@ -112,8 +112,20 @@ struct ConsoleSpan {
     ConsoleStyle style;
     bool inputEcho = false;    // Real counted display span, painted with QML TextField
     QString  raw;               // 原始文本（调试/回退）
-    qreal tabStart = 0;          // Cursor in the active flow, relative to the line/div origin
-    QString expandedText;       // Derived from layout when text contains tabs
+    qreal tabStart = 0;          // Pixel cursor relative to the line/div origin
+    QString expandedText;       // Character-plane projection when text contains tabs
+    struct TextRun {
+        QString text;
+        qreal x;
+    };
+    QList<TextRun> textRuns;     // Runs with explicit pixel positions (tabs and field padding)
+    int fieldColumns = 0;
+    qsizetype fieldPadding = 0; // Left-aligned: trailing spaces; right-aligned: -(leading spaces + 1)
+    QStringList fieldOtherRuns; // Other spans in this field when it contains multiple inline buttons
+    [[nodiscard]] QStringView fieldText() const {
+        if (fieldPadding < 0) return QStringView(text).sliced(-fieldPadding - 1);
+        return QStringView(text).chopped(fieldPadding);
+    }
     // Div content cursors survive flattening, so settings can remeasure them.
     quint64 tabGroup = 0;
     int tabOriginXpx = 0;
@@ -125,8 +137,7 @@ struct ConsoleSpan {
 
     // ---- 相对网格坐标（单位：区块长 / 区块高）----
     //   「区块长」= 一列（字号 / 2），「区块高」= 一行高。
-    //   C++ 只给**网格坐标与格子数**；**最终像素大小由 QML 决定**
-    //   （QML 用自己的 cell 宽高换算：px = col * cellW, py = row * cellH）。
+    //   整数列用于字符平面。QML 消费排版给出的像素位置和宽度。
     //
     //   绝对坐标：col / row        —— 相对 root 全平面
     //   相对坐标：relCol / relRow  —— 相对所属「行」（QML 想按行容器摆放时用）

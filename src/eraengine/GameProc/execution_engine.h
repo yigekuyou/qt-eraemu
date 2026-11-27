@@ -85,8 +85,8 @@ public:
     [[nodiscard]] int printCLength() const {
         return m_printCLengthProvider ? qMax(1, m_printCLengthProvider()) : m_printCLength;
     }
-    // Shared by script PRINTC and the system TRAIN/save menus.
-    [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
+    // Script-visible padded string. Visual alignment is handled by the console.
+    [[nodiscard]] QString padPrintC(const QString& text, bool padLeft, qsizetype* padding = nullptr) const;
 
     // Borrowed shared filesystem; the owner must outlive this engine.
     void setFileSystem(FileSystem* fileSystem) {
@@ -114,6 +114,9 @@ public:
     // 一行最多几个「半角单位」（C# Config.DrawableWidth / 列宽）
     void setMaxLineUnits(int n) { if (n > 0) m_maxLineUnits = n; }
     [[nodiscard]] int maxLineUnits() const { return m_maxLineUnits; }
+    void setDrawLineFormatter(std::function<QString(const QString&, int)> formatter) {
+        m_drawLineFormatter = std::move(formatter);
+    }
     [[nodiscard]] QString makeLineString(const QString& pattern) const;
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE）
     [[nodiscard]] qint64 currentColorValue() const { return (m_colorUsesDefault ? defaultColorValue() : m_colorValue) & 0xFFFFFF; }
@@ -171,7 +174,7 @@ signals:
     void consolePrint(const QString& text, bool newline);
     void consolePrintContinuing(const QString& text);
     void consolePrintPlain(const QString& text);
-    void consolePrintC(const QString& text, bool defaultColor);
+    void consolePrintC(const QString& text, bool defaultColor, int columns, qsizetype padding);
     void consolePrintSingleLine(const QString& text, bool defaultColor);
     void consoleFontName(const QString& fontName);
     // PRINTD 系（C# PRINT_Instruction 的 ISPRINTDFUNC）：**忽略 SETCOLOR**，
@@ -209,7 +212,7 @@ signals:
     // PRINTW 的「换行后等任意键」（对齐 C# PRINT_WAITINPUT -> Console.ReadAnyKey）
     void requestAnyKey();
     // PRINTBUTTON：打印一段文本并把它变成按钮（值可为整数或字符串）
-    void consolePrintButton(const QString& text, qint64 intValue, const QString& strValue, bool isString);
+    void consolePrintButton(const QString& text, qint64 intValue, const QString& strValue, bool isString, int columns, qsizetype padding);
     void consoleClearLines(int count);
     void consoleAlign(const QString& align);
     void consoleColor(const QString& colorName);
@@ -459,6 +462,8 @@ public:
     std::function<QString()> m_defaultFontProvider;
     QString m_fontName;           // 当前字体（SETFONT；空 = 配置默认字体）
     QString m_drawLineString = QStringLiteral("-");   // C# Config.DrawLineString
+    std::function<QString(const QString&, int)> m_drawLineFormatter;
+    void printFormattedCell(const QString& text, bool padLeft, bool defaultColor);
     int m_maxLineUnits = 84;      // 一行最多单位数（760px / 9px）
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE 的返回值来源）
     static constexpr qint64 kDefaultColor = 0xFFFFFF;

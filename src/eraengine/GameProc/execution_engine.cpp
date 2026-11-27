@@ -1404,12 +1404,16 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             text.remove(QLatin1Char('\n'));
             if (text.isEmpty()) return true;
             const auto alignment = token.alignment();
-            if (alignment != InstructionAlignment::Default)
-                text = padPrintC(text, alignment == InstructionAlignment::Right);
+            int columns = 0;
+            qsizetype padding = 0;
+            if (alignment != InstructionAlignment::Default) {
+                columns = printCLength();
+                text = padPrintC(text, alignment == InstructionAlignment::Right, &padding);
+            }
             const QVariant value = evaluateOperand(*ops[1]);
             const bool valueIsString = ops[1]->isString
                                        || (ops[1]->ast && ops[1]->ast->valueType() == OperandType::Str);
-            emit consolePrintButton(text, value.toLongLong(), stringText(value), valueIsString);
+            emit consolePrintButton(text, value.toLongLong(), stringText(value), valueIsString, columns, padding);
         }
         return true;
     }
@@ -1658,7 +1662,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 return true;
             }
         }
-        emit consolePrint(makeLineString(barStr), true);
+        emit consolePrint(m_drawLineFormatter ? m_drawLineFormatter(barStr, m_maxLineUnits) : makeLineString(barStr), true);
         return true;
     }
 
@@ -2385,7 +2389,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
     if (info.plain) {
         emit consolePrintPlain(text);
     } else if (info.clearPad) {
-        if (!text.isEmpty()) emit consolePrintC(padPrintC(text, info.padLeft), info.debug);
+        if (!text.isEmpty()) printFormattedCell(text, info.padLeft, info.debug);
     } else if (info.single) {
         // PRINTSINGLE 系：C# EmueraConsole.PrintSingleLine —— 作为**一行**输出，
         // 隐式换行；且不吃 L/W 的等键语义（OutputToConsole 的 SINGLE 分支直接
@@ -2474,7 +2478,8 @@ QString ExecutionEngine::convertPrintKana(const QString& text, bool kana) const 
 //
 // EMv18 uses Shift-JIS for the initial padding and the same field width
 // for both alignments. Limit the padding using the projected display width.
-QString ExecutionEngine::padPrintC(const QString& text, bool padLeft) const {
+QString ExecutionEngine::padPrintC(const QString& text, bool padLeft, qsizetype* padding) const {
+    if (padding) *padding = padLeft ? -1 : 0;
     if (text.isEmpty()) return text;
     const int target = printCLength();
     const int width = ConsoleText::columns(text);
@@ -2484,8 +2489,16 @@ QString ExecutionEngine::padPrintC(const QString& text, bool padLeft) const {
     const auto bytes = TextCodecUtil::encode(text, TextEncoding::ShiftJis, &encoded, /*report=*/false);
     const int initialWidth = encoded ? int(bytes.size()) : width;
     const int initialPadding = target + (padLeft ? 0 : 1) - initialWidth;
-    const QString pad(qBound(0, initialPadding, target - width), QLatin1Char(' '));
+    const int count = qBound(0, initialPadding, target - width);
+    if (padding) *padding = padLeft ? -qsizetype(count) - 1 : count;
+    const QString pad(count, QLatin1Char(' '));
     return padLeft ? pad + text : text + pad;
+}
+
+void ExecutionEngine::printFormattedCell(const QString& text, bool padLeft, bool defaultColor) {
+    qsizetype padding = 0;
+    const QString padded = padPrintC(text, padLeft, &padding);
+    emit consolePrintC(padded, defaultColor, printCLength(), padding);
 }
 
 QString ExecutionEngine::makeLineString(const QString& pattern) const {
@@ -3067,7 +3080,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
             const QString printStr = pname + QLatin1Char('[') + bar + QLatin1Char(']')
                                    + QString::number(param).rightJustified(6);
             if (!m_skipDisp) {
-                emit consolePrintC(padPrintC(printStr, true), false);
+                printFormattedCell(printStr, true, false);
                 ++printed;
                 if (perLine > 0 && printed % perLine == 0) emit consolePrint(QString(), true);
             }
@@ -3112,7 +3125,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
                 ? QStringLiteral("[%1] %2(%3%4)").arg(i).arg(n, label, price)
                 : QStringLiteral("[%1] %2(%3%4)").arg(i).arg(n, price, label);
             if (!m_skipDisp) {
-                emit consolePrintC(padPrintC(printStr, false), false);
+                printFormattedCell(printStr, false, false);
                 ++printed;
                 if (perLine > 0 && printed % perLine == 0) emit consolePrint(QString(), true);
             }

@@ -28,7 +28,7 @@
 
 QFont ConsoleLayout::fontForStyle(const ConsoleStyle& style) const {
     QFont font(style.fontName.isEmpty() ? m_fontName : style.fontName);
-    font.setPixelSize(m_fontSize);
+    font.setPixelSize(qMin(m_fontSize, m_lineHeight));
     font.setBold(style.bold);
     font.setItalic(style.italic);
     font.setUnderline(style.underline);
@@ -36,42 +36,46 @@ QFont ConsoleLayout::fontForStyle(const ConsoleStyle& style) const {
     return font;
 }
 
-qreal ConsoleLayout::measureText(const QString& text, qreal start, const QFontMetricsF* metrics,
-                                 bool pixels, QString* expandedText) const {
+qreal ConsoleLayout::measureText(QStringView text, qreal startPx, const QFontMetricsF* metrics,
+                                 ConsoleSpan* part) const {
     const int cell = columnWidthPx();
-    const auto runWidth = [this, metrics, pixels, cell](QStringView run) -> qreal {
+    const auto runWidth = [metrics, cell](QStringView run) -> qreal {
         if (run.isEmpty()) return 0;
-        if (!metrics) return ConsoleText::columns(run) * (pixels ? cell : 1);
-        const qreal advance = metrics->horizontalAdvance(run.toString());
-        if (pixels) return advance;
-        return advance > 0 ? qMax(1, qRound(advance / (m_fontSize / 2.0))) : 0;
+        return metrics ? metrics->horizontalAdvance(run.toString()) : ConsoleText::columns(run) * cell;
     };
-    if (expandedText) expandedText->clear();
-    if (!text.contains(QLatin1Char('\t'))) return runWidth(text);
+    const QChar tabChar = QLatin1Char('\t');
+    if (!text.contains(tabChar)) return runWidth(text);
 
-    qreal cursor = start;
+    qreal cursor = startPx;
     qsizetype from = 0;
-    for (qsizetype tab; (tab = text.indexOf(QLatin1Char('\t'), from)) >= 0; from = tab + 1) {
-        const auto run = QStringView(text).sliced(from, tab - from);
-        cursor += runWidth(run);
-        const int column = qRound(pixels ? cursor / cell : cursor);
-        const int spaces = ConsoleText::tabAdvance(column, m_tabWidth);
-        if (pixels && m_tabWidth > 0) cursor = (column + spaces) * cell;
-        else cursor += spaces * (pixels ? cell : 1);
-        if (expandedText) {
-            *expandedText += run;
-            *expandedText += QString(spaces, QLatin1Char(' '));
+    const auto advanceRun = [&](QStringView run) {
+        if (run.isEmpty()) return;
+        if (part) {
+            part->expandedText += run;
+            if (metrics) part->textRuns.append({run.toString(), cursor - startPx});
         }
+        cursor += runWidth(run);
+    };
+    for (qsizetype tab; (tab = text.indexOf(tabChar, from)) >= 0; from = tab + 1) {
+        advanceRun(text.sliced(from, tab - from));
+        const int column = qFloor(cursor / cell);
+        const int spaces = ConsoleText::tabAdvance(column, m_tabWidth);
+        // The tab is geometry. Spaces are only for the character-plane projection.
+        if (m_tabWidth > 0) cursor = (column + spaces) * qreal(cell);
+        else cursor += spaces * cell;
+        if (part) part->expandedText += QString(spaces, QLatin1Char(' '));
     }
-    const auto tail = QStringView(text).sliced(from);
-    if (expandedText) *expandedText += tail;
-    return cursor - start + runWidth(tail);
+    advanceRun(text.sliced(from));
+    return cursor - startPx;
 }
 
-int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remaining, bool pixels) const {
-    if (!part.canDivide() || part.text.isEmpty() || remaining <= 0) return 0;
+int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const {
+    if (!part.canDivide() || part.text.isEmpty()) return 0;
     std::optional<QFontMetricsF> metrics;
-    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) metrics.emplace(fontForStyle(part.style));
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        if (part.fieldColumns > 0) return 0; // Move a formatted field to the next row as a unit.
+        metrics.emplace(fontForStyle(part.style));
+    }
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, part.text);
     QVarLengthArray<int, 128> ends{0};
     for (qsizetype end; (end = boundary.toNextBoundary()) >= 0;)
@@ -80,16 +84,54 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, qreal remaining, bool pi
     qsizetype high = ends.size();
     while (low + 1 < high) {
         const qsizetype middle = low + (high - low) / 2;
-        if (measureText(part.text.left(ends[middle]), part.tabStart, metrics ? &*metrics : nullptr, pixels) <= remaining)
+        if (measureText(QStringView(part.text).left(ends[middle]), part.tabStart, metrics ? &*metrics : nullptr)
+            <= remainingPx)
             low = middle;
         else
             high = middle;
     }
+    // Even an oversized grapheme must make progress when it starts a line.
+    if (forceOne && low == 0 && ends.size() > 1) return ends[1];
     return ends[low];
 }
 
+QString ConsoleLayout::fillLine(const QString& pattern, const ConsoleStyle& style, int columns) const {
+    if (pattern.isEmpty()) return {};
+    const QFontMetricsF metrics(fontForStyle(style));
+    const auto width = [&](QStringView text) { return measureText(text, 0, &metrics); };
+    if (width(pattern) <= 0) return {};
+    const qreal limit = columns * qreal(columnWidthPx());
+    // Measure the whole candidate: kerning and ligatures can cross repeats.
+    constexpr qsizetype maxLength = 1024 * 1024;
+    const qsizetype maxRepeats = qMax<qsizetype>(1, maxLength / pattern.size());
+    qsizetype low = 0;
+    qsizetype high = 1;
+    while (width(pattern.repeated(high)) <= limit) {
+        low = high;
+        if (high == maxRepeats) break;
+        high = qMin(high * 2, maxRepeats);
+    }
+    while (low + 1 < high) {
+        const qsizetype mid = low + (high - low) / 2;
+        if (width(pattern.repeated(mid)) <= limit) low = mid;
+        else high = mid;
+    }
+    QString text = pattern.repeated(low);
+    const qsizetype baseSize = text.size();
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, pattern);
+    for (qsizetype from = 0, end; (end = boundary.toNextBoundary()) >= 0; from = end) {
+        text += QStringView(pattern).sliced(from, end - from);
+        if (width(text) > limit) {
+            text.truncate(baseSize + from);
+            break;
+        }
+    }
+    return text;
+}
+
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
-    return qRound(measureText(text, startColumn, nullptr, false));
+    const int cell = columnWidthPx();
+    return qRound(measureText(text, startColumn * qreal(cell), nullptr) / cell);
 }
 
 int ConsoleLayout::maxCols() const {
@@ -98,7 +140,7 @@ int ConsoleLayout::maxCols() const {
     return qMax(1, m_gridColumns);
 }
 
-void ConsoleLayout::measurePart(ConsoleSpan& part, qreal start, bool pixels) const {
+void ConsoleLayout::measurePart(ConsoleSpan& part, qreal startPx) const {
     switch (part.kind) {
     case ConsoleSpanKind::Image: {
         // C# ConsoleImagePart: resolve default height before deriving width.
@@ -178,12 +220,31 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal start, bool pixels) con
         part.bottom = part.top + m_lineHeight;
         break;
     case ConsoleSpanKind::Text: {
-        part.tabStart = start;
+        part.tabStart = startPx;
+        part.expandedText = {};
+        part.textRuns.clear();
         std::optional<QFontMetricsF> metrics;
         if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) && !part.text.isEmpty())
             metrics.emplace(fontForStyle(part.style));
-        const qreal advance = measureText(part.text, start, metrics ? &*metrics : nullptr, pixels, &part.expandedText);
-        part.width = pixels ? advance : advance * columnWidthPx();
+        if (metrics && part.fieldColumns > 0) {
+            // Preserve the padded string for script readback; spaces do not set visual positions.
+            const auto text = part.fieldText();
+            const qreal advance = measureText(text, startPx, &*metrics, &part);
+            qreal used = advance;
+            for (const auto& other : part.fieldOtherRuns)
+                used += measureText(other, startPx + used, &*metrics);
+            const qreal gap = qMax(0., part.fieldColumns * qreal(columnWidthPx()) - used);
+            const qreal left = part.fieldPadding < 0 ? gap : 0;
+            if (part.expandedText.isNull()) {
+                if (!text.isEmpty()) part.textRuns.append({text.toString(), left});
+            } else {
+                for (auto& run : part.textRuns) run.x += left;
+                part.expandedText = {};
+            }
+            part.width = advance + gap;
+        } else {
+            part.width = measureText(part.text, startPx, metrics ? &*metrics : nullptr, &part);
+        }
         part.cols = qRound(part.width / columnWidthPx());
         part.rows = 1;
         part.height = m_lineHeight;
@@ -194,37 +255,36 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, qreal start, bool pixels) con
 }
 }
 
-qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments, bool pixels) const {
+qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
     const int cell = columnWidthPx();
-    const int unitPx = pixels ? 1 : cell;
     qreal body = 0;
     QHash<quint64, qreal> divCursors;
     for (ConsoleSegment& seg : segments) {
         qreal cursor = body;
-        if (seg.pointXLocked) cursor = (seg.positionPercent * m_fontSize / 100) / qreal(unitPx);
+        if (seg.pointXLocked) cursor = seg.positionPercent * m_fontSize / 100;
         const bool positioned = !seg.spans.isEmpty()
             && std::all_of(seg.spans.cbegin(), seg.spans.cend(),
                            [](const ConsoleSpan& part) { return part.pointXLocked; });
         for (ConsoleSpan& part : seg.spans) {
             if (part.tabGroup != 0) {
                 qreal& usedPx = divCursors[part.tabGroup];
-                measurePart(part, seg.pointXLocked ? cursor : usedPx, true);
-                if (!seg.pointXLocked) cursor = (part.tabOriginXpx + usedPx) / unitPx;
+                measurePart(part, seg.pointXLocked ? cursor : usedPx);
+                if (!seg.pointXLocked) cursor = part.tabOriginXpx + usedPx;
                 if (part.tabContentWidthPx >= 0)
                     part.clipWidthPx = qMax(0., part.tabContentWidthPx - usedPx);
                 usedPx += part.displayWidth();
             } else {
-                if (!seg.pointXLocked && part.pointXLocked) cursor = qreal(part.positionedXpx) / unitPx;
-                measurePart(part, cursor, pixels);
+                if (!seg.pointXLocked && part.pointXLocked) cursor = part.positionedXpx;
+                measurePart(part, cursor);
             }
             if (seg.pointXLocked) part.pointXLocked = true;
-            if (part.pointXLocked) part.positionedXpx = cursor * unitPx;
-            part.layoutColumn = cursor * unitPx / cell;
+            if (part.pointXLocked) part.positionedXpx = cursor;
+            part.layoutColumn = cursor / cell;
             part.relCol = qRound(part.layoutColumn);
-            cursor += part.displayWidth() / unitPx;
+            cursor += part.displayWidth();
         }
-        seg.layoutColumn = seg.spans.isEmpty() ? body * unitPx / cell : seg.spans.first().layoutColumn;
-        seg.layoutColumns = seg.spans.isEmpty() ? 0 : qMax(0., cursor * unitPx / cell - seg.layoutColumn);
+        seg.layoutColumn = seg.spans.isEmpty() ? body / cell : seg.spans.first().layoutColumn;
+        seg.layoutColumns = seg.spans.isEmpty() ? 0 : qMax(0., cursor / cell - seg.layoutColumn);
         seg.relCol = qRound(seg.layoutColumn);
         seg.cols = qRound(seg.layoutColumn + seg.layoutColumns) - seg.relCol;
         seg.width = qRound(seg.layoutColumns * cell);
@@ -234,15 +294,11 @@ qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments, bool pixels
 }
 
 void ConsoleLayout::placeLine(ConsoleDisplayLine& line, int rowIndex) const {
-    const bool pixels = line.flow != ConsoleFlow::Grid;
-    const qreal used = layoutSegments(line.segments, pixels);
+    const qreal used = layoutSegments(line.segments);
     line.layoutOffset = 0;
     if (line.align != ConsoleAlign::Left) {
-        const int available = pixels ? maxWidthPx() : maxCols();
-        qreal offset = available - used;
-        if (line.align == ConsoleAlign::Center)
-            offset = pixels ? available / 2 - qFloor(used / 2) : qFloor(offset / 2);
-        line.layoutOffset = qMax(0., offset) / (pixels ? columnWidthPx() : 1);
+        const qreal remaining = qMax(0., lineWidthPx(line.flow) - used);
+        line.layoutOffset = remaining / columnWidthPx() / (line.align == ConsoleAlign::Center ? 2 : 1);
     }
     line.pointOffset = qRound(line.layoutOffset);
 
@@ -263,9 +319,8 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
     QList<ConsoleDisplayLine> out;
     if (segments.isEmpty()) return out;
 
-    const bool pixels = flow != ConsoleFlow::Grid;
     const int cell = columnWidthPx();
-    const qreal limit = (pixels ? maxWidthPx() : maxCols() * cell) + 1e-9;
+    const qreal limit = lineWidthPx(flow) + 1e-9;
     QList<ConsoleSegment> current;
 
     const auto emitLine = [&](QList<ConsoleSegment> segs, bool logical) {
@@ -279,11 +334,11 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
     const auto relayoutFrom = [&](int from) {
         QList<ConsoleSegment> rest;
         for (int i = from; i < segments.size(); ++i) rest.append(segments.at(i));
-        layoutSegments(rest, pixels);
+        layoutSegments(rest);
         for (int i = 0; i < rest.size(); ++i) segments.replace(from + i, rest.at(i));
     };
 
-    layoutSegments(segments, pixels);
+    layoutSegments(segments);
     for (int i = 0; i < segments.size(); ++i) {
         const ConsoleSegment& seg = segments.at(i);
         const bool positioned = !seg.spans.isEmpty()
@@ -304,7 +359,7 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
                 const ConsoleSpan& part = seg.spans.at(k);
                 const qreal remaining = limit - part.layoutColumn * cell;
                 if (part.displayWidth() <= remaining) continue;
-                if ((splitLength = divideIndex(part, pixels ? remaining : remaining / cell, pixels)) > 0) {
+                if ((splitLength = divideIndex(part, remaining, current.isEmpty() && k == 0)) > 0) {
                     headCount = k + 1;
                     splitIndex = k;
                     canCut = true;
@@ -347,9 +402,13 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
                 emitLine(current, out.isEmpty());
                 current.clear();
             }
-            segments.replace(i, tail);
-            relayoutFrom(i);
-            --i;
+            if (tail.spans.isEmpty()) {
+                relayoutFrom(i + 1);
+            } else {
+                segments.replace(i, tail);
+                relayoutFrom(i);
+                --i;
+            }
             continue;
         }
         if (current.isEmpty()) {

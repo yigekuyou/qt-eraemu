@@ -24,7 +24,7 @@
 #include "console_types.h"
 
 // ---------------------------------------------------------------------------
-// 普通文字行用逻辑列排版，图形和 HTML 行用像素排版。
+// 按像素排版，逻辑列只用于脚本坐标和字符平面。
 // ---------------------------------------------------------------------------
 class QFontMetricsF;
 
@@ -58,6 +58,7 @@ public:
     }
 
     // ---- 单位（网格）换算 ----
+    [[nodiscard]] QString fillLine(const QString& pattern, const ConsoleStyle& style, int columns) const;
     [[nodiscard]] int measureUnits(const QString& text, int startColumn = 0) const;
 
     void setButtonWrap(bool on) { m_buttonWrap = on; }
@@ -65,17 +66,20 @@ public:
 
     // ---- 排版 ----
     // 动态测量一个区块的格子数（cols/rows）与像素参考值
-    void measurePart(ConsoleSpan& part, qreal start = 0, bool pixels = false) const;
+    void measurePart(ConsoleSpan& part, qreal startPx = 0) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
     // 按该行的排版单位折行
     [[nodiscard]] QList<ConsoleDisplayLine> wrapSegments(QList<ConsoleSegment> segments,
                                                          ConsoleAlign align, ConsoleFlow flow) const;
 private:
-    qreal layoutSegments(QList<ConsoleSegment>& segments, bool pixels) const;
-    [[nodiscard]] qreal measureText(const QString& text, qreal start, const QFontMetricsF* metrics,
-                                    bool pixels, QString* expandedText = nullptr) const;
-    [[nodiscard]] int divideIndex(const ConsoleSpan& part, qreal remaining, bool pixels) const;
+    [[nodiscard]] int lineWidthPx(ConsoleFlow flow) const {
+        return flow == ConsoleFlow::Grid ? maxCols() * columnWidthPx() : maxWidthPx();
+    }
+    qreal layoutSegments(QList<ConsoleSegment>& segments) const;
+    [[nodiscard]] qreal measureText(QStringView text, qreal startPx, const QFontMetricsF* metrics,
+                                    ConsoleSpan* part = nullptr) const;
+    [[nodiscard]] int divideIndex(const ConsoleSpan& part, qreal remainingPx, bool forceOne) const;
 
     QString m_fontName;
     int  m_fontSize = 18;

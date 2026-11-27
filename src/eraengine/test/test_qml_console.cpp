@@ -34,6 +34,7 @@
 #include <QMessageLogContext>
 #include <QObject>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStringList>
@@ -118,6 +119,31 @@ public:
     }
     Q_INVOKABLE void clearTextbox(QObject* object) {
         emit static_cast<ConsoleBackend*>(object)->clearTextBoxRequested();
+    }
+    Q_INVOKABLE bool printWithEngine(QObject* object, const QStringList& commands) {
+        EraEngine engine(nullptr, false);
+        auto* output = static_cast<ConsoleBackend*>(object);
+        auto* printer = engine.getExecutionEngine();
+        printer->setPrintCLengthProvider({});
+        printer->setPrintCLength(6);
+        printer->setMaxLineUnits(output->gridColumns());
+        printer->setDrawLineFormatter([output](const QString& pattern, int columns) {
+            return output->fillLine(pattern, columns);
+        });
+        connect(printer, &ExecutionEngine::consolePrintC, output, &ConsoleBackend::printCell);
+        connect(printer, &ExecutionEngine::consolePrint, output, [output](const QString& text, bool newline) {
+            output->print(text);
+            if (newline) output->newline();
+        });
+        const AstResolver resolve = [&engine](const QString& text) {
+            return engine.getParseTable()->expressionAst(text);
+        };
+        for (const auto& code : commands)
+            if (!printer->executeInstruction(AstBuilder::build(code, ScriptPosition{}, resolve))) return false;
+        return true;
+    }
+    Q_INVOKABLE qreal textAdvance(const QString& text, const QFont& font) const {
+        return QFontMetricsF(font).horizontalAdvance(text);
     }
     Q_INVOKABLE void printWrappedLine(QObject* object, const QString& text) {
         auto* console = static_cast<ConsoleBackend*>(object);

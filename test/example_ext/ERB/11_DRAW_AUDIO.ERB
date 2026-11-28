@@ -250,18 +250,21 @@ FAILS += RESULT
 
 ;-------------------------------------------------------------
 ; 5. HTML_PRINTC / HTML_PRINTLC —— 语句形态、非阻塞
-;    断言的是「这一行确实以该文本提交」：HTML_GETPRINTEDSTR(0) 取最近一行，
-;    再 HTML_TOPLAINTEXT 剥掉 <p>/<nobr> 包装。
-;    右揃え/左揃え的**像素位置**属于渲染层，写在缺口表（需 :model）。
+;    HTML 单元格追加到当前打印缓冲。用 PRINTL 提交后，HTML_GETPRINTEDSTR(0)
+;    才能读到该行，再用 HTML_TOPLAINTEXT 取纯文本。
+;    左右对齐的像素位置由 QML 测试 test_fixedColumnHtmlCellsShareThePrintRow 验证。
 ;-------------------------------------------------------------
 HTML_PRINTC "<b>r-align</b>"
-CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "r-align", @"HTML_PRINTC 提交一行，纯文本=r-align（命令構文のみ）"
+PRINTL
+CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "r-align", @"HTML_PRINTC 经 PRINTL 提交后，纯文本=r-align"
 FAILS += RESULT
 HTML_PRINTLC "<b>l-align</b>"
-CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "l-align", @"HTML_PRINTLC 提交一行，纯文本=l-align"
+PRINTL
+CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "l-align", @"HTML_PRINTLC 经 PRINTL 提交后，纯文本=l-align"
 FAILS += RESULT
 HTML_PRINTC "<b>wide</b>", 200
-CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "wide", @"HTML_PRINTC 指定 cellWidth=200 仍提交该行（第 2 参不改变文本）"
+PRINTL
+CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), "wide", @"HTML_PRINTC 指定 cellWidth=200，经 PRINTL 提交后纯文本=wide"
 FAILS += RESULT
 
 ;-------------------------------------------------------------

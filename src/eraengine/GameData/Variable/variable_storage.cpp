@@ -328,6 +328,7 @@ bool VariableStorage::writeIntSlot(const QString& storageKey, const QList<int>& 
         // 越界写忽略 —— 与旧实现「声明多维不长」同口径。
         if (indices.size() >= 2
             && (it == m_geometries.constEnd() || !it.value().authoritative)) {
+            ++m_geometryRevision;
             offset = extendExtents(m_geometries, storageKey, indices, m_intSlots[storageKey]);
         } else {
             qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
@@ -358,6 +359,7 @@ bool VariableStorage::writeStrSlot(const QString& storageKey, const QList<int>& 
         // 越界写忽略 —— 与旧实现「声明多维不长」同口径。
         if (indices.size() >= 2
             && (it == m_geometries.constEnd() || !it.value().authoritative)) {
+            ++m_geometryRevision;
             offset = extendExtents(m_geometries, storageKey, indices, m_strSlots[storageKey]);
         } else {
             qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
@@ -383,9 +385,9 @@ qint64 VariableStorage::readIntSlot(const QString& storageKey, const QList<int>&
     const qint64 offset = geometry == m_geometries.constEnd()
         ? addressOf(nullptr, indices) : addressOf(&geometry.value(), indices);
     if (offset < 0) return 0;
-    const auto it = m_intSlots.constFind(storageKey);
-    if (it == m_intSlots.constEnd() || offset >= it.value().size()) return 0;
-    return it.value().at(qsizetype(offset));
+    const auto it = m_intSlots.find(storageKey);
+    if (it == m_intSlots.end() || offset >= it->second.size()) return 0;
+    return it->second.at(qsizetype(offset));
 }
 
 FlatStringValue VariableStorage::readStrSlot(const QString& storageKey,
@@ -396,9 +398,9 @@ FlatStringValue VariableStorage::readStrSlot(const QString& storageKey,
     const qint64 offset = geometry == m_geometries.constEnd()
         ? addressOf(nullptr, indices) : addressOf(&geometry.value(), indices);
     if (offset < 0) return {};
-    const auto it = m_strSlots.constFind(storageKey);
-    if (it == m_strSlots.constEnd() || offset >= it.value().size()) return {};
-    return it.value().at(qsizetype(offset));
+    const auto it = m_strSlots.find(storageKey);
+    if (it == m_strSlots.end() || offset >= it->second.size()) return {};
+    return it->second.at(qsizetype(offset));
 }
 
 // ---- CHARADATA：碎片化角色号 -> 连续 arena + 显式基址表 ----
@@ -425,7 +427,7 @@ void VariableStorage::ensureCharaGeometry(const QString& storageKey)
                     /*allocated=*/false, /*authoritative=*/!lengths.isEmpty());
 }
 
-const VariableStorage::SlotGeometry& VariableStorage::charaGeometry(const QString& storageKey) const
+const SlotGeometry& VariableStorage::charaGeometry(const QString& storageKey) const
 {
     static const SlotGeometry kScalar{};
     const auto it = m_charaGeometries.constFind(storageKey);
@@ -563,6 +565,7 @@ void VariableStorage::ensureGeometry(const QString& storageKey) const
     if (m_geometries.contains(storageKey)) return;
     const ArrayShape shape = declaredShapeOfKey(storageKey);
     if (shape.dimension() < 2) return;
+    ++m_geometryRevision;
     if (shape.elementCount <= 0) {
         installGeometry(m_geometries, storageKey, shape.lengths,
                         QList<int>(shape.lengths.size(), 0), 0,
@@ -602,6 +605,7 @@ void VariableStorage::installMultiDimArray(const QString& storageKey, const QLis
         qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 多维变量") << storageKey << QCoreApplication::translate("LoadWarnings", "形状冲突，保留首次声明");
         return;
     }
+    ++m_geometryRevision;
     if (count > kMaxMultiDimElements) {
         // 不分配，但保留声明形状：越界判定/VARSIZE 仍与声明一致。
         qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 多维变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数") << count
@@ -615,11 +619,11 @@ void VariableStorage::installMultiDimArray(const QString& storageKey, const QLis
                     /*allocated=*/allocate, /*authoritative=*/true);
     if (!allocate) return;   // 只登记几何（CHARADATA：元素在角色容器里）
     if (stringArray)
-        m_strSlots.insert(storageKey, QList<FlatStringValue>(qsizetype(count), FlatStringValue{}));
+        m_strSlots.insert_or_assign(storageKey, QList<FlatStringValue>(qsizetype(count), FlatStringValue{}));
     else if (floatArray)
-        m_floatSlots.insert(storageKey, QList<double>(qsizetype(count), 0.0));
+        m_floatSlots.insert_or_assign(storageKey, QList<double>(qsizetype(count), 0.0));
     else
-        m_intSlots.insert(storageKey, QList<qint64>(qsizetype(count), 0));
+        m_intSlots.insert_or_assign(storageKey, QList<qint64>(qsizetype(count), 0));
 }
 
 qint64 VariableStorage::multiDimAllocatedElements() const
@@ -788,6 +792,7 @@ void VariableStorage::restoreReplaceDefaults()
 // 尺寸表 -> 容器：只处理有独立容器的系统变量
 void VariableStorage::applyVariableSizes()
 {
+        ++m_geometryRevision;
 		const auto resize1D = [this](const QString& name, QList<qint64>& vec) {
 				const int n = m_variableConfig.getSize1D(name);
 				if (n > 0 && n <= kMaxMultiDimElements) vec.resize(n);
@@ -837,7 +842,7 @@ bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId sc
         QString targetName = name;
         const QString upper = eraUpperKey(name);
         if (const auto ref = m_references.constFind(upper); ref != m_references.cend())
-            eravar::splitPrivateStorageKey(ref.value(), targetScope, targetName);
+            eravar::splitPrivateStorageKey(ref->key, targetScope, targetName);
         return (m_saveVariableTable
                 && (m_saveVariableTable->find(targetName, targetScope)
                     || m_saveVariableTable->findCharaData(targetName)))
@@ -994,8 +999,8 @@ int VariableStorage::allocatedSlots(const QString& key) const
 		if (key == QLatin1String("ARGS")) return m_argStrVars.size();
 		if (key == QLatin1String("LOCALF")) return m_localFloatVars.size();
 		if (key == QLatin1String("ARGF")) return m_argFloatVars.size();
-		if (auto it = m_strSlots.constFind(key); it != m_strSlots.constEnd()) return int(it->size());
-		if (auto it = m_intSlots.constFind(key); it != m_intSlots.constEnd()) return int(it->size());
+		if (auto it = m_strSlots.find(key); it != m_strSlots.end()) return int(it->second.size());
+		if (auto it = m_intSlots.find(key); it != m_intSlots.end()) return int(it->second.size());
 		// CHARADATA：容器事实 = arena 里**已分配**的槽位数（写过的角色块之和），
 		// 不是「最大角色号 × 每角色元素数」。
 		if (auto it = m_charaIntSlots.constFind(key); it != m_charaIntSlots.constEnd())
@@ -1420,44 +1425,184 @@ VariableStorage::ResolvedSlot VariableStorage::resolveCell(
     const QString& name, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const
 {
+    if (!m_references.isEmpty()) {
+        QString scratch;
+        const auto& upper = eraUpperKey(name, scratch);
+        const auto ref = m_references.constFind(upper);
+        if (ref != m_references.cend() && ref->binding && !m_parameters.contains(upper)) {
+            const auto& binding = *ref->binding;
+            if (binding.storage == this && binding.revision == m_bindingRevision
+                && !(binding.kind == VariableNode::AccessKind::GlobalInt1
+                     && !binding.resolvedIdentity.isPrivate() && m_localAliases.contains(upper))) {
+                if (auto slot = resolveBoundCell(binding, boundOffset(binding, indices), type))
+                    return std::move(*slot);
+            }
+        }
+    }
     return resolveSlotImpl(name, indices, scope, type, false);
 }
 
-QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const ::VariableAccess& node) const
+void VariableStorage::setReference(const QString& name, const QString& targetStorage)
+{
+    const auto access = accessForStorageKey(targetStorage);
+    m_references.insert(eraUpperKey(name), ReferenceTarget{targetStorage,
+        bindStorageKey(targetStorage, access, access.key, typeForStorageKey(targetStorage))});
+}
+
+QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const execution::Variable& node) const
+{
+    const QString key = node.accessKey.name ? eravar::storageKeyOf(node.accessKey) : eraUpperKey(node.name());
+    const auto access = accessForStorageKey(key);
+    if (access.kind != node.accessKind) return {};
+    const auto type = asNumeric(node.valueType());
+    const auto declared = typeForStorageKey(key);
+    if (declared != OperandType::Unknown && declared != type) return {};
+    return bindStorageKey(key, access, node.accessKey, type);
+}
+
+QSharedPointer<const execution::CellBinding> VariableStorage::bindStorageKey(
+    const QString& key, VariableAccess access, eravar::VariableKey identity, OperandType type) const
 {
     using Kind = VariableNode::AccessKind;
-    const QString key = eravar::storageKeyOf(node.accessKey);
-    const auto access = accessForStorageKey(key);
-    // Localization introduces private storage keys without adding source-level
-    // declarations. The storage lookup can still describe the original global.
-    if (access.kind != node.accessKind) return {};
+    if (!isKnown(type) || type == OperandType::Void) return {};
+    const void* members = nullptr;
     int rank = 0;
     switch (access.kind) {
-    // A classified 2D/3D integer locus already has a finalized declaration.
+    case Kind::System:
+        if (type != OperandType::Int || !(members = systemIntCells(key))) return {};
+        break;
+    case Kind::LocalSlot:
+    case Kind::ArgSlot:
+        if (type == OperandType::Float)
+            members = access.kind == Kind::LocalSlot ? &m_localFloatVars : &m_argFloatVars;
+        else if (type == OperandType::Int)
+            members = access.kind == Kind::LocalSlot ? &m_localIntVars : &m_argIntVars;
+        else return {};
+        break;
+    case Kind::LocalStr: members = &m_localStrVars; break;
+    case Kind::ArgStr: members = &m_argStrVars; break;
     case Kind::GlobalInt2: rank = 2; break;
     case Kind::GlobalInt3: rank = 3; break;
     case Kind::GlobalInt1: case Kind::GlobalStr1: case Kind::GlobalStr2: case Kind::GlobalStr3:
         break;
     default: return {};
     }
-    return QSharedPointer<const execution::CellBinding>::create(
-        execution::CellBinding{key, node.accessKey, access.key, access.kind,
-                               typeForStorageKey(key), rank, this, m_bindingRevision});
+    auto binding = QSharedPointer<execution::CellBinding>::create(
+        execution::CellBinding{key, identity, access.key, access.kind, type,
+                               rank, this, m_bindingRevision, members, {}, 0});
+    if (!members) {
+        if (const auto geometry = m_geometries.constFind(key); geometry != m_geometries.cend()) {
+            binding->geometry = *geometry;
+            binding->geometryRevision = m_geometryRevision;
+        } else {
+            // Creating a lazy geometry here could preempt declared allocation
+            // when a host binds a reference before loading the arrays.
+            binding->geometryRevision = declaredShapeOfKey(key).dimension() < 2
+                ? m_geometryRevision : std::numeric_limits<quint64>::max();
+        }
+        (void)boundCellArray(*binding);
+    }
+    return binding;
+}
+
+const void* VariableStorage::boundCellArray(const execution::CellBinding& binding) const
+{
+    if (binding.memberCells) return binding.memberCells;
+    if (binding.slotRevision == m_slotRevision && binding.globalCells) return binding.globalCells;
+    const auto find = [&](const auto& arrays) -> const void* {
+        const auto it = arrays.find(binding.key);
+        return it == arrays.end() ? nullptr : &it->second;
+    };
+    switch (binding.elementType) {
+    case OperandType::Int: binding.globalCells = find(m_intSlots); break;
+    case OperandType::Float: binding.globalCells = find(m_floatSlots); break;
+    case OperandType::Str: binding.globalCells = find(m_strSlots); break;
+    default: return nullptr;
+    }
+    binding.slotRevision = m_slotRevision;
+    return binding.globalCells;
+}
+
+std::optional<qint64> VariableStorage::boundOffset(const execution::CellBinding& binding, const QList<int>& indices) const
+{
+    if (binding.memberCells) {
+        if (indices.size() <= 1) return indices.value(0);
+        return {};
+    }
+    // Out-of-shape or legacy rank coercions go through the generic resolver.
+    if (indices.size() > 1 && binding.elementType != OperandType::Str && indices.size() > binding.rank)
+        return {};
+    if ((binding.geometry && binding.geometry->authoritative) || binding.geometryRevision == m_geometryRevision)
+        return addressOf(binding.geometry ? &*binding.geometry : nullptr, indices);
+    ensureGeometry(binding.key);
+    const auto geometry = m_geometries.constFind(binding.key);
+    return addressOf(geometry == m_geometries.cend() ? nullptr : &*geometry, indices);
+}
+
+std::optional<qint64> VariableStorage::bindOffset(const execution::CellBinding& binding, const QList<int>& indices) const
+{
+    if (!binding.memberCells && (binding.geometry
+        ? !binding.geometry->authoritative : binding.geometryRevision != m_geometryRevision)) return {};
+    return boundOffset(binding, indices);
+}
+
+bool VariableStorage::bindingIsLive(const execution::Variable& node, eravar::ScopeId scope) const
+{
+    const auto* binding = node.binding.data();
+    if (!binding || binding->storage != this || binding->revision != m_bindingRevision
+        || binding->kind != node.accessKind || binding->identity != node.accessKey) return false;
+    if (m_parameters.contains(binding->key) || m_references.contains(binding->key)) return false;
+    if (binding->kind == VariableNode::AccessKind::GlobalInt1 && !binding->identity.isPrivate()
+        && m_localAliases.contains(binding->key)) return false;
+    if (!node.accessKey.name && !m_privateNames.isEmpty()) {
+        const auto names = m_privateNames.constFind(scope);
+        if (names != m_privateNames.cend() && names->contains(binding->key)) return false;
+    }
+    return true;
 }
 
 VariableStorage::ResolvedSlot VariableStorage::resolveCell(
     const execution::Variable& node, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const
 {
-    const auto* binding = node.binding.data();
-    if (binding && binding->storage == this && binding->revision == m_bindingRevision
-        && binding->kind == node.accessKind && binding->identity == node.accessKey
-        && !m_parameters.contains(binding->key) && !m_references.contains(binding->key)) {
-        return resolveSlotImpl(binding->key, indices, eravar::kGlobalScope, type, false, binding);
+    if (bindingIsLive(node, scope)) {
+        const auto& binding = *node.binding;
+        if (type == binding.elementType) {
+            const bool fixedLayout = binding.memberCells || (binding.geometry && binding.geometry->authoritative)
+                || binding.geometryRevision == m_geometryRevision;
+            const auto offset = fixedLayout && node.fixedOffset && node.fixedIndices && *node.fixedIndices == indices
+                ? node.fixedOffset : boundOffset(binding, indices);
+            if (auto slot = resolveBoundCell(binding, offset, type)) return std::move(*slot);
+        }
+        return resolveSlotImpl(binding.key, indices, eravar::kGlobalScope, type, false, &binding);
     }
     if (::VariableAccess::usesKey(node.accessKind) && node.accessKey.name != 0)
         return resolveCell(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
     return resolveCell(node.name(), indices, scope, type);
+}
+
+std::optional<VariableStorage::ResolvedSlot> VariableStorage::resolveBoundCell(
+    const execution::CellBinding& binding, std::optional<qint64> offset, OperandType type) const
+{
+    if (type != binding.elementType || !offset || *offset < 0 || *offset >= kMaxMultiDimElements)
+        return {};
+    const void* cells = boundCellArray(binding);
+    ResolvedSlot slot;
+    const auto attach = [cells, offset](auto& span) {
+        using T = typename std::decay_t<decltype(span)>::value_type;
+        const auto* array = static_cast<const QList<T>*>(cells);
+        if (!array || *offset >= array->size()) return false;
+        span = {array->constData(), size_t(array->size())};
+        return true;
+    };
+    const bool attached = type == OperandType::Int ? attach(slot.integers)
+        : type == OperandType::Float ? attach(slot.floats) : attach(slot.strings);
+    if (!attached) return {};
+    slot.offset = *offset;
+    slot.requestedType = slot.elementType = type;
+    slot.access = {binding.kind, binding.resolvedIdentity};
+    slot.boundCells = cells;
+    return slot;
 }
 
 VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
@@ -1544,8 +1689,8 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
             ensureGeometry(l.key);
             const auto geometry = m_geometries.constFind(l.key);
             slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(), indices);
-            const auto cells = m_strSlots.constFind(l.key);
-            if (cells != m_strSlots.constEnd()) bind(cells.value());
+            const auto cells = m_strSlots.find(l.key);
+            if (cells != m_strSlots.end()) bind(cells->second);
             break;
         }
         case StrLocusKind::CharaStr: {
@@ -1588,11 +1733,11 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
             slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(),
                                     std::span<const int>(coordinates, rank));
             if (type == OperandType::Float) {
-                const auto cells = m_floatSlots.constFind(l.key);
-                if (cells != m_floatSlots.constEnd()) bind(cells.value());
+                const auto cells = m_floatSlots.find(l.key);
+                if (cells != m_floatSlots.end()) bind(cells->second);
             } else {
-                const auto cells = m_intSlots.constFind(l.key);
-                if (cells != m_intSlots.constEnd()) bind(cells.value());
+                const auto cells = m_intSlots.find(l.key);
+                if (cells != m_intSlots.end()) bind(cells->second);
             }
             break;
         }
@@ -1694,6 +1839,11 @@ bool VariableStorage::tryReadFrameString(VariableNode::AccessKind kind, int inde
 bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValue& value)
 {
     if (slot.requestedType != OperandType::Str || slot.elementType != OperandType::Str) return false;
+    if (slot.boundCells) {
+        auto* cells = const_cast<QList<FlatStringValue>*>(static_cast<const QList<FlatStringValue>*>(slot.boundCells));
+        cells->data()[qsizetype(slot.offset)] = value;
+        return true;
+    }
     if (slot.access.kind == VariableNode::AccessKind::Param) {
         setParameter(slot.parameterName, toVariant(value));
         return true;
@@ -1742,6 +1892,11 @@ double VariableStorage::readFloat(const ResolvedSlot& slot) const
 bool VariableStorage::writeFloat(const ResolvedSlot& slot, double value)
 {
     if (slot.requestedType != OperandType::Float || slot.elementType != OperandType::Float) return false;
+    if (slot.boundCells) {
+        auto* cells = const_cast<QList<double>*>(static_cast<const QList<double>*>(slot.boundCells));
+        cells->data()[qsizetype(slot.offset)] = value;
+        return true;
+    }
     if (slot.access.kind == VariableNode::AccessKind::Param) {
         setParameter(slot.parameterName, value);
         return true;
@@ -1817,6 +1972,11 @@ qint64 VariableStorage::readInt(const ResolvedSlot& slot) const
 void VariableStorage::writeInt(const ResolvedSlot& slot, qint64 value)
 {
     if (slot.requestedType != OperandType::Int || slot.elementType != OperandType::Int) return;
+    if (slot.boundCells) {
+        auto* cells = const_cast<QList<qint64>*>(static_cast<const QList<qint64>*>(slot.boundCells));
+        cells->data()[qsizetype(slot.offset)] = value;
+        return;
+    }
     const IntLocus& l = slot.integer;
     if (slot.offset >= 0 && slot.offset < qint64(slot.integers.size())) {
         QList<qint64>* cells = nullptr;
@@ -2345,6 +2505,8 @@ void VariableStorage::resetGlobals()
 
 void VariableStorage::resetGlobalVariables()
 {
+        ++m_slotRevision;
+        ++m_geometryRevision;
 		// C# ResetGlobalData：只重置 **GLOBAL/GLOBALS 声明的广域变量**。
 		// 函数私有变量在这里与广域变量同容器存放，键形如 `函数名\x1f变量名`
 		// （见 setPrivateScope）—— 必须保留，否则 RESETGLOBAL 会把各函数的
@@ -2370,7 +2532,7 @@ void VariableStorage::resetGlobalVariables()
 		};
 		const auto purge = [&](auto& map) {
 			for (auto it = map.begin(); it != map.end(); ) {
-				if (isPrivateKey(it.key()) || isPreservedBuiltin(it.key())) ++it;
+				if (isPrivateKey(it->first) || isPreservedBuiltin(it->first)) ++it;
 				else it = map.erase(it);
 			}
 		};
@@ -2452,12 +2614,12 @@ void VariableStorage::resetForNewGame()
 				if (d.isGlobal) names.insert(d.name.toUpper());
 			return names;
 		}();
-		const auto keep = [&](const auto& map) {
-			auto result = map;
-			for (auto it = result.begin(); it != result.end(); )
-				if (!globalNames.contains(it.key().toUpper())) it = result.erase(it); else ++it;
-			return result;
-		};
+        const auto keep = [&](const auto& map) {
+            std::decay_t<decltype(map)> result;
+            for (const auto& [key, cells] : map)
+                if (globalNames.contains(key)) result.emplace(key, cells);
+            return result;
+        };
 		const auto keptInt = keep(m_intSlots);
 		const auto keptFloat = keep(m_floatSlots);
 		const auto keptStr = keep(m_strSlots);
@@ -2484,7 +2646,7 @@ void VariableStorage::resetForNewGame()
 		// 此前不清 -> eraTW 之类重开游戏后静态计数器继承上一周目。
 		const auto purgePrivate = [&](auto& map) {
 			for (auto it = map.begin(); it != map.end(); ) {
-				if (eravar::isPrivateStorageKey(it.key())) it = map.erase(it);
+				if (eravar::isPrivateStorageKey(it->first)) it = map.erase(it);
 				else ++it;
 			}
 		};
@@ -2528,7 +2690,7 @@ void VariableStorage::resetForNewGame()
 		++m_floatResetGeneration;
 		m_parameters.clear();
 		const auto restore = [](auto& map, const auto& saved) {
-			for (auto it = saved.constBegin(); it != saved.constEnd(); ++it) map.insert(it.key(), it.value());
+			for (const auto& [key, values] : saved) map.insert_or_assign(key, values);
 		};
 		restore(m_intSlots, keptInt);
 		restore(m_strSlots, keptStr);
@@ -2891,6 +3053,21 @@ qint64 VariableStorage::getNextcom(int index) const { return (index >= 0 && inde
 
 void VariableStorage::setResult(int index, qint64 value) { if (index >= 0 && index < m_result.size()) m_result[index] = value; }
 qint64 VariableStorage::getResult(int index) const { return (index >= 0 && index < m_result.size()) ? m_result.at(index) : 0; }
+
+const QString& VariableStorage::countName()
+{
+    static const QString name = QStringLiteral("COUNT");
+    return name;
+}
+
+bool VariableStorage::usesBuiltinCount(eravar::ScopeId scope) const
+{
+    const auto& name = countName();
+    if (m_parameters.contains(name) || m_references.contains(name)) return false;
+    if (m_privateNames.isEmpty()) return true;
+    const auto names = m_privateNames.constFind(scope);
+    return names == m_privateNames.cend() || !names->contains(name);
+}
 
 void VariableStorage::setCount(int index, qint64 value) { if (index >= 0 && index < m_count.size()) m_count[index] = value; }
 qint64 VariableStorage::getCount(int index) const { return (index >= 0 && index < m_count.size()) ? m_count.at(index) : 0; }
@@ -3507,9 +3684,9 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
     if (m_saveVariableTable) for (const auto& d : m_saveVariableTable->declarationsRef())
         if (d.isGlobal) globalKeys.insert(d.name.toUpper());
     const auto preserve = [&](const auto& map) {
-        auto kept = map;
-        for (auto it = kept.begin(); it != kept.end(); )
-            if (!globalKeys.contains(it.key().toUpper())) it = kept.erase(it); else ++it;
+        std::decay_t<decltype(map)> kept;
+        for (const auto& [key, cells] : map)
+            if (globalKeys.contains(key)) kept.emplace(key, cells);
         return kept;
     };
     const auto keptInt=preserve(m_intSlots); const auto keptFloat=preserve(m_floatSlots); const auto keptStr=preserve(m_strSlots);
@@ -3520,7 +3697,7 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
         // 400 万个元素读一次档付一次）。
         restoreDeclaredDefaults();
         applyBinarySave(globals);
-        const auto restore=[](auto& map,const auto& kept) { for(auto it=kept.begin();it!=kept.end();++it) map.insert(it.key(),it.value()); };
+        const auto restore=[](auto& map,const auto& kept) { for (const auto& [key, values] : kept) map.insert_or_assign(key, values); };
         restore(m_intSlots,keptInt); restore(m_floatSlots,keptFloat); restore(m_strSlots,keptStr);
     }
     const erasave::Map charaMap=erasave::Map::build(m_variableConfig,m_saveVariableTable,EraBinaryData::FileType::Character);
@@ -3700,12 +3877,13 @@ void VariableStorage::installDynamicPrivateVars(const QList<VariableDecl>& decls
 void VariableStorage::enterDynamicPrivateScope(eravar::ScopeId scope) {
     const auto it = m_dynamicPrivateVars.constFind(scope);
     if (it == m_dynamicPrivateVars.constEnd()) return;
+    ++m_slotRevision;
     DynamicPrivateSnapshot snapshot;
     snapshot.reserve(it.value().size());
     const auto take = [](auto& cells, const QString& key) -> DynamicPrivateValue {
         auto old = cells.find(key);
         if (old == cells.end()) return {};
-        DynamicPrivateValue saved = std::move(old.value());
+        DynamicPrivateValue saved = std::move(old->second);
         cells.erase(old);
         return saved;
     };
@@ -3724,11 +3902,12 @@ void VariableStorage::leaveDynamicPrivateScope(eravar::ScopeId scope) {
     if (it == m_dynamicPrivateVars.constEnd()) return;
     auto stackIt = m_dynamicPrivateStack.find(scope);
     if (stackIt == m_dynamicPrivateStack.end() || stackIt.value().isEmpty()) return;
+    ++m_slotRevision;
     const DynamicPrivateSnapshot snapshot = stackIt.value().takeLast();
     const auto restore = [](auto& cells, const QString& key, const DynamicPrivateValue& saved) {
         using List = typename std::decay_t<decltype(cells)>::mapped_type;
-        if (const auto* previous = std::get_if<List>(&saved)) cells.insert(key, *previous);
-        else cells.remove(key);
+        if (const auto* previous = std::get_if<List>(&saved)) cells.insert_or_assign(key, *previous);
+        else cells.erase(key);
     };
     for (int i = 0; i < it.value().size(); ++i) {
         const DynamicPrivateVar& var = it.value().at(i);

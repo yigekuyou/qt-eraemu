@@ -1096,9 +1096,8 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
                     gotoLine(lookup->value(text, exit.target));
                     return ExecState::Continue;
                 }
-            } else if (const auto cases = ir.integerCases(exit); !cases.empty()) {
-                const auto match = std::ranges::find(cases, number, &execution::IntegerCase::value);
-                gotoLine(match == cases.end() ? exit.target : match->target);
+            } else if (const auto target = ir.integerCaseTarget(exit, number)) {
+                gotoLine(*target);
                 return ExecState::Continue;
             }
         }
@@ -1200,7 +1199,8 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
     // ---- 循环 ----
     case RunnerInstruction::REPEAT: {
         qint64 count = 0;
-        writeLoopCounter(QStringLiteral("COUNT"), 0);
+        if (m_storage->usesBuiltinCount(m_currentScopeId)) m_storage->setCount(0, 0);
+        else writeIntVar(VariableStorage::countName(), QList<int>{}, 0);
         if (!evalInt(line.condition, line.raw, count)) return ExecState::Error;
         const auto& exit = sd->exit(pc);
         if (count <= 0) {
@@ -1211,7 +1211,6 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         f.kind = LoopFrame::Kind::Repeat;
         f.depth = m_table->depth();
         f.script = script;
-        f.counter.value = QSharedPointer<execution::Variable>::create(QStringLiteral("COUNT"));
         f.end = count;
         f.startLine = pc;
         f.endLine = exit.secondary;
@@ -1254,8 +1253,14 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         }
         LoopFrame* f = topLoop(LoopFrame::Kind::Repeat);
         if (f) {
-            f->value = std::bit_cast<qint64>(quint64(readIntVar("COUNT", 0)) + 1);
-            writeLoopCounter(f->counter, f->value);
+            if (m_storage->usesBuiltinCount(m_currentScopeId)) {
+                f->value = std::bit_cast<qint64>(quint64(m_storage->getCount(0)) + 1);
+                m_storage->setCount(0, f->value);
+            } else {
+                const auto& count = VariableStorage::countName();
+                f->value = std::bit_cast<qint64>(quint64(readIntVar(count, {0})) + 1);
+                writeIntVar(count, QList<int>{}, f->value);
+            }
             if (f->value < f->end) {
                 if (!enterLoopBody(*f)) return ExecState::Error;
                 gotoLine(f->startLine + 1);   // 回到循环体开头
@@ -1391,7 +1396,15 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         if (!m_loops.isEmpty() && m_loops.last().depth == m_table->depth()
             && m_loops.last().script == script) {
             const LoopFrame f = m_loops.takeLast();
-            if (f.kind == LoopFrame::Kind::Repeat || f.kind == LoopFrame::Kind::For) {
+            if (f.kind == LoopFrame::Kind::Repeat) {
+                if (m_storage->usesBuiltinCount(m_currentScopeId)) {
+                    m_storage->setCount(0, advanceLoopValue(m_storage->getCount(0), f.step));
+                } else {
+                    const auto& count = VariableStorage::countName();
+                    const QList<int> implicitIndex;
+                    writeIntVar(count, implicitIndex, advanceLoopValue(readIntVar(count, implicitIndex), f.step));
+                }
+            } else if (f.kind == LoopFrame::Kind::For) {
                 const execution::Argument& counter = f.counter;
                 if (counter.value && counter.value->kind() == NodeKind::Variable) {
                     // 分词快路径（与 NEXT 同款）
@@ -3027,10 +3040,6 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valu
 // 引擎只需把 RESTART / GOTO 跑对，不需要静态分析。
 // ---------------------------------------------------------------------------
 
-qint64 ScriptRunner::readIntVar(const QString& name, int index) const {
-    return readIntVar(name, QList<int>{index});
-}
-
 qint64 ScriptRunner::readIntVar(const QString& name, const QList<int>& indices) const {
     // 唯一实现：VariableStorage::readIntByName（参数/角色/ARG/LOCAL/系统/1D；
     // 维数 >= 2 且给了 >= 2 个下标时走 2D/3D）。
@@ -3079,12 +3088,6 @@ bool ScriptRunner::extractVarRef(const execution::Argument& op, QString& name, i
     const bool ok = extractVarRef(op, name, indices);
     index = indices.value(0);
     return ok;
-}
-
-void ScriptRunner::writeLoopCounter(const QString& rawName, qint64 value) {
-    execution::Argument counter;
-    counter.value = QSharedPointer<execution::Variable>::create(rawName);
-    writeLoopCounter(counter, value);
 }
 
 void ScriptRunner::writeLoopCounter(const execution::Argument& counter, qint64 value) {

@@ -678,6 +678,7 @@ int ExpressionEvaluator::variableDimension(const QString& name) const
 QList<int> ExpressionEvaluator::resolveIndices(const execution::Variable& node, VariableStorage* storage,
                                               GameBaseData* gameBaseData, eravar::ScopeId scope)
 {
+    if (node.fixedIndices) return *node.fixedIndices;
     QList<int> out;
     const auto& indices = node.indices();
     out.reserve(indices.size());
@@ -1109,16 +1110,19 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
     }
 
     // 已定型变量直接分派。其余访问保留完整的别名解析顺序。
+    const bool keyed = execution::Variable::usesKey(access);
+    const bool boundSystem = access == AK::System && node.dimension == 1 && node.fixedIndices
+        && node.fixedIndices->size() <= 1 && storage->bindingIsLive(node, scope);
     DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
-                                            /*withAlias=*/!execution::Variable::usesKey(access), scope);
+                                            /*withAlias=*/!keyed && !boundSystem, scope);
     QVariant out;
     // Declaration lookup is authoritative even when this AST was parsed before
     // declarations were finalized (notably FORM interpolation children). Try the
     // shared scoped CONST resolver before storage dispatch; non-CONST names simply
     // fall through and retain their classified fast path.
     if (readConst(ctx, out)) return out;
-    if (execution::Variable::usesKey(access)) {
-        if (access == AK::LocalStr || access == AK::ArgStr) readKeyedLocalArgStr(ctx, out);
+    if (keyed || boundSystem) {
+        if (!node.binding && (access == AK::LocalStr || access == AK::ArgStr)) readKeyedLocalArgStr(ctx, out);
         else readStorageVariable(ctx, out);
         return out;
     }
@@ -1130,9 +1134,45 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
     return QVariant();
 }
 
+namespace {
+const execution::Binary* stringConcat(const execution::Expr& expression) {
+    if (expression.kind() != NodeKind::BinaryOp || !expression.isString() || expression.markupTemplate)
+        return nullptr;
+    const auto& binary = static_cast<const execution::Binary&>(expression);
+    return binary.op().type() == TokenType::PLUS && binary.left()->isString() && binary.right()->isString()
+        ? &binary : nullptr;
+}
+}
+
 QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
                                                GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
+    if (stringConcat(node) && (stringConcat(*node.left()) || stringConcat(*node.right()))) {
+        // Append leaf values in evaluation order. The leftmost leaf supplies
+        // the inherited markup metadata, just as repeated binary '+' does.
+        std::optional<FlatStringValue> out;
+        const auto append = [&](auto&& self, const execution::Expr& expression) -> bool {
+            if (const auto* concat = stringConcat(expression))
+                return self(self, *concat->left()) && self(self, *concat->right());
+            const auto value = evaluateNode(expression, storage, gameBaseData, scope);
+            if (!value.isValid()) return false;
+            if (!out) out = flatString(value);
+            else if (isFlatStringValue(value)) {
+                const auto& part = *static_cast<const FlatStringValue*>(value.constData());
+                out->text += part.text;
+                out->markup.parts.append(part.markup.parts);
+            } else {
+                PrintTemplatePart part;
+                part.text = stringText(value);
+                out->text += part.text;
+                out->markup.parts.append(std::move(part));
+            }
+            return true;
+        };
+        if (!append(append, node)) return {};
+        out->markup.verified = false;
+        return toVariant(*out);
+    }
     const TokenType op = node.op().type();
     const bool rightFirst = op == TokenType::DIVIDE || op == TokenType::MODULO;
     const OperandType leftType = node.left()->valueType();

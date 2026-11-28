@@ -468,6 +468,7 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     QVERIFY(loadFixture(table, script, {
         "@MAIN", "LOCAL:0 = 0", "SIF (1 + 1) == 3 && ++LOCAL:0", "THROW skipped",
         "LOCAL:1 = ((3 * 2) > 1) ? 7 # ++LOCAL:0", "LOCAL:2 = (++LOCAL:0) * 1",
+        "LOCALS:0 '= (\"A\" + \"猫\") + \"😀\"",
         "RETURN LOCAL:0 + LOCAL:1 + LOCAL:2", "@ERRORS",
         "LOCAL:0 = 1 / 0", "LOCAL:1 = 0x7fffffffffffffff + 1", "LOCAL:2 = 0 && MISSING_METHOD()",
     }));
@@ -477,6 +478,8 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     const int division = findLine(table, script, u"LOCAL:0 = 1 / 0").line;
     const int overflow = findLine(table, script, u"LOCAL:1 = 0x7fffffffffffffff + 1").line;
     const int invalid = findLine(table, script, u"LOCAL:2 = 0 && MISSING_METHOD()").line;
+    const int concat = findLine(table, script, u"LOCALS:0 '= (\"A\" + \"猫\") + \"😀\"").line;
+    QVERIFY(concat >= 0);
     const auto line = [&](int pc) -> const LogicalLine& { return table.script(script)->lines.at(pc); };
     const auto rhs = [&](int pc) -> const ExpressionNode& { return *line(pc).assignmentAsts.first(); };
     QVERIFY(sif >= 0 && ternary >= 0 && identity >= 0 && division >= 0 && overflow >= 0 && invalid >= 0);
@@ -492,6 +495,8 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     QCOMPARE(rhs(ternary).kind(), NodeKind::Literal);
     QCOMPARE(static_cast<const LiteralNode&>(rhs(ternary)).intValue(), qint64(7));
     QCOMPARE(rhs(identity).kind(), NodeKind::UnaryOp);
+    QCOMPARE(rhs(concat).kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const LiteralNode&>(rhs(concat)).strValue(), QStringLiteral("A猫😀"));
     QCOMPARE(rhs(division).kind(), NodeKind::BinaryOp);
     QCOMPARE(rhs(overflow).kind(), NodeKind::BinaryOp);
     QVERIFY(line(invalid).isError);
@@ -504,6 +509,7 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     QCOMPARE(line(sif).condition->kind(), NodeKind::BinaryOp);
     QCOMPARE(table.script(script)->ir().exit(sif).test, execution::Test::Evaluate);
     QCOMPARE(rhs(ternary).kind(), NodeKind::If);
+    QCOMPARE(rhs(concat).kind(), NodeKind::BinaryOp);
     QCOMPARE(rhs(identity).kind(), NodeKind::BinaryOp);
     table.markLoadComplete();
     QCOMPARE(table.script(script)->ir().exit(sif).test, execution::Test::Never);
@@ -1650,6 +1656,11 @@ void TestAstAnalysis::bindsExecutableVariables() {
     QCOMPARE(grid.indices().at(1)->kind(), NodeKind::Literal);
     QCOMPARE(static_cast<const execution::Literal&>(*grid.indices().at(1)).intValue(), qint64(2));
     QCOMPARE(gridUpdate.indices().at(1)->kind(), NodeKind::UnaryOp);
+    QVERIFY(grid.fixedOffset.has_value());
+    QCOMPARE(*grid.fixedOffset, qint64(5));
+    QVERIFY(!gridUpdate.fixedOffset.has_value());
+    QVERIFY(storage.resolveCell(grid, {1, 2}, eravar::kGlobalScope, OperandType::Int).integers.size() >= 6);
+
 
     // Also exercise a typed index whose value is known but whose AST still
     // contains an operator, as can happen for operands skipped by optimizeAst.
@@ -1669,6 +1680,16 @@ void TestAstAnalysis::bindsExecutableVariables() {
     QCOMPARE(runner.runToCompletion(), ExecState::Halt);
     QCOMPARE(storage.getResult(0), qint64(43));
     QCOMPARE(storage.getResult(1), qint64(2));
+
+    // Rehashing the owner's dictionary and detaching the array buffer must
+    // both leave the compiled binding pointing at the current values.
+    for (int i = 0; i < 256; ++i)
+        storage.setGlobalInt1DRaw(QStringLiteral("OTHER_%1").arg(i), 0, i);
+    QCOMPARE(storage.readInt(storage.resolveCell(grid, {1, 2}, 0, OperandType::Int)), qint64(40));
+    storage.resetGlobals();
+    storage.writeInt(storage.resolveCell(grid, {1, 2}, 0, OperandType::Int), 82);
+    QCOMPARE(storage.readInt(storage.resolveCell(grid, {1, 2}, 0, OperandType::Int)), qint64(82));
+    QCOMPARE(storage.getGlobalInt2D(QStringLiteral("GRID_DATA"), 1, 2, 0), qint64(82));
 
     // Hosts can change live aliases after lowering. A compiled binding must
     // still address the same cell as the name-based API in that case.

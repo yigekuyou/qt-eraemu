@@ -255,12 +255,6 @@ void Pipeline::runLoad(EraParseTable& table) const {
     auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
         ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
     table.m_hasLocalizedGlobals = !locals.isEmpty();
-    // Localization can change the storage key. Bind only the final operands.
-    execution::ExpressionLowering expressions(table.m_variableStorage);
-    for (auto& script : table.m_scripts) {
-        script.ssaIr->lowerInstructions(script, &expressions);
-        script.ssaIr->lowerExecutableValues(script);
-    }
     if (locals.isEmpty()) {
         analyzeProgram(input, candidates, results);
     } else {
@@ -279,6 +273,13 @@ void Pipeline::runLoad(EraParseTable& table) const {
     table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
+    // Bind after localization and declared storage allocation. The bindings
+    // borrow array owners and precompute offsets against the final geometry.
+    execution::ExpressionLowering expressions(table.m_variableStorage);
+    for (auto& script : table.m_scripts) {
+        script.ssaIr->lowerInstructions(script, &expressions);
+        script.ssaIr->lowerExecutableValues(script);
+    }
     for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {
         const auto loops = facts.loops.constFind(script.key());
         if (loops == facts.loops.cend()) continue;

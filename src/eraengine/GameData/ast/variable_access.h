@@ -5,6 +5,15 @@
 #include "name_interner.h"
 #include <QList>
 
+// Row-major array layout shared by the generic resolver and finalized IR.
+struct SlotGeometry {
+    QList<int> lengths;
+    QList<int> strides;
+    qint64 elementCount = 1;
+    bool allocated = false;
+    bool authoritative = true; // Declared/CSV layout, fixed across ordinary resets.
+};
+
 struct VariableAccess {
     int dimension = -1;
     bool characterData = false;

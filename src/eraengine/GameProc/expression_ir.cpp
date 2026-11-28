@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "expression_ir.h"
 #include "variable_storage.h"
+#include <limits>
 
 namespace execution {
 namespace {
@@ -126,15 +127,6 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
         const auto& source = static_cast<const VariableNode&>(node);
         auto variable = QSharedPointer<Variable>::create(source.name(), source.valueType());
         static_cast<VariableAccess&>(*variable) = source;
-        if (m_storage && source.accessKey.name && VariableAccess::usesKey(source.accessKind)) {
-            const auto key = source.accessKey.packed();
-            auto it = m_bindings.constFind(key);
-            if (it == m_bindings.cend()) {
-                auto binding = m_storage->bindCell(source);
-                it = m_bindings.insert(key, std::move(binding));
-            }
-            variable->binding = *it;
-        }
         for (const auto& index : source.indices()) {
             // Keep the AST for diagnostics. Executable indices can use the value
             // already proved and evaluated by the final typing pass.
@@ -145,6 +137,37 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
                 variable->addIndex(std::move(literal));
             } else {
                 variable->addIndex(lower(index));
+            }
+        }
+        if (m_storage && !source.markupTemplate
+            && (VariableAccess::usesKey(source.accessKind) || source.accessKind == VariableAccess::AccessKind::System)) {
+            const auto identity = source.accessKey.name ? source.accessKey
+                : eravar::VariableKey{eravar::kGlobalScope, eravar::internName(source.name())};
+            const auto key = std::pair{identity.packed(), asNumeric(source.valueType())};
+            auto it = m_bindings.constFind(key);
+            if (it == m_bindings.cend()) it = m_bindings.insert(key, m_storage->bindCell(*variable));
+            if (*it && (*it)->kind == source.accessKind && (*it)->identity == source.accessKey) {
+                variable->binding = *it;
+                QList<int> indices;
+                bool fixed = true;
+                for (const auto& index : variable->indices()) {
+                    if (!index || index->kind() != NodeKind::Literal || !index->isInteger()
+                        || index->markupTemplate || index->constantIndex.isInvalid()) {
+                        fixed = false;
+                        break;
+                    }
+                    const qint64 value = static_cast<const Literal&>(*index).intValue();
+                    if (source.valueType() == OperandType::Float
+                        && (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())) {
+                        fixed = false;
+                        break;
+                    }
+                    indices.append(static_cast<int>(value));
+                }
+                if (fixed) {
+                    variable->fixedOffset = m_storage->bindOffset(**it, indices);
+                    variable->fixedIndices = std::move(indices);
+                }
             }
         }
         result = std::move(variable);

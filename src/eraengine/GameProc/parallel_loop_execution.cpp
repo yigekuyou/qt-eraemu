@@ -256,7 +256,7 @@ struct ParallelLoopExecution::Impl {
             return nullptr;
         }
         auto it = storage.m_intSlots.find(array.name);
-        return it == storage.m_intSlots.end() ? nullptr : it->data();
+        return it == storage.m_intSlots.end() ? nullptr : it->second.data();
     }
 };
 

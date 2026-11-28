@@ -137,7 +137,6 @@ private:
             return copy;
         }
         case NodeKind::StrForm: {
-            if (!m_locals) return expr;
             const auto& form = static_cast<const StrFormNode&>(*expr);
             auto parts = rewriteList(form.parts(), [&](const StrFormPart& original) -> std::optional<StrFormPart> {
                 auto value = changed(original.expression), width = changed(original.width);
@@ -156,6 +155,13 @@ private:
     }
 
     Expr foldOperator(const Expr& expr) {
+        if (expr->kind() == NodeKind::BinaryOp) {
+            const auto& binary = static_cast<const BinaryOpNode&>(*expr);
+            const auto* left = literal(binary.left());
+            const auto* right = literal(binary.right());
+            if (binary.op().type() == TokenType::PLUS && left && left->isString() && right && right->isString())
+                return atSource(QSharedPointer<LiteralNode>::create(left->strValue() + right->strValue()), *expr);
+        }
         const auto value = m_evaluator.tryFoldLiteralOperator(*expr);
         if (value.typeId() == QMetaType::LongLong)
             return atSource(QSharedPointer<LiteralNode>::create(value.toLongLong()), *expr);

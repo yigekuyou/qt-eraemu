@@ -32,6 +32,7 @@
 #include <utility>
 #include <span>
 #include <variant>
+#include <unordered_map>
 #include <QtQml/qqmlregistration.h>
 
 #include "variable_types.h"
@@ -357,6 +358,10 @@ public:
         void initializeFloatFrame(int localFloatSize = 0, qint64 argFloatSize = 0);
         [[nodiscard]] bool setArgFloat(int index, double value);
 
+        struct ReferenceTarget {
+            QString key;
+            QSharedPointer<const execution::CellBinding> binding;
+        };
         struct LocalContext {
             QList<qint64> integers;
             QList<FlatStringValue> strings;
@@ -364,7 +369,7 @@ public:
             QList<FlatStringValue> argStrings;
             QHash<QString, int> aliases;
             QHash<QString, QVariant> parameters;
-            QHash<QString, QString> references;
+            QHash<QString, ReferenceTarget> references;
             // 当前调用帧的私有作用域身份 = **段身份的 intern id**（0 = 顶层）。
             // 求值器把 scope 作为显式参数传入；这里只是帧快照的一部分。
             eravar::ScopeId privateScopeId = eravar::kGlobalScope;
@@ -457,23 +462,23 @@ public:
         QString storageName(const QString& name, eravar::ScopeId scope) const {
             QString scratch;
             const QString& upper = eraUpperKey(name, scratch);
+            if (const auto ref = m_references.constFind(upper); ref != m_references.cend())
+                return ref->key;
             if (scope != eravar::kGlobalScope) {
                 const auto scopeIt = m_privateNames.constFind(scope);
                 if (scopeIt != m_privateNames.constEnd()) {
                     const auto nameIt = scopeIt.value().constFind(upper);
                     if (nameIt != scopeIt.value().constEnd())
-                        return m_references.value(upper, nameIt.value());
+                        return nameIt.value();
                 }
             }
-            return m_references.value(upper, upper);
+            return upper;
         }
         // 当前帧快捷重载（仅存储层内部 / 未接线调用方使用）。
         QString storageNameInCurrentFrame(const QString& name) const {
             return storageName(name, m_privateScopeId);
         }
-        void setReference(const QString& name, const QString& targetStorage) {
-            m_references.insert(eraUpperKey(name), targetStorage);
-        }
+        void setReference(const QString& name, const QString& targetStorage);
         [[nodiscard]] bool hasReference(const QString& name) const {
             // evaluateVariable 每次读变量都要判一次 REF：走零分配的 eraUpperKey
             return m_references.contains(eraUpperKey(name));
@@ -488,7 +493,8 @@ public:
         [[nodiscard]] QString systemVariableName(const QString& name) const {
             QString scratch;
             const QString& upper = eraUpperKey(name, scratch);
-            return m_references.value(upper, upper);
+            const auto ref = m_references.constFind(upper);
+            return ref == m_references.cend() ? upper : ref->key;
         }
         // 显式作用域版本：求值器的 Dynamic 解析链只认参数，不读当前帧。
         [[nodiscard]] QString resolvedStorageName(const QString& name, eravar::ScopeId scope) const {
@@ -530,6 +536,7 @@ public:
             StrLocus string;
             QString parameterName;
             OperandType requestedType = OperandType::Unknown;
+            const void* boundCells = nullptr;
             QList<int> indices;
         };
         [[nodiscard]] ResolvedSlot resolveSlot(const QString& name, const QList<int>& indices,
@@ -543,8 +550,10 @@ public:
                 return resolveSlot(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
             return resolveSlot(node.name(), indices, scope, type);
         }
-        // Freeze storage metadata during IR lowering, without borrowing live cells.
-        [[nodiscard]] QSharedPointer<const execution::CellBinding> bindCell(const ::VariableAccess& node) const;
+        // The binding owns metadata, and borrows a stable container, never its element buffer.
+        [[nodiscard]] QSharedPointer<const execution::CellBinding> bindCell(const execution::Variable& node) const;
+        [[nodiscard]] bool bindingIsLive(const execution::Variable&, eravar::ScopeId) const;
+        [[nodiscard]] std::optional<qint64> bindOffset(const execution::CellBinding&, const QList<int>&) const;
         [[nodiscard]] ResolvedSlot resolveCell(const execution::Variable& node, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
         // Single-cell access retains type and identity but leaves shape empty.
@@ -697,6 +706,9 @@ public:
 		Q_INVOKABLE qint64 getResult(int index) const;
 		Q_INVOKABLE void setCount(int index, qint64 value);
 		Q_INVOKABLE qint64 getCount(int index) const;
+        // COUNT can be shadowed by a private declaration or a live call binding.
+        [[nodiscard]] bool usesBuiltinCount(eravar::ScopeId scope) const;
+        static const QString& countName();
 		Q_INVOKABLE void setA(int index, qint64 value);
 		Q_INVOKABLE qint64 getA(int index) const;
 		Q_INVOKABLE void setB(int index, qint64 value);
@@ -826,6 +838,14 @@ private:
         // and shapes are retained: frame data and REF bindings remain live.
         QHash<QString, CompiledSlot> m_compiledSlots;
         quint64 m_bindingRevision = 0;
+        quint64 m_slotRevision = 0;
+        mutable quint64 m_geometryRevision = 0;
+        [[nodiscard]] std::optional<qint64> boundOffset(const execution::CellBinding&, const QList<int>&) const;
+        [[nodiscard]] QSharedPointer<const execution::CellBinding> bindStorageKey(
+            const QString&, VariableAccess, eravar::VariableKey, OperandType) const;
+        [[nodiscard]] std::optional<ResolvedSlot> resolveBoundCell(const execution::CellBinding&,
+            std::optional<qint64>, OperandType) const;
+        [[nodiscard]] const void* boundCellArray(const execution::CellBinding&) const;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
         [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
         void writeSystemIntKey(const QString& key, int index, qint64 value);
@@ -854,9 +874,11 @@ private:
 
 		// ---- 扁平槽位序列：一个存储键 = 一条序列，形态只有这一种 ----
 		// 全局/私有（1D 与多维同一容器）：
-		QHash<QString, QList<qint64>>         m_intSlots;
-		QHash<QString, QList<double>>          m_floatSlots;
-		QHash<QString, QList<FlatStringValue>> m_strSlots;
+        // Node addresses survive insertion and rehash. Erasure/reset advances
+        // m_slotRevision before any binding may borrow an array again.
+        std::unordered_map<QString, QList<qint64>> m_intSlots;
+        std::unordered_map<QString, QList<double>> m_floatSlots;
+        std::unordered_map<QString, QList<FlatStringValue>> m_strSlots;
 
 		// `#DIM DYNAMIC` 私有变量（见 installDynamicPrivateVars 的说明）。
 		// 键 = 段身份（ScopeId）；值 = 该段声明过的 DYNAMIC 变量（装载期一次性建表）。
@@ -923,14 +945,6 @@ private:
 		// （每元素 2~3 次哈希 + storageName 解析），且**不提供 strides**；扁平
 		// 容器的每次读写都要 strides。缓存的是 shapeOf 的同一份事实（声明乘积），
 		// 不是第二份形状来源：写入点只有 installGeometry，形状仍只由 shapeOf 回答。
-		struct SlotGeometry {
-			QList<int> lengths;
-			QList<int> strides;          // 行主序，最后一维连续
-			qint64 elementCount = 1;     // 每键（每角色）的元素数；标量 = 1
-			bool   allocated = false;    // 装载期已按 elementCount 分配扁平槽位
-			bool   authoritative = true; // true = 声明/CSV 定形（越界写忽略）；
-			                             // false = 运行期外接几何（写时扩边界）
-		};
 		// mutable：**读**路径也可按需从 shapeOf 登记几何（首读不再依赖装载期
 		// installMultiDimArray 跑过；写入点仍只有 installGeometry 一个）。
 		mutable QHash<QString, SlotGeometry> m_geometries;      // 全局/私有键
@@ -1038,7 +1052,7 @@ private:
         // clearForReload / initialize（脚本换了一批）把它复位成 false，
         // 下一次装载收尾再装。
         bool m_privateTableInstalled = false;
-        QHash<QString, QString> m_references;
+        QHash<QString, ReferenceTarget> m_references;
         eravar::ScopeId m_privateScopeId = eravar::kGlobalScope; // 当前帧的段身份
         // VariableKey -> 存储键串 的记忆化：(scope<<32)|name -> 串在 m_storageKeyStrings 的下标。
         // 串放 std::deque（push_back 不搬迁既有元素）—— storageKeyFor 返回的

@@ -1758,6 +1758,17 @@ int run_control_flow(int argc, char** argv) {
         "LOCAL = __INT_MAX__", "LOCAL += 1", "CHECK = LOCAL == __INT_MAX__"}, 1);
     run("REND increments the live COUNT after a body write", {
         "REPEAT 4", "CHECK += 1", "COUNT += 1", "REND", "CHECK = CHECK * 10 + COUNT"}, 24);
+    run("nested REPEAT and CONTINUE use the live COUNT", {
+        "REPEAT 3", "CHECK += 1", "REPEAT 2", "CONTINUE", "REND", "REND",
+        "CHECK = CHECK * 10 + COUNT"}, 13);
+    run("REPEAT BREAK increments the live COUNT", {
+        "REPEAT 10", "COUNT = 7", "BREAK", "REND", "CHECK = COUNT"}, 8);
+    run("REPEAT resolves a private COUNT in the active scope", {
+        "COUNT = 41", "CALL BODY", "CHECK = RESULT * 100 + COUNT", "RETURN",
+        "@BODY", "VARI COUNT", "REPEAT 3", "COUNT += 1", "REND", "RETURN COUNT"}, 441);
+    run("string concat evaluates nested dynamic operands in order", {
+        "LOCAL = 0", "LOCALS:0 '= \"[\" + (TOSTR(LOCAL++) + \"猫\") + TOSTR(LOCAL++) + \"]\"",
+        "IF LOCALS:0 == \"[0猫1]\"", "CHECK = LOCAL", "ENDIF"}, 2);
     run("CASE string relation", {"SELECTCASE \"abc\"", "CASE IS > \"zzz\"", "CHECK = 999", "CASE IS < \"def\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE quoted TO", {"SELECTCASE \"A TO B\"", "CASE \"X TO Y\"", "CHECK = 999", "CASE \"A TO B\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE string range", {"SELECTCASE \"m\"", "CASE \"a\" TO \"c\"", "CHECK = 999", "CASE \"j\" TO \"z\"", "CHECK = 1", "ENDSELECT"}, 1);
@@ -3483,6 +3494,20 @@ static void testLiteralSelectAfterReload() {
     expect(QStringLiteral("字😀"), 20);
 }
 
+static void testRepeatWithLiveCountReference() {
+    Harness h;
+    const QString script = QStringLiteral("repeat-count-ref.ERB");
+    h.load(script, {"@MAIN", "REPEAT 3", "CONTINUE", "REND", "RETURN COUNT & 3"});
+    h.table.markLoadComplete();
+    h.table.setEntryPoint(QStringLiteral("MAIN"));
+    h.storage.setCount(0, 41);
+    h.storage.setReference(QStringLiteral("COUNT"), QStringLiteral("OTHER"));
+    check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(),
+          "REPEAT resolves a COUNT reference installed after lowering");
+    checkInt(h.storage.getResult(0), 3, "masked COUNT reads the referenced cell");
+    checkInt(h.storage.getCount(0), 41, "REPEAT leaves the builtin cell alone when COUNT is rebound");
+}
+
 static void testIntegerSelectAfterReload() {
     Harness h;
     const QString script = QStringLiteral("integer-select.ERB");
@@ -3493,7 +3518,7 @@ static void testIntegerSelectAfterReload() {
             "CASEELSE", "RETURN 40", "ENDSELECT"});
         h.table.markLoadComplete();
         const auto* sd = h.table.script(script);
-        check(sd && sd->ir().integerCases(sd->ir().exit(2)).empty() == dynamic,
+        check(sd && sd->ir().integerCaseTarget(sd->ir().exit(2), 0).has_value() == !dynamic,
               "only literal integer equality arms get a typed lookup");
     };
     const auto expect = [&](qint64 value, int expected) {
@@ -3511,6 +3536,20 @@ static void testIntegerSelectAfterReload() {
     check(h.table.beginIncrementalLoad(), "reopen literal integer SELECTCASE script");
     load(true);
     expect(7, 21);
+    check(h.table.beginIncrementalLoad(), "replace dynamic CASE with a dense range");
+    h.load(script, {"@MAIN", "LOCAL = 0", "SELECTCASE RESULT",
+        "CASE -2, 0", "RETURN 10", "CASE 0, 1", "RETURN 20",
+        "CASEELSE", "RETURN 40", "ENDSELECT"});
+    h.table.markLoadComplete();
+    const auto* dense = h.table.script(script);
+    check(dense && dense->ir().exit(2).caseLookup == execution::CaseLookup::DenseInteger,
+          "a compact integer range lowers to indexed targets");
+    expect(-2, 10);
+    expect(-1, 40);
+    expect(0, 10);
+    expect(1, 20);
+    expect(std::numeric_limits<qint64>::max(), 40);
+    expect(std::numeric_limits<qint64>::min(), 40);
 }
 
 static void testExecutableSsaAfterReload() {
@@ -3595,6 +3634,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testStaticTransfersAfterReload();
     testLiteralSelectAfterReload();
     testIntegerSelectAfterReload();
+    testRepeatWithLiveCountReference();
     testExecutableSsaAfterReload();
     testExecutionWithoutAst();
     testSameNameAcrossScripts();

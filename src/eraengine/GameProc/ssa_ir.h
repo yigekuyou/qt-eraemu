@@ -31,7 +31,7 @@ struct IntegerCase {
     int target;
 };
 
-enum class CaseLookup : quint8 { None, String, Integer };
+enum class CaseLookup : quint8 { None, String, Integer, DenseInteger };
 
 struct Arm {
     int source;  // AST row containing the predicate or FUNC payload
@@ -84,7 +84,7 @@ public:
         static constexpr Id invalid = -1;
         enum class Op : quint8 {
             Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
-            SelectInteger
+            SelectInteger, BitAndImmediate
         };
         struct Value {
             Op op;
@@ -150,11 +150,9 @@ public:
         return exit.caseLookup == CaseLookup::String ? &m_stringCases.at(exit.detail) : nullptr;
     }
 
-    std::span<const IntegerCase> integerCases(const Exit& exit) const {
-        if (exit.caseLookup != CaseLookup::Integer) return {};
-        const auto& cases = m_integerCases.at(exit.detail);
-        return {cases.constData(), static_cast<size_t>(cases.size())};
-    }
+    // Nullopt means the numeric selector still needs ordered CASE evaluation.
+    std::optional<int> integerCaseTarget(const Exit& exit, qint64 number) const;
+
 
 private:
     Values::Id lowerExpression(int pc, const ExprPtr&);
@@ -168,6 +166,11 @@ private:
     QList<std::array<qint64, 2>> m_integerChoices;
     QList<QHash<QString, int>> m_stringCases;
     QList<QList<IntegerCase>> m_integerCases;
+    struct DenseCases {
+        qint64 first;
+        QList<int> targets;
+    };
+    QList<DenseCases> m_denseCases;
     QList<int> m_exitByLine;
     QList<Exit> m_exits;
     QList<Arm> m_arms;

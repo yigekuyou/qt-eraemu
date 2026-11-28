@@ -8,7 +8,7 @@ class VariableStorage;
 
 namespace execution {
 
-// Immutable slot identity shared by operands that address the same storage key.
+// Shared storage identity and live container cache for finalized IR operands.
 struct CellBinding {
     QString key;
     eravar::VariableKey identity;
@@ -18,6 +18,11 @@ struct CellBinding {
     int rank;
     const VariableStorage* storage;
     quint64 revision;
+    const void* memberCells = nullptr;
+    std::optional<SlotGeometry> geometry;
+    quint64 geometryRevision = 0;
+    mutable const void* globalCells = nullptr;
+    mutable quint64 slotRevision = 0;
 };
 
 // Value operations and their operands, with a separate lifetime from the parser.
@@ -72,9 +77,19 @@ public:
     void setValueType(OperandType type) { m_type = type; }
     bool isArray() const { return !m_indices.isEmpty(); }
     const QList<ExprPtr>& indices() const { return m_indices; }
-    void addIndex(ExprPtr index) { m_indices.append(std::move(index)); }
-    void setIndices(QList<ExprPtr> indices) { m_indices = std::move(indices); }
+    void addIndex(ExprPtr index) {
+        m_indices.append(std::move(index));
+        fixedIndices.reset();
+        fixedOffset.reset();
+    }
+    void setIndices(QList<ExprPtr> indices) {
+        m_indices = std::move(indices);
+        fixedIndices.reset();
+        fixedOffset.reset();
+    }
     QSharedPointer<const CellBinding> binding;
+    std::optional<QList<int>> fixedIndices;
+    std::optional<qint64> fixedOffset;
 
 private:
     QString m_name;
@@ -182,7 +197,7 @@ public:
 private:
     FormFragment lower(const StrFormPart&);
     QHash<const ExpressionNode*, ExprPtr> m_values;
-    QHash<quint64, QSharedPointer<const CellBinding>> m_bindings;
+    QHash<std::pair<quint64, OperandType>, QSharedPointer<const CellBinding>> m_bindings;
     const VariableStorage* m_storage = nullptr;
     bool m_finalized = false;
 };

@@ -105,9 +105,22 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
             const auto arms = ir.arms(exit);
             auto integers = lowerIntegerCases(script, arms);
             if (!integers.isEmpty()) {
-                exit.caseLookup = CaseLookup::Integer;
-                exit.detail = ir.m_integerCases.size();
-                ir.m_integerCases.append(std::move(integers));
+                const auto [first, last] = std::ranges::minmax_element(integers, {}, &IntegerCase::value);
+                const quint64 width = quint64(last->value) - quint64(first->value);
+                if (width < 64 && width / 2 < quint64(integers.size())) {
+                    // Walk backwards so the first source occurrence wins, even
+                    // when CASE clauses in different arms contain the same value.
+                    DenseCases dense{first->value, QList<int>(qsizetype(width + 1), exit.target)};
+                    for (auto it = integers.crbegin(); it != integers.crend(); ++it)
+                        dense.targets[qsizetype(quint64(it->value) - quint64(dense.first))] = it->target;
+                    exit.caseLookup = CaseLookup::DenseInteger;
+                    exit.detail = ir.m_denseCases.size();
+                    ir.m_denseCases.append(std::move(dense));
+                } else {
+                    exit.caseLookup = CaseLookup::Integer;
+                    exit.detail = ir.m_integerCases.size();
+                    ir.m_integerCases.append(std::move(integers));
+                }
             } else if (branches.size() >= 8) {
                 // Only index literal equalities. Preserve first-match behavior
                 // for duplicates and keep ordered predicates for numeric selectors.
@@ -181,6 +194,20 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
     }
     if (!specialize) ir.lowerInstructions(script);
     return ir;
+}
+
+std::optional<int> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) const {
+    if (exit.caseLookup == CaseLookup::DenseInteger) {
+        const auto& dense = m_denseCases.at(exit.detail);
+        const quint64 offset = quint64(number) - quint64(dense.first);
+        return offset < quint64(dense.targets.size()) ? dense.targets.at(qsizetype(offset)) : exit.target;
+    }
+    if (exit.caseLookup == CaseLookup::Integer) {
+        const auto& cases = m_integerCases.at(exit.detail);
+        const auto match = std::ranges::find(cases, number, &IntegerCase::value);
+        return match == cases.end() ? exit.target : match->target;
+    }
+    return std::nullopt;
 }
 
 void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* finalized) {
@@ -324,6 +351,15 @@ SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExprPtr& expression) {
         return m_expressions.addLiteral(pc, OperandType::Int, QVariant::fromValue(constant->intValue()));
     if (executableBinary(node)) {
         const auto& binary = static_cast<const execution::Binary&>(node);
+        if (binary.op().type() == TokenType::BIT_AND) {
+            if (const auto* mask = irInteger(binary.right())) {
+                const auto lhs = lowerExpression(pc, binary.left());
+                Values::Value value{Op::BitAndImmediate, OperandType::Int, TokenType::BIT_AND, pc};
+                value.literal = int(m_expressions.m_literals.size());
+                m_expressions.m_literals.append(QVariant::fromValue(mask->intValue()));
+                return m_expressions.add(value, {&lhs, 1});
+            }
+        }
         const Values::Id inputs[]{lowerExpression(pc, binary.left()), lowerExpression(pc, binary.right())};
         return m_expressions.add({Op::Binary, OperandType::Int, binary.op().type(), pc}, inputs);
     }
@@ -381,6 +417,11 @@ QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, Var
         const auto condition = read(0);
         if (!condition.isValid()) throw std::runtime_error("Invalid ternary condition");
         return read(condition.toLongLong() != 0 ? 1 : 2);
+    }
+    case Op::BitAndImmediate: {
+        const auto value = read(0);
+        if (!value.isValid()) return {};
+        return QVariant::fromValue(value.toLongLong() & m_expressions.literal(id).toLongLong());
     }
     case Op::Binary: {
         // ERB evaluates the divisor first, including its zero check.

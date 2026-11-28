@@ -38,12 +38,15 @@ int main(int argc, char** argv) {
         "LOCAL:0 += LOCAL:1", "REND", "RETURN LOCAL:0",
         "@BENCH_LINEAR", "LOCAL:0 = 0", "REPEAT 200000", "LOCAL:0 += 1", "LOCAL:0 += 2",
         "LOCAL:0 += 3", "LOCAL:0 += 4", "REND", "RETURN LOCAL:0",
+        "@BENCH_CONCAT", "LOCALS:0 '= \"ab\"", "LOCALS:1 '= \"猫😀\"", "REPEAT 200000",
+        "LOCALS:2 '= LOCALS:0 + \"-\" + LOCALS:1 + \"-\" + LOCALS:0 + \"!\"",
+        "REND", "RETURN LOCALS:2 == \"ab-猫😀-ab!\"",
     };
     if (!table.loadScript(script, table.buildScriptAst(script, source))) return 1;
     table.markLoadComplete();
     const struct { const char* entry; qint64 result; } scenarios[] = {
         {"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_MELDED", 1600000},
-        {"BENCH_SELECT", 1600000}, {"BENCH_LINEAR", 2000000},
+        {"BENCH_SELECT", 1600000}, {"BENCH_LINEAR", 2000000}, {"BENCH_CONCAT", 1},
     };
     for (const auto& scenario : scenarios) {
         QList<qint64> samples;

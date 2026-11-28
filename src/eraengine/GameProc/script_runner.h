@@ -265,12 +265,10 @@ private:
                        const QHash<QString, QString>& references = {},
                        const QList<QVariant>* snapshots = nullptr);
     // FOR/NEXT 的循环变量写入：LOCAL/ARG 写局部槽（脚本读法一致），其余写系统/全局
-    void writeLoopCounter(const QString& name, qint64 value);
     void writeLoopCounter(const execution::Argument& counter, qint64 value);
 
     // 整型变量统一读写（LOCAL/ARG -> 局部槽；系统变量 -> 系统槽；角色数据变量 ->
     // 角色存储；其余 -> 全局）。QList<int> 重载保留全部下标（角色变量需要）。
-    [[nodiscard]] qint64 readIntVar(const QString& name, int index) const;
     [[nodiscard]] qint64 readIntVar(const QString& name, const QList<int>& indices) const;
     void writeIntVar(const QString& name, const QList<int>& indices, qint64 value);
     // 装载期分词的访问描述符版本（FOR/NEXT 计数器路径；Dynamic 回退按名解析）

@@ -19,6 +19,7 @@
 #include "era_parse_table.h"
 #include "execution_engine.h"
 #include "ast/expression_evaluator.h"
+#include "ast/print_template.h"
 #include "script_runner.h"
 #include "program_analysis.h"
 #include "ssa_ir.h"
@@ -142,6 +143,7 @@ private slots:
     void htmlStringPaths();
     void htmlFiniteStringAsts();
     void htmlLowersToOperations();
+    void htmlBindsLayoutAttributes();
     void htmlStringLoopsAndLimits();
     void htmlTraceDiagnostics();
     void globalDefaultsInStorage();
@@ -1658,6 +1660,92 @@ void TestAstAnalysis::htmlLowersToOperations() {
     const auto* runtime = table.instructionAt(script, findLine(table, script, dynamic).line);
     QVERIFY(runtime && (!runtime->details || (!runtime->details->htmlOperations
                                                && runtime->details->htmlVariants.isEmpty())));
+}
+
+void TestAstAnalysis::htmlBindsLayoutAttributes() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("LAYOUT_IR.ERB");
+    const QString literal = QStringLiteral(R"erb(HTML_PRINT_ISLAND "<p align='CeNtEr'><nobr><div rect='10px,20,120px,80' margin='5,2px' padding='3px' border='1px' radius='4px,10'><font color='red'><b><button value='007' title='a<br>b'><img src='icon' srcb='hover' width='90' height='16px'></button></b></font><shape type='space' param='1, 2'><br/></div></nobr></p>")erb");
+    const QString mixed = QStringLiteral(R"erb(HTML_PRINT @"<b><img src='%LOCALS:0%' %LOCALS:1% width='90'>[%LOCALS:2,1,LEFT%]</b>")erb");
+    const QString bad = QStringLiteral(R"erb(HTML_PRINTLC "<button pos='bad'>text</button>")erb");
+    const QString propagated = QStringLiteral("HTML_PRINT LOCALS:3");
+    QVERIFY(loadFixture(table, script, {"@MAIN", literal, mixed, bad,
+        R"erb(LOCALS:3 '= "<p align='right'><button value='abc'>text</button></p>")erb", propagated, "RETURN"}));
+    table.markLoadComplete();
+    using Kind = PrintTemplatePart::Kind;
+    using Align = PrintTemplatePart::Align;
+    const auto* instruction = table.instructionAt(script, findLine(table, script, literal).line);
+    QVERIFY(instruction && instruction->details && instruction->details->htmlOperations);
+    const auto& operations = *instruction->details->htmlOperations;
+    QVERIFY(operations.problems.isEmpty());
+    QList<Kind> kinds;
+    for (const auto& part : operations.parts) kinds.append(part.kind);
+    QCOMPARE(kinds, (QList<Kind>{Kind::Alignment, Kind::NoWrap, Kind::Division, Kind::Style, Kind::Style,
+                                 Kind::Button, Kind::Image, Kind::EndButton, Kind::EndStyle, Kind::EndStyle,
+                                 Kind::Shape, Kind::Break, Kind::EndDivision, Kind::EndNoWrap, Kind::EndAlignment}));
+    QCOMPARE(operations.parts.at(0).align, Align::Center);
+    const auto& div = operations.parts.at(2);
+    QCOMPARE(div.x, 10);
+    QCOMPARE(div.width, 120);
+    QVERIFY(div.xposIsPixels && div.widthIsPixels && !div.yposIsPixels && !div.heightIsPixels);
+    QCOMPARE(div.insetPxSum, (QList<int>{4, 6, 4, 6}));
+    QCOMPARE(div.insetRelSum, (QList<int>{5, 0, 5, 0}));
+    QCOMPARE(div.radiusPx, (QList<int>{4, 0, 4, 0}));
+    QCOMPARE(div.radiusRel, (QList<int>{0, 10, 0, 10}));
+    QCOMPARE(operations.parts.at(3).style.color, QColor("red"));
+    QVERIFY(operations.parts.at(4).style.bold);
+    const auto& button = operations.parts.at(5);
+    QVERIFY(button.buttonNumber && *button.buttonNumber == 7);
+    QCOMPARE(button.buttonValue, QStringLiteral("007"));
+    QCOMPARE(button.tooltip, QStringLiteral("a<br>b"));
+    QCOMPARE(button.tooltipText, QStringLiteral("a\nb"));
+    const auto& image = operations.parts.at(6);
+    QCOMPARE(image.text, QStringLiteral("icon"));
+    QCOMPARE(image.imageAlt, QStringLiteral("hover"));
+    QCOMPARE(image.width, 90);
+    QCOMPARE(image.height, 16);
+    QVERIFY(!image.widthIsPixels && image.heightIsPixels);
+    QCOMPARE(operations.parts.at(10).shapeParams, (QList<int>{1, 2}));
+    QVERIFY(operations.parts.at(10).transparentShape);
+
+    const auto* mixedInstruction = table.instructionAt(script, findLine(table, script, mixed).line);
+    QVERIFY(mixedInstruction && !mixedInstruction->arguments.isEmpty());
+    const auto expr = mixedInstruction->arguments.first().value;
+    QVERIFY(expr && expr->markupTemplate);
+    const auto& program = *expr->markupTemplate;
+    QCOMPARE(program.parts.at(0).kind, Kind::Style);
+    QVERIFY(program.parts.at(0).style.bold && program.parts.at(0).attributes.isEmpty());
+    const auto& imageOp = program.parts.at(1);
+    QCOMPARE(imageOp.kind, Kind::Image);
+    QCOMPARE(imageOp.literalAttributes.value(QStringLiteral("width")), QStringLiteral("90"));
+    QCOMPARE(imageOp.attributeOrder, QStringList{QStringLiteral("src")});
+    QCOMPARE(imageOp.tagHoleIds, QList<int>{1});
+    const QStringList values{QStringLiteral("width='999px'"), QStringLiteral("height='16px'"),
+                             QStringLiteral("<em>&#10;</em>")};
+    const auto expanded = PrintTemplateCompiler::evaluateOccurrences(program, [&](const execution::Expr&, int id) {
+        return QVariant(values.at(id));
+    });
+    QCOMPARE(expanded.parts.at(1).text, values.first());
+    QCOMPARE(expanded.parts.at(1).width, 90);
+    QCOMPARE(expanded.parts.at(1).height, 16);
+    QCOMPARE(expanded.parts.at(3).kind, Kind::Text);
+    QCOMPARE(expanded.parts.at(3).text, QStringLiteral("<em>&#10;</em>"));
+
+    const auto* fixed = table.instructionAt(script, findLine(table, script, propagated).line);
+    QVERIFY(fixed && fixed->details && fixed->details->htmlOperations);
+    const auto& fixedParts = fixed->details->htmlOperations->parts;
+    QCOMPARE(fixedParts.at(0).align, Align::Right);
+    QCOMPARE(fixedParts.at(1).buttonValue, QStringLiteral("abc"));
+    QVERIFY(!fixedParts.at(1).buttonNumber);
+
+    const auto* invalid = table.instructionAt(script, findLine(table, script, bad).line);
+    QVERIFY(invalid && invalid->details && invalid->details->htmlOperations);
+    QCOMPARE(invalid->details->htmlOperations->problems,
+             QStringList{QStringLiteral("AttributeCanNotInterpretNum: pos")});
+    int loadWarnings = 0;
+    for (const auto& diagnostic : table.parseDiagnostics().all())
+        if (diagnostic.message.contains(QStringLiteral("AttributeCanNotInterpretNum: pos"))) ++loadWarnings;
+    QCOMPARE(loadWarnings, 1);
 }
 
 void TestAstAnalysis::htmlFiniteStringAsts() {

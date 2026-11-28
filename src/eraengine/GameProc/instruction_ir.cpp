@@ -151,12 +151,17 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
         && (token.mode<HtmlKind>() == HtmlKind::Print || token.mode<HtmlKind>() == HtmlKind::Island);
     if (printsHtml && !line.isError && !line.arguments.isEmpty()) {
         const auto& source = line.arguments.first().ast;
-        if (line.printTemplate && PrintTemplateCompiler::isFullyLiteral(*line.printTemplate)) {
-            const auto markup = expressions.lower(*line.printTemplate);
-            htmlOperations = QSharedPointer<PrintTemplate>::create(PrintTemplateCompiler::evaluateOccurrences(
-                *markup, [](const Expr&, int) { return QVariant(); }));
-        } else if (source && source->kind() == NodeKind::Literal && source->isString() && !source->markupTemplate) {
-            // String propagation can expose a literal after the original template was built.
+        const CompiledPrintTemplate* literalTemplate = line.printTemplate.data();
+        if (literalTemplate && !PrintTemplateCompiler::isFullyLiteral(*literalTemplate)) literalTemplate = nullptr;
+        // String propagation can expose a literal after the original template was built.
+        const bool literalOperand = source && source->kind() == NodeKind::Literal && source->isString();
+        if (!literalTemplate && literalOperand && source->markupTemplate
+            && PrintTemplateCompiler::isFullyLiteral(*source->markupTemplate))
+            literalTemplate = source->markupTemplate.data();
+        if (literalTemplate) {
+            htmlOperations = QSharedPointer<PrintTemplate>::create(
+                PrintTemplateCompiler::compileLiteral(*literalTemplate));
+        } else if (literalOperand && !source->markupTemplate) {
             htmlOperations = QSharedPointer<PrintTemplate>::create(PrintTemplateCompiler::compileText(
                 static_cast<const LiteralNode&>(*source).strValue()));
         }

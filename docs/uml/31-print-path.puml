@@ -1,7 +1,8 @@
 @startuml 31-print-path
 !pragma layout smetana
 ' 来源：src/eraengine/GameProc/{script_runner,execution_engine}.cpp,
-'       GameData/ast/ast_builder.cpp, GameView/{console_backend,console_layout}.cpp,
+'       GameData/ast/{ast_builder,print_template}.cpp, GameProc/{program_strings,instruction_ir}.cpp,
+'       GameView/{console_backend,console_layout}.cpp,
 '       GameView/console_types.h, src/eraengine/eraengine.cpp,
 '       src/qml/{Console,ConsoleBlock}.qml
 
@@ -9,6 +10,8 @@ title PRINT 输出从 AST 和 C++ 到 QML
 participant ScriptRunner as Runner
 participant ExecutionEngine as Exec
 participant AstBuilder as AST
+participant PrintTemplateCompiler as Compiler
+participant "AST 后处理 / Instruction IR" as IR
 participant EraEngine as Host
 participant ConsoleBackend as Backend
 participant ConsoleLayout as Layout
@@ -16,11 +19,29 @@ participant "Qt GUI 事件 / QQuickWindow 帧" as Qt
 participant "文档 / 舞台快照" as Snapshot
 participant "Console.qml / ConsoleBlock.qml" as QML
 
-alt ERB 脚本执行 PRINT 族
+group 装载期编译 HTML 排版串
+  AST -> Compiler : compile(字符串 AST)
+  Compiler -> Compiler : 扫描字面量和 FORM 拼接，记录原文及插值顺序
+  note right of Compiler
+    正文 LF / CRLF 和 <br> 生成 Break，实体解码在正文分词之后执行。
+    字体样式、对齐、不折行、按钮、图片、形状、div 生成对应操作。
+    无需插值的操作在此定型，携带颜色、对齐枚举、按钮整数值和带单位的尺寸。
+    属性值插值保留在所属字段，独立属性片段按所属标签的名单取键。
+  end note
+  Compiler --> IR : CompiledPrintTemplate
+  IR -> Compiler : compileLiteral(全字面量模板) / compileText(静态候选的完整文本)
+  Compiler --> IR : 写入 htmlOperations / htmlVariants
+  note right of IR
+    装载期校验字面量操作及静态候选。候选诊断须在所有候选上成立。
+    动态模板通过表达式 IR 保留，原文仍供字符串运算与存储使用。
+  end note
+end
+
+alt ERB 脚本执行普通 PRINT 族
   Runner -> Exec : executeInstruction(line, scope)
   Exec -> Exec : PRINT 前缀提前分派到 handlePrintInstruction(line)
-  Exec -> AST : printInfo(name)
-  AST --> Exec : 用 QStringView 切片解析一次后缀
+  Exec -> AST : printInfo(instructionToken)
+  AST --> Exec : 已分类的打印变体
   note right of Exec
     正常分派继续处理 PRINTBUTTON、PRINT_IMG 等独立命令。
     DEBUGPRINT 走独立日志分支。
@@ -35,10 +56,36 @@ alt ERB 脚本执行 PRINT 族
   end note
   Exec -> Host : consolePrint(text, newline)
   Host -> Backend : print(text)
+else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAND
+  Runner -> Exec : executeInstruction(line, scope)
+  alt 指令具有 htmlOperations
+    Exec -> Exec : 直接使用操作序列
+  else 需要读取字符串值
+    Exec -> Exec : 按源顺序求值，每个插值一次
+    opt 字符串带有动态模板
+      Exec -> Compiler : evaluateOccurrences()
+      Compiler --> Exec : 复用固定操作并填入动态属性
+    end
+    Exec -> Exec : 检查求值后的操作是否覆盖文本
+    opt 操作未覆盖完整文本
+      Exec -> IR : 按完整文本匹配 htmlVariants
+      opt 候选未命中
+        Exec -> Compiler : parseRuntimeMarkup(完整文本)
+        Compiler --> Exec : 使用同一编译器生成操作序列
+      end
+    end
+  end
+  Exec -> Host : consolePrintTemplate* / consolePrintHtmlIsland
+  Host -> Backend : 解释操作序列并选择普通、缓冲、定宽或岛屿输出
+  note right of Backend
+    Break 提交正文行或推进 div 内部游标。
+    HTML_PRINT 的非零缓冲标志允许和普通 PRINT 共用待提交行。
+    定宽单元格按实际布局宽度补齐，像素和字号百分比在布局时换算。
+  end note
 else C++ 直接输出
   [-> Backend : print(text)
 end
-Backend -> Backend : 非空文本追加待提交 span 并标记帧脏
+Backend -> Backend : 追加待提交 span 或提交行，并标记帧脏
 
 opt 按换行标志或由 C++ 调用 newline()
   [-> Backend : newline()

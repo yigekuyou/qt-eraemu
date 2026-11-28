@@ -83,6 +83,22 @@ QStringList tagAttributes(const QString& tag) {
                 QStringLiteral("bcolor"), QStringLiteral("bgcolor")};
     return {};
 }
+using Attributes = QHash<QString, QString>;
+
+const QRegularExpression& attributePattern() {
+    static const QRegularExpression pattern(QStringLiteral(
+        "([a-zA-Z][a-zA-Z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s/]+))"));
+    return pattern;
+}
+
+int attributeValueGroup(const QRegularExpressionMatch& match) {
+    if (match.capturedStart(2) >= 0) return 2;
+    if (match.capturedStart(3) >= 0) return 3;
+    return 4;
+}
+
+void bindAttributes(PrintTemplatePart& part, const Attributes& attrs, QStringList& problems);
+
 template<class Expression>
 QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, const QList<QSharedPointer<Expression>>& expressions) {
     auto out = QSharedPointer<MarkupProgram<Expression>>::create();
@@ -134,50 +150,55 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
         if (!tagMatch.hasMatch()) { text(markup.mid(lt, gt-lt+1)); pos = gt+1; continue; }
         const QString tag = tagMatch.captured(2).toLower();
         const bool closing = !tagMatch.captured(1).isEmpty();
-        // 标签内部的洞分两种：
-        //  · 属性**值**位置（`rect = '%POS_X%, …'`、`src = '%NAME%'`）—— 属性名在
-        //    装载期已经确定，值只是普通插值，静态 part 就能承载，**不需要**任何
-        //    运行期分词；
-        //  · 属性**语法**位置（`<div %RECT% …>`，裸位置）—— 标签身份不变，只是
-        //    属性表由值提供：装载期锁住名单（tagAttributes），运行期把值拆成
-        //    `名字 = 值` 对并按名单筛，**不重新分词**。若链反向追踪/登记已把这段
-        //    还原成文本，洞会落在引号内，走上面第一种。
-        const QString rawTag = markup.mid(lt, gt - lt + 1);
-        bool fragment = false;
-        if (!closing && rawTag.contains(QChar(0xfdd0))) {
-            bool quoted = false; QChar last;
-            for (qsizetype k = 0; k + 1 < rawTag.size(); ++k) {
-                const QChar c = rawTag.at(k);
-                if (c == QChar(0xfdd0)) {
-                    if (!quoted && last != QLatin1Char('=')) { fragment = true; break; }
-                    while (k + 1 < rawTag.size() && rawTag.at(k) != QChar(0xfdd1)) ++k;
-                    last = {};
-                    continue;
+        MarkupPart<Expression> part;
+        const auto emitAttributed = [&](const QString& openingTag) {
+            const QString args = token.mid(tagMatch.capturedEnd());
+            // Only markers between attributes can supply their own key/value pairs.
+            const bool hasHoles = !expressions.isEmpty() && args.contains(QChar(0xfdd0));
+            qsizetype consumed = 0;
+            const auto appendHoles = [&](qsizetype end) {
+                if (!hasHoles) return;
+                for (const auto& hole : fragments(args.mid(consumed, end - consumed), expressions)) {
+                    if (!hole.expression) continue;
+                    part.tagHoles.append(hole.expression);
+                    part.tagHoleIds.append(hole.occurrenceId);
                 }
-                if (!quoted && (c == QLatin1Char('\'') || c == QLatin1Char('"'))) quoted = true;
-                else if (quoted && (c == QLatin1Char('\'') || c == QLatin1Char('"'))) quoted = false;
-                if (!c.isSpace()) last = c;
+            };
+            Attributes literals;
+            auto matches = attributePattern().globalMatch(args);
+            while (matches.hasNext()) {
+                const auto match = matches.next();
+                appendHoles(match.capturedStart());
+                consumed = match.capturedEnd();
+                const QString key = match.captured(1).toLower();
+                const QString rawValue = match.captured(attributeValueGroup(match));
+                const auto value = hasHoles ? fragments(rawValue, expressions) : QList<FormPart<Expression>>{};
+                QString literal;
+                bool dynamic = false;
+                if (!hasHoles) literal = decode(rawValue);
+                for (const auto& item : value) {
+                    if (item.expression) dynamic = true;
+                    else literal += item.text;
+                }
+                // Repeated names use their last value. Raw occurrences still
+                // evaluate in source order, including any overridden value.
+                if (dynamic) {
+                    literals.remove(key);
+                    if (!part.attributes.contains(key)) part.attributeOrder.append(key);
+                    part.attributes[key] = QSharedPointer<FormFor<Expression>>::create(value);
+                } else {
+                    if (part.attributes.remove(key)) part.attributeOrder.removeAll(key);
+                    literals[key] = std::move(literal);
+                }
             }
-        }
-        MarkupPart<Expression> part; part.style = {};
-        static const QRegularExpression attrRe("([a-zA-Z][a-zA-Z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s/]+))");
-        auto am = attrRe.globalMatch(token.mid(tagMatch.capturedEnd()));
-        while (am.hasNext()) {
-            auto a = am.next(); const QString key = a.captured(1).toLower();
-            const QString value = a.captured(2).isNull() ? (a.captured(3).isNull() ? a.captured(4) : a.captured(3)) : a.captured(2);
-            if (!part.attributes.contains(key)) part.attributeOrder.append(key);
-            part.attributes[key] = QSharedPointer<FormFor<Expression>>::create(fragments(value, expressions));
-        }
-        if (fragment) {
-            // 属性**语法**位置的洞（`<div %RECT%>`）：标签身份和可接受的属性名
-            // 装载期就定了（tagAttributes），运行期只把这段值拆成 `名字 = 值` 对
-            // 并按名单筛一遍 —— 不重新分词，标签已经没有别的形态。
-            // 链反向追踪/登记若能还原出 `rect = '…'`，洞会落在引号内，走上面
-            // 属性值那条路，连这一步都不需要。
-            part.tagAllowed = tagAttributes(tag);
-            for (const auto& f : fragments(rawTag, expressions))
-                if (f.expression) { part.tagHoles.append(f.expression); part.tagHoleIds.append(f.occurrenceId); }
-        }
+            appendHoles(args.size());
+            if (!part.tagHoles.isEmpty()) part.tagAllowed = tagAttributes(openingTag);
+            if (part.attributes.isEmpty() && part.tagHoles.isEmpty())
+                bindAttributes(part, literals, part.attributeProblems);
+            else
+                part.literalAttributes = std::move(literals);
+            out->parts.append(std::move(part));
+        };
         if (closing) {
             // 结构标签自成一路（不进样式栈）：`</p>`/`</nobr>`/`</button>` 只对应
             // 各自的段落状态，不参与 font/b/i 的配对判定 —— 若把它们也塞进下面的
@@ -207,19 +228,19 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
             }
         } else if (tag == "br") { part.kind = PrintTemplatePart::Kind::Break; out->parts.append(part); }
         else if (tag == "nobr") { part.kind = PrintTemplatePart::Kind::NoWrap; out->parts.append(part); }
-        else if (tag == "div") { part.kind = PrintTemplatePart::Kind::Division; out->parts.append(part); }
+        else if (tag == "div") { part.kind = PrintTemplatePart::Kind::Division; emitAttributed(tag); }
         else if (tag == "button" || tag == "nonbutton" || tag == "img" || tag == "shape" || tag == "p") {
             part.kind = tag == "button" ? PrintTemplatePart::Kind::Button : tag == "nonbutton" ? PrintTemplatePart::Kind::NonButton : tag == "img" ? PrintTemplatePart::Kind::Image : tag == "shape" ? PrintTemplatePart::Kind::Shape : PrintTemplatePart::Kind::Alignment;
             if (tag == "button" || tag == "nonbutton") {
                 if (!buttonTag.isEmpty()) out->problems.append(QStringLiteral("NestedButtonTag"));
                 buttonTag = tag;
             }
-            out->parts.append(part);
+            emitAttributed(tag);
         } else if (tag == "font" || tag == "b" || tag == "strong" || tag == "i" || tag == "em" || tag == "u" || tag == "s") {
             stack.append(tag);
             part.kind = PrintTemplatePart::Kind::Style;
-            part.text = tag; out->parts.append(part);
-
+            part.text = tag;
+            emitAttributed(tag);
         }
         pos = gt+1;
     }
@@ -291,12 +312,168 @@ bool PrintTemplateCompiler::isFullyLiteral(const CompiledPrintTemplate& source) 
 }
 
 namespace {
+void bindAttributes(PrintTemplatePart& part, const Attributes& attrs, QStringList& problems) {
+    if (part.kind == PrintTemplatePart::Kind::Style) {
+        part.style.color = QColor(attrs.value("color"));
+        // fork_qt text background; bcolor remains the button highlight.
+        part.style.bgColor = QColor(attrs.value("bgcolor"));
+        part.style.buttonColor = QColor(attrs.value("bcolor"));
+        part.style.fontName = attrs.value("face");
+        part.style.bold = part.text == "b" || part.text == "strong";
+        part.style.italic = part.text == "i" || part.text == "em";
+        part.style.underline = part.text == "u"; part.style.strike = part.text == "s";
+    }
+    if (part.kind == PrintTemplatePart::Kind::Button || part.kind == PrintTemplatePart::Kind::NonButton) {
+        part.buttonValue = attrs.value("value");
+        bool numeric = false;
+        const qint64 value = part.buttonValue.toLongLong(&numeric);
+        if (numeric) part.buttonNumber = value;
+        part.tooltip = attrs.value("title");
+        part.tooltipText = PrintTemplateCompiler::tooltipDisplayText(part.tooltip);
+        // Missing value makes <button> a non-clickable segment too.
+        if (!attrs.contains("value")) part.kind = PrintTemplatePart::Kind::NonButton;
+        if (attrs.contains("pos")) {
+            part.x = attrs.value("pos").toInt(&part.lockedPosition);
+            if (!part.lockedPosition) problems.append(QStringLiteral("AttributeCanNotInterpretNum: pos"));
+        }
+    }
+    if (part.kind == PrintTemplatePart::Kind::Image) { part.text = attrs.value("src"); part.imageAlt = attrs.value("srcb"); }
+    if (part.kind == PrintTemplatePart::Kind::Alignment) {
+        const QString alignment = attrs.value("align").toLower();
+        using Alignment = PrintTemplatePart::Align;
+        if (alignment == u"left") part.align = Alignment::Left;
+        else if (alignment == u"center") part.align = Alignment::Center;
+        else if (alignment == u"right") part.align = Alignment::Right;
+        else part.align = Alignment::Invalid;
+    }
+    if (part.kind == PrintTemplatePart::Kind::Shape) {
+        part.style.color = QColor(attrs.value("color"));
+        part.style.buttonColor = QColor(attrs.value("bcolor"));
+        part.shapeType = attrs.value("type");
+        part.transparentShape = part.shapeType == QLatin1String("space");
+        for (const auto& value : attrs.value("param").split(',', Qt::SkipEmptyParts))
+            part.shapeParams.append(value.trimmed().toInt());
+    }
+    const auto parseLength = [](const QString& raw, bool& pixels) {
+        const QString value = raw.trimmed();
+        pixels = value.endsWith(QStringLiteral("px"), Qt::CaseInsensitive);
+        const QString number = pixels ? value.left(value.size() - 2).trimmed() : value;
+        return number.toInt();
+    };
+    part.width = parseLength(attrs.value("width"), part.widthIsPixels);
+    part.height = parseLength(attrs.value("height"), part.heightIsPixels);
+    part.y = parseLength(attrs.value("ypos"), part.yposIsPixels);
+    if (part.kind == PrintTemplatePart::Kind::Division) {
+        part.x = parseLength(attrs.value("xpos"), part.xposIsPixels);
+        const QStringList rect = attrs.value("rect").split(',');
+        if (rect.size() == 4) {
+            part.x = parseLength(rect[0], part.xposIsPixels);
+            part.y = parseLength(rect[1], part.yposIsPixels);
+            part.width = parseLength(rect[2], part.widthIsPixels);
+            part.height = parseLength(rect[3], part.heightIsPixels);
+        }
+        // C# ConsoleDivPart：
+        //   divXOffset += margin.Left + padding.Left + border.Left
+        //   yOffset    += margin.Top  + padding.Top  + border.Top
+        // 子内容从「rect 左上角 + 这三者」开始排；rect 原点保持不变。
+        // C# Utils.ParseParam4MixedNum：1 值四边相同 / 2 值 上下,左右 /
+        // 3 值 上,左右,下 / 4 值 上,右,下,左。每项都是 **MixedNum**：
+        // 裸数字 = 字号百分比（num*FontSize/100），带 px 才是绝对像素。
+        // 这里把两项分别存进 px / rel 两条通道，布局期再折算。
+        struct Sides {
+            int px[4] = {0, 0, 0, 0};   // 上,右,下,左
+            int rel[4] = {0, 0, 0, 0};  // 上,右,下,左（1/100 em）
+        };
+        const auto sidesOf = [](QString raw) {
+            Sides out;
+            struct V { int value = 0; bool pixels = false; };
+            auto one = [](QString v) {
+                V r;
+                v = v.trimmed();
+                if (v.endsWith(QLatin1String("px"))) { v.chop(2); r.pixels = true; }
+                bool ok = false;
+                const int n = v.toInt(&ok);
+                r.value = ok ? n : 0;
+                return r;
+            };
+            const QStringList f = raw.split(',', Qt::SkipEmptyParts);
+            if (f.isEmpty() || f.size() > 4) return out;
+            V v[4];
+            switch (f.size()) {
+            case 1: v[0] = one(f[0]); v[1] = v[2] = v[3] = v[0]; break;
+            case 2: v[0] = one(f[0]); v[1] = one(f[1]); v[2] = v[0]; v[3] = v[1]; break;
+            case 3: v[0] = one(f[0]); v[1] = one(f[1]); v[2] = one(f[2]); v[3] = v[1]; break;
+            default: for (int i = 0; i < 4; ++i) v[i] = one(f.at(i)); break;
+            }
+            for (int i = 0; i < 4; ++i)
+                if (v[i].pixels) out.px[i] = v[i].value; else out.rel[i] = v[i].value;
+            return out;
+        };
+        Sides margin;
+        const QString marginRaw = attrs.value(QStringLiteral("margin"));
+        if (!marginRaw.isEmpty()) margin = sidesOf(marginRaw);
+        part.marginPx = {margin.px[0], margin.px[1], margin.px[2], margin.px[3]};
+        part.marginRel = {margin.rel[0], margin.rel[1], margin.rel[2], margin.rel[3]};
+        Sides inset = margin;
+        for (const char* key : {"padding", "border"}) {
+            const QString raw = attrs.value(QLatin1String(key));
+            if (raw.isEmpty()) continue;
+            const auto in = sidesOf(raw);
+            for (int i = 0; i < 4; ++i) { inset.px[i] += in.px[i]; inset.rel[i] += in.rel[i]; }
+        }
+        part.insetPxSum = {inset.px[0], inset.px[1], inset.px[2], inset.px[3]};
+        part.insetRelSum = {inset.rel[0], inset.rel[1], inset.rel[2], inset.rel[3]};
+        // C# BoxBorder.DrawBorder：div 自身先画背景填充（color），
+        // 再在 rect 内侧画四边边框（bcolor + border 宽度），最后才画子内容。
+        part.fillColor = QColor(attrs.value("color"));
+        part.depth = attrs.value("depth").trimmed().toInt();
+        const auto borderBox = sidesOf(attrs.value("border"));
+        part.borderPx = {qMax(0, borderBox.px[0]), qMax(0, borderBox.px[1]),
+                         qMax(0, borderBox.px[2]), qMax(0, borderBox.px[3])};
+        part.borderRel = {qMax(0, borderBox.rel[0]), qMax(0, borderBox.rel[1]),
+                          qMax(0, borderBox.rel[2]), qMax(0, borderBox.rel[3])};
+        // bcolor 与 border 一样是 CSS 1~4 值简写（C# ParseParam4MixedNum 的
+        // 展开规则同样适用于 AddColorParam4）：上 / 上下、左右 / 上、左右、下 /
+        // 上、右、下、左。全无效 = 没有边框色（不画边）。
+        const auto colorsOf = [](const QString& raw) {
+            QStringList f = raw.split(',');
+            for (QString& v : f) v = v.trimmed();
+            if (f.isEmpty() || f.size() > 4) return QList<QColor>{};
+            QList<QColor> four;
+            switch (f.size()) {
+            case 1: four = {QColor(f[0]), QColor(f[0]), QColor(f[0]), QColor(f[0])}; break;
+            case 2: four = {QColor(f[0]), QColor(f[1]), QColor(f[0]), QColor(f[1])}; break;
+            case 3: four = {QColor(f[0]), QColor(f[1]), QColor(f[2]), QColor(f[1])}; break;
+            default: four = {QColor(f[0]), QColor(f[1]), QColor(f[2]), QColor(f[3])}; break;
+            }
+            bool any = false;
+            for (const QColor& c : four) any = any || c.isValid();
+            return any ? four : QList<QColor>{};
+        };
+        part.borderColors = colorsOf(attrs.value("bcolor"));
+        // radius：与 border 同一套 CSS 1~4 值简写（C# ParseParam4MixedNum ->
+        // Corner.LeftTop/RightTop/LeftBottom/RightBottom），裸数字同样按
+        // 字号百分比折算；带 px 才是绝对像素。
+        const auto radiusBox = sidesOf(attrs.value("radius"));
+        const int radiusTotal = radiusBox.px[0] + radiusBox.px[1] + radiusBox.px[2]
+                                + radiusBox.px[3] + radiusBox.rel[0] + radiusBox.rel[1]
+                                + radiusBox.rel[2] + radiusBox.rel[3];
+        if (radiusTotal != 0) {
+            part.radiusPx = {qMax(0, radiusBox.px[0]), qMax(0, radiusBox.px[1]),
+                             qMax(0, radiusBox.px[2]), qMax(0, radiusBox.px[3])};
+            part.radiusRel = {qMax(0, radiusBox.rel[0]), qMax(0, radiusBox.rel[1]),
+                              qMax(0, radiusBox.rel[2]), qMax(0, radiusBox.rel[3])};
+        }
+    }
+}
+
 template<class Expression, class Lookup>
 PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
     const Lookup& eval) {
     PrintTemplate out;
     out.alignment = source.alignment; out.noWrap = source.noWrap;
     out.problems = source.problems;   // 结构问题是分词结果的一部分，随 IR 一起走
+    out.parts.reserve(source.parts.size());
     for (const auto& compiled : source.parts) {
         PrintTemplatePart part = compiled;
         if (compiled.expression) {
@@ -304,7 +481,12 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
             out.parts.append(value.markup.parts);
             continue;
         }
-        QHash<QString, QString> attrs;
+        if (compiled.attributes.isEmpty() && compiled.tagHoles.isEmpty()) {
+            out.parts.append(std::move(part));
+            out.problems.append(compiled.attributeProblems);
+            continue;
+        }
+        Attributes attrs = compiled.literalAttributes;
         for (const auto& key : compiled.attributeOrder) {
             const auto& form = static_cast<const FormFor<Expression>&>(*compiled.attributes.value(key));
             QString value;
@@ -316,171 +498,27 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
         //（`nonsense = 'x'` 直接忽略）；标签本身（div/img/…）早已确定。
         for (int i = 0; i < compiled.tagHoles.size(); ++i) {
             const QString text = stringText(eval(*compiled.tagHoles.at(i), compiled.tagHoleIds.value(i)));
-            static const QRegularExpression pair(QStringLiteral(
-                "([a-zA-Z][a-zA-Z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s/]+))"));
-            auto m = pair.globalMatch(text);
-            while (m.hasNext()) {
-                const auto p = m.next();
-                const QString key = p.captured(1).toLower();
-                if (!compiled.tagAllowed.contains(key)) continue;
-                attrs[key] = p.captured(2).isNull()
-                                 ? (p.captured(3).isNull() ? p.captured(4) : p.captured(3))
-                                 : p.captured(2);
+            auto matches = attributePattern().globalMatch(text);
+            while (matches.hasNext()) {
+                const auto match = matches.next();
+                const QString key = match.captured(1).toLower();
+                if (compiled.tagAllowed.contains(key))
+                    attrs[key] = match.captured(attributeValueGroup(match));
             }
         }
-        if (part.kind == PrintTemplatePart::Kind::Style) {
-            part.style.color = QColor(attrs.value("color"));
-            // fork_qt text background; bcolor remains the button highlight.
-            part.style.bgColor = QColor(attrs.value("bgcolor"));
-            part.style.buttonColor = QColor(attrs.value("bcolor"));
-            part.style.fontName = attrs.value("face");
-            part.style.bold = part.text == "b" || part.text == "strong";
-            part.style.italic = part.text == "i" || part.text == "em";
-            part.style.underline = part.text == "u"; part.style.strike = part.text == "s";
-        }
-        part.buttonValue = attrs.value("value");
-        part.tooltip = attrs.value("title");
-        part.tooltipText = PrintTemplateCompiler::tooltipDisplayText(part.tooltip);
-        if (part.kind == PrintTemplatePart::Kind::Button || part.kind == PrintTemplatePart::Kind::NonButton) {
-            // Missing value makes <button> a non-clickable segment too.
-            if (!attrs.contains("value")) part.kind = PrintTemplatePart::Kind::NonButton;
-            if (attrs.contains("pos")) {
-                part.x = attrs.value("pos").toInt(&part.lockedPosition);
-                if (!part.lockedPosition) out.problems.append(QStringLiteral("AttributeCanNotInterpretNum: pos"));
-            }
-        }
-        if (part.kind == PrintTemplatePart::Kind::Image) { part.text = attrs.value("src"); part.imageAlt = attrs.value("srcb"); }
-        if (part.kind == PrintTemplatePart::Kind::Alignment) part.text = attrs.value("align");
-        if (part.kind == PrintTemplatePart::Kind::Shape) {
-            part.style.color = QColor(attrs.value("color"));
-            part.style.buttonColor = QColor(attrs.value("bcolor"));
-            part.shapeType = attrs.value("type");
-            part.transparentShape = part.shapeType == QLatin1String("space");
-        }
-        for (const auto& value : attrs.value("param").split(',', Qt::SkipEmptyParts)) part.shapeParams.append(value.trimmed().toInt());
-        const auto parseLength = [](const QString& raw, bool& pixels) {
-            const QString value = raw.trimmed();
-            pixels = value.endsWith(QStringLiteral("px"), Qt::CaseInsensitive);
-            const QString number = pixels ? value.left(value.size() - 2).trimmed() : value;
-            return number.toInt();
-        };
-        part.width = parseLength(attrs.value("width"), part.widthIsPixels);
-        part.height = parseLength(attrs.value("height"), part.heightIsPixels);
-        part.y = parseLength(attrs.value("ypos"), part.yposIsPixels);
-        if (part.kind == PrintTemplatePart::Kind::Division) {
-            part.x = parseLength(attrs.value("xpos"), part.xposIsPixels);
-            const QStringList rect = attrs.value("rect").split(',');
-            if (rect.size() == 4) {
-                part.x = parseLength(rect[0], part.xposIsPixels);
-                part.y = parseLength(rect[1], part.yposIsPixels);
-                part.width = parseLength(rect[2], part.widthIsPixels);
-                part.height = parseLength(rect[3], part.heightIsPixels);
-            }
-            // C# ConsoleDivPart：
-            //   divXOffset += margin.Left + padding.Left + border.Left
-            //   yOffset    += margin.Top  + padding.Top  + border.Top
-            // 子内容从「rect 左上角 + 这三者」开始排；rect 原点保持不变。
-            // C# Utils.ParseParam4MixedNum：1 值四边相同 / 2 值 上下,左右 /
-            // 3 值 上,左右,下 / 4 值 上,右,下,左。每项都是 **MixedNum**：
-            // 裸数字 = 字号百分比（num*FontSize/100），带 px 才是绝对像素。
-            // 这里把两项分别存进 px / rel 两条通道，布局期再折算。
-            struct Sides {
-                int px[4] = {0, 0, 0, 0};   // 上,右,下,左
-                int rel[4] = {0, 0, 0, 0};  // 上,右,下,左（1/100 em）
-            };
-            const auto sidesOf = [](QString raw) {
-                Sides out;
-                struct V { int value = 0; bool pixels = false; };
-                auto one = [](QString v) {
-                    V r;
-                    v = v.trimmed();
-                    if (v.endsWith(QLatin1String("px"))) { v.chop(2); r.pixels = true; }
-                    bool ok = false;
-                    const int n = v.toInt(&ok);
-                    r.value = ok ? n : 0;
-                    return r;
-                };
-                const QStringList f = raw.split(',', Qt::SkipEmptyParts);
-                if (f.isEmpty() || f.size() > 4) return out;
-                V v[4];
-                switch (f.size()) {
-                case 1: v[0] = one(f[0]); v[1] = v[2] = v[3] = v[0]; break;
-                case 2: v[0] = one(f[0]); v[1] = one(f[1]); v[2] = v[0]; v[3] = v[1]; break;
-                case 3: v[0] = one(f[0]); v[1] = one(f[1]); v[2] = one(f[2]); v[3] = v[1]; break;
-                default: for (int i = 0; i < 4; ++i) v[i] = one(f.at(i)); break;
-                }
-                for (int i = 0; i < 4; ++i)
-                    if (v[i].pixels) out.px[i] = v[i].value; else out.rel[i] = v[i].value;
-                return out;
-            };
-            Sides margin;
-            const QString marginRaw = attrs.value(QStringLiteral("margin"));
-            if (!marginRaw.isEmpty()) margin = sidesOf(marginRaw);
-            part.marginPx = {margin.px[0], margin.px[1], margin.px[2], margin.px[3]};
-            part.marginRel = {margin.rel[0], margin.rel[1], margin.rel[2], margin.rel[3]};
-            Sides inset = margin;
-            for (const char* key : {"padding", "border"}) {
-                const QString raw = attrs.value(QLatin1String(key));
-                if (raw.isEmpty()) continue;
-                const auto in = sidesOf(raw);
-                for (int i = 0; i < 4; ++i) { inset.px[i] += in.px[i]; inset.rel[i] += in.rel[i]; }
-            }
-            part.insetPxSum = {inset.px[0], inset.px[1], inset.px[2], inset.px[3]};
-            part.insetRelSum = {inset.rel[0], inset.rel[1], inset.rel[2], inset.rel[3]};
-            // C# BoxBorder.DrawBorder：div 自身先画背景填充（color），
-            // 再在 rect 内侧画四边边框（bcolor + border 宽度），最后才画子内容。
-            part.fillColor = QColor(attrs.value("color"));
-            part.depth = attrs.value("depth").trimmed().toInt();
-            const auto borderBox = sidesOf(attrs.value("border"));
-            part.borderPx = {qMax(0, borderBox.px[0]), qMax(0, borderBox.px[1]),
-                             qMax(0, borderBox.px[2]), qMax(0, borderBox.px[3])};
-            part.borderRel = {qMax(0, borderBox.rel[0]), qMax(0, borderBox.rel[1]),
-                              qMax(0, borderBox.rel[2]), qMax(0, borderBox.rel[3])};
-            // bcolor 与 border 一样是 CSS 1~4 值简写（C# ParseParam4MixedNum 的
-            // 展开规则同样适用于 AddColorParam4）：上 / 上下、左右 / 上、左右、下 /
-            // 上、右、下、左。全无效 = 没有边框色（不画边）。
-            const auto colorsOf = [](const QString& raw) {
-                QStringList f = raw.split(',');
-                for (QString& v : f) v = v.trimmed();
-                if (f.isEmpty() || f.size() > 4) return QList<QColor>{};
-                QList<QColor> four;
-                switch (f.size()) {
-                case 1: four = {QColor(f[0]), QColor(f[0]), QColor(f[0]), QColor(f[0])}; break;
-                case 2: four = {QColor(f[0]), QColor(f[1]), QColor(f[0]), QColor(f[1])}; break;
-                case 3: four = {QColor(f[0]), QColor(f[1]), QColor(f[2]), QColor(f[1])}; break;
-                default: four = {QColor(f[0]), QColor(f[1]), QColor(f[2]), QColor(f[3])}; break;
-                }
-                bool any = false;
-                for (const QColor& c : four) any = any || c.isValid();
-                return any ? four : QList<QColor>{};
-            };
-            part.borderColors = colorsOf(attrs.value("bcolor"));
-            // radius：与 border 同一套 CSS 1~4 值简写（C# ParseParam4MixedNum ->
-            // Corner.LeftTop/RightTop/LeftBottom/RightBottom），裸数字同样按
-            // 字号百分比折算；带 px 才是绝对像素。
-            const auto radiusBox = sidesOf(attrs.value("radius"));
-            const int radiusTotal = radiusBox.px[0] + radiusBox.px[1] + radiusBox.px[2]
-                                    + radiusBox.px[3] + radiusBox.rel[0] + radiusBox.rel[1]
-                                    + radiusBox.rel[2] + radiusBox.rel[3];
-            if (radiusTotal != 0) {
-                part.radiusPx = {qMax(0, radiusBox.px[0]), qMax(0, radiusBox.px[1]),
-                                 qMax(0, radiusBox.px[2]), qMax(0, radiusBox.px[3])};
-                part.radiusRel = {qMax(0, radiusBox.rel[0]), qMax(0, radiusBox.rel[1]),
-                                  qMax(0, radiusBox.rel[2]), qMax(0, radiusBox.rel[3])};
-            }
-        }
+        bindAttributes(part, attrs, out.problems);
         out.parts.append(std::move(part));
     }
     // C# checks positioned segments against the final HTML line flags.
     bool hasPos = false, hasNoWrap = false;
-    QString alignment = "left";
+    auto alignment = PrintTemplatePart::Align::Left;
     for (const auto& part : out.parts) {
         hasPos |= part.lockedPosition;
         hasNoWrap |= part.kind == PrintTemplatePart::Kind::NoWrap;
-        if (part.kind == PrintTemplatePart::Kind::Alignment) alignment = part.text.toLower();
+        if (part.kind == PrintTemplatePart::Kind::Alignment) alignment = part.align;
     }
     if (hasPos && !hasNoWrap) out.problems.append(QStringLiteral("CanNotUsePosWithoutNobr"));
-    if (hasPos && alignment != "left") out.problems.append(QStringLiteral("CanOnlyUsePosAssignmentLR"));
+    if (hasPos && alignment != PrintTemplatePart::Align::Left) out.problems.append(QStringLiteral("CanOnlyUsePosAssignmentLR"));
     return out;
 }
 
@@ -551,9 +589,13 @@ PrintTemplate PrintTemplateCompiler::compileText(const QString& text) {
     // 属性值（src/width/value/title…）也全部是纯文本（对齐 C# 打印期解析，
     // 该路径没有可再求值的东西）。实体（& 等）在此按 decode() 还原 ——
     // 字符串值保留实体拼写（print_template.h 的约定），正好对上。
-    const auto compiled = compileMarkup<execution::Expr>(text, {});
-    return evaluateOccurrences(*compiled,
-                               [](const execution::Expr&, int) { return QVariant(); });
+    const auto compiled = compileMarkup<ExpressionNode>(text, {});
+    return compileLiteral(*compiled);
+}
+
+PrintTemplate PrintTemplateCompiler::compileLiteral(const CompiledPrintTemplate& source) {
+    Q_ASSERT(isFullyLiteral(source));
+    return evaluateParts(source, [](const ExpressionNode&, int) { return QVariant(); });
 }
 
 bool PrintTemplateCompiler::coversText(const PrintTemplate& markup, const QString& text) {

@@ -174,12 +174,15 @@ struct PrintStyle {
 
 struct PrintTemplatePart {
     enum class Kind : quint8 { Text, Expression, Break, Image, Shape, Button, NonButton, EndButton, Alignment, EndAlignment, NoWrap, EndNoWrap, Style, EndStyle, Division, EndDivision };
+    enum class Align : quint8 { Invalid, Left, Center, Right };
     Kind kind = Kind::Text;
+    Align align = Align::Invalid;
     QString text;
     // <img srcb='...'>：按钮选中态替换图（C# ConsoleImagePart.ButtonResourceName）
     QString imageAlt;
     PrintStyle style;
     QString buttonValue;
+    std::optional<qint64> buttonNumber;
     QString tooltip;
     QString tooltipText; // Decoded presentation text, separate from the title used by HTML readback.
     int width = 0;
@@ -222,7 +225,7 @@ struct PrintTemplatePart {
     // C# 绘制时按 depth 升序画，与打印顺序无关；移植侧在发布叠放层前按它稳定排序。
     int depth = 0;
     int x = -1;
-    int y = -1;
+    int y = 0;
 };
 
 struct PrintTemplate {
@@ -250,11 +253,13 @@ template<class Expression>
 struct MarkupPart : PrintTemplatePart {
     QSharedPointer<Expression> expression;
     int occurrenceId = -1;
+    // Retained only on operations that need their attributes bound at runtime.
+    QHash<QString, QString> literalAttributes;
     QHash<QString, QSharedPointer<Expression>> attributes;
     QStringList attributeOrder;
-    // `<div %RECT% …>`：标签内部有插值时**不在装载期定标签**。装载期只锁定标签名
-    // 与它接受的属性集合，值到手后由运行期抽取组装成完整标签再分词一次。
-    // `<` `>` 之外的插值不登记在这里（正文插值不重分词）。
+    QStringList attributeProblems;
+    // `<div %RECT% …>` compiles to a fixed operation with a whitelist.
+    // A standalone hole can supply attributes without replacing the tag.
     QList<QSharedPointer<Expression>> tagHoles;
     QList<int> tagHoleIds;
     QStringList tagAllowed;

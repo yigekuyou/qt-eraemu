@@ -644,9 +644,8 @@ void reportHtmlTraceProblems(const Input& input, const ProgramFacts& facts, Pars
         // A prepared markup template can treat interpolated characters as data.
         if (fact.hasDynamicMarkup) continue;
         const auto& line = input.scripts.constFind(fact.line.script)->lines.at(fact.line.line);
-        const auto mode = AstBuilder::htmlPrintInfo(line.instructionToken).mode;
-        if ((mode == Mode::Default || mode == Mode::Island) && line.printTemplate
-            && PrintTemplateCompiler::isFullyLiteral(*line.printTemplate)) continue; // already reported by binding
+        if (line.printTemplate && PrintTemplateCompiler::isFullyLiteral(*line.printTemplate))
+            continue; // Binding validates literal operands, including cell prints.
         const auto& candidates = fact.candidates;
         // Branch-specific problems remain visible in the facts. A load warning
         // must hold for every candidate, including paths with different markup.

@@ -1461,10 +1461,12 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, 
             // eraTW 左对齐会把 <shape type='space'> 拼在 <p> 前面；若在此
             // 换行，每个图层就多占一行，而框的 ypos 只补偿一行，最终下错一格。
             alignments.append(m_align);
-            const QString align = part.text.toLower();
-            if (align == "center") m_align = ConsoleAlign::Center;
-            else if (align == "right") m_align = ConsoleAlign::Right;
-            else if (align == "left") m_align = ConsoleAlign::Left;
+            switch (part.align) {
+            case PrintTemplatePart::Align::Center: m_align = ConsoleAlign::Center; break;
+            case PrintTemplatePart::Align::Right: m_align = ConsoleAlign::Right; break;
+            case PrintTemplatePart::Align::Left: m_align = ConsoleAlign::Left; break;
+            case PrintTemplatePart::Align::Invalid: break;
+            }
             continue;
         }
         if (part.kind == PrintTemplatePart::Kind::Button || part.kind == PrintTemplatePart::Kind::NonButton) {
@@ -1473,7 +1475,8 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, 
             button.isButton = part.kind == PrintTemplatePart::Kind::Button;
             button.pointXLocked = part.lockedPosition;
             button.positionPercent = part.x;
-            button.intValue = part.buttonValue.toLongLong(&button.isInteger);
+            button.isInteger = part.buttonNumber.has_value();
+            button.intValue = part.buttonNumber.value_or(0);
             button.strValue = part.buttonValue;
             button.tooltip = part.tooltip;
             button.tooltipText = part.tooltipText;

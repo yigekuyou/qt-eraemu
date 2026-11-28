@@ -517,11 +517,12 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
     // Check the literal operand's template during binding. Strings assembled
     // by earlier statements are handled by the post-binding AST analysis.
     const auto reportMarkupProblems = [&sink](const LogicalLine& l) {
-        if (!l.printTemplate || l.printTemplate->problems.isEmpty()) return;
-        const auto mode = AstBuilder::htmlPrintInfo(l.instructionToken).mode;
-        if (mode != AstBuilder::HtmlPrintMode::Default && mode != AstBuilder::HtmlPrintMode::Island) return;
-        if (!PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
-        for (const QString& problem : l.printTemplate->problems)
+        if (!l.printTemplate || l.isError || !PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
+        const auto html = AstBuilder::htmlPrintInfo(l.instructionToken);
+        if (html.mode != AstBuilder::HtmlPrintMode::Default && html.mode != AstBuilder::HtmlPrintMode::Island
+            && !html.isCellVariant()) return;
+        const auto output = PrintTemplateCompiler::compileLiteral(*l.printTemplate);
+        for (const QString& problem : output.problems)
             sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
                      l.position.filename, l.position.lineNumber, l.position.column, 0, problem, l.raw);
     };

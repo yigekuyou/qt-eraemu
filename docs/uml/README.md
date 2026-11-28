@@ -38,7 +38,7 @@
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 | [30-post-processing](30-post-processing.puml) | 全局舞台设置、局部目标解析、裁剪与效果合成顺序 |
-| [31-print-path](31-print-path.puml) | AST 和 C++ 打印、行排版、区块投影缓存与 UI 模型发布 |
+| [31-print-path](31-print-path.puml) | PRINT 和 HTML 排版操作的编译与执行、行布局、区块投影及 UI 模型发布 |
 | [32-audio-pipeline](32-audio-pipeline.puml) | SK/EE 音频扩展、AudioPipelinePool、QML MediaPlayer 与生命周期 |
 
 ## 共享契约入口与唯一责任
@@ -54,7 +54,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
 | `markLoadComplete`、`loadpass::finalizeBindings` / `finalizeValidation` | [12-load-pipeline](12-load-pipeline.puml)：装载阶段与共享入口的调用时序 |
 | `ExtensionRegistry` / `ExtensionDispatcher` / `ExtensionContext` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明、实现及实例装配 |
-| `handlePrintInstruction`、`AstBuilder::printInfo`、`flushPendingToSegments`、`flattenLine` / `lineBlocks` | [31-print-path](31-print-path.puml)：PRINT 分派、缓冲成行到模型投影 |
+| `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments`、`flattenLine` / `lineBlocks` | [31-print-path](31-print-path.puml)：排版串编译、缓冲成行与模型投影 |
 
 ## 回归验证入口
 
@@ -66,7 +66,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 - `test_csv_name_tables`：CSV 稀疏下标、分配边界与越界行诊断。
 - `test_dbus_debug`：共享语义探测、inspect不执行、eval副作用、错误/预算与现场恢复、CSV快照查询。
 - `test_runtime_ref_cache`、`test_parse_table_ast`：运行期表达式编译、缓存与装载AST契约。
-- `test_ast_analysis` 验证循环范围、跨迭代访问对、判定原因及保守回退。
+- `test_ast_analysis` 验证循环范围、跨迭代访问对、判定原因、保守回退和 HTML 排版操作。
 - `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 - `suite_console` 的 `gui_manager` 和 `test_qml_console` 的 `EffectLayerInterface` 覆盖后处理设置、层描述符和目标生命周期。`EffectPixels` 在可编程图形后端验证实际合成，软件后端跳过像素用例。

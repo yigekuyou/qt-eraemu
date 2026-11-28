@@ -101,6 +101,8 @@ QSharedPointer<Markup> ExpressionLowering::lower(const CompiledPrintTemplate& so
         static_cast<PrintTemplatePart&>(lowered) = part;
         lowered.expression = lower(part.expression);
         lowered.occurrenceId = part.occurrenceId;
+        lowered.literalAttributes = part.literalAttributes;
+        lowered.attributeProblems = part.attributeProblems;
         lowered.attributeOrder = part.attributeOrder;
         for (auto it = part.attributes.cbegin(); it != part.attributes.cend(); ++it)
             lowered.attributes.insert(it.key(), lower(it.value()));

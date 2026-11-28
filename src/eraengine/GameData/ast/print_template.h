@@ -11,6 +11,7 @@ public:
     static void prepare(const QSharedPointer<ExpressionNode>& node);
     static QSharedPointer<CompiledPrintTemplate> compile(const QSharedPointer<ExpressionNode>& string);
     [[nodiscard]] static bool isFullyLiteral(const CompiledPrintTemplate& source);
+    [[nodiscard]] static PrintTemplate compileLiteral(const CompiledPrintTemplate& source);
     // lookup returns the already evaluated value of a source occurrence.
     static PrintTemplate evaluateOccurrences(const MarkupProgram<execution::Expr>& source,
         const std::function<QVariant(const execution::Expr&, int)>& lookup);

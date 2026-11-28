@@ -49,6 +49,20 @@ Dialog {
     readonly property var effects: dlg.engine ? dlg.engine.effects : null
     readonly property var modeModel: ["off", "stub", "shader"]
 
+    // 装载诊断的纯文本。诊断是给人看/往 issue 里贴的，所以整块做成只读、
+    // 可选择的文本（不再是一条条 Label：跨行选择、Ctrl+C、右键复制都要能用）。
+    readonly property string diagnosticsText:
+        dlg.engine ? dlg.engine.parseDiagnosticTexts().join("\n") : ""
+
+    function copyDiagnostics(): void {
+        if (dlg.diagnosticsText.length === 0)
+            return;
+        // 走引擎既有的剪贴板出口（与「复制日志到剪贴板」同一路径），
+        // 不依赖文本区当前是否有选区/焦点。
+        if (dlg.engine)
+            dlg.engine.copyTextToClipboard(dlg.diagnosticsText);
+    }
+
     // 层序的可读形式。绑定里显式读 effects.layers，才能在 layersChanged 时刷新
     // （layerIds() 是 C++ 方法，QML 不追踪它的内部读取）。
     readonly property string orderText: {
@@ -138,24 +152,81 @@ Dialog {
             Layout.fillHeight: true
 
             // ---- 装载诊断 ----
-            ScrollView {
-                clip: true
-                Column {
-                    width: parent.width
-                    spacing: 4
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 4
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 8
+                    Layout.topMargin: 8
+                    spacing: 8
+
                     Label {
-                        visible: diagnostics.count === 0
-                        text: qsTr("没有装载诊断。")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: palette.mid
+                        text: dlg.diagnosticsText.length === 0
+                              ? qsTr("没有装载诊断。")
+                              : qsTr("可选择文本（Ctrl+C 或右键）后复制")
                     }
-                    Repeater {
-                        id: diagnostics
-                        model: dlg.engine.parseDiagnosticTexts()
-                        delegate: Label {
-                            required property string modelData
-                            width: parent.width
-                            text: modelData
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
+                    Button {
+                        text: qsTr("复制全部")
+                        enabled: dlg.diagnosticsText.length > 0
+                        onClicked: dlg.copyDiagnostics()
+                    }
+                }
+
+                ScrollView {
+                    id: diagnosticsScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 8
+                    Layout.bottomMargin: 8
+                    clip: true
+
+                    TextArea {
+                        id: diagnosticsArea
+                        // TextArea 的 implicitWidth 跟着最长行走，不显式跟随
+                        // 视口的话换行失效、横向滚动条常驻。
+                        width: diagnosticsScroll.availableWidth
+                        text: dlg.diagnosticsText
+                        textFormat: TextEdit.PlainText
+                        readOnly: true
+                        selectByMouse: true
+                        // 点「复制全部」后焦点移走，选区仍然可见。
+                        persistentSelection: true
+                        wrapMode: TextArea.Wrap
+
+                        // Qt Quick Controls 的 TextArea 不自带右键菜单，
+                        // 这里补上「复制 / 全选」，与桌面端习惯一致。
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: {
+                                diagnosticsArea.forceActiveFocus();
+                                diagnosticsMenu.popup();
+                            }
+                        }
+                        Menu {
+                            id: diagnosticsMenu
+                            MenuItem {
+                                text: qsTr("复制")
+                                enabled: diagnosticsArea.selectedText !== ""
+                                onTriggered: diagnosticsArea.copy()
+                            }
+                            MenuItem {
+                                text: qsTr("全选")
+                                enabled: diagnosticsArea.length > 0
+                                onTriggered: diagnosticsArea.selectAll()
+                            }
+                            MenuItem {
+                                text: qsTr("复制全部")
+                                enabled: dlg.diagnosticsText.length > 0
+                                onTriggered: dlg.copyDiagnostics()
+                            }
                         }
                     }
                 }

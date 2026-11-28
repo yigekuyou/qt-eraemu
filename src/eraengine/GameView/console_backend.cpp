@@ -735,7 +735,13 @@ QVariant ConsoleBackend::data(const QModelIndex& index, int role) const {
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::ensureLineOpen(ConsoleFlow flow) {
-    if (m_pendingOpen && m_pendingFlow != flow) newline();
+    if (m_pendingOpen && m_pendingFlow != flow) {
+        // Buffered HTML shares the current row and uses pixel layout for it.
+        if (flow == ConsoleFlow::BufferedHtml)
+            m_pendingFlow = flow;
+        else if (m_pendingFlow != ConsoleFlow::BufferedHtml)
+            newline();
+    }
     if (!m_pendingOpen) {
         m_lineTextBackground = m_textBackground;
         m_pendingFlow = flow;
@@ -876,9 +882,9 @@ ConsoleDisplayLine ConsoleBackend::buildLine() const {
     for (const ConsoleSegment& seg : m_pendingDiv)
         if (seg.divDepth > 0) line.segments.append(seg);
     line.segments += m_sealed;
+    flushPendingToSegments(line.segments);
     for (const ConsoleSegment& seg : m_pendingDiv)
         if (seg.divDepth <= 0) line.segments.append(seg);
-    flushPendingToSegments(line.segments);
     line.align = m_align;
     if (m_pendingOpen) line.flow = m_pendingFlow;
     line.textBackground = m_lineTextBackground;
@@ -1080,10 +1086,14 @@ void ConsoleBackend::printTemplateBuffered(const PrintTemplate& output) {
 }
 
 void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) {
-    // Buffered markup may extend a pending HTML row. Finish another flow
-    // before applying the markup's line alignment or wrapping directives.
-    if (m_pendingOpen && (!toBuffer || (!output.parts.isEmpty() && m_pendingFlow != ConsoleFlow::Html)))
+    const auto flow = toBuffer ? ConsoleFlow::BufferedHtml : ConsoleFlow::Html;
+    if (toBuffer) {
+        if (output.parts.isEmpty()) return;
+        // AppendButton seals the preceding text as a segment in the same row.
+        sealSpan();
+    } else if (m_pendingOpen) {
         newline();
+    }
     const ConsoleAlign savedAlign = m_align;
     const bool savedWrap = m_wrapLines;
     QList<ConsoleAlign> alignments;
@@ -1139,7 +1149,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         // Preserve the button segment even when it has no drawable label.
         // flattenLine exposes its identity without adding a layout span.
         if (button.isButton && button.spans.isEmpty()) {
-            ensureLineOpen(ConsoleFlow::Html);
+            ensureLineOpen(flow);
             markDirty();
         }
         assignButtonGeneration(button);
@@ -1205,7 +1215,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                              return a.divDepth > b.divDepth;
                          });
         overlays.clear();
-        ensureLineOpen(ConsoleFlow::Html);
+        ensureLineOpen(flow);
         markDirty();
     };
     for (const auto& part : output.parts) {
@@ -1412,6 +1422,12 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             for (int i = 0; i < part.x && !styles.isEmpty(); ++i) style = styles.takeLast();
             continue;
         }
+        // Html2ButtonList leaves row alignment and wrapping to printBuffer.
+        if (toBuffer && (part.kind == PrintTemplatePart::Kind::NoWrap
+                         || part.kind == PrintTemplatePart::Kind::EndNoWrap
+                         || part.kind == PrintTemplatePart::Kind::Alignment
+                         || part.kind == PrintTemplatePart::Kind::EndAlignment))
+            continue;
         if (part.kind == PrintTemplatePart::Kind::NoWrap) {
             wrapping.append(m_wrapLines); m_wrapLines = false; continue;
         }
@@ -1522,15 +1538,15 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 span.clipHeightPx = qMax(0, division.contentH - relTop);
             }
         }
-        ensureLineOpen(ConsoleFlow::Html);
+        ensureLineOpen(flow);
         if (inButton) button.spans.append(span); else appendPart(span);
         markDirty();
     }
     sealButton();
     flushOverlays();
-    // 收尾：非缓冲把内容定格成完整行（HTML_PRINT 自动换行）；缓冲把尾部
-    // **留在未定型的 HTML 行**，可继续追加缓冲 HTML。
-    if (!toBuffer && m_pendingOpen) newline();
+    // Keep the final HTML segment separate from the next PRINT on the same row.
+    if (toBuffer) sealSpan();
+    else if (m_pendingOpen) newline();
     m_align = savedAlign;
     m_wrapLines = savedWrap;
 }
@@ -1836,9 +1852,13 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     if (!committed.isEmpty()) {
         committed.last().continues = continues;
         const int lastRow = m_buffer.count() - 1;
-        if (lastRow >= 0 && m_buffer.at(lastRow).continues
-            && m_buffer.at(lastRow).flow != committed.first().flow)
-            m_buffer.finishContinuation();
+        if (lastRow >= 0 && m_buffer.at(lastRow).continues) {
+            const auto previousFlow = m_buffer.at(lastRow).flow;
+            const auto nextFlow = committed.first().flow;
+            const bool sharesBuffer = nextFlow != ConsoleFlow::Html
+                && (previousFlow == ConsoleFlow::BufferedHtml || nextFlow == ConsoleFlow::BufferedHtml);
+            if (previousFlow != nextFlow && !sharesBuffer) m_buffer.finishContinuation();
+        }
         if (lastRow >= 0 && m_buffer.at(lastRow).continues) {
             if (!framePacingAttached()) beginRemoveRows({}, lastRow, lastRow);
             ConsoleDisplayLine previous = m_buffer.takeLastPhysicalLine();
@@ -1847,6 +1867,7 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
             ++m_removedRows;
             pruneTailCache();
             ConsoleDisplayLine& next = committed.first();
+            if (previous.flow == ConsoleFlow::BufferedHtml) next.flow = previous.flow;
             previous.segments += next.segments;
             next.segments = std::move(previous.segments);
         }

@@ -1289,7 +1289,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         // optional second argument is a cell width and is intentionally not
         // interpreted as HTML_PRINT's buffer flag until alignment rendering is
         // available in the console backend.
-        // 第 2 实参非 0 时保留待提交的 HTML 行，由显式换行或输出类型切换提交。
+        // 第 2 实参非 0 时将 HTML 段追加到 PRINT 共用的待提交行。
         const bool cellVariant = htmlInfo.isCellVariant();
         const bool toBuffer = !cellVariant && line.arguments.size() >= 2
             && line.arguments.at(1).value

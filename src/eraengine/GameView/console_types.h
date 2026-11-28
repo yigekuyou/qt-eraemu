@@ -111,7 +111,7 @@ inline int tabAdvance(int column, int tabWidth) {
 } // namespace ConsoleText
 
 enum class ConsoleSpanKind { Text, Image, Shape, Box };
-enum class ConsoleFlow { Grid, Graphics, Html };
+enum class ConsoleFlow { Grid, Graphics, Html, BufferedHtml };
 
 // ---------------------------------------------------------------------------
 // ConsoleSpan —— 最小单位区块（C# AConsoleDisplayPart）

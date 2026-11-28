@@ -189,7 +189,7 @@ signals:
     void consoleReuseLastLine(const QString& text);
     void consolePrintTemplate(const PrintTemplate& output);    // PRINT_IMG / HTML_PRINT：模板输出（C# Console.PrintImg / 非缓冲 PrintHtml）
     // HTML_PRINT 第 2 实参非 0（EM 私家版拡張）：C# `printBuffer.AppendButton` ——
-    // 追加到待提交的 HTML 行（见 ConsoleBackend::printTemplateBuffered）。
+    // 追加到 PRINT 共用的待提交行（见 ConsoleBackend::printTemplateBuffered）。
     void consolePrintTemplateBuffered(const PrintTemplate& output);
     // ---- 工具提示样式（C# TOOLTIP_* 族 -> WinForms ToolTip 的属性）----
     // 一条指令只发它自己那个字段的值：值的唯一存放处是 ConsoleBackend 的

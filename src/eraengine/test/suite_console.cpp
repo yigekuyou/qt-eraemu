@@ -349,10 +349,15 @@ int run_console_backend(int argc, char* argv[]) {
             c.printContinuing("next:");
             c.print("done");
             c.newline();
-            check(c.lineCount() == 3 && c.lineText(0) == "prompt:" && c.lineText(1) == "html"
-                      && c.lineText(2) == "next:done",
-                  buffered ? "PRINTN splits at buffered HTML and resumes on the next ordinary row"
-                           : "PRINTN splits at direct HTML and resumes on the next ordinary row");
+            if (buffered) {
+                check(c.lineCount() == 1 && c.logicalLineCount() == 1
+                          && c.lineText(0) == "prompt:htmlnext:done",
+                      "buffered HTML shares the unfinished PRINTN row");
+            } else {
+                check(c.lineCount() == 3 && c.lineText(0) == "prompt:" && c.lineText(1) == "html"
+                          && c.lineText(2) == "next:done",
+                      "direct HTML ends the unfinished PRINTN row and prints a separate row");
+            }
         }
 
         ConsoleBackend c;
@@ -1790,23 +1795,29 @@ int run_console_backend(int argc, char* argv[]) {
               QString("非缓冲 HTML_PRINT：A 与 [X] 各成一行（实得 %1 行：%2|%3）")
                   .arg(c.lineCount()).arg(c.lineText(0)).arg(c.lineText(1)));
 
-        // A source change commits its tail. Consecutive buffered HTML calls keep one tail.
         ConsoleBackend b;
         b.print(QStringLiteral("A"));
         b.printTemplateBuffered(html);
-        b.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral("Y")));
+        b.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<p align='right'><nobr><button value='42'>Y</button></nobr></p>")));
         b.flush();
-        check(b.lineCount() == 1 && b.lineText(0) == "A" && b.rowCount() == 2
-                  && b.currentLineText() == "[X]Y",
-              "buffered HTML commits ordinary text and keeps successive HTML fragments on one pending row");
+        check(b.lineCount() == 0 && b.rowCount() == 1 && b.currentLineText() == "A[X]Y",
+              "buffered HTML appends to the pending text row, including closed p and nobr tags");
         b.print(QStringLiteral("B"));
         b.flush();
-        check(b.lineCount() == 2 && b.lineText(1) == "[X]Y" && b.rowCount() == 3
-                  && b.currentLineText() == "B",
-              "ordinary PRINT commits the buffered HTML row before starting a pending text row");
+        check(b.lineCount() == 0 && b.rowCount() == 1 && b.currentLineText() == "A[X]YB",
+              "ordinary PRINT can append to the pending row after buffered HTML");
         b.printTemplate(html);
-        check(b.lineCount() == 4 && b.lineText(2) == "B" && b.lineText(3) == "[X]",
-              "direct HTML commits the pending text and adds a completed HTML row");
+        check(b.lineCount() == 2 && b.lineText(0) == "A[X]YB" && b.lineText(1) == "[X]",
+              "direct HTML commits the mixed pending row and adds its own completed row");
+        if (b.lineCount() == 2) {
+            const auto& line = b.buffer().at(0);
+            const auto& segments = line.segments;
+            check(segments.size() == 4 && segments[2].isButton && segments[2].intValue == 42
+                      && line.align == ConsoleAlign::Left,
+                  "mixed output keeps each fragment separate, including the HTML button and row alignment");
+        }
+
         // 缓冲模板内的 <br>：中间仍然断行，只有尾部留在未定型行
         ConsoleBackend d;
         PrintTemplate br;
@@ -2815,9 +2826,10 @@ int run_console_backend(int argc, char* argv[]) {
               "职业保留相同横坐标与行内偏移，但所属行下移一行");
         if (buffered) {
             header.print("TAIL"); header.newline();
-            check(header.lineCount() == 3 && header.lineText(1) == "职业:学者"
-                      && header.lineText(2) == "TAIL",
-                  "ordinary PRINT after buffered HTML with an outer BR starts its own row");
+            const auto blocks = header.lineBlocks(1);
+            check(header.lineCount() == 2 && !blockOf(blocks, QStringLiteral("职业:学者")).isEmpty()
+                      && !blockOf(blocks, QStringLiteral("TAIL")).isEmpty(),
+                  "ordinary PRINT after buffered HTML with an outer BR joins its pending tail row");
         }
     }
     {

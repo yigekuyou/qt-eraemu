@@ -594,7 +594,7 @@ public:
     Q_INVOKABLE void setFontStyle(bool bold, bool italic, bool underline, bool strike);
 
     void printTemplate(const PrintTemplate& output);
-    // HTML_PRINT 的缓冲模式保留待提交的 HTML 行。切换输出类型时结束当前行。
+    // HTML_PRINT 缓冲模式将 HTML 段追加到 PRINT 共用的待提交行。
     void printTemplateBuffered(const PrintTemplate& output);
     Q_INVOKABLE void flush();                 // 立即发布，供 headless / 测试显式推进帧
     void requestRefresh(bool force = false); // GUI 合并发布，headless 立即发布

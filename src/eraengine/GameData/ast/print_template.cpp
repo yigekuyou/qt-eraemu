@@ -88,12 +88,27 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
     auto out = QSharedPointer<MarkupProgram<Expression>>::create();
     QStringList stack;
     QString buttonTag;
-    auto text = [&](const QString& value) {
-        for (const auto& f : fragments(value, expressions)) {
-            MarkupPart<Expression> part; part.text = f.text; part.expression = f.expression;
-            part.occurrenceId = f.occurrenceId;
-            part.kind = f.expression ? PrintTemplatePart::Kind::Expression : PrintTemplatePart::Kind::Text;
-            out->parts.append(part);
+    const auto text = [&](const QString& value) {
+        // Split source line feeds before entity decoding. An entity remains
+        // text data, and attribute fragments use their own parsing path.
+        qsizetype from = 0;
+        while (from < value.size()) {
+            const auto lf = value.indexOf(QLatin1Char('\n'), from);
+            auto end = lf < 0 ? value.size() : lf;
+            if (lf > from && value.at(lf - 1) == QLatin1Char('\r')) --end;
+            for (const auto& f : fragments(value.mid(from, end - from), expressions)) {
+                MarkupPart<Expression> part;
+                part.text = f.text;
+                part.expression = f.expression;
+                part.occurrenceId = f.occurrenceId;
+                part.kind = f.expression ? PrintTemplatePart::Kind::Expression : PrintTemplatePart::Kind::Text;
+                out->parts.append(std::move(part));
+            }
+            if (lf < 0) break;
+            MarkupPart<Expression> newline;
+            newline.kind = PrintTemplatePart::Kind::Break;
+            out->parts.append(std::move(newline));
+            from = lf + 1;
         }
     };
     qsizetype pos = 0;
@@ -323,7 +338,9 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
             part.style.italic = part.text == "i" || part.text == "em";
             part.style.underline = part.text == "u"; part.style.strike = part.text == "s";
         }
-        part.buttonValue = attrs.value("value"); part.tooltip = attrs.value("title");
+        part.buttonValue = attrs.value("value");
+        part.tooltip = attrs.value("title");
+        part.tooltipText = PrintTemplateCompiler::tooltipDisplayText(part.tooltip);
         if (part.kind == PrintTemplatePart::Kind::Button || part.kind == PrintTemplatePart::Kind::NonButton) {
             // Missing value makes <button> a non-clickable segment too.
             if (!attrs.contains("value")) part.kind = PrintTemplatePart::Kind::NonButton;
@@ -516,7 +533,20 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const execution::Markup
     return evaluateOccurrencesImpl(source, lookup);
 }
 
-PrintTemplate PrintTemplateCompiler::parseRuntimeMarkup(const QString& text) {
+// Display only. Keep the original title for HTML_GETPRINTEDSTR.
+QString PrintTemplateCompiler::tooltipDisplayText(QString text) {
+    if (text.isEmpty()) return text;
+    static const QRegularExpression breakTag(QStringLiteral(R"(<br\s*/?>)"),
+                                              QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression htmlTag(QStringLiteral(R"(</?[A-Za-z][^>]*>)"));
+    static const QRegularExpression erbMarker(QStringLiteral(R"(@/?[A-Za-z][^@\n]*@)"));
+    static const QRegularExpression trailingSpace(QStringLiteral(R"([ \t]+$)"),
+                                                  QRegularExpression::MultilineOption);
+    return text.replace(breakTag, QStringLiteral("\n")).remove(htmlTag).remove(erbMarker)
+        .remove(trailingSpace).trimmed();
+}
+
+PrintTemplate PrintTemplateCompiler::compileText(const QString& text) {
     // 同一 compileMarkup 词法；表达式集为空 -> fragments() 把全文当字面量，
     // 属性值（src/width/value/title…）也全部是纯文本（对齐 C# 打印期解析，
     // 该路径没有可再求值的东西）。实体（& 等）在此按 decode() 还原 ——
@@ -527,7 +557,8 @@ PrintTemplate PrintTemplateCompiler::parseRuntimeMarkup(const QString& text) {
 }
 
 bool PrintTemplateCompiler::coversText(const PrintTemplate& markup, const QString& text) {
-    if (!text.contains(QLatin1Char('<'))) return true;   // 字符串里没有标签，无需解析
+    if (!text.contains(QLatin1Char('<')))
+        return markup.verified || (!text.contains(QLatin1Char('&')) && !text.contains(QLatin1Char('\n')));
     // IR 里拼进过未经 compileMarkup 的纯文本（拼接/中转/读档）：
     // 「没有未闭合标签」不再能证明结构完整 —— 完整标签也可能躺在未扫描的 Text 里
     // （实测 `sPrint_Text += @"</font>"` 就整段留在了 Text part，打印成字面量）。

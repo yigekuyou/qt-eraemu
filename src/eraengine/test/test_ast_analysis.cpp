@@ -141,6 +141,7 @@ private slots:
     void optimizedStringAssignments();
     void htmlStringPaths();
     void htmlFiniteStringAsts();
+    void htmlLowersToOperations();
     void htmlStringLoopsAndLimits();
     void htmlTraceDiagnostics();
     void globalDefaultsInStorage();
@@ -1622,6 +1623,41 @@ void TestAstAnalysis::htmlStringPaths() {
         QVERIFY(fact.candidates.at(0).problems.isEmpty());
         QVERIFY(fact.candidates.at(1).problems.isEmpty());
     }
+}
+
+void TestAstAnalysis::htmlLowersToOperations() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("HTML_IR.ERB");
+    const QString literal = QStringLiteral(R"erb(HTML_PRINTC "&lt;<b>x</b><br>y\nz\nq")erb");
+    const QString traced = QStringLiteral("HTML_PRINT LOCALS:1");
+    const QString dynamic = QStringLiteral("HTML_PRINTLC LOCALS:0");
+    QVERIFY(loadFixture(table, script, {"@MAIN", literal,
+        R"erb(LOCALS:1 '= (LOCAL:0 ? "a<br>b" # "c\nd"))erb", traced, dynamic, "RETURN"}));
+    table.markLoadComplete();
+    const auto* compiled = table.instructionAt(script, findLine(table, script, literal).line);
+    QVERIFY(compiled && compiled->details && compiled->details->htmlOperations);
+    const auto& parts = compiled->details->htmlOperations->parts;
+    using Kind = PrintTemplatePart::Kind;
+    QCOMPARE(parts.size(), 10);
+    QCOMPARE(parts.at(0).text, QStringLiteral("<"));
+    QCOMPARE(parts.at(1).kind, Kind::Style);
+    QCOMPARE(parts.at(4).kind, Kind::Break);
+    QCOMPARE(parts.at(5).text, QStringLiteral("y"));
+    QCOMPARE(parts.at(6).kind, Kind::Break);
+    QCOMPARE(parts.at(7).text, QStringLiteral("z"));
+    QCOMPARE(parts.at(8).kind, Kind::Break);
+    QCOMPARE(parts.at(9).text, QStringLiteral("q"));
+    const auto* variants = table.instructionAt(script, findLine(table, script, traced).line);
+    QVERIFY(variants && variants->details);
+    QCOMPARE(variants->details->htmlVariants.size(), 2);
+    for (const auto& candidate : variants->details->htmlVariants) {
+        QVERIFY(candidate.operations);
+        QCOMPARE(candidate.operations->parts.size(), 3);
+        QCOMPARE(candidate.operations->parts.at(1).kind, Kind::Break);
+    }
+    const auto* runtime = table.instructionAt(script, findLine(table, script, dynamic).line);
+    QVERIFY(runtime && (!runtime->details || (!runtime->details->htmlOperations
+                                               && runtime->details->htmlVariants.isEmpty())));
 }
 
 void TestAstAnalysis::htmlFiniteStringAsts() {

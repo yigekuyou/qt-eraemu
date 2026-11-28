@@ -27,7 +27,9 @@ public:
     // 从**最终字符串**解析标签。装载期编译只覆盖「静态可见」的标签；字符串函数 /
     // 运行期拼接产出的标签（`PORTRAIT` 变量里的 <img …>）只能在此刻解析。
     // 文本已完全求值（无插值）—— 全部按字面量走 compileMarkup 的同一套词法。
-    [[nodiscard]] static PrintTemplate parseRuntimeMarkup(const QString& text);
+    [[nodiscard]] static QString tooltipDisplayText(QString text);
+    [[nodiscard]] static PrintTemplate compileText(const QString& text);
+    [[nodiscard]] static PrintTemplate parseRuntimeMarkup(const QString& text) { return compileText(text); }
 };
 
 // Raw string APIs use text; only HTML output consumes the evaluated structure.

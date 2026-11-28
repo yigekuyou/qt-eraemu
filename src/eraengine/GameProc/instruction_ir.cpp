@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
+#include "GameData/ast/print_template.h"
 #include <QCoreApplication>
 #include <algorithm>
 #include <stdexcept>
@@ -97,7 +98,7 @@ Instruction Instruction::lower(const LogicalLine& line) {
 }
 
 Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expressions,
-                               const StringAssignment* stringAssignment) {
+                               const StringAssignment* stringAssignment, const QList<HtmlVariant>& htmlVariants) {
     expressions.beginInstruction();
     Instruction result;
     result.position = line.position;
@@ -144,7 +145,23 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
                        line.argument.typeError, line.argument.kind, line.argument.typeOk};
     result.assignmentValues = expressions.lower(line.assignmentAsts);
     result.condition = expressions.lower(line.condition);
-    if (line.printTemplate) result.printTemplate = expressions.lower(*line.printTemplate);
+    QSharedPointer<const PrintTemplate> htmlOperations;
+    const auto token = line.instructionToken;
+    const bool printsHtml = token.keyword == InstructionKeyword::Html
+        && (token.mode<HtmlKind>() == HtmlKind::Print || token.mode<HtmlKind>() == HtmlKind::Island);
+    if (printsHtml && !line.isError && !line.arguments.isEmpty()) {
+        const auto& source = line.arguments.first().ast;
+        if (line.printTemplate && PrintTemplateCompiler::isFullyLiteral(*line.printTemplate)) {
+            const auto markup = expressions.lower(*line.printTemplate);
+            htmlOperations = QSharedPointer<PrintTemplate>::create(PrintTemplateCompiler::evaluateOccurrences(
+                *markup, [](const Expr&, int) { return QVariant(); }));
+        } else if (source && source->kind() == NodeKind::Literal && source->isString() && !source->markupTemplate) {
+            // String propagation can expose a literal after the original template was built.
+            htmlOperations = QSharedPointer<PrintTemplate>::create(PrintTemplateCompiler::compileText(
+                static_cast<const LiteralNode&>(*source).strValue()));
+        }
+    }
+    if (line.printTemplate && !printsHtml) result.printTemplate = expressions.lower(*line.printTemplate);
     result.cases.reserve(line.caseCache.size());
     for (const auto& clause : line.caseCache) {
         result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,
@@ -158,11 +175,13 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
         }
     }
     auto integerCompound = lowerIntegerCompound(result);
-    if (integerCompound || !line.errMes().isEmpty() || !line.columnDefaults().isEmpty()
-        || !line.printDataGroups().isEmpty() || line.staticCallee()) {
+    const bool useHtmlVariants = printsHtml && !line.isError && !htmlOperations && !htmlVariants.isEmpty();
+    if (htmlOperations || useHtmlVariants || integerCompound || !line.errMes().isEmpty()
+        || !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee()) {
         result.details = std::make_shared<Details>(Details{
             line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
-            line.staticCallee(), std::move(integerCompound), std::nullopt});
+            line.staticCallee(), std::move(integerCompound), std::nullopt, std::move(htmlOperations),
+            useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}});
     }
     return result;
 }

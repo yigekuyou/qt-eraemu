@@ -211,6 +211,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
         connect(m_engine, &ExecutionEngine::consolePrintButton, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintTemplate, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintTemplateBuffered, this, [this] { m_printed = true; });
+        connect(m_engine, &ExecutionEngine::consolePrintTemplateCell, this, [this] { m_printed = true; });
     }
     if (m_table) connect(m_table, &EraParseTable::entryPointReached, this, [this](const QString&) {
         unwindCallContexts();

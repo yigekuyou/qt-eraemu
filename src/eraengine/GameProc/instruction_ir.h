@@ -78,6 +78,11 @@ struct Instruction {
         QString title;
     };
 
+    struct HtmlVariant {
+        QString text;
+        QSharedPointer<const PrintTemplate> operations;
+    };
+
     struct Details {
         QString error;
         QList<ExprPtr> columnDefaults;
@@ -85,11 +90,14 @@ struct Instruction {
         const UserFunctionDecl* callee = nullptr;
         std::optional<IntegerCompound> integerCompound;
         std::optional<StringAssignment> stringAssignment;
+        QSharedPointer<const PrintTemplate> htmlOperations;
+        QList<HtmlVariant> htmlVariants;
     };
     std::shared_ptr<const Details> details;
 
     static Instruction lower(const LogicalLine&);
-    static Instruction lower(const LogicalLine&, ExpressionLowering&, const StringAssignment* = nullptr);
+    static Instruction lower(const LogicalLine&, ExpressionLowering&, const StringAssignment* = nullptr,
+                             const QList<HtmlVariant>& = {});
     bool isInstruction() const { return kind == LineKind::Instruction; }
     bool is(const char* upperName) const {
         return isInstruction() && functionName == QLatin1String(upperName);

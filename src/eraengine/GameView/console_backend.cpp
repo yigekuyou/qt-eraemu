@@ -1085,7 +1085,14 @@ void ConsoleBackend::printTemplateBuffered(const PrintTemplate& output) {
     renderTemplate(output, /*toBuffer=*/true);
 }
 
-void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) {
+void ConsoleBackend::printTemplateCell(const PrintTemplate& output, bool alignRight, int columns, qint64 widthPx) {
+    const qreal width = widthPx > 0 ? qMin<qint64>(widthPx, std::numeric_limits<int>::max())
+                                    : qreal(columns) * m_layout.columnWidthPx();
+    renderTemplate(output, /*toBuffer=*/true, width, alignRight);
+}
+
+void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, qreal cellWidthPx,
+                                    bool alignRight) {
     const auto flow = toBuffer ? ConsoleFlow::BufferedHtml : ConsoleFlow::Html;
     if (toBuffer) {
         if (output.parts.isEmpty()) return;
@@ -1094,6 +1101,12 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     } else if (m_pendingOpen) {
         newline();
     }
+    qsizetype cellStart = m_sealed.size();
+    const auto finishBufferedFragment = [&] {
+        sealSpan();
+        if (cellWidthPx > 0) m_layout.padCell(m_sealed, cellStart, cellWidthPx, alignRight);
+        markDirty();
+    };
     const ConsoleAlign savedAlign = m_align;
     const bool savedWrap = m_wrapLines;
     QList<ConsoleAlign> alignments;
@@ -1461,7 +1474,9 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             button.pointXLocked = part.lockedPosition;
             button.positionPercent = part.x;
             button.intValue = part.buttonValue.toLongLong(&button.isInteger);
-            button.strValue = part.buttonValue; button.tooltip = part.tooltip;
+            button.strValue = part.buttonValue;
+            button.tooltip = part.tooltip;
+            button.tooltipText = part.tooltipText;
             inButton = true;
             continue;
         }
@@ -1482,12 +1497,15 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 }
             } else {
                 flushOverlays();
+                if (cellWidthPx > 0) finishBufferedFragment();
                 newline();
+                cellStart = 0;
                 resetDivisionCursors();
             }
             if (wasButton) { button = continued; button.spans.clear(); inButton = true; }
             continue;
         }
+        if (cellWidthPx > 0 && part.kind == PrintTemplatePart::Kind::Text && part.text.isEmpty()) continue;
         ConsoleSpan span;
         span.text = strictFontText(part.text, style.fontName, m_layout.fontSize(), m_strictFontFallback);
         span.raw = part.text;
@@ -1545,7 +1563,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     sealButton();
     flushOverlays();
     // Keep the final HTML segment separate from the next PRINT on the same row.
-    if (toBuffer) sealSpan();
+    if (toBuffer) finishBufferedFragment();
     else if (m_pendingOpen) newline();
     m_align = savedAlign;
     m_wrapLines = savedWrap;
@@ -1929,6 +1947,7 @@ void ConsoleBackend::printButton(const QString& text, qint64 value, const QStrin
     seg.isInteger = true;
     seg.intValue = value;
     seg.tooltip = tooltip;
+    seg.tooltipText = PrintTemplateCompiler::tooltipDisplayText(tooltip);
     assignButtonGeneration(seg);
     m_sealed.append(seg);
     markDirty();
@@ -1952,6 +1971,7 @@ void ConsoleBackend::printButtonStr(const QString& text, const QString& value, c
     seg.isInteger = false;
     seg.strValue = value;
     seg.tooltip = tooltip;
+    seg.tooltipText = PrintTemplateCompiler::tooltipDisplayText(tooltip);
     assignButtonGeneration(seg);
     m_sealed.append(seg);
     markDirty();
@@ -3409,7 +3429,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
                 // 按钮值（运行期合法输入）：test_cli 分支选择的兜底候选
                 m.insert("btnValue", seg.isInteger ? QVariant(seg.intValue)
                                                    : QVariant(seg.strValue));
-            m.insert("tooltip", seg.tooltip);
+            m.insert("tooltip", seg.tooltipText);
             if (seg.isButton)
                 m.insert("generation", QVariant::fromValue<qulonglong>(seg.generation));
             out.append(m);

@@ -69,6 +69,7 @@ public:
     void measurePart(ConsoleSpan& part, qreal startPx = 0) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
+    void padCell(QList<ConsoleSegment>& segments, qsizetype first, qreal widthPx, bool alignRight) const;
     // 按该行的排版单位折行
     [[nodiscard]] QList<ConsoleDisplayLine> wrapSegments(QList<ConsoleSegment> segments,
                                                          ConsoleAlign align, ConsoleFlow flow) const;

@@ -436,7 +436,8 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const execu
             || line.isError || !line.argument.typeOk || line.arguments.isEmpty()
             || !htmlPrint(AstBuilder::htmlPrintInfo(line.instructionToken).mode)) continue;
         // HTML_PRINT evaluates the optional buffer flag before its text.
-        if (line.arguments.size() > 1 && (!line.arguments.at(1).ast
+        if (AstBuilder::htmlPrintInfo(line.instructionToken).mode == Mode::Default
+            && line.arguments.size() > 1 && (!line.arguments.at(1).ast
             || !sideEffectFree(*line.arguments.at(1).ast))) continue;
         const auto& source = line.arguments.first().ast;
         Demands demands{Demand{}};
@@ -447,16 +448,17 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const execu
         if (incoming.isEmpty()) incoming = predecessors(segment);
         HtmlStringFact fact{{script, segment.begin + i}, {}};
         for (auto& text : trace(data, segment, incoming, i, std::move(demands), options, remaining)) {
-            const auto markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
+            auto markup = QSharedPointer<PrintTemplate>::create(PrintTemplateCompiler::compileText(text));
             QStringList sources;
-            for (const auto& part : markup.parts) {
+            for (const auto& part : markup->parts) {
                 if (part.kind != PrintTemplatePart::Kind::Image) continue;
                 for (const auto& name : {part.text, part.imageAlt})
                     if (!name.isEmpty() && !sources.contains(name)) sources.append(name);
             }
             auto ast = QSharedPointer<LiteralNode>::create(text);
             ast->setSpan(source->span());
-            fact.candidates.append({std::move(text), std::move(sources), markup.problems, std::move(ast)});
+            fact.candidates.append({std::move(text), std::move(sources), markup->problems,
+                                    std::move(ast), std::move(markup)});
         }
         fact.hasDynamicMarkup = options.hasDynamicMarkup;
         if (!fact.candidates.isEmpty()) output.append(std::move(fact));

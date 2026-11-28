@@ -337,11 +337,15 @@ struct ConsoleSegment {
     bool pointXLocked = false;
     int positionPercent = 0;
     QList<ConsoleSpan> spans;
+    qreal leadingSpacePx = 0;     // HTML cell padding, consumed by layout only
+    qreal trailingSpacePx = 0;
+    qsizetype cellSegmentCount = 0; // Nonzero on the first segment of an HTML cell
     bool    isButton  = false;
     bool    isInteger = false;      // 点击值是整数（INPUT 才可用）
     qint64  intValue  = 0;
     QString strValue;
     QString tooltip;                // C# Title（ToolTip）
+    QString tooltipText;             // Presentation text from the print operation.
     quint64 generation = 0;
     bool    enabled = true;
     bool    errPos  = false;        // C# ErrPos != null（错误行按钮）

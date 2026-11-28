@@ -181,6 +181,7 @@ struct PrintTemplatePart {
     PrintStyle style;
     QString buttonValue;
     QString tooltip;
+    QString tooltipText; // Decoded presentation text, separate from the title used by HTML readback.
     int width = 0;
     int height = 0;
     // HTML length units: bare numbers are FontSize percentages; an explicit

@@ -211,7 +211,7 @@ std::optional<int> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) con
 }
 
 void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* finalized,
-                              const StringAssignments& stringAssignments) {
+                              const StringAssignments& stringAssignments, const HtmlVariants& htmlVariants) {
     Q_ASSERT(m_instructions.isEmpty());
     m_instructions.reserve(script.lines.size());
     ExpressionLowering defaultLowering;
@@ -219,7 +219,7 @@ void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* fina
     for (int pc = 0; pc < script.lines.size(); ++pc) {
         const auto edit = stringAssignments.constFind(pc);
         m_instructions.append(Instruction::lower(script.lines.at(pc), lowering,
-            edit == stringAssignments.cend() ? nullptr : &edit.value()));
+            edit == stringAssignments.cend() ? nullptr : &edit.value(), htmlVariants.value(pc)));
     }
 }
 

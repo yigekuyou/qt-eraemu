@@ -842,6 +842,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
         // HTML_PRINT 缓冲模式：挂进当前行（C# printBuffer.AppendButton）
         connect(&m_executionEngine, &ExecutionEngine::consolePrintTemplateBuffered,
                 &m_console, &ConsoleBackend::printTemplateBuffered);
+        connect(&m_executionEngine, &ExecutionEngine::consolePrintTemplateCell,
+                &m_console, &ConsoleBackend::printTemplateCell);
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintImage,
 				&m_console, &ConsoleBackend::printImage);
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintShape,

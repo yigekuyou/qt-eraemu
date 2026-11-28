@@ -596,6 +596,7 @@ public:
     void printTemplate(const PrintTemplate& output);
     // HTML_PRINT 缓冲模式将 HTML 段追加到 PRINT 共用的待提交行。
     void printTemplateBuffered(const PrintTemplate& output);
+    void printTemplateCell(const PrintTemplate& output, bool alignRight, int columns, qint64 widthPx);
     Q_INVOKABLE void flush();                 // 立即发布，供 headless / 测试显式推进帧
     void requestRefresh(bool force = false); // GUI 合并发布，headless 立即发布
     Q_INVOKABLE void tick();                  // 帧节拍：脏则 flush
@@ -809,7 +810,8 @@ private:
     // PrintHtml 的 `if (!printBuffer.IsEmpty) Flush; addRangeDisplayLine` ——
     // HTML_PRINT 自动换行、类似 PRINTSL）；toBuffer=true：两端都不动，
     // 内容挂在打开中的当前行上（C# AppendButton 进 printBuffer）。
-    void renderTemplate(const PrintTemplate& output, bool toBuffer);
+    void renderTemplate(const PrintTemplate& output, bool toBuffer, qreal cellWidthPx = 0,
+                        bool alignRight = false);
     void ensureLineOpen(ConsoleFlow flow = ConsoleFlow::Grid);
     void appendPart(const ConsoleSpan& part);          // 追加到「未定型」串
     void sealSpan();                                   // 未定型 part → 段

@@ -282,9 +282,17 @@ void Pipeline::runLoad(EraParseTable& table) const {
     // Bind after localization and declared storage allocation. The bindings
     // borrow array owners and precompute offsets against the final geometry.
     execution::ExpressionLowering expressions(table.m_variableStorage);
-    for (auto& script : table.m_scripts) {
+    QHash<QString, execution::SsaIr::HtmlVariants> htmlVariants;
+    for (const auto& fact : facts.htmlStrings) {
+        if (fact.hasDynamicMarkup) continue;
+        auto& variants = htmlVariants[fact.line.script][fact.line.line];
+        for (const auto& candidate : fact.candidates)
+            variants.append({candidate.text, candidate.operations});
+    }
+    for (auto it = table.m_scripts.begin(); it != table.m_scripts.end(); ++it) {
+        auto& script = it.value();
         const auto assignments = optimizeStringAssignments(table.m_variables, script, table.m_gameBaseData);
-        script.ssaIr->lowerInstructions(script, &expressions, assignments);
+        script.ssaIr->lowerInstructions(script, &expressions, assignments, htmlVariants.value(it.key()));
         script.ssaIr->lowerExecutableValues(script);
     }
     for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {

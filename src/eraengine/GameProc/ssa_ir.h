@@ -116,8 +116,9 @@ public:
     // PCs remain stable across lowering, including non-executable source rows.
     const QList<Instruction>& instructions() const { return m_instructions; }
     using StringAssignments = QHash<int, Instruction::StringAssignment>; // source PC -> IR replacement
+    using HtmlVariants = QHash<int, QList<Instruction::HtmlVariant>>;
     void lowerInstructions(const ScriptData& script, ExpressionLowering* finalized = nullptr,
-                           const StringAssignments& stringAssignments = {});
+                           const StringAssignments& stringAssignments = {}, const HtmlVariants& htmlVariants = {});
     Segment buildSegment(const ScriptData& script, int begin, int end) const;
     void lowerExecutableValues(const ScriptData& script);
     void setLoopPolicy(int pc, LoopPolicy policy);

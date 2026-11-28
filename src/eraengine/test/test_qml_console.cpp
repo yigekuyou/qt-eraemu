@@ -130,6 +130,7 @@ public:
             return output->fillLine(pattern, columns);
         });
         connect(printer, &ExecutionEngine::consolePrintC, output, &ConsoleBackend::printCell);
+        connect(printer, &ExecutionEngine::consolePrintTemplateCell, output, &ConsoleBackend::printTemplateCell);
         connect(printer, &ExecutionEngine::consolePrint, output, [output](const QString& text, bool newline) {
             output->print(text);
             if (newline) output->newline();

@@ -248,7 +248,7 @@ qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
     qreal body = 0;
     QHash<quint64, qreal> divCursors;
     for (ConsoleSegment& seg : segments) {
-        qreal cursor = body;
+        qreal cursor = body + seg.leadingSpacePx;
         if (seg.pointXLocked) cursor = seg.positionPercent * m_fontSize / 100;
         const bool positioned = !seg.spans.isEmpty()
             && std::all_of(seg.spans.cbegin(), seg.spans.cend(),
@@ -271,6 +271,7 @@ qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
             part.relCol = qRound(part.layoutColumn);
             cursor += part.displayWidth();
         }
+        cursor += seg.trailingSpacePx;
         seg.layoutColumn = seg.spans.isEmpty() ? body / cell : seg.spans.first().layoutColumn;
         seg.layoutColumns = seg.spans.isEmpty() ? 0 : qMax(0., cursor / cell - seg.layoutColumn);
         seg.relCol = qRound(seg.layoutColumn);
@@ -279,6 +280,16 @@ qreal ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
         if (!seg.spans.isEmpty() && (seg.pointXLocked || !positioned)) body = cursor;
     }
     return body;
+}
+
+void ConsoleLayout::padCell(QList<ConsoleSegment>& segments, qsizetype first, qreal widthPx,
+                            bool alignRight) const {
+    if (first >= segments.size()) return;
+    auto content = segments.sliced(first);
+    segments[first].cellSegmentCount = content.size();
+    const qreal gap = qMax(0., widthPx - layoutSegments(content));
+    if (alignRight) segments[first].leadingSpacePx = gap;
+    else segments.last().trailingSpacePx = gap;
 }
 
 void ConsoleLayout::placeLine(ConsoleDisplayLine& line, int rowIndex) const {
@@ -329,6 +340,18 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
     layoutSegments(segments);
     for (int i = 0; i < segments.size(); ++i) {
         const ConsoleSegment& seg = segments.at(i);
+        if (seg.cellSegmentCount > 0) {
+            const auto last = i + seg.cellSegmentCount - 1;
+            const auto& edge = segments.at(last);
+            if (!current.isEmpty() && (edge.layoutColumn + edge.layoutColumns) * cell > limit) {
+                emitLine(current, out.isEmpty());
+                current.clear();
+                relayoutFrom(i);
+            }
+            for (; i <= last; ++i) current.append(segments.at(i));
+            --i;
+            continue;
+        }
         const bool positioned = !seg.spans.isEmpty()
             && std::all_of(seg.spans.cbegin(), seg.spans.cend(),
                            [](const ConsoleSpan& part) { return part.pointXLocked; });

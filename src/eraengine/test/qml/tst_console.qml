@@ -241,7 +241,7 @@ TestCase {
 
     // 起居室立绘的 TITLE（HOUSING_MAIN.ERB:171-183 经 画像セット_P）自带
     // <br> 与 ERB 色标：`@C:16776960@i@C@@C:16711808@i@/C@`。C# 用 TextRenderer
-    // 画纯文本会原样吐出标记，所以呈现层必须收掉 —— 原始数据仍留在 blockData.tooltip。
+    // 画纯文本会原样吐出标记，引擎在发布区块前将其清理。
     function test_tooltipStripsErbAndHtmlMarkup() {
         backend.stageInputRowReserved = true;
         backend.stageMode = true;
@@ -252,9 +252,8 @@ TestCase {
         backend.flush(); view.syncView(); wait(1);
         const b = view.blockAt(backend.lineCount - 1, 0);
         verify(b !== null, "区块发布到舞台");
-        compare(b.blockData.tooltip, "【艾露】<br>@C:16776960@i@C@@C:16711808@i@/C@",
-                "C++ 侧数据保持原文（不在这里改写）");
-        compare(b.tooltipText, "【艾露】\nii", "显示用的提示：<br> 转换行、标记全部去掉");
+        compare(b.blockData.tooltip, "【艾露】\nii", "后端发布已处理的纯文本提示");
+        compare(b.tooltipText, b.blockData.tooltip);
         verify(b.clickable, "仍然是可点按钮");
     }
 
@@ -1090,6 +1089,30 @@ TestCase {
         }
         compare(backend.lineText(0), "ii    WW    ");
         compare(backend.lineText(1), "    ii    WW");
+    }
+
+    function test_fixedColumnHtmlCellsShareThePrintRow() {
+        view.fontName = "DejaVu Sans";
+        verify(consoleFixture.printWithEngine(backend, ["PRINT P",
+            "HTML_PRINTC \"&lt;<b>X</b>\"",
+            "HTML_PRINTLC \"<button value='7'>Y</button>\", 33",
+            "PRINT T"]));
+        compare(backend.lineCount, 0);
+        verify(consoleFixture.printWithEngine(backend, ["PRINTL"]));
+        view.syncView();
+        compare(backend.lineCount, 1);
+        compare(backend.lineText(0), "P<XYT");
+        const unit = view.cellWidth;
+        const first = view.blockAt(0, 1);
+        const bold = view.blockAt(0, 2);
+        const button = view.blockAt(0, 3);
+        const tail = view.blockAt(0, 4);
+        fuzzyCompare(first.blockData.pxLeft, 5 * unit, 0.01);
+        fuzzyCompare(bold.blockData.pxLeft, 6 * unit, 0.01);
+        verify(bold.blockData.bold);
+        fuzzyCompare(button.blockData.pxLeft, 7 * unit, 0.01);
+        compare(button.blockData.btnValue, 7);
+        fuzzyCompare(tail.blockData.pxLeft, 7 * unit + 33, 0.01);
     }
 
     function test_drawLineFillsByLogicalColumnsWithoutWrapping() {

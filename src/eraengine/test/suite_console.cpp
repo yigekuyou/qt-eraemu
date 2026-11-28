@@ -1818,6 +1818,20 @@ int run_console_backend(int argc, char* argv[]) {
                   "mixed output keeps each fragment separate, including the HTML button and row alignment");
         }
 
+        ConsoleBackend cells;
+        cells.setFontSize(20);
+        cells.setGridColumns(8);
+        cells.setWrappingEnabled(true);
+        cells.print(QStringLiteral("12345"));
+        cells.printTemplateCell(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<b>A</b><button value='7'>B</button>")), true, 4, 0);
+        check(cells.lineCount() == 0, "a cell that reaches past the row edge still stays buffered");
+        cells.newline();
+        const auto label = blockOf(cells.lineBlocks(1), QStringLiteral("B"));
+        check(cells.lineCount() == 2 && cells.logicalLineCount() == 1 && cells.lineText(1) == "AB"
+                  && label.value("btnValue").toInt() == 7 && label.value("pxLeft").toInt() == 30,
+              "committing the row wraps a whole HTML cell and preserves its padding and button");
+
         // 缓冲模板内的 <br>：中间仍然断行，只有尾部留在未定型行
         ConsoleBackend d;
         PrintTemplate br;

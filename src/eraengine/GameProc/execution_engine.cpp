@@ -1282,51 +1282,54 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     const AstBuilder::HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(token);
-    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default
-        || htmlInfo.mode == AstBuilder::HtmlPrintMode::Right
-        || htmlInfo.mode == AstBuilder::HtmlPrintMode::Left) {
-        // HTML_PRINTC/HTML_PRINTLC use the same template pipeline. Their
-        // optional second argument is a cell width and is intentionally not
-        // interpreted as HTML_PRINT's buffer flag until alignment rendering is
-        // available in the console backend.
-        // 第 2 实参非 0 时将 HTML 段追加到 PRINT 共用的待提交行。
-        const bool cellVariant = htmlInfo.isCellVariant();
-        const bool toBuffer = !cellVariant && line.arguments.size() >= 2
-            && line.arguments.at(1).value
-            && getEvaluator()
-                   .evaluate(*line.arguments.at(1).value, m_storage, m_gameBaseData, m_activeScope)
-                   .toLongLong() != 0;
+    const bool htmlIsland = htmlInfo.mode == AstBuilder::HtmlPrintMode::Island;
+    const bool htmlCell = htmlInfo.isCellVariant();
+    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default || htmlCell || htmlIsland) {
+        if ((htmlCell || htmlIsland) && m_skipDisp) return true;
         if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
-        const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope);
-        if (!value.isValid() || !isStringValue(value)) return false;
-        const QString text = stringText(value);
-        PrintTemplate markup = valueMarkup(value);
-        // 可证明的静态骨架复用装载期 Template IR；跨分支、跨函数、正则
-        // 修改后的完整字符串没有可靠骨架时，使用同一个 compileMarkup lexer
-        // 对最终值解析一次。两条路径共享词法器，不存在第二套 HTML 规则。
-        if (!PrintTemplateCompiler::coversText(markup, text))
-            markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
-        // 打印期是结构问题的**权威判定点**：此刻手里的 text 才是最终字符串。
-        // 装载期只能诊断 verified（整串一次分词）的情形，动态值到这里才见分晓。
-        reportMarkupProblems(markup, line);
-        emit toBuffer ? consolePrintTemplateBuffered(markup) : consolePrintTemplate(markup);
-        return true;
-    }
-    // ---- HTML_PRINT_ISLAND（C# EmueraConsole.PrintHTMLIsland：完全独立的 HTML 层，
-    //      不进正文缓冲、不随滚动；HTML_PRINT_ISLAND_CLEAR 清空该层）----
-    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Island) {
-        if (m_skipDisp) return true;
-        if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
-        const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage, m_gameBaseData, m_activeScope);
-        if (!value.isValid() || !isStringValue(value)) return false;
-        const QString text = stringText(value);
-        PrintTemplate markup = valueMarkup(value);
-        // HTML island 与 HTML_PRINT 共享同一 compileMarkup lexer；动态完整值
-        // 只在结构无法由装载期模板证明时解析一次。
-        if (!PrintTemplateCompiler::coversText(markup, text))
-            markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
-        reportMarkupProblems(markup, line);   // 与 HTML_PRINT 同一判定点
-        emit consolePrintHtmlIsland(markup);
+        const auto secondOperand = [&]() -> qint64 {
+            if (line.arguments.size() < 2 || !line.arguments.at(1).value) return 0;
+            return getEvaluator().evaluate(*line.arguments.at(1).value, m_storage, m_gameBaseData,
+                                           m_activeScope).toLongLong();
+        };
+        // HTML_PRINT evaluates the buffer flag first. SK evaluates the cell width after the HTML.
+        const bool toBuffer = !htmlCell && !htmlIsland && secondOperand() != 0;
+        PrintTemplate runtimeMarkup;
+        const PrintTemplate* markup = line.details ? line.details->htmlOperations.data() : nullptr;
+        if (!markup) {
+            const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage,
+                                                       m_gameBaseData, m_activeScope);
+            if (!value.isValid() || !isStringValue(value)) return false;
+            const QString text = stringText(value);
+            runtimeMarkup = valueMarkup(value);
+            if (PrintTemplateCompiler::coversText(runtimeMarkup, text)) {
+                markup = &runtimeMarkup;
+            } else {
+                if (line.details) {
+                    for (const auto& variant : line.details->htmlVariants) {
+                        if (variant.text != text) continue;
+                        markup = variant.operations.data();
+                        break;
+                    }
+                }
+                if (!markup) {
+                    runtimeMarkup = PrintTemplateCompiler::parseRuntimeMarkup(text);
+                    markup = &runtimeMarkup;
+                }
+            }
+        }
+        reportMarkupProblems(*markup, line);
+        if (htmlCell) {
+            const qint64 widthPx = secondOperand();
+            emit consolePrintTemplateCell(*markup, htmlInfo.mode == AstBuilder::HtmlPrintMode::Right,
+                                          printCLength(), widthPx);
+        } else if (htmlIsland) {
+            emit consolePrintHtmlIsland(*markup);
+        } else if (toBuffer) {
+            emit consolePrintTemplateBuffered(*markup);
+        } else {
+            emit consolePrintTemplate(*markup);
+        }
         return true;
     }
     if (htmlInfo.mode == AstBuilder::HtmlPrintMode::IslandClear) {

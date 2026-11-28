@@ -237,7 +237,7 @@ ApplicationWindow {
                 gamePicker.open();
         }
         onGameReady: function(path) {
-            eraEngine.loadAsync(path, true);
+            mainWindow.startGameLoad(path);
         }
     }
     FolderDialog {
@@ -249,7 +249,7 @@ ApplicationWindow {
             if (mainWindow.isAndroid)
                 gameLibrary.scanRoot = selectedFolder;
             else
-                eraEngine.loadAsync(selectedFolder, true);
+                mainWindow.startGameLoad(selectedFolder);
         }
     }
     Dialog {
@@ -321,6 +321,55 @@ ApplicationWindow {
     property bool scriptsLoading: false
     readonly property bool preparingGame: scriptsLoading || gameLibrary.busy
     property int loadDiagnosticCount: 0
+    property bool gameLoadTimingActive: false
+    property bool awaitingGameFrame: false
+    property bool awaitingUncoveredGameFrame: false
+    property double gameLoadStartedAt: 0
+    property int gameLoadElapsedMs: 0
+
+    function startGameLoad(path: string): void {
+        gameLoadStartedAt = Date.now();
+        gameLoadElapsedMs = 0;
+        gameLoadTimingActive = true;
+        awaitingGameFrame = false;
+        awaitingUncoveredGameFrame = false;
+        eraEngine.loadAsync(path, true);
+    }
+
+    function startGameReload(): void {
+        gameLoadStartedAt = Date.now();
+        gameLoadElapsedMs = 0;
+        gameLoadTimingActive = true;
+        awaitingGameFrame = false;
+        awaitingUncoveredGameFrame = false;
+        eraEngine.reloadAsync(true);
+    }
+
+    function finishGameLoadTiming(): void {
+        if (!gameLoadTimingActive)
+            return;
+        if (awaitingGameFrame) {
+            awaitingGameFrame = false;
+            awaitingUncoveredGameFrame = true;
+            return;
+        }
+        if (!awaitingUncoveredGameFrame)
+            return;
+        gameLoadElapsedMs = Date.now() - gameLoadStartedAt;
+        gameLoadTimingActive = false;
+        awaitingUncoveredGameFrame = false;
+    }
+
+    Timer {
+        interval: 100
+        repeat: true
+        running: mainWindow.gameLoadTimingActive
+        onTriggered: mainWindow.gameLoadElapsedMs = Date.now() - mainWindow.gameLoadStartedAt
+    }
+
+    // frameSwapped is emitted after Qt Quick queues a frame for presentation.
+    // Ignore loading-overlay frames until scriptsLoaded succeeds.
+    onFrameSwapped: finishGameLoadTiming()
 
     function openLazyDialog(url, props) {
         if (activeDialog) {
@@ -385,10 +434,10 @@ ApplicationWindow {
         id: actReload
         text: qsTr("重新加载（全部代码）")
         shortcut: StandardKey.Refresh
-        onTriggered: eraEngine.reloadAsync(true)
+        onTriggered: mainWindow.startGameReload()
     }
-    Action { id: actReloadFolder; text: qsTr("重新读取（文件夹）"); onTriggered: eraEngine.reloadAsync(true) }
-    Action { id: actReloadFile; text: qsTr("重新读取（文件）"); onTriggered: eraEngine.reloadAsync(true) }
+    Action { id: actReloadFolder; text: qsTr("重新读取（文件夹）"); onTriggered: mainWindow.startGameReload() }
+    Action { id: actReloadFile; text: qsTr("重新读取（文件）"); onTriggered: mainWindow.startGameReload() }
     Action { id: actMacro01; text: qsTr("宏 01"); onTriggered: eraEngine.console.submitStringText("\\MACRO 01") }
     Action { id: actMacro02; text: qsTr("宏 02"); onTriggered: eraEngine.console.submitStringText("\\MACRO 02") }
     Action { id: actMacro03; text: qsTr("宏 03"); onTriggered: eraEngine.console.submitStringText("\\MACRO 03") }
@@ -810,7 +859,7 @@ ApplicationWindow {
             if (args[i].startsWith("-"))
                 continue;
             // 异步装载：命令行的第一次装载同样不能在 GUI 线程里做全量解析
-            eraEngine.loadAsync(args[i], true);
+            startGameLoad(args[i]);
             break;
         }
     }
@@ -831,6 +880,12 @@ ApplicationWindow {
             mainWindow.scriptsLoading = false;
             if (ok) {
                 mainWindow.hasPresentedGame = true;
+                mainWindow.awaitingGameFrame = true;
+                mainWindow.awaitingUncoveredGameFrame = false;
+            } else {
+                mainWindow.gameLoadTimingActive = false;
+                mainWindow.awaitingGameFrame = false;
+                mainWindow.awaitingUncoveredGameFrame = false;
             }
         }
     }
@@ -844,7 +899,7 @@ ApplicationWindow {
         anchors.fill: parent
         z: 5000
         readonly property bool failed: !mainWindow.preparingGame && eraEngine.loadFailure !== ""
-        visible: mainWindow.preparingGame || failed
+        visible: mainWindow.preparingGame || mainWindow.awaitingGameFrame || failed
         color: Qt.rgba(0, 0, 0, 0.55)
 
         MouseArea { anchors.fill: parent }
@@ -853,7 +908,7 @@ ApplicationWindow {
             anchors.centerIn: parent
             width: Math.max(0, Math.min(parent.width - 32, 320))
             spacing: 12
-            visible: mainWindow.preparingGame
+            visible: mainWindow.preparingGame || mainWindow.awaitingGameFrame
 
             Text {
                 objectName: "loadingMessage"
@@ -869,7 +924,8 @@ ApplicationWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 textFormat: Text.PlainText
-                text: gameLibrary.busy ? qsTr("正在准备游戏…")
+                text: mainWindow.awaitingGameFrame ? qsTr("正在渲染画面…")
+                      : gameLibrary.busy ? qsTr("正在准备游戏…")
                       : (eraEngine.loadStage !== ""
                          ? qsTr("装载中：%1").arg(eraEngine.loadStage)
                          : qsTr("正在装载脚本…"))
@@ -879,6 +935,7 @@ ApplicationWindow {
             ProgressBar {
                 id: loadBar
                 width: parent.width
+                visible: mainWindow.preparingGame
                 indeterminate: gameLibrary.busy || eraEngine.loadTotal <= 0
                 from: 0
                 to: Math.max(1, eraEngine.loadTotal)
@@ -886,22 +943,22 @@ ApplicationWindow {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                visible: mainWindow.preparingGame
                 text: eraEngine.loadTotal > 0
                       ? eraEngine.loadProcessed + " / " + eraEngine.loadTotal
                       : qsTr("准备中…")
                 color: "#cccccc"
                 font.pixelSize: 14
             }
-            // 已耗时 + 停滞提示：真机上「慢」与「死」的区别就靠这一行
-            //（进度长时间不变 → 可能卡在 SAF 文件访问，或被系统 freezer 冻结）。
+            // 总耗时覆盖目录加载、脚本解析和首个游戏画面提交。
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: eraEngine.loadElapsedMs > 0
+                visible: mainWindow.gameLoadTimingActive || mainWindow.gameLoadElapsedMs > 0
                 horizontalAlignment: Text.AlignHCenter
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: {
-                    let s = qsTr("已耗时 %1 秒").arg(Math.floor(eraEngine.loadElapsedMs / 1000))
+                    let s = qsTr("总耗时 %1 秒").arg((mainWindow.gameLoadElapsedMs / 1000).toFixed(1))
                     if (eraEngine.loadStalled)
                         s += "\n" + qsTr("进度长时间无变化：可能卡在文件访问，或被系统冻结（请保持屏幕点亮）")
                     return s

@@ -18,6 +18,7 @@
 #include "program_analysis.h"
 
 #include "ast_optimizer.h"
+#include "game_base_data.h"
 
 #include "ast/ast_builder.h"
 #include "ast/parse_diagnostic.h"
@@ -161,10 +162,18 @@ std::optional<QString> constString(const VariableNode& node, const VariableTable
     return {};
 }
 
+bool windowTitle(const VariableNode* node, const VariableTable& variables, const QString& scope) {
+    return node && node->name() == QLatin1String("WINDOW_TITLE") && node->isString()
+        && node->indices().isEmpty() && node->accessKind != Access::Param
+        && !node->readOnly && !node->markupTemplate && !variables.find(node->name(), scope);
+}
+
 struct TraceOptions {
     // The executable proof additionally checks actual declaration geometry and
     // scope. The diagnostic trace also accepts its original symbolic cells.
     const VariableTable* variables = nullptr;
+    const GameBaseData* gameBase = nullptr;
+    bool requireLiteralCondition = false;
     bool hasDynamicMarkup = false;
     bool hasPreparedMarkup = false;
     bool composition = false; // Concatenation can change stored markup even when text stays the same.
@@ -207,6 +216,7 @@ bool readStrings(const ExpressionNode* node, Demands& out, TraceOptions& options
                  int& remaining, int depth = 0) {
     if (!node || depth == maxParts || remaining == 0) return false;
     --remaining;
+    if (options.requireLiteralCondition && node->constantIndex.isInvalid()) return false;
     if (node->markupTemplate) {
         options.hasPreparedMarkup = true;
         options.hasDynamicMarkup |= !PrintTemplateCompiler::isFullyLiteral(*node->markupTemplate);
@@ -231,6 +241,10 @@ bool readStrings(const ExpressionNode* node, Demands& out, TraceOptions& options
         if (options.variables && read.isString()) {
             if (const auto value = constString(read, *options.variables, scope)) return appendToAll(*value);
         }
+        if (options.gameBase && read.name() == QLatin1String("GAMEBASE_TITLE") && read.isString()
+            && read.indices().isEmpty() && read.accessKind != Access::Param
+            && !options.variables->find(read.name(), scope)
+            && !options.gameBase->title().isEmpty()) return appendToAll(options.gameBase->title());
         if (const auto cell = stringCell(&read, options.variables, scope)) return appendToAll(*cell);
         return false;
     }
@@ -261,7 +275,7 @@ bool readStrings(const ExpressionNode* node, Demands& out, TraceOptions& options
         if (!condition || !condition->isInteger() || !onTrue || !onFalse
             || onTrue->valueType() != onFalse->valueType()) return false;
         if (const auto test = integer(condition.data())) return append(*test ? onTrue.data() : onFalse.data());
-        if (!sideEffectFree(*condition)) return false;
+        if (options.requireLiteralCondition || !sideEffectFree(*condition)) return false;
         auto other = out;
         if (!append(onTrue.data()) || !readStrings(onFalse.data(), other, options, scope, remaining, depth + 1))
             return false;
@@ -474,8 +488,10 @@ void propagateFixedStrings(const VariableTable& variables, const QString& script
             const int rowBudget = std::min(maxSteps, segmentBudget);
             int remaining = rowBudget;
             const auto print = AstBuilder::printInfo(line);
-            const bool textOnly = AstBuilder::htmlPrintInfo(line.instructionToken).mode == Mode::NotHtml
-                && (line.runnerInstruction == Op::RETURNFORM || print.mode != AstBuilder::PrintArgMode::NotPrint);
+            const auto* target = line.assignOperator.isEmpty() || line.arguments.isEmpty()
+                ? nullptr : variable(line.arguments.first().ast.data());
+            const bool textOnly = windowTitle(target, variables, line.scopeKey) || (AstBuilder::htmlPrintInfo(line.instructionToken).mode == Mode::NotHtml
+                && (line.runnerInstruction == Op::RETURNFORM || print.mode != AstBuilder::PrintArgMode::NotPrint));
             rewriteStringReads(data, pc, [&](const VariableNode& node) -> QSharedPointer<LiteralNode> {
                 const auto constant = constString(node, variables, line.scopeKey);
                 const auto cell = constant ? std::nullopt : stringCell(&node, &variables, line.scopeKey);
@@ -522,6 +538,103 @@ void propagateFixedStrings(const VariableTable& variables, const QString& script
             segmentBudget -= rowBudget - remaining;
         }
     }
+}
+
+namespace {
+// Only source assignments with one typed value and a direct destination can
+// become an IR replacement. In particular, a REF may need runtime resolution.
+const ExpressionNode* singleStringRhs(const LogicalLine& line) {
+    if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution
+        || (line.assignOperator != u"=" && line.assignOperator != u"'=")
+        || line.arguments.size() != 2 || line.assignmentAsts.size() > 1) return nullptr;
+    const auto& rhs = line.assignOperator == u"'=" && !line.assignmentAsts.isEmpty()
+        ? line.assignmentAsts.first() : line.arguments.at(1).ast;
+    return rhs && rhs->isString() ? rhs.data() : nullptr;
+}
+
+std::optional<QString> fixedAssignmentText(const ExpressionNode& rhs, const VariableTable& variables,
+                                           const QString& scope, const GameBaseData* gameBase = nullptr) {
+    Demands demands{Demand{}};
+    TraceOptions options;
+    options.variables = &variables;
+    options.gameBase = gameBase;
+    options.requireLiteralCondition = true;
+    int budget = maxSteps;
+    if (!readStrings(&rhs, demands, options, scope, budget) || options.hasPreparedMarkup
+        || demands.size() != 1) return {};
+    const auto& value = demands.first();
+    if (value.isEmpty()) return QString();
+    if (value.size() == 1) {
+        if (const auto* text = std::get_if<QString>(&value.first())) return *text;
+    }
+    return {};
+}
+
+// Follow a straight-line CFG path until a proven overwrite. Any branch or
+// instruction that might observe the storage or fail keeps the original write.
+bool overwrittenBeforeRead(const ScriptData& data, const execution::SsaIr::Segment& segment, int pc,
+                           const Cell& cell, const VariableTable& variables, int& budget) {
+    int row = pc - segment.begin;
+    while (budget > 0) {
+        --budget;
+        const auto& next = segment.lines.at(row).next;
+        if (next.size() != 1 || next.first() <= row) return false;
+        row = next.first();
+        const auto& line = data.lines.at(segment.begin + row);
+        if (line.kind == LineKind::GotoLabel) return false;
+        if (!line.isInstruction() || line.skipDebugExecution) continue;
+        if (line.isError || !line.argument.typeOk) return false;
+        if (const auto* rhs = singleStringRhs(line)) {
+            const auto target = stringCell(variable(line.arguments.first().ast.data()), &variables, line.scopeKey);
+            if (!target || target->key.isNull() || !fixedAssignmentText(*rhs, variables, line.scopeKey)) return false;
+            if (*target == cell) return true;
+            continue;
+        }
+        const auto print = AstBuilder::printInfo(line);
+        if (!line.assignOperator.isEmpty() || line.isFunctionCall || print.forms || print.waitInput
+            || print.mode == AstBuilder::PrintArgMode::NotPrint) return false;
+        bool literalPrint = true;
+        detail::forEachExpression(line, [&](const ExpressionNode& root) {
+            literalPrint &= root.kind() == NodeKind::Literal && !root.markupTemplate
+                && !root.constantIndex.isInvalid();
+        });
+        if (!literalPrint) return false;
+    }
+    return false;
+}
+} // namespace
+
+execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable& variables, const ScriptData& data,
+                                                              const GameBaseData* gameBase) {
+    using Assignment = execution::Instruction::StringAssignment;
+    execution::SsaIr::StringAssignments result;
+    const int lines = int(data.lines.size());
+    for (int begin = 0, end; begin < lines; begin = end) {
+        for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
+        std::optional<execution::SsaIr::Segment> segment;
+        int budget = maxSegmentSteps;
+        for (int pc = begin; pc < end; ++pc) {
+            const auto& line = data.lines.at(pc);
+            const auto* rhs = singleStringRhs(line);
+            if (!rhs) continue;
+            const auto* target = variable(line.arguments.first().ast.data());
+            if (windowTitle(target, variables, line.scopeKey)) {
+                if (auto text = fixedAssignmentText(*rhs, variables, line.scopeKey, gameBase))
+                    result.insert(pc, {Assignment::Kind::SetWindowTitle, std::move(*text)});
+                continue;
+            }
+            const auto cell = stringCell(target, &variables, line.scopeKey);
+            // Frame arrays can grow on write, making even an unread element
+            // observable via VARSIZE. Require a fixed declared destination.
+            if (!cell || cell->key.isNull() || budget == 0
+                || !fixedAssignmentText(*rhs, variables, line.scopeKey)) continue;
+            if (!segment) segment = data.ir().buildSegment(data, begin, end);
+            if (!segment->uncertain && segment->lines.at(pc - begin).reachable
+                && overwrittenBeforeRead(data, *segment, pc, *cell, variables, budget))
+                result.insert(pc, {Assignment::Kind::Elide, {}});
+        }
+    }
+    return result;
 }
 
 void reportHtmlTraceProblems(const Input& input, const ProgramFacts& facts, ParseDiagnostics& sink) {

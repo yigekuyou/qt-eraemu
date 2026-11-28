@@ -283,7 +283,8 @@ void Pipeline::runLoad(EraParseTable& table) const {
     // borrow array owners and precompute offsets against the final geometry.
     execution::ExpressionLowering expressions(table.m_variableStorage);
     for (auto& script : table.m_scripts) {
-        script.ssaIr->lowerInstructions(script, &expressions);
+        const auto assignments = optimizeStringAssignments(table.m_variables, script, table.m_gameBaseData);
+        script.ssaIr->lowerInstructions(script, &expressions, assignments);
         script.ssaIr->lowerExecutableValues(script);
     }
     for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {

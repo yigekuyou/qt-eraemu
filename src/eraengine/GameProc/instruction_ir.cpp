@@ -96,7 +96,8 @@ Instruction Instruction::lower(const LogicalLine& line) {
     return lower(line, expressions);
 }
 
-Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expressions) {
+Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expressions,
+                               const StringAssignment* stringAssignment) {
     expressions.beginInstruction();
     Instruction result;
     result.position = line.position;
@@ -118,6 +119,12 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     result.skipDebugExecution = line.skipDebugExecution;
     result.caseCacheReady = line.caseCacheReady;
     result.staticCallBound = line.staticCallBound;
+    if (stringAssignment) {
+        auto details = std::make_shared<Details>();
+        details->stringAssignment = *stringAssignment;
+        result.details = std::move(details);
+        return result;
+    }
     const auto lowerArgs = [&](const QList<Operand>& args) {
         QList<Argument> result;
         result.reserve(args.size());
@@ -155,7 +162,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
         || !line.printDataGroups().isEmpty() || line.staticCallee()) {
         result.details = std::make_shared<Details>(Details{
             line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
-            line.staticCallee(), std::move(integerCompound)});
+            line.staticCallee(), std::move(integerCompound), std::nullopt});
     }
     return result;
 }

@@ -101,6 +101,7 @@ class VariableStorage : public QObject
 			NegativeIndex,  // 任一维负下标：读写都不发生（读空 / 写 false）
 			LocalStr,       // LOCALS:x
 			ArgStr,         // ARGS:x
+            WindowTitle,    // Writable UI scalar, outside saved game state.
 			SavedataText,   // SAVEDATA_TEXT：单槽（任意下标同一格）
 			CharaStr,       // 角色字符串变量：角色块 + 元素偏移
 			GlobalStr       // 普通扁平槽（1D/2D/3D 同一容器）
@@ -786,6 +787,9 @@ public:
 		Q_INVOKABLE void setSystemStr(const QString &name, int index, const QString &value);
 		Q_INVOKABLE QString getSystemStr(const QString &name, int index) const;
 
+        void setWindowTitle(const QString& title);
+        QString windowTitle() const { return m_windowTitle; }
+
 		// ================= System Variable Access by Name =================
 		// Helper methods to access system variables by name for expression evaluation
 		Q_INVOKABLE qint64 getSystemVariable(const QString &name, int index) const;
@@ -819,6 +823,9 @@ public:
 		Q_INVOKABLE bool loadVariables(const QString &filePath);
 		
 		// ================= Expression Evaluation =================
+
+Q_SIGNALS:
+        void windowTitleChanged(const QString& title);
 
 private:
         friend class ParallelLoopExecution;
@@ -1038,6 +1045,7 @@ private:
 		// 内置系统状态映射（例如 DAY, MONEY, FLAG 等）
 		QHash<QString, qint64> m_systemIntVars;
 		QHash<QString, FlatStringValue> m_systemStrVars;
+        QString m_windowTitle = QStringLiteral("Emuera");
 
 		// 本地变量
 		const VariableTable* m_saveVariableTable = nullptr;

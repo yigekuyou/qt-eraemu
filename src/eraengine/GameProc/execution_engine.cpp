@@ -704,6 +704,14 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     m_totalInstructionsExecuted++;
     m_executionPosition++;
 
+    if (line.details && line.details->stringAssignment) {
+        const auto& assignment = *line.details->stringAssignment;
+        if (assignment.kind == execution::Instruction::StringAssignment::Kind::SetWindowTitle) {
+            if (!m_storage) return false;
+            m_storage->setWindowTitle(assignment.title);
+        }
+        return true;
+    }
     if (line.details && line.details->integerCompound) {
         if (!m_storage) return false;
         const auto& update = *line.details->integerCompound;

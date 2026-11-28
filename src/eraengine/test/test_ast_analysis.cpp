@@ -24,6 +24,7 @@
 #include "ssa_ir.h"
 #include "parallel_loop_execution.h"
 #include "variable_storage.h"
+#include "game_base_data.h"
 
 #include <QtTest>
 #include <QSemaphore>
@@ -137,6 +138,7 @@ private slots:
     void stringVariableUses();
     void fixedStringReads();
     void stringWritesAndJoin();
+    void optimizedStringAssignments();
     void htmlStringPaths();
     void htmlFiniteStringAsts();
     void htmlStringLoopsAndLimits();
@@ -1513,6 +1515,64 @@ void TestAstAnalysis::stringWritesAndJoin() {
     table.setEntryPoint(QStringLiteral("NEGATIVE_JOIN"));
     QCOMPARE(runner.runToCompletion(), ExecState::Error);
     QCOMPARE(valueAt(0), QStringLiteral("guard"));
+}
+
+void TestAstAnalysis::optimizedStringAssignments() {
+    ProcessState state;
+    VariableStorage storage;
+    GameBaseData gameBase;
+    gameBase.set(QStringLiteral("タイトル"), QStringLiteral("Test game"));
+    gameBase.set(QStringLiteral("バージョン"), QStringLiteral("1.2"));
+    storage.setWindowTitle(gameBase.windowTitle());
+    QSignalSpy titleChanges(&storage, &VariableStorage::windowTitleChanged);
+    ExecutionEngine engine(&storage, &gameBase);
+    EraParseTable table(&state, &engine);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setGameBaseData(&gameBase);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    const QString script = QStringLiteral("TITLE.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("TITLE.ERH"), {
+        "#DIMS TITLE_OUTPUT, 2", "#DIMS CONST eraTW_Version = \"1.2\"", "#DIMS CONST eraTW_SubVersion = \"beta\"",
+    }, true));
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN",
+        "WINDOW_TITLE = %GAMEBASE_TITLE% %eraTW_Version% %eraTW_SubVersion%",
+        "TITLE_OUTPUT:0 '= WINDOW_TITLE",
+        "TITLE_OUTPUT:1 '= \"first\"", "PRINTSL TITLE_OUTPUT:1", "TITLE_OUTPUT:1 '= \"second\"",
+        "WINDOW_TITLE '= NEXT_TITLE()", "TITLE_OUTPUT:1 '= WINDOW_TITLE", "RETURN",
+        "@NEXT_TITLE", "#FUNCTIONS", "RETURNF WINDOW_TITLE + \"!\"",
+    }));
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    table.markLoadComplete();
+    const auto irAt = [&](QStringView source) { return table.instructionAt(script, findLine(table, script, source).line); };
+    const auto* title = irAt(u"WINDOW_TITLE = %GAMEBASE_TITLE% %eraTW_Version% %eraTW_SubVersion%");
+    const auto* dead = irAt(u"TITLE_OUTPUT:1 '= \"first\"");
+    const auto* dynamic = irAt(u"WINDOW_TITLE '= NEXT_TITLE()");
+    using Kind = execution::Instruction::StringAssignment::Kind;
+    QVERIFY(title && title->details && title->details->stringAssignment);
+    QCOMPARE(title->details->stringAssignment->kind, Kind::SetWindowTitle);
+    QCOMPARE(title->details->stringAssignment->title, QStringLiteral("Test game 1.2 beta"));
+    QVERIFY(title->arguments.isEmpty());
+    QVERIFY(dead && dead->details && dead->details->stringAssignment);
+    QCOMPARE(dead->details->stringAssignment->kind, Kind::Elide);
+    QVERIFY(dead->arguments.isEmpty());
+    QVERIFY(dynamic && !dynamic->arguments.isEmpty());
+    const auto* last = irAt(u"TITLE_OUTPUT:1 '= WINDOW_TITLE");
+    QVERIFY(last && !last->arguments.isEmpty());
+    const int deadPc = findLine(table, script, u"TITLE_OUTPUT:1 '= \"first\"").line;
+    QCOMPARE(table.script(script)->lines.at(deadPc).arguments.size(), 2);
+    QCOMPARE(storage.windowTitle(), QStringLiteral("Test game 1.2"));
+    QVERIFY(titleChanges.isEmpty());
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getStringSlot(QStringLiteral("TITLE_OUTPUT"), {0}, 0).text, QStringLiteral("Test game 1.2 beta"));
+    QCOMPARE(storage.getStringSlot(QStringLiteral("TITLE_OUTPUT"), {1}, 0).text, QStringLiteral("Test game 1.2 beta!"));
+    QCOMPARE(titleChanges.size(), 2);
+    QCOMPARE(storage.windowTitle(), QStringLiteral("Test game 1.2 beta!"));
 }
 
 void TestAstAnalysis::htmlStringPaths() {

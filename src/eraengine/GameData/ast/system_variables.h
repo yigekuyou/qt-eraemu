@@ -157,8 +157,10 @@ inline constexpr std::array<std::string_view, 2> kFrameFloatNames{"LOCALF", "ARG
         if (has(std::array<std::string_view, 4>{"NAME", "CALLNAME", "NICKNAME", "MASTERNAME"}))
             return {OperandType::Str, 0, true, false};
         if (has(std::array<std::string_view, 1>{"CSTR"})) return {OperandType::Str, 1, true, false};
-        if (has(std::array<std::string_view, 14>{"SAVEDATA_TEXT", "WINDOW_TITLE", "__FILE__", "__FUNCTION__", "GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE", "MONEYLABEL", "DRAWLINESTR", "EMUERA_VERSION", "LASTLOAD_TEXT", "GAMEBASE_VERSIONNAME"}))
-            return {OperandType::Str, 0, false, name != "SAVEDATA_TEXT"};
+        if (has(std::array<std::string_view, 2>{"SAVEDATA_TEXT", "WINDOW_TITLE"}))
+            return {OperandType::Str, 0, false, false};
+        if (has(std::array<std::string_view, 12>{"__FILE__", "__FUNCTION__", "GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE", "MONEYLABEL", "DRAWLINESTR", "EMUERA_VERSION", "LASTLOAD_TEXT", "GAMEBASE_VERSIONNAME"}))
+            return {OperandType::Str, 0, false, true};
         return {OperandType::Str, 1, false, false};
     }
     return {};

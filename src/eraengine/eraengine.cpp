@@ -744,7 +744,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			syncConsoleGrid();
 		});
 		m_guiManager.setStartDirectory(m_gameDirectory);
-		m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
+		m_guiManager.setWindowTitle(m_variableStorage.windowTitle());
 		// ---- 后处理模式：设置项是唯一来源，EffectController 只做运行期镜像 ----
 		// 设置项只管理 global-stage 这一层（整块舞台）；按钮/图片/背景的绑定层
 		// 由调用方单独管理，不受这里影响。
@@ -754,9 +754,11 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			m_effects.setRenderMode(m_guiManager.postEffectRenderMode());
 			m_effects.setGlobalStageMode(m_guiManager.postEffectRenderMode());
 		});
-		connect(&m_gameBaseData, &GameBaseData::dataChanged, this, [this]() {
-			m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
-		});
+        connect(&m_variableStorage, &VariableStorage::windowTitleChanged,
+                &m_guiManager, &GuiManager::setWindowTitle);
+        connect(&m_gameBaseData, &GameBaseData::dataChanged, this, [this]() {
+            m_variableStorage.setWindowTitle(m_gameBaseData.windowTitle());
+        });
 
         connect(&m_scriptRunner, &ScriptRunner::diagnosticReported, this, &EraEngine::publishDiagnostic);
 		// QUIT：脚本请求结束本局。queued 投递，等当前 pump/事件栈退出后再卸载，

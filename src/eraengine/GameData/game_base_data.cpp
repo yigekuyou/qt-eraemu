@@ -23,7 +23,12 @@ GameBaseData::GameBaseData(QObject *parent)
 {
 }
 
-QString GameBaseData::windowTitle() const { return m_windowTitle; }
+QString GameBaseData::windowTitle() const
+{
+    if (!m_windowTitle.isNull()) return m_windowTitle;
+    if (m_title.isEmpty()) return QStringLiteral("Emuera");
+    return m_title + QLatin1Char(' ') + m_version;
+}
 QString GameBaseData::title() const { return m_title; }
 QString GameBaseData::author() const { return m_author; }
 QString GameBaseData::version() const { return m_version; }
@@ -76,7 +81,7 @@ QString GameBaseData::get(const QString& key) const
     else if (key == "GAMEBASE_INFO") mappedKey = "追加情報";
     else if (key == "GAMEBASE_WINDOW_TITLE") mappedKey = "ウィンドウタイトル";
     
-    if (mappedKey == "ウィンドウタイトル") return m_windowTitle;
+    if (mappedKey == "ウィンドウタイトル") return windowTitle();
     if (mappedKey == "タイトル") return m_title;
     if (mappedKey == "作者") return m_author;
     if (mappedKey == "バージョン") return m_version;

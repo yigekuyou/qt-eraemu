@@ -23,6 +23,7 @@
 #include <QSet>
 
 class ParseDiagnostics;
+class GameBaseData;
 
 namespace astanalysis {
 
@@ -206,6 +207,8 @@ void analyzeProgram(const Input&, const LoopCandidates&, Results&, const VisitSs
 void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
 void propagateFixedStrings(const VariableTable&, const QString& script, ScriptData&,
                            QList<FiniteStringReadFact>&);
+execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable&, const ScriptData&,
+                                                              const GameBaseData*);
 
 namespace detail {
 

@@ -72,17 +72,24 @@ struct Instruction {
         QList<int> indices;
     };
 
+    struct StringAssignment {
+        enum class Kind { Elide, SetWindowTitle };
+        Kind kind;
+        QString title;
+    };
+
     struct Details {
         QString error;
         QList<ExprPtr> columnDefaults;
         QList<QList<int>> printDataGroups;
         const UserFunctionDecl* callee = nullptr;
         std::optional<IntegerCompound> integerCompound;
+        std::optional<StringAssignment> stringAssignment;
     };
     std::shared_ptr<const Details> details;
 
     static Instruction lower(const LogicalLine&);
-    static Instruction lower(const LogicalLine&, ExpressionLowering&);
+    static Instruction lower(const LogicalLine&, ExpressionLowering&, const StringAssignment* = nullptr);
     bool isInstruction() const { return kind == LineKind::Instruction; }
     bool is(const char* upperName) const {
         return isInstruction() && functionName == QLatin1String(upperName);

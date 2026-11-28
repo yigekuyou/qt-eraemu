@@ -728,6 +728,7 @@ void VariableStorage::clearForReload()
     std::swap(m_variableConfig, defaults.m_variableConfig);
     // 名表随 m_privateNames 一起作废（重载后由装载收尾重新安装）。
     m_privateTableInstalled = false;
+    setWindowTitle(defaults.m_windowTitle);
 }
 
 // VariableSize.csv 的唯一入口：文本已由 CsvTextTable 读过（常量名表也要读
@@ -1134,7 +1135,7 @@ VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
         return {slot.type == OperandType::Str ? Kind::ArgStr : Kind::ArgSlot, {}};
     static const QSet<QString> pseudo = {
         "RAND", "RANDDATA", "LINECOUNT", "EMUERA_VERSION", "__INT_MAX__", "__INT_MIN__",
-        "GAMEBASE", "RESULTS", "SAVEDATA_TEXT", "LASTLOAD_NO", "LASTLOAD_VERSION", "LASTLOAD_TEXT"
+        "GAMEBASE", "RESULTS", "SAVEDATA_TEXT", "WINDOW_TITLE", "LASTLOAD_NO", "LASTLOAD_VERSION", "LASTLOAD_TEXT"
     };
     if (upper.startsWith(QLatin1String("GAMEBASE_")) || pseudo.contains(upper))
         return {Kind::Pseudo, {}};
@@ -1340,6 +1341,10 @@ VariableStorage::StrLocus VariableStorage::resolveStrLocus(const QString& key,
         case Kind::LocalStr: l.kind = StrLocusKind::LocalStr; return l;
         case Kind::ArgStr: l.kind = StrLocusKind::ArgStr; return l;
         case Kind::Pseudo:
+            if (l.key == QLatin1String("WINDOW_TITLE")) {
+                l.kind = indices.isEmpty() ? StrLocusKind::WindowTitle : StrLocusKind::NegativeIndex;
+                return l;
+            }
             if (l.key == QLatin1String("SAVEDATA_TEXT")) {
                 l.kind = StrLocusKind::SavedataText;
                 return l;
@@ -1371,6 +1376,7 @@ FlatStringValue VariableStorage::readStrLocus(const StrLocus &locus,
 		case StrLocusKind::NegativeIndex: return {};
 		case StrLocusKind::LocalStr:      return m_localStrVars.value(locus.x);
 		case StrLocusKind::ArgStr:        return m_argStrVars.value(locus.x);
+        case StrLocusKind::WindowTitle:   return FlatStringValue(m_windowTitle);
 		case StrLocusKind::SavedataText:  return m_systemStrVars.value(locus.key);
 		case StrLocusKind::CharaStr:
 				if (locus.charaSlot < 0) return {};
@@ -1704,6 +1710,7 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
             break;
         }
         case StrLocusKind::NegativeIndex:
+        case StrLocusKind::WindowTitle:
         case StrLocusKind::SavedataText: break;
         }
     } else {
@@ -1862,6 +1869,9 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
         if (locus.x >= kMaxMultiDimElements || slot.indices.size() > 1) return false;
         if (m_argStrVars.size() <= locus.x) m_argStrVars.resize(locus.x + 1);
         m_argStrVars[locus.x] = value;
+        return true;
+    case StrLocusKind::WindowTitle:
+        setWindowTitle(value.text);
         return true;
     case StrLocusKind::SavedataText:
         m_systemStrVars[locus.key] = value;
@@ -3207,6 +3217,13 @@ QString VariableStorage::getGlobalStr2DInCurrentFrame(const QString &name, int x
 		return readStrSlot(storageNameInCurrentFrame(name), {x, y}).text;
 }
 
+void VariableStorage::setWindowTitle(const QString& title)
+{
+    if (m_windowTitle == title) return;
+    m_windowTitle = title;
+    emit windowTitleChanged(title);
+}
+
 void VariableStorage::setSystemStr(const QString &name, int index, const QString &value)
 {
 		if (index != 0) return;   // 系统字符串变量目前只有单值（RESULTS / SAVEDATA_TEXT）
@@ -3825,6 +3842,7 @@ bool VariableStorage::setStringSlotRaw(const QString& storageKey, const QList<in
         return true;
     case StrLocusKind::LocalStr:
     case StrLocusKind::ArgStr:
+    case StrLocusKind::WindowTitle:
     case StrLocusKind::SavedataText:
     case StrLocusKind::CharaStr:
         return setStringSlot(storageKey, indices, value, eravar::kGlobalScope);

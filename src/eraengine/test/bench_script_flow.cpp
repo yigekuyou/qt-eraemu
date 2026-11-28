@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     const QString script = QStringLiteral("bench_script_flow.ERB");
-    const QStringList source{
+    QStringList source{
         "@BENCH_BRANCHES", "LOCAL:0 = 0", "REPEAT 200000", "IF 0", "THROW bad IF", "ELSEIF 0",
         "THROW bad ELSEIF", "ELSEIF COUNT & 1", "LOCAL:0 += 2", "ELSEIF 1", "LOCAL:0 += 1",
         "ELSE", "THROW bad ELSE", "ENDIF", "SIF 0", "THROW bad SIF", "REND", "RETURN LOCAL:0",
@@ -42,13 +42,26 @@ int main(int argc, char** argv) {
         "LOCALS:2 '= LOCALS:0 + \"-\" + LOCALS:1 + \"-\" + LOCALS:0 + \"!\"",
         "REND", "RETURN LOCALS:2 == \"ab-猫😀-ab!\"",
     };
+    const bool shortLead = app.arguments().contains(QStringLiteral("--if-lookahead-short"));
+    const bool lookaheadOnly = shortLead || app.arguments().contains(QStringLiteral("--if-lookahead"));
+    if (lookaheadOnly) {
+        QString sum = QStringLiteral("LOCAL:0");
+        for (int i = 0; i < 7; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+        source = {"@BENCH_IF_LOOKAHEAD", "LOCAL:1 = 0", "REPEAT 10000", "LOCAL:0 = COUNT & 1"};
+        for (int i = 0; i < (shortLead ? 16 : 64); ++i) source.append(QStringLiteral("LOCAL:2 += 1"));
+        source.append({QStringLiteral("IF ") + sum + QStringLiteral(" == 128"), "LOCAL:1 += 1",
+                       "ENDIF", "REND", "RETURN LOCAL:1"});
+    }
     if (!table.loadScript(script, table.buildScriptAst(script, source))) return 1;
     table.markLoadComplete();
+    if (lookaheadOnly && !table.script(script)->ir().ifLookahead(4)) return 1;
     const struct { const char* entry; qint64 result; } scenarios[] = {
         {"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_MELDED", 1600000},
         {"BENCH_SELECT", 1600000}, {"BENCH_LINEAR", 2000000}, {"BENCH_CONCAT", 1},
+        {"BENCH_IF_LOOKAHEAD", 5000},
     };
     for (const auto& scenario : scenarios) {
+        if (lookaheadOnly != (QLatin1String(scenario.entry) == u"BENCH_IF_LOOKAHEAD")) continue;
         QList<qint64> samples;
         for (int run = 0; run < 8; ++run) {
             table.setEntryPoint(QString::fromLatin1(scenario.entry));

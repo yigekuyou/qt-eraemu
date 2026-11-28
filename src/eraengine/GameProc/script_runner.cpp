@@ -19,8 +19,10 @@
 #include "script_runner.h"
 #include "eraengine_log.h"
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <optional>
+#include <utility>
 #include "era_parse_table.h"
 #include "position_state.h"
 #include "program_analysis.h"
@@ -36,6 +38,8 @@
 #include <QHash>
 #include <QScopeGuard>
 #include <QSignalBlocker>
+#include <QThread>
+#include <QThreadPool>
 #include <QScopedValueRollback>
 #include <bit>
 #include "system_variables.h"
@@ -174,6 +178,14 @@ bool reportTryFailureOnce(const QString& key, const QString& label,
 
 } // namespace
 
+struct ScriptRunner::IfLookaheadJob {
+    enum class Result { Pending, Failed, False, True };
+    std::shared_ptr<const execution::SsaIr::IfLookahead::Program> program;
+    execution::SsaIr::IfLookahead::Snapshot inputs;
+    int target;
+    std::atomic<Result> result{Result::Pending};
+};
+
 ScriptRunner::~ScriptRunner() {
     flushTryFailureSummary();
 }
@@ -188,6 +200,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
     , m_engine(engine)
     , m_state(state)
     , m_storage(storage)
+    , m_ifLookaheadEnabled(qEnvironmentVariableIntValue("EMUERA_IF_LOOKAHEAD") == 1)
 {
     if (m_engine) {
         connect(m_engine, &ExecutionEngine::diagnosticReported, this, &ScriptRunner::reportDiagnostic);
@@ -198,6 +211,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
         // **唯一副本**：LOADDATA 指令（executeLine）与系统菜单读档（LOADGAME）都经
         // loadSaveSnapshot -> gameStateLoaded 走到这里，调用点不再各清一遍。
         connect(m_engine, &ExecutionEngine::gameStateLoaded, this, [this] {
+            m_ifLaunch = -1;
             m_loops.clear();
             unwindCallContexts();
             m_functionLocals.clear();
@@ -529,6 +543,7 @@ void ScriptRunner::clearForReload() {
 }
 
 void ScriptRunner::onHaltRequested() {
+    m_ifLaunch = -1;
     m_eventChain.active = false;   // 停止时放弃未完成的 CALLEVENT 事件链
     m_state->requestHalt();
 }
@@ -785,6 +800,8 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
             && (m_callContexts.isEmpty()
             || m_callContexts.last().depth != m_table->depth() - 1))
             initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
+        if (m_ifLookaheadEnabled && (sd->hasIfLookaheads() || m_ifLaunch >= 0))
+            advanceIfLookahead(*sd, pc);
         r = executeLine(line, sd, sliceRemaining);
     } catch (const std::exception& error) {
         // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
@@ -806,6 +823,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
     }
 
     // 挂起 / 结束
+    m_ifLaunch = -1;
     m_state->setExecState(r);
     if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
         && m_waitNotifiesUser) {
@@ -908,6 +926,62 @@ bool ScriptRunner::evalInt(const QSharedPointer<execution::Expr>& ast, const QSt
     }
     out = value.toLongLong();
     return true;
+}
+
+void ScriptRunner::advanceIfLookahead(const execution::SsaIr& ir, int pc) noexcept {
+    if (m_ifLaunch >= 0) {
+        if (!m_diagnosticErrors && pc == m_ifNext && pc <= m_ifLookahead->target
+            && m_ifDepth == m_table->depth()) {
+            ++m_ifNext;
+            return;
+        }
+        m_ifLaunch = -1;
+    }
+    const auto* plan = ir.ifLookahead(pc);
+    if (!plan || m_diagnosticErrors || !m_table->isFinalized() || !m_storage
+        || (m_ifLookahead && m_ifLookahead->result.load(std::memory_order_acquire) == IfLookaheadJob::Result::Pending)
+        || m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread()) return;
+    try {
+        const auto snapshot = plan->snapshot(*m_storage, getEvaluator());
+        if (!snapshot) return;
+        auto job = std::make_shared<IfLookaheadJob>();
+        job->program = plan->program;
+        job->inputs = *snapshot;
+        job->target = plan->target;
+        // No queuing. A saturated pool would only duplicate work on arrival.
+        if (!QThreadPool::globalInstance()->tryStart([job] {
+            auto result = IfLookaheadJob::Result::Failed;
+            try {
+                if (const auto value = job->program->evaluate(job->inputs))
+                    result = *value ? IfLookaheadJob::Result::True : IfLookaheadJob::Result::False;
+            } catch (...) {
+                // Diagnostics belong to serial execution at the IF.
+            }
+            job->result.store(result, std::memory_order_release);
+        })) return;
+        m_ifLookahead = std::move(job);
+        m_ifLaunch = pc;
+        m_ifNext = pc + 1;
+        m_ifDepth = m_table->depth();
+    } catch (...) {
+        // An unavailable snapshot or task leaves the original IF path intact.
+    }
+}
+
+std::optional<bool> ScriptRunner::takeIfLookahead(const execution::SsaIr& ir, int pc) noexcept {
+    if (m_ifLaunch < 0 || pc != m_ifLookahead->target || pc + 1 != m_ifNext || m_diagnosticErrors) return {};
+    const int launch = std::exchange(m_ifLaunch, -1);
+    const auto result = m_ifLookahead->result.load(std::memory_order_acquire);
+    if (result != IfLookaheadJob::Result::True && result != IfLookaheadJob::Result::False) return {};
+    const auto* plan = ir.ifLookahead(launch);
+    if (!plan || plan->program != m_ifLookahead->program || !m_table->isFinalized()) return {};
+    try {
+        if (plan->snapshot(*m_storage, getEvaluator()) == m_ifLookahead->inputs)
+            return result == IfLookaheadJob::Result::True;
+    } catch (...) {
+        // Revalidation is optional. An invalid snapshot falls back at this PC.
+    }
+    return {};
 }
 
 bool ScriptRunner::evalCondition(const execution::SsaIr& ir, int pc, bool& out) {
@@ -1014,8 +1088,9 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
     case RunnerInstruction::If: {
         const auto& ir = *sd;
         const auto& exit = ir.exit(pc);
-        bool condition = false;
-        const bool evaluated = evalCondition(ir, pc, condition);
+        const auto prepared = takeIfLookahead(ir, pc);
+        bool condition = prepared.value_or(false);
+        const bool evaluated = prepared.has_value() || evalCondition(ir, pc, condition);
         if (const auto* conversion = ir.ifConversion(exit); conversion && evaluated && m_state->isRunning()) {
             const int extraSteps = conversion->hasStore() ? 2
                 : int(conversion->continuation != pc + 2 || condition);

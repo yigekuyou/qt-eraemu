@@ -1568,6 +1568,18 @@ bool VariableStorage::bindingIsLive(const execution::Variable& node, eravar::Sco
     return true;
 }
 
+std::optional<qint64> VariableStorage::snapshotBoundInt(const execution::Variable& node,
+                                                       eravar::ScopeId scope) const
+{
+    if (!node.fixedOffset || !bindingIsLive(node, scope)) return {};
+    const auto& binding = *node.binding;
+    if (!binding.memberCells && !(binding.geometry && binding.geometry->authoritative)
+        && binding.geometryRevision != m_geometryRevision) return {};
+    if (const auto slot = resolveBoundCell(binding, node.fixedOffset, OperandType::Int))
+        return slot->integers[size_t(slot->offset)];
+    return {};
+}
+
 VariableStorage::ResolvedSlot VariableStorage::resolveCell(
     const execution::Variable& node, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const

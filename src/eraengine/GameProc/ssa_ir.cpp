@@ -23,6 +23,7 @@
 #include "position_state.h"
 #include "script_data.h"
 
+#include <QtNumeric>
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -346,6 +347,8 @@ void SsaIr::lowerExecutableValues(const ScriptData& script) {
             m_exits.append(Exit{});
         }
         m_exits[index].expression = lowerExpression(pc, root);
+        if (line.runnerInstruction == Op::If && exit(pc).test == Test::Evaluate)
+            lowerIfLookahead(pc);
     }
 }
 
@@ -389,6 +392,162 @@ SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExprPtr& expression) {
     value.literal = int(m_runtimeValues.size());
     m_runtimeValues.append(expression);
     return m_expressions.add(value);
+}
+
+void SsaIr::lowerIfLookahead(int pc) {
+    using ValueOp = Values::Op;
+    using Kind = Variable::AccessKind;
+    constexpr int minOperations = 32;
+    constexpr int maxDistance = 64;
+    const auto& head = m_instructions.at(pc);
+    const int windowStart = std::max(0, pc - maxDistance);
+    int preceding = pc - 1;
+    while (preceding >= windowStart && m_instructions.at(preceding).kind == LineKind::Null)
+        --preceding;
+    if (preceding < windowStart || !executable(m_instructions.at(preceding))
+        || m_instructions.at(preceding).runnerInstruction != Op::Other) return;
+
+    IfLookahead plan{pc, head.conditionNeedsScope ? head.scopeId : eravar::kGlobalScope, {}, {}};
+    IfLookahead::Program program;
+    int operations = 0;
+    const auto lower = [&](auto&& self, Values::Id id, int depth) -> int {
+        if (depth > 128 || program.nodes.size() >= 1024) return -1;
+        const auto& input = m_expressions.value(id);
+        IfLookahead::Node node{input.op, input.token};
+        const auto args = m_expressions.operands(id);
+        switch (input.op) {
+        case ValueOp::Literal:
+            node.value = m_expressions.literal(id).toLongLong();
+            break;
+        case ValueOp::RuntimeValue: {
+            const auto& expr = m_runtimeValues.at(input.literal);
+            if (expr->kind() != NodeKind::Variable || !expr->isInteger() || expr->markupTemplate) return -1;
+            const auto& var = static_cast<const Variable&>(*expr);
+            if (var.readOnly || var.characterData || !var.binding || !var.fixedIndices
+                || !var.fixedOffset || var.fixedIndices->size() > 1
+                || (var.accessKind != Kind::GlobalInt1 && var.accessKind != Kind::LocalSlot
+                    && var.accessKind != Kind::ArgSlot && var.accessKind != Kind::System)
+                || (var.accessKind == Kind::System && var.dimension != 1)) return -1;
+            const auto same = [&](const ExprPtr& other) {
+                const auto& cell = static_cast<const Variable&>(*other);
+                return cell.binding == var.binding && cell.name() == var.name() && cell.fixedIndices == var.fixedIndices;
+            };
+            const auto it = std::ranges::find_if(std::as_const(plan.reads), same);
+            node.value = it - plan.reads.cbegin();
+            if (it == plan.reads.cend()) {
+                if (plan.reads.size() == std::tuple_size_v<IfLookahead::Snapshot>) return -1;
+                plan.reads.append(expr);
+            }
+            break;
+        }
+        case ValueOp::BitAndImmediate:
+            node.value = m_expressions.literal(id).toLongLong();
+            node.left = self(self, args[0], depth + 1);
+            if (node.left < 0) return -1;
+            ++operations;
+            break;
+        case ValueOp::Binary:
+            node.left = self(self, args[0], depth + 1);
+            if (node.left < 0) return -1;
+            node.right = self(self, args[1], depth + 1);
+            if (node.right < 0) return -1;
+            ++operations;
+            break;
+        default:
+            return -1;
+        }
+        program.nodes.append(node);
+        return int(program.nodes.size() - 1);
+    };
+    if (lower(lower, exit(pc).expression, 0) < 0 || operations < minOperations || plan.reads.isEmpty()) return;
+
+    // Start after the closest direct write to an input. Indirect writes and
+    // host callbacks can still change it, so the consumer must recheck every cell.
+    int launch = pc;
+    for (int row = preceding; row >= windowStart; --row) {
+        const auto& line = m_instructions.at(row);
+        if (line.segmentStart != head.segmentStart || line.scopeId != head.scopeId) break;
+        if (line.kind == LineKind::Null) continue;
+        if (!executable(line) || line.runnerInstruction != Op::Other) break;
+        if (!line.assignOperator.isEmpty() && !line.arguments.isEmpty()) {
+            const auto& dest = line.arguments.first().value;
+            if (dest && dest->kind() == NodeKind::Variable) {
+                const auto& var = static_cast<const Variable&>(*dest);
+                if (std::ranges::any_of(std::as_const(plan.reads), [&](const ExprPtr& read) {
+                    const auto& src = static_cast<const Variable&>(*read);
+                    if (var.binding && src.binding == var.binding && var.fixedOffset)
+                        return src.fixedOffset == var.fixedOffset;
+                    return src.name() == var.name();
+                })) break;
+            }
+        }
+        launch = row;
+    }
+    if (launch == pc) return;
+    plan.program = std::make_shared<const IfLookahead::Program>(std::move(program));
+    m_ifLookaheads.insert(launch, std::move(plan));
+}
+
+std::optional<SsaIr::IfLookahead::Snapshot> SsaIr::IfLookahead::snapshot(
+    VariableStorage& storage, ExpressionEvaluator& evaluator) const {
+    if (!evaluator.canSnapshotVariables()) return {};
+    Snapshot values{};
+    for (int i = 0; i < reads.size(); ++i) {
+        const auto& var = static_cast<const Variable&>(*reads.at(i));
+        const auto value = storage.snapshotBoundInt(var, scope);
+        if (!value) return {};
+        auto context = evaluator.makeDynamicContext(var, &storage, nullptr, var.accessKind, false, scope);
+        QVariant constant;
+        if (evaluator.readConst(context, constant)) return {};
+        values[i] = *value;
+    }
+    return values;
+}
+
+std::optional<bool> SsaIr::IfLookahead::Program::evaluate(const Snapshot& snapshot) const {
+    using ValueOp = Values::Op;
+    const auto eval = [&](auto&& self, int id) -> std::optional<qint64> {
+        const auto& node = nodes.at(id);
+        if (node.op == ValueOp::Literal) return node.value;
+        if (node.op == ValueOp::RuntimeValue) return snapshot[size_t(node.value)];
+        if (node.op == ValueOp::BitAndImmediate) {
+            if (const auto value = self(self, node.left)) return *value & node.value;
+            return {};
+        }
+        const bool rightFirst = node.token == TokenType::DIVIDE || node.token == TokenType::MODULO;
+        std::optional<qint64> right;
+        if (rightFirst) {
+            right = self(self, node.right);
+            if (!right || *right == 0) return {};
+        }
+        const auto left = self(self, node.left);
+        if (!left) return {};
+        if (const auto shortCircuit = ExpressionEvaluator::shortCircuitInt(node.token, *left)) return shortCircuit;
+        if (!rightFirst) right = self(self, node.right);
+        if (!right) return {};
+        // The serial evaluator owns all diagnostics, including overflow warnings.
+        qint64 value;
+        switch (node.token) {
+        case TokenType::PLUS:
+            if (qAddOverflow(*left, *right, &value)) return {};
+            return value;
+        case TokenType::MINUS:
+            if (qSubOverflow(*left, *right, &value)) return {};
+            return value;
+        case TokenType::MULTIPLY:
+            if (qMulOverflow(*left, *right, &value)) return {};
+            return value;
+        case TokenType::DIVIDE:
+            if (*left == std::numeric_limits<qint64>::min() && *right == -1) return {};
+            break;
+        default:
+            break;
+        }
+        const auto result = ExpressionEvaluator::evaluateIntBinary(node.token, *left, *right);
+        return result.isValid() ? std::optional<qint64>(result.toLongLong()) : std::nullopt;
+    };
+    if (const auto value = eval(eval, int(nodes.size() - 1))) return *value != 0;
+    return {};
 }
 
 QVariant SsaIr::evaluate(Values::Id id, const execution::Expr& source, ExpressionEvaluator& evaluator,

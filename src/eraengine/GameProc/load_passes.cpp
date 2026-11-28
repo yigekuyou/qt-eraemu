@@ -760,30 +760,7 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
     // ---- 常量/维数求值器（幂等，首次调用时设置） ----
     if (ctx.evaluator && !ctx.constProvidersReady) {
         ctx.constProvidersReady = true;
-        const VariableTable* vt = &ctx.variables;
-        // Constants are already folded in declaration order. Scope is supplied
-        // by the evaluating expression, independent of the table's cursor.
-        ctx.evaluator->setConstProvider([vt](const QString& name, eravar::ScopeId scope,
-                                            QVariant& out) -> bool {
-            out = vt->constantValue(name, eravar::nameOf(scope));
-            return out.isValid();
-        });
-        // 常数数组（`#DIM CONST X, N = …`）：先判名（避免下标副作用被求两遍）
-        ctx.evaluator->setConstArrayChecker([vt](const QString& name,
-                                                 eravar::ScopeId scope) -> bool {
-            const QString& owner = eravar::nameOf(scope);
-            return vt->resolveNamedArraySize(name, owner) > 0;
-        });
-        ctx.evaluator->setConstArraySizeProvider([vt](const QString& name,
-                                                      eravar::ScopeId scope) -> int {
-            const QString& owner = eravar::nameOf(scope);
-            return vt->resolveNamedArraySize(name, owner);
-        });
-        ctx.evaluator->setConstArrayProvider([vt](const QString& name, int index,
-                                                eravar::ScopeId scope, QVariant& out) -> bool {
-            const QString& owner = eravar::nameOf(scope);
-            return vt->resolveNamedElement(name, index, vt->typeOf(name, owner), out, owner);
-        });
+        ctx.evaluator->setTableConstProviders(ctx.variables);
         ctx.variables.setDimEvaluator([ctx](const QString& expr, const QString& scope) -> qint64 {
             if (!ctx.evaluator) return 0;
             const auto ast = expressionAstInScope(ctx, expr, scope);

@@ -159,6 +159,8 @@ public slots:
     void clearForReload();
 
 private:
+    friend struct ScriptRunnerIfLookaheadTest;
+
     // perf：求值器统一入口。热路径（每条指令）上不再无条件构造 fallback
     // ExpressionEvaluator（QObject 构造不便宜）—— m_evaluator 为空才惰性创建。
     ExpressionEvaluator& getEvaluator();
@@ -231,6 +233,8 @@ private:
     // 表达式求值（优先缓存 AST）
     bool evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out);
     bool evalCondition(const execution::SsaIr&, int pc, bool& out);
+    void advanceIfLookahead(const execution::SsaIr&, int pc) noexcept;
+    std::optional<bool> takeIfLookahead(const execution::SsaIr&, int pc) noexcept;
 
     // 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
     // 统一实现。
@@ -289,6 +293,10 @@ private:
     ExecutionEngine* m_engine;
     ProcessState*    m_state;
     VariableStorage* m_storage;
+    struct IfLookaheadJob;
+    std::shared_ptr<IfLookaheadJob> m_ifLookahead;
+    int m_ifLaunch = -1, m_ifNext = -1, m_ifDepth = 0;
+    bool m_ifLookaheadEnabled = false;
     ExpressionEvaluator* m_evaluator = nullptr;
     std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;
     // perf：stepOnce 只在**段身份**变化时重算私有作用域（见 stepOnce）。

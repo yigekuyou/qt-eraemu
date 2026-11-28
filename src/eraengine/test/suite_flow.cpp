@@ -48,6 +48,9 @@
 #include "script_runner.h"
 #include "variable_storage.h"
 #include <QTemporaryDir>
+#include <QScopeGuard>
+#include <QSemaphore>
+#include <QThreadPool>
 #include <algorithm>
 #include <limits>
 #include <QLoggingCategory>
@@ -76,6 +79,10 @@
 #include <QSize>
 #include "GameView/graphics_store.h"
 #include "GameView/resource_image_provider.h"
+
+struct ScriptRunnerIfLookaheadTest {
+    static int launch(const ScriptRunner& runner) { return runner.m_ifLaunch; }
+};
 
 namespace suite_flow {
 
@@ -3597,6 +3604,101 @@ static void testExecutableSsaAfterReload() {
     checkInt(h.storage.getResult(2), 0, "zero divisor prevents the left operand's increment");
 }
 
+static void testIfLookahead() {
+    const auto old = qgetenv("EMUERA_IF_LOOKAHEAD");
+    const auto restore = qScopeGuard([&] {
+        if (old.isNull()) qunsetenv("EMUERA_IF_LOOKAHEAD");
+        else qputenv("EMUERA_IF_LOOKAHEAD", old);
+    });
+    qputenv("EMUERA_IF_LOOKAHEAD", "1");
+    Harness h;
+    const QString script = QStringLiteral("if-lookahead.ERB");
+    QString sum = QStringLiteral("LOCAL:0");
+    for (int i = 0; i < 6; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+    const QString costly = sum + QStringLiteral(" == 64");
+    const auto source = [&](const QString& condition) -> QStringList {
+        return {"@MAIN", "LOCAL:0 = 1", "LOCAL:1 = 7", "LOCAL:1 += 1",
+                QStringLiteral("IF ") + condition, "RETURN 10", "ENDIF", "RETURN 20"};
+    };
+    const auto load = [&](const QString& condition) {
+        check(h.table.loadScript(script, h.table.buildScriptAst(script, source(condition))), "load IF lookahead fixture");
+        h.table.markLoadComplete();
+    };
+    const auto start = [&] {
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        h.state.setExecState(ExecState::Continue);
+        check(h.runner.runSlice(3, 1000) == ExecState::Continue && h.table.currentLine() == 3,
+              "reach the instruction after the planned launch row");
+        check(ScriptRunnerIfLookaheadTest::launch(h.runner) == 2,
+              "runner launches before executing the IF");
+        check(QThreadPool::globalInstance()->waitForDone(5000), "finish launched worker before reaching IF");
+    };
+    const auto finish = [&](int expected) {
+        check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(), "IF fixture runs to completion");
+        checkInt(h.storage.getResult(0), expected, "IF uses the value valid at arrival");
+    };
+
+    load(costly);
+    const auto& ir = h.table.script(script)->ir();
+    const auto* plan = ir.ifLookahead(2);
+    check(!ir.ifLookahead(1) && plan && plan->target == 4 && plan->reads.size() == 1,
+          "IR schedules ahead of the IF and deduplicates identical cell reads");
+    start();
+    if (plan) {
+        const auto inputs = plan->snapshot(h.storage, h.evaluator);
+        check(inputs && plan->program->evaluate(*inputs) == true, "worker program produces the true predicate from its snapshot");
+    }
+    finish(10);
+    start();
+    h.storage.setLocalInt(0, 0);
+    finish(20);
+
+    auto* pool = QThreadPool::globalInstance();
+    {
+        QSemaphore release;
+        const int savedThreads = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        pool->start([&release] { release.acquire(); });
+        const auto restorePool = qScopeGuard([&] {
+            release.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(savedThreads);
+        });
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        h.state.setExecState(ExecState::Continue);
+        h.runner.runSlice(3, 1000);
+        check(ScriptRunnerIfLookaheadTest::launch(h.runner) == -1, "a saturated pool does not queue speculative work");
+        finish(10);
+    }
+
+    start();
+    h.evaluator.setConstArrayChecker([](const QString& name, eravar::ScopeId) { return name == u"LOCAL"; });
+    h.evaluator.setConstArrayProvider([](const QString&, int, eravar::ScopeId, QVariant& value) {
+        value = QVariant::fromValue<qint64>(0);
+        return true;
+    });
+    finish(20);
+    h.evaluator.setTableConstProviders(h.table.variableTable());
+
+    start();
+    check(h.table.beginIncrementalLoad(), "reload while a prepared IF result exists");
+    load(sum + QStringLiteral(" != 64"));
+    // Resume inside the lookahead window without executing its new launch row.
+    h.table.setPosition(script, 3, false);
+    finish(20);
+
+    check(h.table.beginIncrementalLoad(), "reload an IF with side effects");
+    load(costly + QStringLiteral(" && ++LOCAL:1"));
+    check(!h.table.script(script)->ir().hasIfLookaheads(), "IR excludes side effects even on a short-circuit operand");
+
+    check(h.table.beginIncrementalLoad(), "reload an IF with a potentially invalid divisor");
+    load(sum + QStringLiteral(" / (LOCAL:0 - 1)"));
+    start();
+    check(h.errors.isEmpty(), "speculative division reports nothing before arrival");
+    check(h.runner.runToCompletion() == ExecState::Error && !h.errors.isEmpty(),
+          "serial evaluation reports division by zero at IF");
+}
+
 static void testExecutionWithoutAst() {
     Harness h;
     const QString script = QStringLiteral("ir-lifetime.ERB");
@@ -3636,6 +3738,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testIntegerSelectAfterReload();
     testRepeatWithLiveCountReference();
     testExecutableSsaAfterReload();
+    testIfLookahead();
     testExecutionWithoutAst();
     testSameNameAcrossScripts();
     testA();

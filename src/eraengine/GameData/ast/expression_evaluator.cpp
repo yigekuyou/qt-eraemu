@@ -28,6 +28,7 @@
 #include "text_path.h"
 #include "operator_table.h"
 #include "variable_storage.h"
+#include "variable_table.h"
 #include "variable_config.h"
 #include "../../GameView/graphics_store.h"
 #include "../../GameView/console_types.h"
@@ -975,6 +976,25 @@ bool ExpressionEvaluator::readRandData(DynamicContext& ctx, QVariant& out)
     out = QVariant::fromValue<qint64>(ctx.storage && index >= 0 && index < Mt19937::StateLength
         ? ctx.storage->getGlobalInt1D(QStringLiteral("RANDDATA"), index, eravar::kGlobalScope) : 0);
     return true;
+}
+
+void ExpressionEvaluator::setTableConstProviders(const VariableTable& variables)
+{
+    m_constProvider = [&variables](const QString& name, eravar::ScopeId scope, QVariant& out) {
+        out = variables.constantValue(name, eravar::nameOf(scope));
+        return out.isValid();
+    };
+    m_constArraySizeProvider = [&variables](const QString& name, eravar::ScopeId scope) {
+        return variables.resolveNamedArraySize(name, eravar::nameOf(scope));
+    };
+    m_constArrayChecker = [&variables](const QString& name, eravar::ScopeId scope) {
+        return variables.resolveNamedArraySize(name, eravar::nameOf(scope)) > 0;
+    };
+    m_constArrayProvider = [&variables](const QString& name, int index, eravar::ScopeId scope, QVariant& out) {
+        const QString& owner = eravar::nameOf(scope);
+        return variables.resolveNamedElement(name, index, variables.typeOf(name, owner), out, owner);
+    };
+    m_tableConstProviders = true;
 }
 
 bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)

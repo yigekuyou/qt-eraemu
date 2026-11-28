@@ -14,6 +14,7 @@
 #include <array>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <span>
 
@@ -112,6 +113,34 @@ public:
         QList<QVariant> m_literals;
     };
 
+    // The worker sees only the compiled integer operations and copied cells.
+    // Bindings stay with the IR and are checked on the interpreter thread.
+    struct IfLookahead {
+        using Snapshot = std::array<qint64, 8>;
+        struct Node {
+            Values::Op op;
+            TokenType token;
+            int left = -1;
+            int right = -1;
+            qint64 value = 0;
+        };
+        struct Program {
+            QList<Node> nodes;
+            [[nodiscard]] std::optional<bool> evaluate(const Snapshot&) const;
+        };
+        int target;
+        eravar::ScopeId scope;
+        QList<ExprPtr> reads;
+        std::shared_ptr<const Program> program;
+        [[nodiscard]] std::optional<Snapshot> snapshot(VariableStorage&, ExpressionEvaluator&) const;
+    };
+
+    const IfLookahead* ifLookahead(int launch) const {
+        const auto it = m_ifLookaheads.constFind(launch);
+        return it == m_ifLookaheads.cend() ? nullptr : &it.value();
+    }
+    bool hasIfLookaheads() const { return !m_ifLookaheads.isEmpty(); }
+
     static SsaIr lower(const ScriptData& script, bool specialize);
     // PCs remain stable across lowering, including non-executable source rows.
     const QList<Instruction>& instructions() const { return m_instructions; }
@@ -159,6 +188,7 @@ public:
 
 private:
     Values::Id lowerExpression(int pc, const ExprPtr&);
+    void lowerIfLookahead(int pc);
     QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
                            GameBaseData*, eravar::ScopeId) const;
     QList<Instruction> m_instructions;
@@ -166,6 +196,7 @@ private:
     QList<ExprPtr> m_runtimeValues;
     QList<LoopPolicy> m_loopPolicies;
     QList<IfConversion> m_ifConversions;
+    QHash<int, IfLookahead> m_ifLookaheads;
     QList<std::array<qint64, 2>> m_integerChoices;
     QList<QHash<QString, int>> m_stringCases;
     QList<QList<IntegerCase>> m_integerCases;

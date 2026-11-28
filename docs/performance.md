@@ -100,6 +100,27 @@ QT_LOGGING_RULES='*.debug=false;*.info=false' build/gcc-release/src/eraengine/be
 
 Release CTest 通过 27/28 项，含 `suite_flow` 和 `test_unified`。`suite_language` 的两条 `PRINT_PALAM` 47 列折行与布局断言在基线和优化后均失败。
 
+### `IF` 条件预计算
+
+设置 `EMUERA_IF_LOOKAHEAD=1` 可启用运行时预计算。装载期 IR 标记较重、只读固定整数槽的 `IF` 条件，并在同一段内向前寻找最多 64 行的派发位置。派发位置在已知的最近依赖写入之后。线程池有空闲线程时，解释器复制槽值并提交求值。解释器抵达 `IF` 后，只有任务已完成且槽值仍一致时才采用结果。线程池忙、槽值变化或求值需要发出诊断时，按原执行路径求值。分支内的指令由解释器按脚本顺序执行。
+
+```sh
+cmake --build --preset gcc-release --target bench_script_flow
+for mode in 0 1; do
+  EMUERA_IF_LOOKAHEAD=$mode QT_LOGGING_RULES='*.debug=false;*.info=false' \
+    build/gcc-release/src/eraengine/bench_script_flow --if-lookahead
+done
+```
+
+`--if-lookahead` 和 `--if-lookahead-short` 分别测量条件前有 64 条和 16 条独立指令的场景。每次运行计时 10,000 次分支迭代并校验脚本返回值。派发成本和可重叠的工作量会影响收益，所以默认为关闭。
+
+Release 构建在本机按关闭、开启、开启、关闭的顺序各测两轮。每轮预热一次后执行七次，表中取两轮中位数的均值。
+
+| 条件前的独立指令 | 关闭 (ms) | 开启 (ms) |
+| ---: | ---: | ---: |
+| 64 | 183.4 | 66.6 |
+| 16 | 147.6 | 154.4 |
+
 ## 回归边界
 
 新增 ERB 场景 31（`31_SORTCHARA.ERB`，迁自 `test_sort_chara`）用真实命令链验证稳定顺序、前后排序、MASTER 位于首/中/尾、角色载荷和引用重映射，覆盖空/单角色及无效宽整数引用。`suite_storage`（原 `test_name_locus`）补充 ResolvedSlot 的 1D/2D/3D、角色数组、默认/多余/负数/越界坐标和写回断言。

@@ -40,6 +40,7 @@ namespace execution { class SsaIr; }
 class VariableStorage; // Forward declaration
 class FileSystem;
 class ConstantTable;  // Forward declaration（CSV 常量名表）
+class VariableTable;
 
 class ExpressionEvaluator : public QObject
 {
@@ -131,7 +132,14 @@ public:
     // 哪个函数」无关的值，会静默取到别的函数的同名私有常量。
     using ConstProvider = std::function<bool(const QString& name, eravar::ScopeId scope,
                                              QVariant& out)>;
-    void setConstProvider(ConstProvider provider) { m_constProvider = std::move(provider); }
+    void setConstProvider(ConstProvider provider) {
+        m_tableConstProviders = false;
+        m_constProvider = std::move(provider);
+    }
+    void setTableConstProviders(const VariableTable&);
+    bool canSnapshotVariables() const {
+        return m_tableConstProviders || (!m_constProvider && !m_constArrayProvider);
+    }
 
     void setLanguageEncoding(TextEncoding enc) { m_langEncoding = enc; }
     [[nodiscard]] TextEncoding languageEncoding() const { return m_langEncoding; }
@@ -281,8 +289,14 @@ public:
     // 「按数组名取长度/遍历」的内建函数必须走这里：常量的元素存在**常数表**里，
     // 不在 VariableStorage，只按存储长度取会得到 0。
     using ConstArraySizeProvider = std::function<int(const QString& name, eravar::ScopeId scope)>;
-    void setConstArrayProvider(ConstArrayProvider p) { m_constArrayProvider = std::move(p); }
-    void setConstArrayChecker(ConstArrayChecker c) { m_constArrayChecker = std::move(c); }
+    void setConstArrayProvider(ConstArrayProvider p) {
+        m_tableConstProviders = false;
+        m_constArrayProvider = std::move(p);
+    }
+    void setConstArrayChecker(ConstArrayChecker c) {
+        m_tableConstProviders = false;
+        m_constArrayChecker = std::move(c);
+    }
     void setConstArraySizeProvider(ConstArraySizeProvider p) { m_constArraySizeProvider = std::move(p); }
 
     // ERH folding queries declared shape before runtime arrays are installed.
@@ -517,6 +531,7 @@ private:
     std::function<QStringList()> m_validExtensionsProvider;   // Config.ValidExtension
     const ConstantTable* m_constantTable = nullptr;
     TextEncoding m_langEncoding = TextEncoding::ShiftJis;
+    bool m_tableConstProviders = false;
     ConstProvider m_constProvider;   // #DIM CONST
     QSet<QString> m_reportedUnfinished;   // 「未完成」告警去重（同一函数只报一次）
     [[nodiscard]] QString displayConfig(const QString& key, const QString& fallback) const;

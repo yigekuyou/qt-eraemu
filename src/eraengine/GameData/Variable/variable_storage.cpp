@@ -1176,6 +1176,8 @@ void VariableStorage::installPrivateScopeTable(
     m_privateNames = std::move(table);
     m_privateTableInstalled = true;
     QSet<QString> keys = sysvar::systemStorageNames();
+    keys.insert(QStringLiteral("LOCAL"));
+    keys.insert(QStringLiteral("ARG"));
     keys.insert(QStringLiteral("LOCALS"));
     keys.insert(QStringLiteral("ARGS"));
     keys.insert(QStringLiteral("LOCALF"));

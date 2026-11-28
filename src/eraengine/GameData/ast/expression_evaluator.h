@@ -355,10 +355,7 @@ private:
     // 下面这些独立方法（函数体逐字相同，只改了签名与 return 的包装），再由
     // resolverTable() 这张有序表描述流程：一行 = 旧链的一块。
     //   · kinds     ：该行对哪些 kind 生效（位掩码）；kAllNames 的行是「按运行期
-    //                 名字判定的通用谓词」（别名/参数/槽名/常数/终局），必须对所有
-    //                 kind 运行 —— 旧链本来对每个名字都跑它们。
-    //   · needsKey  ：该行是否消费 accessKey（= VariableNode::usesKey(kind)，
-    //                 守卫的适用范围就是这列）。
+    //                 名字判定的通用谓词」，对进入解析链的 kind 一律生效。
     //   · read：命中即返回；写路径统一使用容器句柄。
     // 真正的 Dynamic 节点：所有行的 kinds 都含它 -> 全表按序跑 = 旧链原样。
     struct DynamicContext {
@@ -385,7 +382,6 @@ private:
     };
     struct Resolver {
         quint16 kinds = 0;       // 生效的 kind 位掩码
-        bool needsKey = false;   // 该行消费 accessKey（守卫只对这类 kind 生效）
         bool (ExpressionEvaluator::*read)(DynamicContext&, QVariant&) = nullptr;
     };
     [[nodiscard]] static const QList<Resolver>& resolverTable();

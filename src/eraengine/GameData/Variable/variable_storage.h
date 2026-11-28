@@ -68,6 +68,7 @@
 }
 
 class ConfigLoader;
+namespace execution { class Variable; struct CellBinding; }
 
 namespace forkmap { struct Store; }
 namespace forkxml { struct Store; }
@@ -299,7 +300,10 @@ public:
 
         // C#1808 typed snapshots used by all engine persistence entry points.
         // 只登记指针；**可用性**由 saveReadiness() 回答（见下）。
-        void setSaveVariableTable(const VariableTable* table) { m_saveVariableTable = table; }
+        void setSaveVariableTable(const VariableTable* table) {
+            if (m_saveVariableTable != table) ++m_bindingRevision;
+            m_saveVariableTable = table;
+        }
         // ---- 存档前置条件（显式，不再靠调用顺序）----
         // captureBinarySave 按 erasave::Map（由 VariableTable 声明构建）取条目：
         //   * 声明表没接上 -> 只写内建条目，用户 SAVEDATA 变量静默丢失；
@@ -539,6 +543,10 @@ public:
                 return resolveSlot(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
             return resolveSlot(node.name(), indices, scope, type);
         }
+        // Freeze storage metadata during IR lowering, without borrowing live cells.
+        [[nodiscard]] QSharedPointer<const execution::CellBinding> bindCell(const ::VariableAccess& node) const;
+        [[nodiscard]] ResolvedSlot resolveCell(const execution::Variable& node, const QList<int>& indices,
+                                               eravar::ScopeId scope, OperandType type) const;
         // Single-cell access retains type and identity but leaves shape empty.
         [[nodiscard]] ResolvedSlot resolveCell(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
@@ -817,6 +825,7 @@ private:
         // Built once with the finalized declaration/name table. Only identities
         // and shapes are retained: frame data and REF bindings remain live.
         QHash<QString, CompiledSlot> m_compiledSlots;
+        quint64 m_bindingRevision = 0;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
         [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
         void writeSystemIntKey(const QString& key, int index, qint64 value);
@@ -824,9 +833,11 @@ private:
         [[nodiscard]] OperandType typeForStorageKey(const QString& key) const;
         [[nodiscard]] ResolvedSlot resolveSlotImpl(const QString& name, const QList<int>& indices,
                                                    eravar::ScopeId scope, OperandType type,
-                                                   bool includeShape) const;
+                                                   bool includeShape,
+                                                   const execution::CellBinding* binding = nullptr) const;
         [[nodiscard]] IntLocus resolveIntLocus(const QString& name, const QString& key,
-                                               const QList<int>& indices, VariableAccess access) const;
+                                               const QList<int>& indices, VariableAccess access,
+                                               int boundRank) const;
         // The key is already resolved. Raw callers let the locus look up its identity.
         [[nodiscard]] StrLocus resolveStrLocus(const QString& key, const QList<int>& indices,
                                                const VariableAccess* access = nullptr) const;

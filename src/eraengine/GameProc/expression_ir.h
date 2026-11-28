@@ -4,7 +4,21 @@
 
 #include "ast/logical_line.h"
 
+class VariableStorage;
+
 namespace execution {
+
+// Immutable slot identity shared by operands that address the same storage key.
+struct CellBinding {
+    QString key;
+    eravar::VariableKey identity;
+    eravar::VariableKey resolvedIdentity;
+    VariableAccess::AccessKind kind;
+    OperandType elementType;
+    int rank;
+    const VariableStorage* storage;
+    quint64 revision;
+};
 
 // Value operations and their operands, with a separate lifetime from the parser.
 // Inputs are evaluated on demand to preserve REF, deferred args and short circuiting.
@@ -60,6 +74,7 @@ public:
     const QList<ExprPtr>& indices() const { return m_indices; }
     void addIndex(ExprPtr index) { m_indices.append(std::move(index)); }
     void setIndices(QList<ExprPtr> indices) { m_indices = std::move(indices); }
+    QSharedPointer<const CellBinding> binding;
 
 private:
     QString m_name;
@@ -156,6 +171,9 @@ private:
 // in several argument views and in both views of one print template.
 class ExpressionLowering {
 public:
+    ExpressionLowering() = default;
+    explicit ExpressionLowering(const VariableStorage* storage) : m_storage(storage), m_finalized(true) {}
+    void beginInstruction() { m_values.clear(); }
     ExprPtr lower(const ExpressionNode&);
     ExprPtr lower(const QSharedPointer<ExpressionNode>& node) { return node ? lower(*node) : ExprPtr{}; }
     QList<ExprPtr> lower(const QList<QSharedPointer<ExpressionNode>>&);
@@ -164,6 +182,9 @@ public:
 private:
     FormFragment lower(const StrFormPart&);
     QHash<const ExpressionNode*, ExprPtr> m_values;
+    QHash<quint64, QSharedPointer<const CellBinding>> m_bindings;
+    const VariableStorage* m_storage = nullptr;
+    bool m_finalized = false;
 };
 
 QString validateExpression(const Expr&, bool requireIndices = true);

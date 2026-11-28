@@ -64,6 +64,12 @@ QList<ExprPtr> statementArguments(const QList<Argument>& operands) {
 }
 
 Instruction Instruction::lower(const LogicalLine& line) {
+    ExpressionLowering expressions;
+    return lower(line, expressions);
+}
+
+Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expressions) {
+    expressions.beginInstruction();
     Instruction result;
     result.position = line.position;
     result.raw = line.raw;
@@ -84,7 +90,6 @@ Instruction Instruction::lower(const LogicalLine& line) {
     result.skipDebugExecution = line.skipDebugExecution;
     result.caseCacheReady = line.caseCacheReady;
     result.staticCallBound = line.staticCallBound;
-    ExpressionLowering expressions;
     const auto lowerArgs = [&](const QList<Operand>& args) {
         QList<Argument> result;
         result.reserve(args.size());

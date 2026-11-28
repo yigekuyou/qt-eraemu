@@ -140,6 +140,7 @@ private slots:
     void htmlStringLoopsAndLimits();
     void htmlTraceDiagnostics();
     void globalDefaultsInStorage();
+    void bindsExecutableVariables();
     void directEntryAndConfiguredBounds();
     void dynamicPrivateAllocation();
 };
@@ -1609,6 +1610,74 @@ void TestAstAnalysis::globalDefaultsInStorage() {
     QCOMPARE(storage.getGlobalStr1DRaw(QStringLiteral("EXPLICIT_TEXT"), 0), QStringLiteral("ready"));
 }
 
+void TestAstAnalysis::bindsExecutableVariables() {
+    VariableStorage storage;
+    ProcessState state;
+    ExecutionEngine engine(&storage, nullptr);
+    EraParseTable table(&state, &engine);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+
+    const QString script = QStringLiteral("BINDING.ERB");
+    const QString header = QStringLiteral("BINDING.ERH");
+    QVERIFY(loadFixture(table, header, {"#DIM GRID_DATA, 2, 3", "#DIM CONST COLUMN_INDEX = 1"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "GRID_DATA:1:(COLUMN_INDEX + 1) = 40", "LOCAL:0 = 1",
+        "GRID_DATA:1:(LOCAL:0++) += 3",
+        "RETURN GRID_DATA:1:(COLUMN_INDEX + 1) + GRID_DATA:1:1, LOCAL:0",
+    }));
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    table.markLoadComplete();
+
+    const auto targetAt = [&](QStringView source) -> execution::ExprPtr {
+        const auto* line = table.instructionAt(script, findLine(table, script, source).line);
+        return line && !line->arguments.isEmpty() ? line->arguments.first().value : execution::ExprPtr{};
+    };
+    const auto expr = targetAt(u"GRID_DATA:1:(COLUMN_INDEX + 1) = 40");
+    const auto update = targetAt(u"GRID_DATA:1:(LOCAL:0++) += 3");
+    QVERIFY(expr && update && expr->kind() == NodeKind::Variable && update->kind() == NodeKind::Variable);
+    const auto& grid = static_cast<const execution::Variable&>(*expr);
+    const auto& gridUpdate = static_cast<const execution::Variable&>(*update);
+    QVERIFY(grid.binding);
+    QCOMPARE(grid.binding->key, QStringLiteral("GRID_DATA"));
+    QCOMPARE(grid.binding->rank, 2);
+    QCOMPARE(grid.binding, gridUpdate.binding);
+    QCOMPARE(grid.indices().at(1)->kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const execution::Literal&>(*grid.indices().at(1)).intValue(), qint64(2));
+    QCOMPARE(gridUpdate.indices().at(1)->kind(), NodeKind::UnaryOp);
+
+    // Also exercise a typed index whose value is known but whose AST still
+    // contains an operator, as can happen for operands skipped by optimizeAst.
+    auto astIndex = QSharedPointer<BinaryOpNode>::create(
+        QSharedPointer<LiteralNode>::create(qint64(1)), ExpressionToken(TokenType::PLUS, "+"),
+        QSharedPointer<LiteralNode>::create(qint64(1)));
+    astIndex->constantIndex = {2, indexbounds::ConstantIndexState::Value};
+    VariableNode astGrid(QStringLiteral("GRID_DATA"));
+    astGrid.addIndex(QSharedPointer<LiteralNode>::create(qint64(1)));
+    astGrid.addIndex(astIndex);
+    const auto lowered = execution::ExpressionLowering(&storage).lower(astGrid);
+    const auto& loweredIndex = static_cast<const execution::Variable&>(*lowered).indices().at(1);
+    QCOMPARE(loweredIndex->kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const execution::Literal&>(*loweredIndex).intValue(), qint64(2));
+    QCOMPARE(astGrid.indices().at(1)->kind(), NodeKind::BinaryOp);
+
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(43));
+    QCOMPARE(storage.getResult(1), qint64(2));
+
+    // Hosts can change live aliases after lowering. A compiled binding must
+    // still address the same cell as the name-based API in that case.
+    storage.setReference(QStringLiteral("GRID_DATA"), QStringLiteral("ALTERNATE"));
+    storage.setGlobalInt1DRaw(QStringLiteral("ALTERNATE"), 1, 90);
+    const auto slot = storage.resolveCell(grid, {1, 2}, eravar::kGlobalScope, OperandType::Int);
+    QCOMPARE(storage.readInt(slot), qint64(90));
+}
+
 void TestAstAnalysis::directEntryAndConfiguredBounds() {
     VariableStorage storage;
     QVERIFY(storage.loadVariableSizesFromText(QStringLiteral("FLAG,4"), QStringLiteral("bounds fixture")));
@@ -1680,6 +1749,11 @@ void TestAstAnalysis::localizesScratchGlobals() {
     QVERIFY(first.isPrivate());
     QVERIFY(second.isPrivate());
     QVERIFY(first.scope != second.scope);
+    const auto* lowered = table.instructionAt(script, findLine(table, script, u"SCRATCH_CELL = 9 + LOCAL").line);
+    QVERIFY(lowered && lowered->arguments.first().value->kind() == NodeKind::Variable);
+    const auto& variable = static_cast<const execution::Variable&>(*lowered->arguments.first().value);
+    QVERIFY(variable.binding);
+    QCOMPARE(variable.binding->key, eravar::storageKeyOf(first));
     for (const auto source : {u"CARRY_CELL = CARRY_CELL + 1", u"SAVED_CELL = 4",
                               u"CONDITIONAL_CELL = 8", u"CALL_CELL = 7", u"CALL_CELL = 9"}) {
         const auto key = access(source);

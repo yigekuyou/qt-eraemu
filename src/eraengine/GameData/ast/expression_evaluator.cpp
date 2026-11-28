@@ -645,6 +645,8 @@ qint64 ExpressionEvaluator::resolveIndex(const execution::Variable& node, int in
 {
     if (index < 0 || index >= node.indices().size()) return 0;
     const execution::Expr& idx = *node.indices().at(index);
+    if (idx.kind() == NodeKind::Literal && idx.isInteger() && !idx.markupTemplate)
+        return static_cast<const execution::Literal&>(idx).intValue();
     QVariant value = evaluateNode(idx, storage, gameBaseData, scope);
     if (!value.isValid()) throw std::runtime_error("Invalid variable index");
     // 字符串下标判定：解析期已定型（强类型）或运行期确实是字符串
@@ -728,9 +730,7 @@ void ExpressionEvaluator::writeIntNode(const execution::Variable& node, const QL
 // 独立方法 —— 函数体与旧代码逐字相同，只改了签名、return 的包装与缩进。
 // resolverTable() 是那张有序表：一行 = 旧链的一块，**顺序就是语义**。
 //   kind 掩码：该行对哪些 kind 生效。kAllNames 的行按**运行期名字**判定
-//              （别名/参数/槽名/常数/终局），旧链对每个名字都跑它们，所以不能过滤。
-//   needsKey ：该行是否消费 accessKey（= VariableNode::usesKey(kind)）。
-//   write    ：旧 assignVariable 尾部只有 3 块有写对应物，其余为 nullptr。
+//              （别名/参数/槽名/终局），供未走静态分派的变量使用。
 // 真正的 Dynamic 节点：所有行的掩码都含它 -> 全表按序跑 = 旧链原样（兜底）。
 // ===========================================================================
 namespace {
@@ -1040,46 +1040,35 @@ bool ExpressionEvaluator::readLastLoad(DynamicContext& ctx, QVariant& out)
 const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
 {
     static const QList<Resolver> table = {
-        // 旧 switch：已定型 kind 的键直取（消费 accessKey）
-        { execution::Variable::bit(AK::GlobalInt1) | execution::Variable::bit(AK::GlobalInt2)
-              | execution::Variable::bit(AK::GlobalInt3),
-          true, &ExpressionEvaluator::readStorageVariable },
-        { execution::Variable::bit(AK::GlobalStr1) | execution::Variable::bit(AK::GlobalStr2)
-              | execution::Variable::bit(AK::GlobalStr3),
-          true, &ExpressionEvaluator::readStorageVariable },
-        { execution::Variable::bit(AK::LocalSlot) | execution::Variable::bit(AK::ArgSlot),
-          true, &ExpressionEvaluator::readStorageVariable },
-        { execution::Variable::bit(AK::LocalStr) | execution::Variable::bit(AK::ArgStr),
-          true, &ExpressionEvaluator::readKeyedLocalArgStr },
         // 旧 823-836：字符串形参别名（aliased && Str）
-        { kAllNames, false, &ExpressionEvaluator::readStringParameterAlias },
+        { kAllNames, &ExpressionEvaluator::readStringParameterAlias },
         // 旧 837-841：REF 形参名字重映射（只改 ctx）
-        { kAllNames, false, &ExpressionEvaluator::applyReferenceAlias },
+        { kAllNames, &ExpressionEvaluator::applyReferenceAlias },
         // 旧 842-860：chara / 维数绑定 + 维数不符 throw（只改 ctx）
-        { kAllNames, false, &ExpressionEvaluator::bindDimension },
+        { kAllNames, &ExpressionEvaluator::bindDimension },
         // 旧 861：int 形参值绑定（写：原样写参数槽）
-        { kAllNames, false, &ExpressionEvaluator::readParameter },
+        { kAllNames, &ExpressionEvaluator::readParameter },
         // 旧 866-879：角色数据变量（写：角色字符串拒绝自增）
         { execution::Variable::bit(AK::Chara) | execution::Variable::bit(AK::Param) | execution::Variable::bit(AK::Dynamic),
-          false, &ExpressionEvaluator::readCharaData },
+          &ExpressionEvaluator::readCharaData },
         // 旧 882-888：GAMEBASE_
-        { kPseudo, false, &ExpressionEvaluator::readGameBase },
+        { kPseudo, &ExpressionEvaluator::readGameBase },
         // 旧 891-941：ARG/LOCAL/ARGS/LOCALS/RESULTS + 形参别名槽（写：串槽拒绝自增）
-        { kAllNames, false, &ExpressionEvaluator::readSlotNames },
+        { kAllNames, &ExpressionEvaluator::readSlotNames },
         // 旧 944-946：LINECOUNT
-        { kPseudo, false, &ExpressionEvaluator::readLineCount },
+        { kPseudo, &ExpressionEvaluator::readLineCount },
         // 旧 950-957：RAND
-        { kPseudo, false, &ExpressionEvaluator::readRandom },
+        { kPseudo, &ExpressionEvaluator::readRandom },
         // 旧 960-969：__INT_MAX__ / __INT_MIN__ / EMUERA_VERSION
-        { kPseudo, false, &ExpressionEvaluator::readIntLimits },
+        { kPseudo, &ExpressionEvaluator::readIntLimits },
         // 旧 972-980：RANDDATA
-        { kPseudo, false, &ExpressionEvaluator::readRandData },
+        { kPseudo, &ExpressionEvaluator::readRandData },
         // 旧 1004-1035：字符串变量（RESULTS / LASTLOAD_TEXT / SAVEDATA_TEXT / 其余）
-        { kAllNames, false, &ExpressionEvaluator::readStringVariable },
+        { kAllNames, &ExpressionEvaluator::readStringVariable },
         // 旧 1037-1038：LASTLOAD_NO / LASTLOAD_VERSION
-        { kPseudo, false, &ExpressionEvaluator::readLastLoad },
+        { kPseudo, &ExpressionEvaluator::readLastLoad },
         // 终局：带类型的普通变量或 REF 目标。
-        { kAllNames, false, &ExpressionEvaluator::readStorageVariable },
+        { kAllNames, &ExpressionEvaluator::readStorageVariable },
     };
     return table;
 }
@@ -1119,9 +1108,7 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
         if (mismatch) access = execution::Variable::AccessKind::Dynamic;
     }
 
-    // ---- 有序 resolver 表：一行一块，命中即返回 ----
-    // 键直取的行（Global*/槽位）不读 aliased —— 不为它们白算一次 resolvedStorageName
-    //（热路径：每个变量引用一次）。Dynamic 的 usesKey 为 false，仍会算。
+    // 已定型变量直接分派。其余访问保留完整的别名解析顺序。
     DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
                                             /*withAlias=*/!execution::Variable::usesKey(access), scope);
     QVariant out;
@@ -1130,6 +1117,11 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
     // shared scoped CONST resolver before storage dispatch; non-CONST names simply
     // fall through and retain their classified fast path.
     if (readConst(ctx, out)) return out;
+    if (execution::Variable::usesKey(access)) {
+        if (access == AK::LocalStr || access == AK::ArgStr) readKeyedLocalArgStr(ctx, out);
+        else readStorageVariable(ctx, out);
+        return out;
+    }
     for (const Resolver& r : resolverTable()) {
         if (!(r.kinds & execution::Variable::bit(access))) continue;
         if (r.read && (this->*r.read)(ctx, out)) return out;

@@ -115,7 +115,7 @@ public:
     static SsaIr lower(const ScriptData& script, bool specialize);
     // PCs remain stable across lowering, including non-executable source rows.
     const QList<Instruction>& instructions() const { return m_instructions; }
-    void lowerInstructions(const ScriptData& script);
+    void lowerInstructions(const ScriptData& script, ExpressionLowering* finalized = nullptr);
     Segment buildSegment(const ScriptData& script, int begin, int end) const;
     void lowerExecutableValues(const ScriptData& script);
     void setLoopPolicy(int pc, LoopPolicy policy);

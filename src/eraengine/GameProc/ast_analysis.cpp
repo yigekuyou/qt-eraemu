@@ -255,9 +255,10 @@ void Pipeline::runLoad(EraParseTable& table) const {
     auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
         ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
     table.m_hasLocalizedGlobals = !locals.isEmpty();
-    // Publish executable instructions only after the final storage binding.
+    // Localization can change the storage key. Bind only the final operands.
+    execution::ExpressionLowering expressions(table.m_variableStorage);
     for (auto& script : table.m_scripts) {
-        script.ssaIr->lowerInstructions(script);
+        script.ssaIr->lowerInstructions(script, &expressions);
         script.ssaIr->lowerExecutableValues(script);
     }
     if (locals.isEmpty()) {

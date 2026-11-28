@@ -183,10 +183,12 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
     return ir;
 }
 
-void SsaIr::lowerInstructions(const ScriptData& script) {
+void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* finalized) {
     Q_ASSERT(m_instructions.isEmpty());
     m_instructions.reserve(script.lines.size());
-    for (const auto& line : script.lines) m_instructions.append(Instruction::lower(line));
+    ExpressionLowering defaultLowering;
+    auto& lowering = finalized ? *finalized : defaultLowering;
+    for (const auto& line : script.lines) m_instructions.append(Instruction::lower(line, lowering));
 }
 
 namespace {

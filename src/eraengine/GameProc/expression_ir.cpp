@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "expression_ir.h"
+#include "variable_storage.h"
 
 namespace execution {
 namespace {
@@ -125,7 +126,27 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
         const auto& source = static_cast<const VariableNode&>(node);
         auto variable = QSharedPointer<Variable>::create(source.name(), source.valueType());
         static_cast<VariableAccess&>(*variable) = source;
-        variable->setIndices(lower(source.indices()));
+        if (m_storage && source.accessKey.name && VariableAccess::usesKey(source.accessKind)) {
+            const auto key = source.accessKey.packed();
+            auto it = m_bindings.constFind(key);
+            if (it == m_bindings.cend()) {
+                auto binding = m_storage->bindCell(source);
+                it = m_bindings.insert(key, std::move(binding));
+            }
+            variable->binding = *it;
+        }
+        for (const auto& index : source.indices()) {
+            // Keep the AST for diagnostics. Executable indices can use the value
+            // already proved and evaluated by the final typing pass.
+            if (m_finalized && index && index->isInteger() && index->constantIndex.isValid()
+                && !index->markupTemplate && index->kind() != NodeKind::Literal) {
+                auto literal = QSharedPointer<Literal>::create(index->constantIndex.value);
+                literal->constantIndex = index->constantIndex;
+                variable->addIndex(std::move(literal));
+            } else {
+                variable->addIndex(lower(index));
+            }
+        }
         result = std::move(variable);
         break;
     }

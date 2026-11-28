@@ -82,6 +82,7 @@ struct Instruction {
     std::shared_ptr<const Details> details;
 
     static Instruction lower(const LogicalLine&);
+    static Instruction lower(const LogicalLine&, ExpressionLowering&);
     bool isInstruction() const { return kind == LineKind::Instruction; }
     bool is(const char* upperName) const {
         return isInstruction() && functionName == QLatin1String(upperName);

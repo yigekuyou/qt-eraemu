@@ -28,6 +28,7 @@
 #include <QDebug>
 #include "eraengine_log.h"
 #include "expression_evaluator.h"
+#include "expression_ir.h"
 #include "ast/system_variables.h"
 #include "ast/name_interner.h"
 #include "extension_save_adapter.h"
@@ -671,6 +672,7 @@ void VariableStorage::clearForReload()
     std::swap(m_parameters, defaults.m_parameters);
     std::swap(m_privateNames, defaults.m_privateNames);
     std::swap(m_compiledSlots, defaults.m_compiledSlots);
+    ++m_bindingRevision;
     std::swap(m_references, defaults.m_references);
     std::swap(m_localIntVars, defaults.m_localIntVars);
     std::swap(m_argIntVars, defaults.m_argIntVars);
@@ -1074,6 +1076,7 @@ void VariableStorage::initialize(int maxCharacters, int localSize)
 		// 调用方名字建表（旧行为），不会出现「已安装但空表」的静默退化。
 		m_privateNames.clear();
         m_compiledSlots.clear();
+        ++m_bindingRevision;
 		m_privateTableInstalled = false;
 		m_privateScopeId = eravar::kGlobalScope;
 		if (localSize > 0) {
@@ -1175,6 +1178,7 @@ void VariableStorage::installPrivateScopeTable(
 {
     m_privateNames = std::move(table);
     m_privateTableInstalled = true;
+    ++m_bindingRevision;
     QSet<QString> keys = sysvar::systemStorageNames();
     keys.insert(QStringLiteral("LOCAL"));
     keys.insert(QStringLiteral("ARG"));
@@ -1249,7 +1253,8 @@ OperandType VariableStorage::typeForStorageKey(const QString& key) const
 }
 
 VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString& name, const QString& key,
-                                                           const QList<int>& indices, VariableAccess access) const
+                                                           const QList<int>& indices, VariableAccess access,
+                                                           int boundRank) const
 {
         IntLocus l;
         l.e0 = indices.value(0);
@@ -1287,13 +1292,14 @@ VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString& name, 
             break;
         default: break;
         }
-        if (access.kind == Kind::GlobalInt1 && !access.key.isPrivate()) {
+        if (access.kind == Kind::GlobalInt1 && !access.key.isPrivate() && !m_localAliases.isEmpty()) {
             const int alias = localAliasIndex(name);
             if (alias >= 0) { l.e0 = alias; l.kind = IntLocusKind::Local; return l; }
         }
 		// 7) / 8) 声明维数 >= 2 且给了 >= 2 个下标 -> 2D/3D；否则全局 1D
 		//         （旧 writeLhs 的同款判定：1D 声明给多下标时只取第 0 个）。
-		const int dim = indices.size() >= 2 ? intDimension(l.key) : 1;
+		int dim = 1;
+		if (indices.size() >= 2) dim = boundRank ? boundRank : intDimension(l.key);
 		if (indices.size() >= 2 && dim >= 2) {
 				if (indices.size() >= 3 && dim >= 3) {
 						l.e0 = indices.at(0);
@@ -1417,13 +1423,50 @@ VariableStorage::ResolvedSlot VariableStorage::resolveCell(
     return resolveSlotImpl(name, indices, scope, type, false);
 }
 
+QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const ::VariableAccess& node) const
+{
+    using Kind = VariableNode::AccessKind;
+    const QString key = eravar::storageKeyOf(node.accessKey);
+    const auto access = accessForStorageKey(key);
+    // Localization introduces private storage keys without adding source-level
+    // declarations. The storage lookup can still describe the original global.
+    if (access.kind != node.accessKind) return {};
+    int rank = 0;
+    switch (access.kind) {
+    // A classified 2D/3D integer locus already has a finalized declaration.
+    case Kind::GlobalInt2: rank = 2; break;
+    case Kind::GlobalInt3: rank = 3; break;
+    case Kind::GlobalInt1: case Kind::GlobalStr1: case Kind::GlobalStr2: case Kind::GlobalStr3:
+        break;
+    default: return {};
+    }
+    return QSharedPointer<const execution::CellBinding>::create(
+        execution::CellBinding{key, node.accessKey, access.key, access.kind,
+                               typeForStorageKey(key), rank, this, m_bindingRevision});
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveCell(
+    const execution::Variable& node, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type) const
+{
+    const auto* binding = node.binding.data();
+    if (binding && binding->storage == this && binding->revision == m_bindingRevision
+        && binding->kind == node.accessKind && binding->identity == node.accessKey
+        && !m_parameters.contains(binding->key) && !m_references.contains(binding->key)) {
+        return resolveSlotImpl(binding->key, indices, eravar::kGlobalScope, type, false, binding);
+    }
+    if (::VariableAccess::usesKey(node.accessKind) && node.accessKey.name != 0)
+        return resolveCell(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
+    return resolveCell(node.name(), indices, scope, type);
+}
+
 VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
     const QString& name, const QList<int>& indices, eravar::ScopeId scope,
-    OperandType type, bool includeShape) const
+    OperandType type, bool includeShape, const execution::CellBinding* binding) const
 {
     ResolvedSlot slot;
     slot.requestedType = type;
-    const auto parameterIt = m_parameters.isEmpty() ? m_parameters.constEnd()
+    const auto parameterIt = binding || m_parameters.isEmpty() ? m_parameters.constEnd()
         : m_parameters.constFind(eraUpperKey(name));
     const bool hasValueParameter = parameterIt != m_parameters.constEnd();
     if (hasValueParameter) {
@@ -1443,10 +1486,12 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
             return slot;
         }
     }
-    const QString key = storageName(name, scope);
-    const auto compiled = m_compiledSlots.constFind(key);
+    const QString resolvedKey = binding ? QString() : storageName(name, scope);
+    const QString& key = binding ? binding->key : resolvedKey;
+    const auto compiled = binding ? m_compiledSlots.constEnd() : m_compiledSlots.constFind(key);
     const bool hasCompiledSlot = compiled != m_compiledSlots.constEnd();
-    slot.elementType = hasCompiledSlot ? compiled->elementType : typeForStorageKey(key);
+    slot.elementType = binding ? binding->elementType
+        : hasCompiledSlot ? compiled->elementType : typeForStorageKey(key);
     // Undeclared dynamic storage has no token type until its first use. Known
     // tokens always report their declaration's type, including REF targets.
     if (slot.elementType == OperandType::Unknown) slot.elementType = type;
@@ -1478,7 +1523,8 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
         slot.offset = indices.value(0);
         return slot;
     }
-    slot.access = hasCompiledSlot ? compiled->access : accessForStorageKey(key);
+    slot.access = binding ? VariableAccess{binding->kind, binding->resolvedIdentity}
+        : hasCompiledSlot ? compiled->access : accessForStorageKey(key);
     if (includeShape) slot.shape = shapeOfKey(key);
     if (type == OperandType::Str) {
         slot.indices = indices;
@@ -1515,7 +1561,7 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlotImpl(
         case StrLocusKind::SavedataText: break;
         }
     } else {
-        slot.integer = resolveIntLocus(name, key, indices, slot.access);
+        slot.integer = resolveIntLocus(name, key, indices, slot.access, binding ? binding->rank : 0);
         const auto& l = slot.integer;
         slot.offset = l.e0;
         switch (l.kind) {

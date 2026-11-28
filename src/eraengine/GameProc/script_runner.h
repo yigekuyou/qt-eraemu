@@ -182,7 +182,7 @@ private:
     bool allowJump(const execution::Instruction& source, int target);
 
     // 执行一步（取 PC 处的一行）；返回 false 表示已挂起/结束/出错
-    bool stepOnce();
+    bool stepOnce(int* sliceRemaining = nullptr);
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
     void reportError(const QString& message, const execution::Instruction* source = nullptr,
@@ -222,7 +222,8 @@ private:
     EventChainCall m_eventChain;
 
     // 执行一行；返回中心执行状态（Continue 表示可继续）
-    ExecState executeLine(const execution::Instruction& line, const execution::SsaIr* ir);
+    ExecState executeLine(const execution::Instruction& line, const execution::SsaIr* ir,
+                          int* sliceRemaining = nullptr);
 
     // 循环帧辅助
     LoopFrame* topLoop(LoopFrame::Kind kind);

@@ -32,6 +32,7 @@
 #include "ast/strform_parser.h"
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QMetaMethod>
 #include <QHash>
 #include <QScopeGuard>
 #include <QSignalBlocker>
@@ -296,8 +297,8 @@ ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     elapsed.start();
     // 打印只标记本周期有输出；不能把每条 PRINT 当作一次执行暂停，
     // 否则大量菜单文本会把泵浦速度降到一条指令/帧。
-    for (int i = 0; i < instructionBudget; ++i) {
-        if (!stepOnce() || elapsed.elapsed() >= timeBudgetMs) break;
+    for (int remaining = instructionBudget; remaining > 0; --remaining) {
+        if (!stepOnce(&remaining) || elapsed.elapsed() >= timeBudgetMs) break;
     }
     m_continuingSlice = m_state->isRunning();
     m_running = false;
@@ -677,7 +678,7 @@ void ScriptRunner::reportDiagnostic(ScriptDiagnostic diagnostic) {
     emit errorOccurred(text);
 }
 
-bool ScriptRunner::stepOnce() {
+bool ScriptRunner::stepOnce(int* sliceRemaining) {
     // ---- CALLEVENT 事件链推进：前一个事件函数返回到续点（对齐 C# Return 后的
     //      事件函数序列）。链未空 -> 调下一个事件函数；链跑完 -> 续点行照常执行。
     if (maybeContinueEventChain()) {
@@ -783,7 +784,7 @@ bool ScriptRunner::stepOnce() {
             && (m_callContexts.isEmpty()
             || m_callContexts.last().depth != m_table->depth() - 1))
             initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
-        r = executeLine(line, sd);
+        r = executeLine(line, sd, sliceRemaining);
     } catch (const std::exception& error) {
         // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
         // 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
@@ -950,7 +951,8 @@ bool ScriptRunner::evalCondition(const execution::SsaIr& ir, int pc, bool& out) 
 // ---------------------------------------------------------------------------
 
 
-ExecState ScriptRunner::executeLine(const execution::Instruction& line, const execution::SsaIr* sd) {
+ExecState ScriptRunner::executeLine(const execution::Instruction& line, const execution::SsaIr* sd,
+                                    int* sliceRemaining) {
     const QString script = m_table->currentScript();
     const int pc = m_table->currentLine();
     const QScopedValueRollback<const execution::Instruction*> activeLine(m_activeLine, &line);
@@ -1012,7 +1014,46 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         const auto& ir = *sd;
         const auto& exit = ir.exit(pc);
         bool condition = false;
-        if (evalCondition(*sd, pc, condition) && condition) {
+        const bool evaluated = evalCondition(ir, pc, condition);
+        if (const auto* conversion = ir.ifConversion(exit); conversion && evaluated && m_state->isRunning()) {
+            const int extraSteps = conversion->hasStore() ? 2
+                : int(conversion->continuation != pc + 2 || condition);
+            // A method in the condition can invalidate the caller's scope cache.
+            // Keep the original steps for scope restoration, tracing and event continuations.
+            if (m_lastScopeId == line.scopeId && (!sliceRemaining || *sliceRemaining > extraSteps)
+                && !m_stepLimit && !m_qdbugTrace && !m_diagnosticErrors && !m_eventChain.active
+                && (!m_engine || !m_engine->hasPrintWaitKey())
+                && !isSignalConnected(QMetaMethod::fromSignal(&ScriptRunner::instructionExecuted))
+                && !m_table->hasPositionObservers()) {
+                if (conversion->hasStore() && m_engine) {
+                    const int source = conversion->source[condition];
+                    const auto& assignment = ir.instructions().at(source);
+                    gotoLine(source);
+                    const QScopedValueRollback<const execution::Instruction*> activeAssignment(m_activeLine, &assignment);
+                    m_engine->setCurrentScript(script);
+                    m_engine->setExecutionPosition(source);
+                    try {
+                        m_engine->executePredicatedAssignment(assignment, conversion->values[condition], m_currentScopeId);
+                    } catch (const std::exception& error) {
+                        m_state->setErrorState();
+                        reportError(QStringLiteral("脚本执行异常：%1").arg(QString::fromUtf8(error.what())));
+                        return ExecState::Error;
+                    } catch (...) {
+                        m_state->setErrorState();
+                        reportError(QStringLiteral("脚本执行异常：未知异常"));
+                        return ExecState::Error;
+                    }
+                    if (m_state->getExecState() == ExecState::Error) {
+                        advance();
+                        return ExecState::Error;
+                    }
+                }
+                if (sliceRemaining) *sliceRemaining -= extraSteps;
+                gotoLine(conversion->continuation);
+                return ExecState::Continue;
+            }
+        }
+        if (evaluated && condition) {
             advance();
             return ExecState::Continue;
         }

@@ -530,6 +530,7 @@ public:
     // 「顺序落入函数标签」（= 函数结束）与「跳转/调用到函数标签」（= 跳过标签）。
     // 对齐 C# runScriptProc 每轮先 ShiftNextLine 再判断的语义。
     [[nodiscard]] bool jumpedToCurrent() const { return m_position.jumped; }
+    [[nodiscard]] bool hasPositionObservers() const;
 
 signals:
     void entryPointReached(const QString& label);

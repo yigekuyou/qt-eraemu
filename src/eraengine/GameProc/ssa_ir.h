@@ -11,6 +11,7 @@
 #include <QList>
 #include <QVariant>
 #include <QVarLengthArray>
+#include <array>
 #include <functional>
 #include <initializer_list>
 #include <optional>
@@ -57,6 +58,15 @@ struct Exit {
     CaseLookup caseLookup = CaseLookup::None;
 };
 
+// A two-way IF with a single common continuation. Empty diamonds have no store.
+// Both arrays are indexed by the predicate (false, true).
+struct IfConversion {
+    int continuation;
+    std::array<int, 2> source{-1, -1};
+    std::array<qint64, 2> values{};
+    bool hasStore() const { return source[0] >= 0; }
+};
+
 struct LoopPolicy {
     std::optional<quint64> maxIterations;
     bool stableCounter;
@@ -73,7 +83,8 @@ public:
         using Id = int;
         static constexpr Id invalid = -1;
         enum class Op : quint8 {
-            Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue
+            Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
+            SelectInteger
         };
         struct Value {
             Op op;
@@ -106,7 +117,7 @@ public:
     const QList<Instruction>& instructions() const { return m_instructions; }
     void lowerInstructions(const ScriptData& script);
     Segment buildSegment(const ScriptData& script, int begin, int end) const;
-    void lowerExecutableValues();
+    void lowerExecutableValues(const ScriptData& script);
     void setLoopPolicy(int pc, LoopPolicy policy);
 
     // Executable, row-local SSA reads the live runtime storage at each use.
@@ -125,6 +136,10 @@ public:
     std::span<const Arm> arms(const Exit& exit) const {
         if (exit.armsCount == 0) return {};
         return {m_arms.constData() + exit.armsBegin, static_cast<size_t>(exit.armsCount)};
+    }
+
+    const IfConversion* ifConversion(const Exit& exit) const {
+        return exit.detail >= 0 ? &m_ifConversions.at(exit.detail) : nullptr;
     }
 
     const LoopPolicy* loopPolicy(const Exit& exit) const {
@@ -149,6 +164,8 @@ private:
     Values m_expressions;
     QList<ExprPtr> m_runtimeValues;
     QList<LoopPolicy> m_loopPolicies;
+    QList<IfConversion> m_ifConversions;
+    QList<std::array<qint64, 2>> m_integerChoices;
     QList<QHash<QString, int>> m_stringCases;
     QList<QList<IntegerCase>> m_integerCases;
     QList<int> m_exitByLine;

@@ -44,6 +44,7 @@
 #include "ast/expression_evaluator.h"
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QMetaMethod>
 #include <QSet>
 #include <algorithm>
 #include <utility>
@@ -1348,6 +1349,10 @@ void EraParseTable::setPosition(const QString& script, int line, bool jumped) {
     PositionEffects fx;
     position::setPosition(m_position, makeScriptView(), script, line, jumped, fx);
     emitEffects(fx);
+}
+
+bool EraParseTable::hasPositionObservers() const {
+    return isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged));
 }
 
 void EraParseTable::advance() {

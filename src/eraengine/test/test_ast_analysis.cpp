@@ -111,6 +111,7 @@ private slots:
     void constExpressionWalk();
     void staticJumpAndLiteralBranches();
     void loweredBranchesPreserveTrace();
+    void convertsSimpleBranches();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
     void keepsGlobalsWithUnmodeledAccess();
@@ -336,6 +337,116 @@ void TestAstAnalysis::loweredBranchesPreserveTrace() {
     QCOMPARE(storage.getResult(0), qint64(21));
     QCOMPARE(executed, before);
     QCOMPARE(positions, positionsBefore);
+}
+
+void TestAstAnalysis::convertsSimpleBranches() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+
+    const QString script = QStringLiteral("PREDICATION.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "LOCAL:0 = 0", "LOCAL:1 = 0", "LOCAL:3 = 0",
+        "IF ++LOCAL:0", "LOCAL:2 = 20 + 1", "ELSE", "LOCAL:2 = -5", "ENDIF",
+        "IF ++LOCAL:0 == 1", "LOCAL:2 = 33", "ELSE", "LOCAL:2 = LOCAL:2", "ENDIF",
+        "IF ++LOCAL:1", "ELSE", "ENDIF",
+        "IF LOCAL:0 == 2", "LOCAL:4 = 88", "ELSE", "LOCAL:4 = 99", "ENDIF",
+        "IF LOCAL:0 == 1", "LOCAL:5 = 77", "ELSE", "LOCAL:5 = 44", "ENDIF",
+        "LOCAL:6 = (++LOCAL:1 == 2) ? 7 # -9",
+        "LOCAL:9 = 0", "LOCAL:7 = 1 ? ++LOCAL:3 # 1 / LOCAL:9",
+        "LOCAL:8 = LOCAL:0 ? 5 # 1 / LOCAL:9",
+        "RETURN LOCAL:2, LOCAL:0, LOCAL:1, LOCAL:3, LOCAL:4, LOCAL:5, LOCAL:6, LOCAL:7, LOCAL:8",
+        "@REJECT", "IF LOCAL:0", "LOCAL:(++LOCAL:1) = 1", "ELSE", "LOCAL:(++LOCAL:1) = 2", "ENDIF",
+        "IF LOCAL:1", "LOCAL:2 = 1", "ELSE", "LOCAL:3 = 2", "ENDIF", "RETURN",
+        "@FAILURE", "LOCAL:1 = 10", "LOCAL:9 = 0", "IF 1 / LOCAL:9",
+        "LOCAL:1 = 21", "ELSE", "LOCAL:1 = 22", "ENDIF", "RETURN",
+        "@SCOPED", "#DIM DYNAMIC TEMP_CHOICE", "IF PICK()",
+        "TEMP_CHOICE = 13", "ELSE", "TEMP_CHOICE = 17", "ENDIF", "RETURN TEMP_CHOICE",
+        "@PICK", "#FUNCTION", "RETURNF 1",
+    }));
+    const auto row = [&](QStringView raw) { return findLine(table, script, raw).line; };
+    const auto plan = [&](QStringView raw) {
+        const auto& ir = table.script(script)->ir();
+        return ir.ifConversion(ir.exit(row(raw)));
+    };
+    QVERIFY(!plan(u"IF ++LOCAL:0"));
+    table.markLoadComplete();
+    const auto* melded = plan(u"IF ++LOCAL:0");
+    QVERIFY(melded && melded->hasStore());
+    QCOMPARE(melded->source[true], row(u"LOCAL:2 = 20 + 1"));
+    QCOMPARE(melded->values[true], qint64(21));
+    QCOMPARE(melded->values[false], qint64(-5));
+    const auto* empty = plan(u"IF ++LOCAL:1");
+    QVERIFY(empty && !empty->hasStore());
+    QCOMPARE(empty->continuation, row(u"IF LOCAL:0 == 2"));
+    QVERIFY(plan(u"IF LOCAL:0 == 1"));
+    QVERIFY(!plan(u"IF ++LOCAL:0 == 1"));
+    QVERIFY(!plan(u"IF LOCAL:0"));
+    QVERIFY(!plan(u"IF LOCAL:1"));
+    QVERIFY(plan(u"IF 1 / LOCAL:9"));
+
+    const QList<qint64> expected{21, 2, 2, 1, 88, 44, 7, 1, 5};
+    const auto results = [&] {
+        QList<qint64> values;
+        for (int i = 0; i < expected.size(); ++i) values.append(storage.getResult(i));
+        return values;
+    };
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(results(), expected);
+
+    // The observers force the original dispatch and preserve the source PCs.
+    QList<int> executed, positions;
+    const auto executedConnection = connect(&runner, &ScriptRunner::instructionExecuted, this,
+        [&](const QString&, int pc) { executed.append(pc); });
+    const auto positionConnection = connect(&table, &EraParseTable::positionChanged, this,
+        [&](const QString&, int pc) { positions.append(pc); });
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(results(), expected);
+    for (const auto& trace : {executed, positions}) {
+        QVERIFY(trace.contains(row(u"LOCAL:2 = 20 + 1")));
+        QVERIFY(trace.contains(row(u"LOCAL:5 = 44")));
+        QVERIFY(!trace.contains(row(u"LOCAL:2 = -5")));
+        QVERIFY(!trace.contains(row(u"LOCAL:5 = 77")));
+    }
+    disconnect(executedConnection);
+    disconnect(positionConnection);
+
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    table.setPosition(script, row(u"IF LOCAL:0 == 2"), false);
+    storage.setLocalInt(0, 2);
+    storage.setLocalInt(4, 0);
+    state.setExecState(ExecState::Continue);
+    QCOMPARE(runner.runSlice(1, 1000), ExecState::Continue);
+    QCOMPARE(table.currentLine(), row(u"LOCAL:4 = 88"));
+    QCOMPARE(storage.getLocalInt(4), qint64(0));
+    table.setPosition(script, row(u"IF LOCAL:0 == 2"), false);
+    QCOMPARE(runner.runSlice(3, 1000), ExecState::Continue);
+    QCOMPARE(table.currentLine(), row(u"IF LOCAL:0 == 1"));
+    QCOMPARE(storage.getLocalInt(4), qint64(88));
+
+    table.setEntryPoint(QStringLiteral("FAILURE"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QCOMPARE(storage.getLocalInt(1), qint64(10));
+
+    QVERIFY(plan(u"IF PICK()"));
+    table.setEntryPoint(QStringLiteral("SCOPED"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(13));
+
+    QVERIFY(table.beginIncrementalLoad());
+    QVERIFY(!plan(u"IF ++LOCAL:0"));
+    table.markLoadComplete();
+    QVERIFY(plan(u"IF ++LOCAL:0"));
 }
 
 void TestAstAnalysis::optimizesValidatedExpressions() {

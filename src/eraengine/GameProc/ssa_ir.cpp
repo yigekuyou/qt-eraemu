@@ -202,7 +202,80 @@ bool executableBinary(const execution::Expr& node) {
 bool executableSelect(const execution::Expr& node) {
     if (node.markupTemplate || !node.isInteger() || node.kind() != NodeKind::If) return false;
     const auto& branch = static_cast<const execution::Select&>(node);
-    return branch.condition()->isInteger() && branch.thenExpr()->isInteger() && branch.elseExpr()->isInteger();
+    return branch.condition() && branch.condition()->isInteger()
+        && branch.thenExpr() && branch.thenExpr()->isInteger()
+        && branch.elseExpr() && branch.elseExpr()->isInteger();
+}
+
+const Literal* irInteger(const ExprPtr& expr) {
+    return expr && expr->isInteger() && !expr->markupTemplate && expr->kind() == NodeKind::Literal
+        ? static_cast<const Literal*>(expr.data()) : nullptr;
+}
+
+bool executable(const Instruction& line) {
+    return line.isInstruction() && !line.isError && line.argument.typeOk && !line.skipDebugExecution;
+}
+
+ExprPtr assignmentValue(const Instruction& line) {
+    if (line.assignOperator != u"=" || !line.is("=") || line.arguments.size() != 2
+        || line.assignmentValues.size() > 1) return {};
+    const auto& lhs = line.arguments.at(0).value;
+    if (!lhs || !lhs->isInteger()) return {};
+    return line.assignmentValues.isEmpty() ? line.arguments.at(1).value : line.assignmentValues.first();
+}
+
+bool sameIntegerDestination(const ExprPtr& a, const ExprPtr& b) {
+    if (!a || !b || a->kind() != NodeKind::Variable || b->kind() != NodeKind::Variable
+        || a->markupTemplate || b->markupTemplate) return false;
+    const auto& lhs = static_cast<const Variable&>(*a);
+    const auto& rhs = static_cast<const Variable&>(*b);
+    using Kind = Variable::AccessKind;
+    switch (lhs.accessKind) {
+    case Kind::LocalSlot: case Kind::ArgSlot: case Kind::GlobalInt1:
+        break;
+    default:
+        return false;
+    }
+    if (lhs.readOnly || rhs.readOnly || lhs.accessKind != rhs.accessKind
+        || lhs.accessKey != rhs.accessKey || lhs.name() != rhs.name()
+        || lhs.dimension != rhs.dimension || lhs.indices().size() != rhs.indices().size()
+        || lhs.indices().size() > 1 || lhs.constantIndex.isInvalid() || rhs.constantIndex.isInvalid()) return false;
+    if (lhs.indices().isEmpty()) return true;
+    const auto* l = irInteger(lhs.indices().first());
+    const auto* r = irInteger(rhs.indices().first());
+    return l && r && l->intValue() == r->intValue()
+        && l->intValue() >= 0 && l->intValue() < std::numeric_limits<int>::max();
+}
+
+// Keep the canonical rows and CFG for diagnostics, labels and incremental
+// reload. Only the executable IF gains a shortcut to the common continuation.
+std::optional<IfConversion> convertIf(const ScriptData& script, const QList<Instruction>& lines, int pc) {
+    const auto& head = lines.at(pc);
+    const int after = script.lines.at(pc).jumpTo;
+    if (!head.conditionValidated || !head.condition || after <= pc + 1 || after > lines.size()) return {};
+    const auto& end = lines.at(after - 1);
+    if (!executable(end) || end.runnerInstruction != Op::EndIf || end.scopeId != head.scopeId) return {};
+    const auto arms = jumpmark::ifBranches(&script, pc);
+    if (arms.isEmpty() && after == pc + 2) return IfConversion{after};
+    if (arms.size() != 1) return {};
+    const int middle = arms.front();
+    // Either IF / ELSE / ENDIF, or exactly one assignment in each arm.
+    const bool empty = middle == pc + 1 && after == pc + 3;
+    if (!empty && !(middle == pc + 2 && after == pc + 5)) return {};
+    const auto& otherwise = lines.at(middle);
+    if (!executable(otherwise) || otherwise.runnerInstruction != Op::Else || otherwise.scopeId != head.scopeId)
+        return {};
+    if (empty) return IfConversion{after};
+
+    const auto& yes = lines.at(pc + 1);
+    const auto& no = lines.at(middle + 1);
+    if (!executable(yes) || !executable(no) || yes.scopeId != head.scopeId || no.scopeId != head.scopeId
+        || yes.runnerInstruction != Op::Other || no.runnerInstruction != Op::Other) return {};
+    const auto yesValue = assignmentValue(yes), noValue = assignmentValue(no);
+    const auto* l = irInteger(yesValue);
+    const auto* r = irInteger(noValue);
+    if (!l || !r || !sameIntegerDestination(yes.arguments.first().value, no.arguments.first().value)) return {};
+    return IfConversion{after, {middle + 1, pc + 1}, {r->intValue(), l->intValue()}};
 }
 
 ExprPtr executableRoot(const Instruction& line) {
@@ -213,21 +286,23 @@ ExprPtr executableRoot(const Instruction& line) {
     default:
         break;
     }
-    if (line.assignOperator != u"=" || line.arguments.size() != 2 || line.assignmentValues.size() > 1)
-        return nullptr;
-    const auto& lhs = line.arguments.at(0).value;
-    if (!lhs || !lhs->isInteger()) return nullptr;
-    return line.assignmentValues.isEmpty() ? line.arguments.at(1).value : line.assignmentValues.first();
+    return assignmentValue(line);
 }
 
 } // namespace
 
-void SsaIr::lowerExecutableValues() {
-    Q_ASSERT(m_expressions.size() == 0);
+void SsaIr::lowerExecutableValues(const ScriptData& script) {
+    Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
     const int end = int(m_instructions.size());
     for (int pc = 0; pc < end; ++pc) {
         const auto& line = m_instructions.at(pc);
-        if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution) continue;
+        if (!executable(line)) continue;
+        if (line.runnerInstruction == Op::If && exit(pc).test == Test::Evaluate) {
+            if (const auto conversion = convertIf(script, m_instructions, pc)) {
+                m_exits[m_exitByLine.at(pc)].detail = int(m_ifConversions.size());
+                m_ifConversions.append(*conversion);
+            }
+        }
         const auto root = executableRoot(line);
         if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
         if (m_exitByLine.isEmpty()) m_exitByLine.fill(-1, end);
@@ -243,8 +318,7 @@ void SsaIr::lowerExecutableValues() {
 SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExprPtr& expression) {
     using Op = Values::Op;
     const auto& node = *expression;
-    if (const auto* constant = !node.markupTemplate && node.kind() == NodeKind::Literal
-            ? static_cast<const Literal*>(&node) : nullptr; constant && constant->isInteger())
+    if (const auto* constant = irInteger(expression))
         return m_expressions.addLiteral(pc, OperandType::Int, QVariant::fromValue(constant->intValue()));
     if (executableBinary(node)) {
         const auto& binary = static_cast<const execution::Binary&>(node);
@@ -253,7 +327,18 @@ SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExprPtr& expression) {
     }
     if (executableSelect(node)) {
         const auto& branch = static_cast<const execution::Select&>(node);
-        const Values::Id inputs[]{lowerExpression(pc, branch.condition()), lowerExpression(pc, branch.thenExpr()),
+        if (const auto* test = irInteger(branch.condition()))
+            return lowerExpression(pc, test->intValue() != 0 ? branch.thenExpr() : branch.elseExpr());
+        const auto condition = lowerExpression(pc, branch.condition());
+        const auto* yes = irInteger(branch.thenExpr());
+        const auto* no = irInteger(branch.elseExpr());
+        if (yes && no) {
+            Values::Value select{Op::SelectInteger, OperandType::Int, TokenType::UNKNOWN, pc};
+            select.literal = int(m_integerChoices.size());
+            m_integerChoices.append({no->intValue(), yes->intValue()});
+            return m_expressions.add(select, {&condition, 1});
+        }
+        const Values::Id inputs[]{condition, lowerExpression(pc, branch.thenExpr()),
                                   lowerExpression(pc, branch.elseExpr())};
         return m_expressions.add({Op::Select, OperandType::Int, TokenType::UNKNOWN, pc}, inputs);
     }
@@ -285,6 +370,11 @@ QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, Var
         return m_expressions.literal(id);
     case Op::RuntimeValue:
         return evaluator.evaluateNode(*m_runtimeValues.at(node.literal), storage, base, scope);
+    case Op::SelectInteger: {
+        const auto condition = read(0);
+        if (!condition.isValid()) throw std::runtime_error("Invalid ternary condition");
+        return QVariant::fromValue(m_integerChoices.at(node.literal)[condition.toLongLong() != 0]);
+    }
     case Op::Select: {
         const auto condition = read(0);
         if (!condition.isValid()) throw std::runtime_error("Invalid ternary condition");

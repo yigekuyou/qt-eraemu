@@ -32,13 +32,18 @@ int main(int argc, char** argv) {
         "@BENCH_DYNAMIC", "LOCAL:0 = 0", "REPEAT 200000", "SELECTCASE COUNT & 3", "CASE 0",
         "LOCAL:0 += 1", "CASE 1", "LOCAL:0 += 2", "CASE 2", "LOCAL:0 += 3", "CASEELSE",
         "LOCAL:0 += 4", "ENDSELECT", "REND", "RETURN LOCAL:0",
+        "@BENCH_MELDED", "LOCAL:0 = 0", "REPEAT 200000", "IF COUNT & 1",
+        "LOCAL:1 = 7", "ELSE", "LOCAL:1 = 9", "ENDIF", "LOCAL:0 += LOCAL:1", "REND", "RETURN LOCAL:0",
+        "@BENCH_SELECT", "LOCAL:0 = 0", "REPEAT 200000", "LOCAL:1 = (COUNT & 1) ? 7 # 9",
+        "LOCAL:0 += LOCAL:1", "REND", "RETURN LOCAL:0",
         "@BENCH_LINEAR", "LOCAL:0 = 0", "REPEAT 200000", "LOCAL:0 += 1", "LOCAL:0 += 2",
         "LOCAL:0 += 3", "LOCAL:0 += 4", "REND", "RETURN LOCAL:0",
     };
     if (!table.loadScript(script, table.buildScriptAst(script, source))) return 1;
     table.markLoadComplete();
     const struct { const char* entry; qint64 result; } scenarios[] = {
-        {"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_LINEAR", 2000000},
+        {"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_MELDED", 1600000},
+        {"BENCH_SELECT", 1600000}, {"BENCH_LINEAR", 2000000},
     };
     for (const auto& scenario : scenarios) {
         QList<qint64> samples;

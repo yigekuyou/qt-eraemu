@@ -2282,6 +2282,21 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
         if (!value.isValid() || isStringValue(value)) return false;
         values.append(value);
     }
+    return writeAssignmentValues(lhs, scopeKey, {values.constData(), size_t(values.size())});
+}
+
+void ExecutionEngine::executePredicatedAssignment(const execution::Instruction& line, qint64 value,
+                                                    eravar::ScopeId scope) {
+    QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
+    QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
+    ++m_totalInstructionsExecuted;
+    ++m_executionPosition;
+    const auto number = QVariant::fromValue(value);
+    writeAssignmentValues(line.arguments.first().value.data(), line.scopeKey, {&number, 1});
+}
+
+bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QString& scopeKey,
+                                             std::span<const QVariant> values) {
     LhsRef ref = resolveLhsRef(lhs);
     if (!ref.valid || !m_storage) return false;
     const auto& target = static_cast<const execution::Variable&>(*lhs);
@@ -2302,16 +2317,16 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
             m_storage->shapeOf(ref.name, eravar::internName(scopeKey));
         if (!shape.isEmpty()) size = shape.lengths.last();
     }
-    if (values.size() > 1 && size > 0 && (start < 0 || qint64(start)+values.size() > size)) {
+    if (values.size() > 1 && size > 0 && (start < 0 || qint64(start) + qint64(values.size()) > size)) {
         reportError(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界")); return false;
     }
     if (target.readOnly || (decl && decl->isConst)) { reportError(QCoreApplication::translate("ExecutionWarnings", "不能赋值const变量")); return false; }
     if (ref.indices.isEmpty()) ref.indices.append(0);
     const OperandType type = asNumeric(target.valueType());
-    for (int i = 0; i < values.size(); ++i) {
-        ref.indices.last() = start + i;
+    for (size_t i = 0; i < values.size(); ++i) {
+        ref.indices.last() = start + int(i);
         const auto slot = m_storage->resolveCell(target, ref.indices, m_activeScope, type);
-        if (!m_storage->writeValue(slot, values.at(i))) return false;
+        if (!m_storage->writeValue(slot, values[i])) return false;
     }
     return true;
 }

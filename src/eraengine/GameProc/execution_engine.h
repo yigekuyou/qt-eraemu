@@ -26,6 +26,7 @@
 #include <QQueue>
 #include <QHash>
 #include <functional>
+#include <span>
 #include <memory>
 #include "variable_storage.h"
 #include "ast/logical_line.h"
@@ -125,6 +126,7 @@ public:
     [[nodiscard]] qint64 currentStyleBits() const { return m_styleBits; }
     // 打印系 W 后缀（PRINTW/PRINTFORMW/PRINTDATAW…）的等待标记：
     // requestAnyKey 信号是纯通知，挂起由 runner 在指令执行后经本方法消费
+    bool hasPrintWaitKey() const { return m_printWaitKey; }
     bool consumePrintWaitKey() { const bool v = m_printWaitKey; m_printWaitKey = false; return v; }
     // CURRENTALIGN / GETFONT 的状态源（ALIGNMENT / SETFONT 语句维护）
     [[nodiscard]] bool skipDisp() const { return m_skipDisp; }
@@ -239,6 +241,9 @@ public:
     bool executeInstruction(const execution::Instruction& line, eravar::ScopeId scope = eravar::kGlobalScope,
                             const execution::SsaIr* ir = nullptr, int pc = -1);
 
+    // IF conversion has already selected the integer; reuse the regular assignment write path.
+    void executePredicatedAssignment(const execution::Instruction& line, qint64 value, eravar::ScopeId scope);
+
     // Preserve execution bookkeeping while a diagnostic runs; normal variable
     // writes, rendering and subsystem effects intentionally remain observable.
     QVariant runDiagnostic(const std::function<QVariant()>& probe);
@@ -336,6 +341,8 @@ private:
                           const QList<QSharedPointer<execution::Expr>>& values = {},
                           const QString& scopeKey = QString(),
                           const execution::SsaIr* ir = nullptr, int expression = -1);
+    bool writeAssignmentValues(const execution::Expr* lhs, const QString& scopeKey,
+                               std::span<const QVariant> values);
     // 字符串赋值（目的变量是字符串变量时）：右侧按字符串求值后写入字符串容器
     bool handleStringAssignment(const execution::Expr* lhs, const QString& rhs,
                                 const QSharedPointer<execution::Expr>& ast = {},

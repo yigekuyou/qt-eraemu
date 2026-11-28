@@ -258,7 +258,7 @@ void Pipeline::runLoad(EraParseTable& table) const {
     // Publish executable instructions only after the final storage binding.
     for (auto& script : table.m_scripts) {
         script.ssaIr->lowerInstructions(script);
-        script.ssaIr->lowerExecutableValues();
+        script.ssaIr->lowerExecutableValues(script);
     }
     if (locals.isEmpty()) {
         analyzeProgram(input, candidates, results);

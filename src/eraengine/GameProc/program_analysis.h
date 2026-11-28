@@ -167,6 +167,15 @@ struct HtmlStringFact {
     bool hasDynamicMarkup = false; // runtime may preserve template interpolation boundaries
 };
 
+// Possible raw values at one syntactic string read. Published for bounded
+// non-singletons, including reads outside HTML instructions.
+struct FiniteStringReadFact {
+    LineId line;
+    QString variable;
+    SourceSpan span;
+    QStringList candidates;
+};
+
 struct ProgramFacts {
     QList<FunctionFacts> functions;
     QList<int> callableTargets; // shared domain for unknown label calls
@@ -177,6 +186,7 @@ struct ProgramFacts {
     QList<ValueFact> values;
     QList<StringVariableFact> stringVariables;
     QList<HtmlStringFact> htmlStrings;
+    QList<FiniteStringReadFact> finiteStringReads;
     QList<IndexFact> indices;
     QHash<QString, QHash<int, LoopFact>> loops; // script -> logical opener line
 };
@@ -194,6 +204,8 @@ QList<LoopCandidate> findLoopCandidates(const ScriptData&);
 using VisitSsa = std::function<void(const LineId&, const execution::SsaIr::Segment&)>;
 void analyzeProgram(const Input&, const LoopCandidates&, Results&, const VisitSsa& = {});
 void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
+void propagateFixedStrings(const VariableTable&, const QString& script, ScriptData&,
+                           QList<FiniteStringReadFact>&);
 
 namespace detail {
 

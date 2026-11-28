@@ -135,6 +135,8 @@ private slots:
     void parallelLoopDiscard_data();
     void parallelLoopDiscard();
     void stringVariableUses();
+    void fixedStringReads();
+    void stringWritesAndJoin();
     void htmlStringPaths();
     void htmlFiniteStringAsts();
     void htmlStringLoopsAndLimits();
@@ -1413,6 +1415,104 @@ void TestAstAnalysis::stringVariableUses() {
     QVERIFY(findLineFact(facts->stringVariables, form, u"MESSAGE_TEXT"));
     QVERIFY(findLineFact(facts->stringVariables, form, u"NAMED_LOCAL"));
     QVERIFY(findLineFact(facts->stringVariables, lookup, u"NAMED_LOCAL"));
+}
+
+void TestAstAnalysis::fixedStringReads() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("FIXED_STRINGS.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "#DIMS WORDS, 3", "#DIMS GRID_WORDS, 2, 3", "#DIMS CONST WORD = \"fixed\"",
+        "GRID_WORDS:1:(1 + 1) '= WORD", "PRINTSL GRID_WORDS:1:2",
+        "WORDS:(1 + 1) '= WORD", "PRINTSL WORDS:2",
+        "IF LOCAL:0", "WORDS:1 '= \"left\"", "ELSE", "WORDS:1 '= \"right\"", "ENDIF",
+        "PRINTSL WORDS:1", "CALL MUTATE", "PRINTS WORDS:2", "RETURN",
+        "@MUTATE", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto astAt = [&](QStringView source, int arg) {
+        const int pc = findLine(table, script, source).line;
+        return pc < 0 ? QSharedPointer<ExpressionNode>{} : table.script(script)->lines.at(pc).arguments.at(arg).ast;
+    };
+    const auto fixedGrid = astAt(u"PRINTSL GRID_WORDS:1:2", 0);
+    QVERIFY(fixedGrid);
+    QCOMPARE(fixedGrid->kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const LiteralNode&>(*fixedGrid).strValue(), QStringLiteral("fixed"));
+    const auto fixed = astAt(u"PRINTSL WORDS:2", 0);
+    const auto finite = astAt(u"PRINTSL WORDS:1", 0);
+    const auto afterCall = astAt(u"PRINTS WORDS:2", 0);
+    const auto lhs = astAt(u"WORDS:(1 + 1) '= WORD", 0);
+    QVERIFY(fixed && finite && afterCall && lhs);
+    QCOMPARE(fixed->kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const LiteralNode&>(*fixed).strValue(), QStringLiteral("fixed"));
+    QCOMPARE(finite->kind(), NodeKind::Variable);
+    QCOMPARE(afterCall->kind(), NodeKind::Variable);
+    QCOMPARE(lhs->kind(), NodeKind::Variable);
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto* fact = findLineFact(facts->finiteStringReads, findLine(table, script, u"PRINTSL WORDS:1"), u"WORDS");
+    QVERIFY(fact);
+    QCOMPARE(fact->candidates, (QStringList{QStringLiteral("left"), QStringLiteral("right")}));
+}
+
+void TestAstAnalysis::stringWritesAndJoin() {
+    ProcessState state;
+    VariableStorage storage;
+    ExecutionEngine engine(&storage, nullptr);
+    EraParseTable table(&state, &engine);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    const QString header = QStringLiteral("STRING_WRITES.ERH");
+    const QString script = QStringLiteral("STRING_WRITES.ERB");
+    QVERIFY(loadFixture(table, header, {"#DIMS WORDS, 2, 3", "#DIMS LINEAR_WORDS, 2"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "LOCAL:0 = 0", "WORDS:1:(LOCAL:0++) = raw", "WORDS:1:(LOCAL:0++) '= \"expr\"",
+        "WORDS:1:0 += CHANGE()", "WORDS:1:1 '= STRJOIN(WORDS:1:2, \"|\", 0, COUNT_CHANGE())",
+        "WORDS:1:2 '= STRJOIN(WORDS:1:2, \"|\", 3, 0)", "RETURN LOCAL:0",
+        "@CHANGE", "#FUNCTIONS", "WORDS:1:0 '= \"intermediate\"", "RETURNF \"+append\"",
+        "@COUNT_CHANGE", "#FUNCTION", "WORDS:1:0 '= WORDS:1:0 + \"+count\"", "RETURNF 2",
+        "@BAD_WRITE", "LOCAL:0 = 4294967296", "WORDS:1:0 '= \"guard\"",
+        "WORDS:1:(LOCAL:0) '= \"wrong\"", "RETURN",
+        "@BAD_LINEAR", "LOCAL:0 = 2", "LINEAR_WORDS:(LOCAL:0) '= \"wrong\"", "RETURN",
+        "@BAD_LIST", "LOCAL:0 = 2", "WORDS:1:2 '= \"end\"",
+        "WORDS:1:(LOCAL:0) '= \"wrong\", \"extra\"", "RETURN",
+        "@BAD_JOIN", "LOCAL:0 = 9223372036854775807", "WORDS:1:0 '= \"guard\"",
+        "WORDS:1:0 '= STRJOIN(WORDS:1:2, \"|\", 1, LOCAL:0)", "RETURN",
+        "@NEGATIVE_JOIN", "LOCAL:0 = -1", "WORDS:1:0 '= STRJOIN(WORDS:1:2, \"|\", 0, LOCAL:0)", "RETURN",
+    }));
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    table.markLoadComplete();
+    const auto pc = findLine(table, script, u"WORDS:1:0 += CHANGE()").line;
+    const auto* instruction = table.instructionAt(script, pc);
+    QVERIFY(instruction && instruction->arguments.first().value);
+    const auto& target = static_cast<const execution::Variable&>(*instruction->arguments.first().value);
+    QVERIFY(target.fixedOffset.has_value());
+    QCOMPARE(*target.fixedOffset, qint64(3));
+    const auto valueAt = [&](int index) { return storage.getStringSlot(QStringLiteral("WORDS"), {1, index}, 0).text; };
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(2));
+    QCOMPARE(valueAt(0), QStringLiteral("raw+append+count"));
+    QCOMPARE(valueAt(1), QStringLiteral("raw+append+count|expr"));
+    QVERIFY(valueAt(2).isEmpty());
+    table.setEntryPoint(QStringLiteral("BAD_WRITE"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QCOMPARE(valueAt(0), QStringLiteral("guard"));
+    table.setEntryPoint(QStringLiteral("BAD_LINEAR"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QVERIFY(storage.getStringSlot(QStringLiteral("LINEAR_WORDS"), {2}, 0).text.isEmpty());
+    table.setEntryPoint(QStringLiteral("BAD_LIST"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QCOMPARE(valueAt(2), QStringLiteral("end"));
+    table.setEntryPoint(QStringLiteral("BAD_JOIN"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QCOMPARE(valueAt(0), QStringLiteral("guard"));
+    table.setEntryPoint(QStringLiteral("NEGATIVE_JOIN"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Error);
+    QCOMPARE(valueAt(0), QStringLiteral("guard"));
 }
 
 void TestAstAnalysis::htmlStringPaths() {

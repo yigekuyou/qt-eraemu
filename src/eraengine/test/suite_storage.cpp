@@ -3321,12 +3321,11 @@ int run_string_locus(int argc, char* argv[]) {
         check(vs.getStringSlotInCurrentFrame(QStringLiteral("ZS3"), {1, 1, 1}).text == QStringLiteral("q111"),
               QStringLiteral("ZS3: 3D 往返命中同一格"));
 
-        // 权威几何越界：读空；写被忽略（qWarning 一条）但 setStringSlot 的返回值
-        // 仍是 true —— 今天 set 的 bool 只表示「下标非负」，钉住这个事实。
+        // 权威几何越界：读空，写失败，附近元素保持原值。
         check(vs.getStringSlotInCurrentFrame(QStringLiteral("ZS"), {5, 0}).text.isEmpty(),
               QStringLiteral("ZS: 越界读返回空串"));
-        check(vs.setStringSlotInCurrentFrame(QStringLiteral("ZS"), {5, 0}, sv(QStringLiteral("oob"))),
-              QStringLiteral("ZS: 越界写返回 true（bool 只表示下标非负）"));
+        check(!vs.setStringSlotInCurrentFrame(QStringLiteral("ZS"), {5, 0}, sv(QStringLiteral("oob"))),
+              QStringLiteral("ZS: 越界写返回 false"));
         check(vs.getStringSlotInCurrentFrame(QStringLiteral("ZS"), {5, 0}).text.isEmpty(),
               QStringLiteral("ZS: 越界写被忽略（读回仍是空串）"));
         check(vs.getStringSlotInCurrentFrame(QStringLiteral("ZS"), {0, 0}).text.isEmpty(),

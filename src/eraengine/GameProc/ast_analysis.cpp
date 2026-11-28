@@ -267,10 +267,16 @@ void Pipeline::runLoad(EraParseTable& table) const {
         analyzeProgram(optimized, candidates, results);
         table.m_variableStorage->installDynamicPrivateVars(optimizedVariables.declarationsRef());
     }
-    const auto& facts = *results.find<ProgramFacts>();
+    auto facts = *results.find<ProgramFacts>();
     ParseDiagnostics html;
     reportHtmlTraceProblems(input, facts, html);
     table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());
+    // Source-based facts and diagnostics are computed before substituting reads.
+    // The replacements are visible to final instruction/expression lowering.
+    auto scriptNames = table.m_scripts.keys();
+    std::sort(scriptNames.begin(), scriptNames.end());
+    for (const auto& name : scriptNames)
+        propagateFixedStrings(table.m_variables, name, table.m_scripts[name], facts.finiteStringReads);
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
     // Bind after localization and declared storage allocation. The bindings
@@ -288,6 +294,7 @@ void Pipeline::runLoad(EraParseTable& table) const {
                 script->ssaIr->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
         }
     }
+    results.set(std::move(facts));
 }
 
 }  // namespace astanalysis

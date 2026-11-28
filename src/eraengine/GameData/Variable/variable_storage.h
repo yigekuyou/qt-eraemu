@@ -1010,7 +1010,7 @@ private:
 		                                              const QList<int>& elements) const;
 		void writeCharaIntSlot(const QString& storageKey, int charaSlot,
 		                       const QList<int>& elements, qint64 value);
-		void writeCharaStrSlot(const QString& storageKey, int charaSlot,
+		bool writeCharaStrSlot(const QString& storageKey, int charaSlot,
 		                       const QList<int>& elements, const FlatStringValue& value);
 		template <typename Cell>
 		void seedCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, const QHash<QString, CharaArena<Cell>>& csv,

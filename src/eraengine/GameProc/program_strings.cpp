@@ -17,11 +17,16 @@
  */
 #include "program_analysis.h"
 
+#include "ast_optimizer.h"
+
 #include "ast/ast_builder.h"
 #include "ast/parse_diagnostic.h"
 #include "ast/print_template.h"
+#include "ast/variable_table.h"
+#include "save_variable_map.h"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <variant>
 
@@ -31,6 +36,7 @@ using Access = VariableNode::AccessKind;
 using Op = RunnerInstruction;
 using Mode = AstBuilder::HtmlPrintMode;
 constexpr int maxSteps = 4096;
+constexpr int maxSegmentSteps = 262144;
 constexpr int maxCandidates = 16;
 constexpr int maxPending = 64;
 constexpr int maxParts = 128;
@@ -46,7 +52,12 @@ struct Cell {
     int index;
     friend bool operator==(const Cell&, const Cell&) = default;
 };
-using Part = std::variant<QString, Cell>;
+struct PreparedText {
+    QString text;
+    QSharedPointer<CompiledPrintTemplate> markup;
+    friend bool operator==(const PreparedText&, const PreparedText&) = default;
+};
+using Part = std::variant<QString, Cell, PreparedText>;
 using Demand = QList<Part>;
 using Demands = QList<Demand>;
 
@@ -59,9 +70,11 @@ struct TraceState {
         for (const auto& part : state.demand) {
             if (const auto* text = std::get_if<QString>(&part)) {
                 seed = qHashMulti(seed, part.index(), *text);
+            } else if (const auto* cell = std::get_if<Cell>(&part)) {
+                seed = qHashMulti(seed, part.index(), int(cell->access), cell->key.packed(), cell->index);
             } else {
-                const auto& cell = std::get<Cell>(part);
-                seed = qHashMulti(seed, part.index(), int(cell.access), cell.key.packed(), cell.index);
+                const auto& prepared = std::get<PreparedText>(part);
+                seed = qHashMulti(seed, part.index(), prepared.text, prepared.markup.data());
             }
         }
         return seed;
@@ -73,20 +86,91 @@ const VariableNode* variable(const ExpressionNode* node) {
 }
 
 std::optional<qint64> integer(const ExpressionNode* node) {
-    if (!node || node->kind() != NodeKind::Literal || !node->isInteger()) return {};
+    if (!node || node->markupTemplate || node->constantIndex.isInvalid()
+        || node->kind() != NodeKind::Literal || !node->isInteger()) return {};
     return static_cast<const LiteralNode&>(*node).intValue();
 }
 
-std::optional<Cell> stringCell(const VariableNode* node) {
+std::optional<int> declaredStringOffset(const VariableNode& node, const VariableDecl& decl) {
+    if (decl.elementCount <= 0) return {};
+    const auto& indices = node.indices();
+    const auto indexAt = [&](qsizetype dimension) -> std::optional<qint64> {
+        const auto* subscript = indices.at(dimension).data();
+        if (subscript && subscript->isInteger() && !subscript->markupTemplate && subscript->constantIndex.isValid())
+            return subscript->constantIndex.value;
+        return integer(subscript);
+    };
+    if (indices.isEmpty()) return 0;
+    if (indices.size() == 1) {
+        const auto index = indexAt(0);
+        if (!index || *index < 0 || *index >= decl.elementCount) return {};
+        return int(*index);
+    }
+    if (indices.size() > decl.lengths.size() || decl.strides.size() != decl.lengths.size()) return {};
+    qint64 offset = 0;
+    for (qsizetype dimension = 0; dimension < indices.size(); ++dimension) {
+        const auto index = indexAt(dimension);
+        if (!index || *index < 0 || *index >= decl.lengths.at(dimension)) return {};
+        offset += *index * decl.strides.at(dimension);
+    }
+    if (offset >= decl.elementCount) return {};
+    return int(offset);
+}
+
+std::optional<Cell> stringCell(const VariableNode* node, const VariableTable* variables = nullptr,
+                               const QString& scope = {}) {
     if (!node || !node->isString() || node->characterData || node->readOnly
-        || (node->accessKind != Access::GlobalStr1 && node->accessKind != Access::LocalStr
-            && node->accessKind != Access::ArgStr) || node->indices().size() > 1) return {};
-    if (node->accessKind == Access::GlobalStr1 && node->accessKey.isNull()) return {};
+        || node->markupTemplate || node->constantIndex.isInvalid()) return {};
+    const auto access = node->accessKind;
+    const bool stored = access == Access::GlobalStr1 || access == Access::GlobalStr2 || access == Access::GlobalStr3;
+    if (stored && variables) {
+        if (node->accessKey.isNull()) return {};
+        const auto* decl = variables->find(node->name(), scope);
+        if (!decl || decl->isReference || decl->isReferenceByName || decl->isArg
+            || decl->isCharaData || decl->isConst || decl->type != OperandType::Str) return {};
+        const auto offset = declaredStringOffset(*node, *decl);
+        if (!offset) return {};
+        return Cell{access, node->accessKey, *offset};
+    }
+    if ((access != Access::GlobalStr1 && access != Access::LocalStr && access != Access::ArgStr)
+        || (access == Access::GlobalStr1 && node->accessKey.isNull()) || node->indices().size() > 1) return {};
     const auto index = node->indices().isEmpty() ? std::optional<qint64>{0}
         : integer(node->indices().first().data());
-    if (!index || *index < 0 || *index > std::numeric_limits<int>::max()) return {};
-    return Cell{node->accessKind, node->accessKey, int(*index)};
+    if (!index || *index < 0 || *index > std::numeric_limits<int>::max()
+        || (variables && *index >= erasave::kMaxVariableElements)) return {};
+    return Cell{access, node->accessKey, int(*index)};
 }
+
+std::optional<QString> constString(const VariableNode& node, const VariableTable& variables,
+                                   const QString& scope) {
+    if (node.accessKind != Access::Const || node.characterData || node.markupTemplate
+        || node.constantIndex.isInvalid()) return {};
+    const auto* decl = variables.find(node.name(), scope);
+    if (!decl || !decl->isConst || decl->isReference || decl->isReferenceByName
+        || decl->type != OperandType::Str) return {};
+    QVariant value;
+    if (node.indices().isEmpty()) {
+        value = variables.constantValue(node.name(), scope);
+    } else {
+        if (decl->dimension != 1 || node.indices().size() != 1) return {};
+        const auto index = integer(node.indices().first().data());
+        if (!index || *index < 0 || *index >= decl->lengths.value(0, 1)
+            || !variables.resolveNamedElement(node.name(), int(*index), OperandType::Str, value, scope)) return {};
+    }
+    if (value.typeId() == QMetaType::QString) return value.toString();
+    return {};
+}
+
+struct TraceOptions {
+    // The executable proof additionally checks actual declaration geometry and
+    // scope. The diagnostic trace also accepts its original symbolic cells.
+    const VariableTable* variables = nullptr;
+    bool hasDynamicMarkup = false;
+    bool hasPreparedMarkup = false;
+    bool composition = false; // Concatenation can change stored markup even when text stays the same.
+    bool rawResult = false;
+    QSharedPointer<CompiledPrintTemplate> literalMarkup;
+};
 
 bool appendPart(Demand& out, const Part& part) {
     if (const auto* text = std::get_if<QString>(&part)) {
@@ -119,14 +203,16 @@ bool sideEffectFree(const ExpressionNode& root) {
 
 // Append all possible values of the bound expression to the existing prefixes.
 // Cells stay symbolic until traced together along one predecessor path.
-bool readStrings(const ExpressionNode* node, Demands& out, bool& hasDynamicMarkup,
+bool readStrings(const ExpressionNode* node, Demands& out, TraceOptions& options, const QString& scope,
                  int& remaining, int depth = 0) {
     if (!node || depth == maxParts || remaining == 0) return false;
     --remaining;
-    if (node->markupTemplate && !PrintTemplateCompiler::isFullyLiteral(*node->markupTemplate))
-        hasDynamicMarkup = true;
+    if (node->markupTemplate) {
+        options.hasPreparedMarkup = true;
+        options.hasDynamicMarkup |= !PrintTemplateCompiler::isFullyLiteral(*node->markupTemplate);
+    }
     const auto append = [&](const ExpressionNode* child) {
-        return readStrings(child, out, hasDynamicMarkup, remaining, depth + 1);
+        return readStrings(child, out, options, scope, remaining, depth + 1);
     };
     const auto appendToAll = [&](const Part& part) {
         for (auto& demand : out)
@@ -140,13 +226,19 @@ bool readStrings(const ExpressionNode* node, Demands& out, bool& hasDynamicMarku
         if (literal.isInteger()) return appendToAll(QString::number(literal.intValue()));
         return false;
     }
-    case NodeKind::Variable:
-        if (const auto cell = stringCell(variable(node))) return appendToAll(*cell);
+    case NodeKind::Variable: {
+        const auto& read = static_cast<const VariableNode&>(*node);
+        if (options.variables && read.isString()) {
+            if (const auto value = constString(read, *options.variables, scope)) return appendToAll(*value);
+        }
+        if (const auto cell = stringCell(&read, options.variables, scope)) return appendToAll(*cell);
         return false;
+    }
     case NodeKind::BinaryOp: {
         const auto& sum = static_cast<const BinaryOpNode&>(*node);
         if (sum.op().type() != TokenType::PLUS || !sum.left() || !sum.left()->isString()
             || !sum.right() || !sum.right()->isString()) return false;
+        options.composition = true;
         return append(sum.left().data()) && append(sum.right().data());
     }
     case NodeKind::StrForm:
@@ -155,6 +247,7 @@ bool readStrings(const ExpressionNode* node, Demands& out, bool& hasDynamicMarku
                 if (!appendToAll(part.text)) return false;
                 continue;
             }
+            options.composition = true;
             if (!part.expression || part.width || (isKnown(part.expectedType)
                 && part.expectedType != part.expression->valueType())) return false;
             if (!append(part.expression.data())) return false;
@@ -170,7 +263,7 @@ bool readStrings(const ExpressionNode* node, Demands& out, bool& hasDynamicMarku
         if (const auto test = integer(condition.data())) return append(*test ? onTrue.data() : onFalse.data());
         if (!sideEffectFree(*condition)) return false;
         auto other = out;
-        if (!append(onTrue.data()) || !readStrings(onFalse.data(), other, hasDynamicMarkup, remaining, depth + 1))
+        if (!append(onTrue.data()) || !readStrings(onFalse.data(), other, options, scope, remaining, depth + 1))
             return false;
         for (auto& alternative : other) {
             if (out.contains(alternative)) continue;
@@ -203,9 +296,10 @@ bool safeControlOrPrint(const LogicalLine& line) {
 }
 
 bool stepBack(const LogicalLine& line, const Demand& demand, Demands& before,
-              bool& hasDynamicMarkup, int& remaining) {
+              TraceOptions& options, int& remaining) {
     const auto unchanged = [&] { before.append(demand); return true; };
     if (!line.isInstruction() || line.skipDebugExecution) return unchanged();
+    if (options.variables && (line.isError || !line.argument.typeOk)) return false;
     bool safe = true;
     detail::forEachExpression(line, [&](const ExpressionNode& root) { safe &= sideEffectFree(root); });
     if (!safe) return false;
@@ -218,7 +312,7 @@ bool stepBack(const LogicalLine& line, const Demand& demand, Demands& before,
     if (isNumeric(target->valueType())) {
         return (VariableNode::usesKey(target->accessKind) || target->accessKind == Access::System) && unchanged();
     }
-    const auto cell = stringCell(target);
+    const auto cell = stringCell(target, options.variables, line.scopeKey);
     if (!cell || line.arguments.size() != 2 || line.assignmentAsts.size() > 1) return false;
     const auto& op = line.assignOperator;
     if (op != u"=" && op != u"'=" && op != u"+=") return false;
@@ -226,9 +320,24 @@ bool stepBack(const LogicalLine& line, const Demand& demand, Demands& before,
     if (!demand.contains(targetPart)) return unchanged();
     const auto& rhs = op == u"'=" && !line.assignmentAsts.isEmpty()
         ? line.assignmentAsts.first() : line.arguments.at(1).ast;
+    if (options.variables && op != u"+=" && demand.size() == 1 && rhs && rhs->isString()
+        && rhs->markupTemplate && PrintTemplateCompiler::isFullyLiteral(*rhs->markupTemplate)) {
+        // A standalone prepared assignment can pass through its original
+        // literal template. Concatenation and interpolation require a separate
+        // representation proof, so the general case below only proves text.
+        Demand text;
+        for (const auto& part : rhs->markupTemplate->rawParts)
+            if (!appendPart(text, part.text)) return false;
+        before.append(Demand{PreparedText{text.isEmpty() ? QString() : std::get<QString>(text.first()),
+                                          rhs->markupTemplate}});
+        return true;
+    }
     Demands replacements{Demand{}};
-    if (op == u"+=") replacements.first().append(targetPart);
-    if (!rhs || !rhs->isString() || !readStrings(rhs.data(), replacements, hasDynamicMarkup, remaining)) return false;
+    if (op == u"+=") {
+        options.composition = true;
+        replacements.first().append(targetPart);
+    }
+    if (!rhs || !rhs->isString() || !readStrings(rhs.data(), replacements, options, line.scopeKey, remaining)) return false;
     for (const auto& replacement : std::as_const(replacements)) {
         Demand previous;
         for (const auto& part : demand) {
@@ -247,8 +356,16 @@ bool stepBack(const LogicalLine& line, const Demand& demand, Demands& before,
 
 using Predecessors = QList<QList<int>>;
 
+Predecessors predecessors(const execution::SsaIr::Segment& segment) {
+    Predecessors incoming(segment.lines.size());
+    for (int from = 0; from < segment.lines.size(); ++from)
+        if (segment.lines.at(from).reachable)
+            for (int to : segment.lines.at(from).next) incoming[to].append(from);
+    return incoming;
+}
+
 QStringList trace(const ScriptData& data, const execution::SsaIr::Segment& segment, const Predecessors& incoming,
-                  int print, Demands demands, bool& hasDynamicMarkup, int remaining) {
+                  int row, Demands demands, TraceOptions& options, int& remaining) {
     QList<TraceState> pending;
     QSet<TraceState> seen;
     const auto enqueue = [&](int line, Demand demand) {
@@ -262,13 +379,20 @@ QStringList trace(const ScriptData& data, const execution::SsaIr::Segment& segme
         return true;
     };
     for (auto& demand : demands)
-        if (!enqueue(print, std::move(demand))) return {};
+        if (!enqueue(row, std::move(demand))) return {};
     QSet<QString> candidates;
     while (!pending.isEmpty()) {
         auto state = pending.takeLast();
         if (state.demand.isEmpty() || (state.demand.size() == 1
-            && std::holds_alternative<QString>(state.demand.first()))) {
-            candidates.insert(state.demand.isEmpty() ? QString() : std::get<QString>(state.demand.first()));
+            && !std::holds_alternative<Cell>(state.demand.first()))) {
+            if (const auto* prepared = state.demand.isEmpty() ? nullptr : std::get_if<PreparedText>(&state.demand.first())) {
+                if (options.literalMarkup && options.literalMarkup != prepared->markup) options.hasPreparedMarkup = true;
+                options.literalMarkup = prepared->markup;
+                candidates.insert(prepared->text);
+            } else {
+                options.rawResult = true;
+                candidates.insert(state.demand.isEmpty() ? QString() : std::get<QString>(state.demand.first()));
+            }
             if (candidates.size() > maxCandidates) return {};
             continue;
         }
@@ -277,7 +401,7 @@ QStringList trace(const ScriptData& data, const execution::SsaIr::Segment& segme
             if (remaining == 0) return {};
             --remaining;
             Demands before;
-            if (!stepBack(data.lines.at(segment.begin + prev), state.demand, before, hasDynamicMarkup, remaining)) return {};
+            if (!stepBack(data.lines.at(segment.begin + prev), state.demand, before, options, remaining)) return {};
             for (auto& demand : before)
                 if (!enqueue(prev, std::move(demand))) return {};
         }
@@ -302,17 +426,13 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const execu
             || !sideEffectFree(*line.arguments.at(1).ast))) continue;
         const auto& source = line.arguments.first().ast;
         Demands demands{Demand{}};
-        bool hasDynamicMarkup = false;
+        TraceOptions options;
         int remaining = maxSteps;
-        if (!source || !source->isString() || !readStrings(source.data(), demands, hasDynamicMarkup, remaining)) continue;
-        if (incoming.isEmpty()) {
-            incoming.resize(segment.lines.size());
-            for (int from = 0; from < segment.lines.size(); ++from)
-                if (segment.lines.at(from).reachable)
-                    for (int to : segment.lines.at(from).next) incoming[to].append(from);
-        }
+        if (!source || !source->isString()
+            || !readStrings(source.data(), demands, options, line.scopeKey, remaining)) continue;
+        if (incoming.isEmpty()) incoming = predecessors(segment);
         HtmlStringFact fact{{script, segment.begin + i}, {}};
-        for (auto& text : trace(data, segment, incoming, i, std::move(demands), hasDynamicMarkup, remaining)) {
+        for (auto& text : trace(data, segment, incoming, i, std::move(demands), options, remaining)) {
             const auto markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
             QStringList sources;
             for (const auto& part : markup.parts) {
@@ -324,11 +444,85 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const execu
             ast->setSpan(source->span());
             fact.candidates.append({std::move(text), std::move(sources), markup.problems, std::move(ast)});
         }
-        fact.hasDynamicMarkup = hasDynamicMarkup;
+        fact.hasDynamicMarkup = options.hasDynamicMarkup;
         if (!fact.candidates.isEmpty()) output.append(std::move(fact));
     }
 }
 } // namespace detail
+
+void propagateFixedStrings(const VariableTable& variables, const QString& script, ScriptData& data,
+                           QList<FiniteStringReadFact>& finiteReads) {
+    const auto& ir = data.ir();
+    const int lines = int(data.lines.size());
+    for (int begin = 0, end; begin < lines; begin = end) {
+        for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
+        std::optional<execution::SsaIr::Segment> segment;
+        Predecessors incoming;
+        int segmentBudget = maxSegmentSteps;
+        for (int pc = begin; pc < end; ++pc) {
+            const auto& line = data.lines.at(pc);
+            if (!hasStringReadOperands(line)) continue;
+            struct Proof {
+                Cell cell;
+                QStringList values;
+                bool unknownMarkup;
+                QSharedPointer<CompiledPrintTemplate> literalMarkup;
+            };
+            QList<Proof> proofs;
+            QSet<const VariableNode*> reported;
+            std::optional<bool> safe;
+            const int rowBudget = std::min(maxSteps, segmentBudget);
+            int remaining = rowBudget;
+            const auto print = AstBuilder::printInfo(line);
+            const bool textOnly = AstBuilder::htmlPrintInfo(line.instructionToken).mode == Mode::NotHtml
+                && (line.runnerInstruction == Op::RETURNFORM || print.mode != AstBuilder::PrintArgMode::NotPrint);
+            rewriteStringReads(data, pc, [&](const VariableNode& node) -> QSharedPointer<LiteralNode> {
+                const auto constant = constString(node, variables, line.scopeKey);
+                const auto cell = constant ? std::nullopt : stringCell(&node, &variables, line.scopeKey);
+                if (!constant && !cell) return {};
+                if (!segment) segment = ir.buildSegment(data, begin, end);
+                const int row = pc - begin;
+                if (segment->uncertain || !segment->lines.at(row).reachable) return {};
+                if (constant) return QSharedPointer<LiteralNode>::create(*constant);
+                if (!safe) {
+                    safe = true;
+                    // Another operand, a width expression, a guard or an lvalue
+                    // index can run before this read and mutate its cell.
+                    detail::forEachExpression(line, [&](const ExpressionNode& expr) {
+                        *safe &= sideEffectFree(expr);
+                    });
+                }
+                if (!*safe) return {};
+                auto proof = std::find_if(proofs.cbegin(), proofs.cend(), [&](const auto& candidate) {
+                    return candidate.cell == *cell;
+                });
+                if (proof == proofs.cend()) {
+                    if (!remaining) return {};
+                    if (incoming.isEmpty()) incoming = predecessors(*segment);
+                    TraceOptions options;
+                    options.variables = &variables;
+                    auto values = trace(data, *segment, incoming, row, Demands{Demand{Part{*cell}}},
+                                        options, remaining);
+                    const bool unknownMarkup = options.hasPreparedMarkup || options.composition
+                        || (options.rawResult && options.literalMarkup);
+                    proofs.append(Proof{*cell, std::move(values), unknownMarkup, std::move(options.literalMarkup)});
+                    proof = std::prev(proofs.cend());
+                }
+                if (proof->values.size() > 1 && !reported.contains(&node)) {
+                    reported.insert(&node);
+                    finiteReads.append({{script, pc}, node.name(), node.span(), proof->values});
+                }
+                // A textual singleton only suffices when the consumer takes
+                // raw text, or the stored representation is also known.
+                if (proof->values.size() != 1 || (!textOnly && proof->unknownMarkup)) return {};
+                auto literal = QSharedPointer<LiteralNode>::create(proof->values.first());
+                if (!textOnly) literal->markupTemplate = proof->literalMarkup;
+                return literal;
+            });
+            segmentBudget -= rowBudget - remaining;
+        }
+    }
+}
 
 void reportHtmlTraceProblems(const Input& input, const ProgramFacts& facts, ParseDiagnostics& sink) {
     for (const auto& fact : facts.htmlStrings) {

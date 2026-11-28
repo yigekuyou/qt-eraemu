@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "expression_ir.h"
 #include "variable_storage.h"
-#include <limits>
+#include <utility>
 
 namespace execution {
 namespace {
@@ -148,26 +148,27 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
             if (it == m_bindings.cend()) it = m_bindings.insert(key, m_storage->bindCell(*variable));
             if (*it && (*it)->kind == source.accessKind && (*it)->identity == source.accessKey) {
                 variable->binding = *it;
-                QList<int> indices;
-                bool fixed = true;
-                for (const auto& index : variable->indices()) {
-                    if (!index || index->kind() != NodeKind::Literal || !index->isInteger()
-                        || index->markupTemplate || index->constantIndex.isInvalid()) {
-                        fixed = false;
-                        break;
-                    }
-                    const qint64 value = static_cast<const Literal&>(*index).intValue();
-                    if (source.valueType() == OperandType::Float
-                        && (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())) {
-                        fixed = false;
-                        break;
-                    }
-                    indices.append(static_cast<int>(value));
+            }
+        }
+        if (m_finalized && !source.markupTemplate) {
+            QList<int> indices;
+            bool fixed = true;
+            for (const auto& index : variable->indices()) {
+                if (!index || index->kind() != NodeKind::Literal || !index->isInteger()
+                    || index->markupTemplate || index->constantIndex.isInvalid()) {
+                    fixed = false;
+                    break;
                 }
-                if (fixed) {
-                    variable->fixedOffset = m_storage->bindOffset(**it, indices);
-                    variable->fixedIndices = std::move(indices);
+                const qint64 value = static_cast<const Literal&>(*index).intValue();
+                if ((source.isString() || source.valueType() == OperandType::Float) && !std::in_range<int>(value)) {
+                    fixed = false;
+                    break;
                 }
+                indices.append(static_cast<int>(value));
+            }
+            if (fixed) {
+                if (variable->binding) variable->fixedOffset = m_storage->bindOffset(*variable->binding, indices);
+                variable->fixedIndices = std::move(indices);
             }
         }
         result = std::move(variable);

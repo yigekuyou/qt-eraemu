@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
+#include <QCoreApplication>
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 namespace execution {
 TokenType compoundAssignmentToken(const QString& op) {
@@ -19,6 +21,32 @@ namespace {
 const Literal* integerLiteral(const ExprPtr& expr) {
     return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal && expr->isInteger()
         ? static_cast<const Literal*>(expr.data()) : nullptr;
+}
+
+QString validateLoweredStringAssignment(const Instruction& line) {
+    if (line.assignOperator.isEmpty() || line.arguments.isEmpty()) return {};
+    const auto& lhs = line.arguments.first().value;
+    if (!lhs || !lhs->isString() || lhs->kind() != NodeKind::Variable) return {};
+    const auto& variable = static_cast<const Variable&>(*lhs);
+    for (const auto& index : variable.indices()) {
+        if (const auto* literal = integerLiteral(index); literal && !std::in_range<int>(literal->intValue()))
+            return QStringLiteral("字符串变量下标超出范围");
+    }
+    // Bare '=' has its own FORM operand. Legacy REF lines can also carry a
+    // numeric assignment AST, which must not be validated as a string list.
+    if (line.assignOperator == QLatin1String("=")) return {};
+    const auto matches = [&](const ExprPtr& rhs) {
+        if (!rhs || !rhs->isStaticallyTyped()) return true;
+        return line.assignOperator == QLatin1String("*=") ? isNumeric(rhs->valueType()) : rhs->isString();
+    };
+    if (!line.assignmentValues.isEmpty()) {
+        if (std::all_of(line.assignmentValues.cbegin(), line.assignmentValues.cend(), matches)) return {};
+    } else if (line.arguments.size() < 2 || matches(line.arguments.at(1).value)) {
+        return {};
+    }
+    return line.assignOperator != QLatin1String("*=")
+        ? QCoreApplication::translate("ExecutionWarnings", "不能把数值赋给字符串变量")
+        : QCoreApplication::translate("ExecutionWarnings", "字符串重复的右值必须是数值");
 }
 
 std::optional<Instruction::IntegerCompound> lowerIntegerCompound(const Instruction& line) {
@@ -114,6 +142,13 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     for (const auto& clause : line.caseCache) {
         result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,
             expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
+    }
+    if (result.argument.typeOk) {
+        const QString error = validateLoweredStringAssignment(result);
+        if (!error.isEmpty()) {
+            result.argument.typeOk = false;
+            result.argument.typeError = error;
+        }
     }
     auto integerCompound = lowerIntegerCompound(result);
     if (integerCompound || !line.errMes().isEmpty() || !line.columnDefaults().isEmpty()

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ast_optimizer.h"
 
+#include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "script_data.h"
 
@@ -40,6 +41,7 @@ class Optimizer {
 public:
     explicit Optimizer(const QSet<quint32>* locals = nullptr, eravar::ScopeId scope = 0)
         : m_locals(locals), m_scope(scope) {}
+    explicit Optimizer(const ResolveStringRead& resolve) : m_stringRead(&resolve) {}
 
     void beginLine() { m_replacements.clear(); }
 
@@ -61,7 +63,7 @@ private:
         case NodeKind::BinaryOp: {
             const auto& node = static_cast<const BinaryOpNode&>(*expr);
             if (!node.left() || !node.right()) return expr;
-            if (m_locals) {
+            if (m_locals || m_stringRead) {
                 const auto left = rewrite(node.left()), right = rewrite(node.right());
                 if (left == node.left() && right == node.right()) return expr;
                 return atSource(QSharedPointer<BinaryOpNode>::create(left, node.op(), right), node);
@@ -101,16 +103,18 @@ private:
         }
         case NodeKind::UnaryOp: {
             const auto& node = static_cast<const UnaryOpNode&>(*expr);
+            if (m_stringRead && (node.op().type() == TokenType::INCREMENT
+                || node.op().type() == TokenType::DECREMENT)) return expr;
             const auto operand = rewrite(node.operand());
             const auto replacement = operand != node.operand()
                 ? atSource(QSharedPointer<UnaryOpNode>::create(node.op(), operand, node.isPostfix()), node) : expr;
-            return !m_locals && literal(operand) ? foldOperator(replacement) : replacement;
+            return !m_locals && !m_stringRead && literal(operand) ? foldOperator(replacement) : replacement;
         }
         case NodeKind::If: {
             const auto& node = static_cast<const IfNode&>(*expr);
             const auto condition = rewrite(node.condition());
             auto yes = node.thenExpr(), no = node.elseExpr();
-            const auto* test = m_locals ? nullptr : literal(condition);
+            const auto* test = m_locals || m_stringRead ? nullptr : literal(condition);
             if (test && test->isInteger() && yes && no && yes->valueType() == no->valueType()) {
                 auto& selected = test->intValue() != 0 ? yes : no;
                 selected = rewrite(selected);
@@ -127,6 +131,13 @@ private:
         }
         case NodeKind::Variable: {
             const auto& node = static_cast<const VariableNode&>(*expr);
+            if (m_stringRead) {
+                // An index can use name syntax. Leave its expression tree intact.
+                if (node.isString()) {
+                    if (auto value = (*m_stringRead)(node)) return atSource(value, node);
+                }
+                return expr;
+            }
             auto indices = rewriteList(node.indices(), [&](const Expr& index) { return changed(index); });
             const bool rebind = m_locals && node.accessKind == VariableNode::AccessKind::GlobalInt1
                 && !node.accessKey.isPrivate() && m_locals->contains(node.accessKey.name);
@@ -162,7 +173,8 @@ private:
             if (binary.op().type() == TokenType::PLUS && left && left->isString() && right && right->isString())
                 return atSource(QSharedPointer<LiteralNode>::create(left->strValue() + right->strValue()), *expr);
         }
-        const auto value = m_evaluator.tryFoldLiteralOperator(*expr);
+        if (!m_evaluator) m_evaluator.emplace();
+        const auto value = m_evaluator->tryFoldLiteralOperator(*expr);
         if (value.typeId() == QMetaType::LongLong)
             return atSource(QSharedPointer<LiteralNode>::create(value.toLongLong()), *expr);
         if (value.typeId() == QMetaType::Double)
@@ -170,9 +182,10 @@ private:
         return expr;
     }
 
-    const QSet<quint32>* m_locals;
-    eravar::ScopeId m_scope;
-    ExpressionEvaluator m_evaluator;
+    const QSet<quint32>* m_locals = nullptr;
+    eravar::ScopeId m_scope = 0;
+    const ResolveStringRead* m_stringRead = nullptr;
+    std::optional<ExpressionEvaluator> m_evaluator;
     QVarLengthArray<std::pair<const ExpressionNode*, Expr>, 8> m_replacements;
 };
 
@@ -228,6 +241,93 @@ void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) 
 void optimizeAst(ScriptData& script) {
     Optimizer optimizer;
     rewriteLines(script, optimizer, 0, int(script.lines.size()));
+}
+
+bool hasStringReadOperands(const LogicalLine& line) {
+    if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution
+        || line.isFunctionCall) return false;
+    if (!line.assignOperator.isEmpty() || line.condition) return true;
+    switch (line.runnerInstruction) {
+    case RunnerInstruction::RETURN: case RunnerInstruction::RETURNF: case RunnerInstruction::RETURNFORM:
+    case RunnerInstruction::SelectCase: case RunnerInstruction::Assert:
+        return true;
+    default:
+        break;
+    }
+    const auto print = AstBuilder::printInfo(line);
+    const auto html = AstBuilder::htmlPrintInfo(line.instructionToken).mode;
+    return (print.mode != AstBuilder::PrintArgMode::NotPrint && print.mode != AstBuilder::PrintArgMode::Literal)
+        || (html != AstBuilder::HtmlPrintMode::NotHtml && html != AstBuilder::HtmlPrintMode::IslandClear);
+}
+
+void rewriteStringReads(ScriptData& script, int pc, const ResolveStringRead& resolve) {
+    const auto& line = script.lines.at(pc);
+    Optimizer optimizer(resolve);
+    QHash<const ExpressionNode*, Expr> roots;
+    const auto rewrite = [&](const Expr& original) {
+        if (original && !roots.contains(original.data())) {
+            if (auto changed = optimizer.changed(original)) roots.insert(original.data(), std::move(*changed));
+        }
+    };
+    // Only rewrite roots with known value roles. Assignment destinations and
+    // call, reference and syntax operands keep their original node kinds.
+    if (!line.assignOperator.isEmpty()) {
+        if (line.arguments.size() < 2) return;
+        const auto* lhs = line.arguments.first().ast.data();
+        for (qsizetype i = 1; i < line.arguments.size(); ++i)
+            if (line.arguments.at(i).ast.data() != lhs) rewrite(line.arguments.at(i).ast);
+        for (const auto& rhs : line.assignmentAsts)
+            if (rhs.data() != lhs) rewrite(rhs);
+    } else if (line.condition) {
+        rewrite(line.condition);
+    } else {
+        for (const auto& argument : line.arguments)
+            if (!argument.isString && !argument.omitted) rewrite(argument.ast);
+    }
+    // Keep the original template structure and occurrence IDs. Recompilation
+    // would turn a substituted interpolation into markup syntax.
+    if (line.printTemplate) {
+        for (const auto& part : line.printTemplate->rawParts) {
+            rewrite(part.expression);
+            rewrite(part.width);
+        }
+        for (const auto& part : line.printTemplate->parts) {
+            rewrite(part.expression);
+            for (const auto& name : part.attributeOrder) rewrite(part.attributes.value(name));
+            for (const auto& hole : part.tagHoles) rewrite(hole);
+        }
+    }
+    if (roots.isEmpty()) return;
+
+    auto updated = line;
+    const auto replace = [&](Expr& expr) {
+        const auto it = roots.constFind(expr.data());
+        if (it != roots.cend()) expr = it.value();
+    };
+    const auto operands = [&](QList<Operand>& list) {
+        for (auto& operand : list) replace(operand.ast);
+    };
+    replace(updated.condition);
+    operands(updated.arguments);
+    operands(updated.argument.operands);
+    operands(updated.argument.params);
+    for (auto& expr : updated.argument.exprs) replace(expr);
+    for (auto& rhs : updated.assignmentAsts) replace(rhs);
+    if (line.printTemplate) {
+        auto copy = QSharedPointer<CompiledPrintTemplate>::create(*line.printTemplate);
+        for (auto& part : copy->rawParts) {
+            replace(part.expression);
+            replace(part.width);
+        }
+        for (auto& part : copy->parts) {
+            replace(part.expression);
+            for (auto& attribute : part.attributes) replace(attribute);
+            for (auto& hole : part.tagHoles) replace(hole);
+        }
+        updated.printTemplate = std::move(copy);
+    }
+    script.beforeOptimization.append(line);
+    script.lines[pc] = std::move(updated);
 }
 
 void rebindGlobalScalars(ScriptData& script, int begin, int end, eravar::ScopeId scope,

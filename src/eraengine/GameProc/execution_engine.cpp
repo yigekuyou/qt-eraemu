@@ -1761,55 +1761,53 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
                     throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不能把数值赋给字符串变量").toStdString());
                 values.append(value);
             }
-            const auto ref = resolveLhsRef(args[0].value.data());
-            if (!ref.valid) return false;
-            const auto* decl = m_parseTable ? m_parseTable->variableTable().find(ref.name, line.scopeKey) : nullptr;
-            const int start = ref.indices.isEmpty() ? 0 : ref.indices.last();
-            const int size = decl && !decl->lengths.isEmpty() ? decl->lengths.last()
-                : m_storage->arraySize(ref.name, eravar::internName(line.scopeKey));
-            if ((decl && decl->isConst) || (values.size() > 1 && size > 0
-                && (start < 0 || qint64(start)+values.size() > size))) {
-                reportError(QCoreApplication::translate("ExecutionWarnings", "字符串数组赋值越界或const左值")); return false;
-            }
             if (values.size() == 1) {
-                // 单元素形式保留带类型的左值，否则重建 LhsRef 会丢掉私有键与 REF 别名
-                return getEvaluator().assignNodeValue(*args[0].value, m_storage,
-                                                      m_gameBaseData, values.first(),
-                                                      eravar::internName(line.scopeKey));
+                if (!args[0].value || !getEvaluator().assignNodeValue(*args[0].value, m_storage,
+                        m_gameBaseData, values.first(), m_activeScope))
+                    throw std::runtime_error("Cannot write string variable");
+                return true;
             }
-            for (int i = 0; i < values.size(); ++i) {
-                QList<int> indices = ref.indices;
-                if (indices.isEmpty()) indices.append(0);
-                indices.last() += i;
-                LhsRef target = ref;
-                target.indices = indices;
-                if (!writeStructuredValue(target, values[i], line.scopeKey)) return false;
-            }
-            return true;
+            return writeAssignmentValues(args[0].value.data(), line.scopeKey,
+                                         {values.constData(), size_t(values.size())});
         }
         return true;
     }
     if ((name == "+=" || name == "*=") && args.size() >= 2
         && args[0].value && args[0].value->valueType() == OperandType::Str) {
-        if (!args[1].value) return false;
-        const auto ref = resolveLhsRef(args[0].value.data());
-        if (!ref.valid) return false;
-        const QVariant rhs = getEvaluator().evaluate(*args[1].value, m_storage, m_gameBaseData, m_activeScope);
-        if (!rhs.isValid()) return false;
-        // Read the resolved slot directly: a rebuilt VariableNode loses array dimensions.
-        const QVariant current = m_storage->hasParameter(ref.name)
-            ? m_storage->parameter(ref.name)
-            : QVariant::fromValue(m_storage->getStringSlot(ref.name, ref.indices, m_activeScope));
-        if (name == "+=")
-            return writeStructuredValue(ref, concatenateStrings(current, rhs), line.scopeKey);
+        if (!args[1].value || args[0].value->kind() != NodeKind::Variable || !m_storage) return false;
+        const auto& target = static_cast<const execution::Variable&>(*args[0].value);
+        if (target.readOnly) return false;
+        auto& evaluator = getEvaluator();
+        auto indices = evaluator.resolveIndices(target, m_storage, m_gameBaseData, m_activeScope);
+        if (target.characterData || m_storage->hasReference(target.name())) {
+            const QString key = m_storage->resolvedStorageName(target.name(), m_activeScope);
+            if (m_storage->isCharaDataString(key)) {
+                const int dimension = m_storage->charaDataDimension(key);
+                if (indices.size() <= dimension) {
+                    indices.resize(dimension);
+                    indices.prepend(qMax(0, int(m_storage->getSystemVariable(QStringLiteral("TARGET"), 0))));
+                }
+            }
+        }
+        const auto resolve = [&] { return m_storage->resolveCell(target, indices, m_activeScope, OperandType::Str); };
+        // Keep an owned value across the RHS. Nested calls may reallocate the slot buffer.
+        const QVariant current = m_storage->readValue(resolve());
+        const QVariant rhs = evaluator.evaluate(*args[1].value, m_storage, m_gameBaseData, m_activeScope);
+        if (!current.isValid() || !rhs.isValid()) return false;
+        if (name == "+=") {
+            if (!isStringValue(rhs)) return false;
+            const QVariant result = concatenateStrings(current, rhs);
+            if (!m_storage->writeValue(resolve(), result)) throw std::runtime_error("Cannot write string variable");
+            return true;
+        }
         if (isStringValue(rhs)) return false;
-        // Reuse the expression evaluator's qint64 repetition bounds and error contract.
         auto left = QSharedPointer<execution::Literal>::create(stringText(current));
         auto right = QSharedPointer<execution::Literal>::create(rhs.toLongLong());
         execution::Binary operation(left, ExpressionToken(TokenType::MULTIPLY, "*"), right);
-        const QVariant value = getEvaluator().evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
-        if (!value.isValid()) return false;
-        return writeStructuredValue(ref, value, line.scopeKey);
+        const QVariant result = evaluator.evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
+        if (!result.isValid()) return false;
+        if (!m_storage->writeValue(resolve(), result)) throw std::runtime_error("Cannot write string variable");
+        return true;
     }
     if (name == "+=" || name == "-=" || name == "*=" || name == "/=" || name == "%="
         || name == "&=" || name == "|=" || name == "^=" || name == "<<=" || name == ">>=") {
@@ -2233,19 +2231,22 @@ void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
 bool ExecutionEngine::handleStringAssignment(const execution::Expr* lhs, const QString& rhs,
                                              const QSharedPointer<execution::Expr>& ast,
                                              const QString& scopeKey) {
-    const LhsRef ref = resolveLhsRef(lhs);
-    if (ref.name.isEmpty()) {
+    if (!lhs || lhs->kind() != NodeKind::Variable) {
+        (void)resolveLhsRef(lhs);
         return false;
     }
     ExpressionEvaluator& evaluator = getEvaluator();
     Q_UNUSED(rhs);
     if (!ast) { reportError(QCoreApplication::translate("ExecutionWarnings", "字符串赋值缺少装载期 AST")); return false; }
-    const eravar::ScopeId scope = eravar::internName(scopeKey);
+    Q_UNUSED(scopeKey);
+    const eravar::ScopeId scope = m_activeScope;
     const QVariant result = evaluator.evaluate(*ast, m_storage, m_gameBaseData, scope);
     if (!result.isValid() || !isStringValue(result)) return false;
     // Keep the typed LHS intact: rebuilding a LhsRef loses the AST's private
     // storage key and REF alias.
-    return evaluator.assignNodeValue(*lhs, m_storage, m_gameBaseData, result, scope);
+    if (!evaluator.assignNodeValue(*lhs, m_storage, m_gameBaseData, result, scope))
+        throw std::runtime_error("Cannot write string variable");
+    return true;
 }
 
 // 把**已求值**的字符串写入左值（从 handleStringAssignment 抽出，供 SPLIT 等
@@ -2297,8 +2298,27 @@ void ExecutionEngine::executePredicatedAssignment(const execution::Instruction& 
 
 bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QString& scopeKey,
                                              std::span<const QVariant> values) {
+    if (!m_storage) return false;
+    if (lhs && lhs->kind() == NodeKind::Variable && lhs->isString()) {
+        const auto& target = static_cast<const execution::Variable&>(*lhs);
+        auto indices = getEvaluator().resolveIndices(target, m_storage, m_gameBaseData, m_activeScope);
+        if (indices.isEmpty()) indices.append(0);
+        const int start = indices.last();
+        const auto shape = m_storage->resolveSlot(target, indices, m_activeScope, OperandType::Str).shape;
+        const int length = shape.lengths.value(shape.lengths.size() - 1);
+        if (shape.isEmpty() || shape.elementCount <= 0 || start < 0 || start > length
+            || values.size() > size_t(length - start))
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界").toStdString());
+        if (target.readOnly) throw std::runtime_error("Cannot write const string variable");
+        for (const auto& value : values) {
+            const auto slot = m_storage->resolveCell(target, indices, m_activeScope, OperandType::Str);
+            if (!m_storage->writeValue(slot, value)) throw std::runtime_error("Cannot write string variable");
+            ++indices.last();
+        }
+        return true;
+    }
     LhsRef ref = resolveLhsRef(lhs);
-    if (!ref.valid || !m_storage) return false;
+    if (!ref.valid) return false;
     const auto& target = static_cast<const execution::Variable&>(*lhs);
     // 声明查询带作用域：函数内的同名私有变量优先于广域 CONST（否则 `#DIM SHADOW`
     // 会被广域的 `#DIM CONST SHADOW` 判成常量，赋值被丢弃且变量永远读不到写入）。

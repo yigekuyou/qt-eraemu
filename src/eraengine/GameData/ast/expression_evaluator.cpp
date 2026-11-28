@@ -684,9 +684,8 @@ QList<int> ExpressionEvaluator::resolveIndices(const execution::Variable& node, 
     out.reserve(indices.size());
     for (int i = 0; i < indices.size(); ++i) {
         const qint64 index = resolveIndex(node, i, storage, gameBaseData, scope);
-        if (node.valueType() == OperandType::Float &&
-            (index < std::numeric_limits<int>::min() || index > std::numeric_limits<int>::max()))
-            throw std::runtime_error("Floating-point array index out of range");
+        if ((node.isString() || node.valueType() == OperandType::Float) && !std::in_range<int>(index))
+            throw std::runtime_error("Array index out of range");
         out.append(static_cast<int>(index));
     }
     return out;
@@ -773,8 +772,9 @@ bool ExpressionEvaluator::readStorageVariable(DynamicContext& ctx, QVariant& out
 bool ExpressionEvaluator::readKeyedLocalArgStr(DynamicContext& ctx, QVariant& out)
 {
     if (ctx.count > 1) return readStorageVariable(ctx, out);
-    const int index = ctx.count == 0 ? 0
-        : static_cast<int>(resolveIndex(*ctx.node, 0, ctx.storage, ctx.gameBaseData, ctx.scope));
+    const qint64 coordinate = resolveIndex(*ctx.node, 0, ctx.storage, ctx.gameBaseData, ctx.scope);
+    if (!std::in_range<int>(coordinate)) throw std::runtime_error("String array index out of range");
+    const int index = static_cast<int>(coordinate);
     // The index can call a script, so inspect the frame only after evaluating it.
     FlatStringValue value;
     if (ctx.storage->tryReadFrameString(ctx.kind, index, ctx.scope, value)) {
@@ -993,9 +993,11 @@ bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
         && (!m_constArrayChecker || m_constArrayChecker(ctx.varName, constScope))) {
         // 注意：只有确认是常数数组才求值下标 —— 否则下标表达式里的
         // 副作用（如 `BAG:(I++)`）会被算两遍
-        const int idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
+        const qint64 index = resolveIndex(node, 0, storage, gameBaseData, ctx.scope);
+        if (node.isString() && !std::in_range<int>(index))
+            throw std::runtime_error("String array index out of range");
         QVariant cv;
-        if (m_constArrayProvider(ctx.varName, idx, constScope, cv) && cv.isValid()) {
+        if (m_constArrayProvider(ctx.varName, static_cast<int>(index), constScope, cv) && cv.isValid()) {
             out = cv;
             return true;
         }
@@ -2030,33 +2032,83 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
         out = QVariant::fromValue<qint64>(m_lineEmptyProvider ? m_lineEmptyProvider() : 0);
         return true;
     case BuiltinOp::StrJoin: {
-        // STRJOIN <一元数组>{, <连接符>{, <開始>{, <个数>}}}（对齐 C# JoinMethod：
-        // 连接符缺省 ","；第 3/4 参为 [開始, 開始+个数) 区间（EmueraEE/eraTW v7.2）
+        // The delimiter and range expressions can mutate the array or rebind a REF.
+        const QString delim = hasArg(node, 1) && !node.isArgOmitted(1) ? S(1) : QStringLiteral(",");
+        const qint64 start = hasArg(node, 2) && !node.isArgOmitted(2) ? I(2) : 0;
+        const bool hasCount = hasArg(node, 3) && !node.isArgOmitted(3);
+        const qint64 count = hasCount ? I(3) : 0;
+
         const execution::Variable* var = argVar(node, 0);
-        if (!var) { out = QVariant(QString()); return true; }
-        const QString delim = (node.arguments().size() >= 2 && !node.isArgOmitted(1))
-                                  ? S(1) : QStringLiteral(",");
-        const bool strArray = (var->valueType() == OperandType::Str)
-                              || (storage && storage->isCharaDataString(var->name()));
-        const int start = (node.arguments().size() >= 3 && !node.isArgOmitted(2))
-                              ? static_cast<int>(I(2)) : 0;
-        QStringList parts;
-        if (strArray) {
-            const QList<QString> values = readStrArray(*var, storage, scope);
-            const int count = (node.arguments().size() >= 4 && !node.isArgOmitted(3))
-                                  ? static_cast<int>(I(3)) : values.size() - start;
-            const int end = start + count;
-            for (int i = qMax(0, start); i < qMin(end, values.size()); ++i)
-                parts << values.at(i);
-        } else {
-            const QList<qint64> values = readIntArray(*var, storage, gameBaseData, false, scope);
-            const int count = (node.arguments().size() >= 4 && !node.isArgOmitted(3))
-                                  ? static_cast<int>(I(3)) : values.size() - start;
-            const int end = start + count;
-            for (int i = qMax(0, start); i < qMin(end, values.size()); ++i)
-                parts << QString::number(values.at(i));
+        if (!var || !storage)
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "STRJOIN 的第 1 个参数需要数组变量").toStdString());
+        const QString& name = var->name();
+        QList<qint64> coordinates;
+        for (int i = 0; i < var->indices().size(); ++i)
+            coordinates.append(resolveIndex(*var, i, storage, gameBaseData, scope));
+
+        // Query the live slot with a placeholder index so frame arrays expose their
+        // current lengths and the storage layer selects the actual element type.
+        const auto slot = storage->resolveSlot(*var, {0}, scope, OperandType::Unknown);
+        const OperandType type = isKnown(slot.elementType) ? slot.elementType : asNumeric(var->valueType());
+        const int constSize = m_constArrayChecker && m_constArraySizeProvider && m_constArrayProvider
+                && m_constArrayChecker(name, scope) ? m_constArraySizeProvider(name, scope) : 0;
+        const auto lengths = slot.shape.isEmpty() && constSize > 0 ? QList<int>{constSize} : slot.shape.lengths;
+        if (lengths.isEmpty())
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "STRJOIN 无法确定数组 %1 的长度").arg(name).toStdString());
+        const qint64 size = lengths.last();
+        if (start < 0 || start > size || (hasCount && (count < 0 || count > size - start)))
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "STRJOIN 的起始下标或元素个数超出数组 %1 的范围").arg(name).toStdString());
+        // The subtraction above bounds the count before adding, including qint64 overflow.
+        const qint64 end = hasCount ? start + count : size;
+
+        const bool characterData = slot.access.kind == execution::Variable::AccessKind::Chara;
+        const bool explicitChara = characterData && coordinates.size() > lengths.size();
+        const auto invalidIndex = [&]() {
+            return std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "STRJOIN 的变量 %1 下标超出范围").arg(name).toStdString());
+        };
+        if (coordinates.size() > lengths.size() + (explicitChara ? 1 : 0)) throw invalidIndex();
+        QList<int> indices;
+        if (characterData) {
+            const qint64 id = explicitChara ? coordinates.takeFirst()
+                : storage->getSystemVariable(QStringLiteral("TARGET"), 0);
+            if (id < 0 || id >= charaCount(storage)) throw invalidIndex();
+            indices.append(static_cast<int>(id));
         }
-        out = QVariant(parts.join(delim));
+        // Validate the fixed variable coordinates and keep the leading dimensions.
+        // The join range replaces the last coordinate.
+        for (qsizetype d = 0; d < lengths.size(); ++d) {
+            const qint64 index = coordinates.value(d);
+            if ((d < lengths.size() - 1 || d < coordinates.size()) && (index < 0 || index >= lengths.at(d)))
+                throw invalidIndex();
+            indices.append(static_cast<int>(index));
+        }
+
+        // User constants store their initializers in a flat table. Declared cells
+        // after the last initializer have the default value of the element type.
+        qint64 constOffset = 0;
+        if (constSize > 0 && end > start) {
+            if (lengths.size() > 1 && slot.shape.elementCount <= 0) throw invalidIndex();
+            for (qsizetype d = 0; d < lengths.size() - 1; ++d)
+                constOffset = constOffset * lengths.at(d) + indices.at(d);
+            constOffset *= size;
+        }
+        QString joined;
+        for (qint64 i = start; i < end; ++i) {
+            if (i != start) joined += delim;
+            if (constSize > 0) {
+                QVariant value;
+                const qint64 offset = constOffset + i;
+                if (offset < constSize && m_constArrayProvider(name, static_cast<int>(offset), scope, value))
+                    joined += stringText(value);
+                else if (type != OperandType::Str)
+                    joined += QLatin1Char('0');
+            } else {
+                indices.last() = static_cast<int>(i);
+                const auto cell = storage->resolveCell(*var, indices, scope, type);
+                joined += stringText(storage->readValue(cell));
+            }
+        }
+        out = QVariant(std::move(joined));
         return true;
     }
 

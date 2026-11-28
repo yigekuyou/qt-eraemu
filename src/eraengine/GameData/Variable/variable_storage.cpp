@@ -528,7 +528,7 @@ void VariableStorage::writeCharaIntSlot(const QString& storageKey, int charaSlot
         m_csvRelationIndices[charaSlot].insert(int(offset));
 }
 
-void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot,
+bool VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot,
                                         const QList<int>& elements, const FlatStringValue& value)
 {
     ensureCharaGeometry(storageKey);
@@ -540,7 +540,7 @@ void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot
             qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数")
                                  << invalid.value().elementCount << QCoreApplication::translate("LoadWarnings", "超过上限")
                                  << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
-            return;
+            return false;
         }
         // 无几何/运行期外接几何才扩边界（每角色 stride 随 elementCount 一起变）。
         const auto it = m_charaGeometries.constFind(storageKey);
@@ -549,13 +549,14 @@ void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot
         if (offset < 0) {
             qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey
                                  << QCoreApplication::translate("LoadWarnings", "越界（忽略）: chara=") << charaSlot << QCoreApplication::translate("LoadWarnings", "元素=") << elements;
-            return;
+            return false;
         }
     }
     // 扩边界会重装几何（map.insert 可能使引用失效）：几何取扩后的事实。
     const qint64 slot = charaWriteSlot(m_charaStrSlots, storageKey, charaSlot, offset, elements);
-    if (slot < 0) return;
+    if (slot < 0) return false;
     m_charaStrSlots[storageKey].cells[qsizetype(slot)] = value;
+    return true;
 }
 
 // 几何缺失时从形状的唯一入口登记（声明 -> VariableSize.csv）。维数 1 不登记：
@@ -1853,10 +1854,12 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
     switch (locus.kind) {
     case StrLocusKind::NegativeIndex: return false;
     case StrLocusKind::LocalStr:
+        if (locus.x >= kMaxMultiDimElements || slot.indices.size() > 1) return false;
         if (m_localStrVars.size() <= locus.x) m_localStrVars.resize(locus.x + 1);
         m_localStrVars[locus.x] = value;
         return true;
     case StrLocusKind::ArgStr:
+        if (locus.x >= kMaxMultiDimElements || slot.indices.size() > 1) return false;
         if (m_argStrVars.size() <= locus.x) m_argStrVars.resize(locus.x + 1);
         m_argStrVars[locus.x] = value;
         return true;
@@ -1865,16 +1868,20 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
         return true;
     case StrLocusKind::CharaStr:
         if (locus.charaSlot < 0) return false;
-        writeCharaStrSlot(locus.key, locus.charaSlot, locus.elements, value);
-        return true;
+        return writeCharaStrSlot(locus.key, locus.charaSlot, locus.elements, value);
     case StrLocusKind::GlobalStr:
         if (slot.offset >= 0 && slot.offset < qint64(slot.strings.size())
             && slot.offset < kMaxMultiDimElements) {
             m_strSlots[locus.key][qsizetype(slot.offset)] = value;
-        } else {
-            writeStrSlot(locus.key, slot.indices, value, "写");
+            return true;
         }
-        return true;
+        // One-dimensional cells have no geometry entry. Respect the live
+        // declaration/configuration before falling back to lazy allocation.
+        if (slot.indices.size() <= 1 && slot.offset >= 0) {
+            const auto shape = shapeOfKey(locus.key);
+            if (!shape.isEmpty() && slot.offset >= shape.elementCount) return false;
+        }
+        return writeStrSlot(locus.key, slot.indices, value, "写");
     }
     return false;   // 编译器兜底：switch 已穷尽所有枚举值
 }

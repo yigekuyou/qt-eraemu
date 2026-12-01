@@ -1115,22 +1115,10 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         };
         const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
             if (!ast || (rawTextArgs && !isStrForm(ast))) return;
-            // 只跳过变量的下标项：C# ExpressionParser.reduceIdentifier 在
-            // ConstantData.isDefined(varCode, idStr) 成立时按字符串名归约
-            //（ITEM:避孕套 / TALENT:NAME 之类），名字是否合法取决于 CSV/常量
-            // 表在装载完成后的内容，静态诊断没有这张表。
-            QSet<const ExpressionNode*> exemptNodes;
-            walkExpression(*ast, [&](ExpressionNode& node) {
+            // ExpressionParser 已将命中的 CSV/ERD 裸关键词改写为字符串字面量。
+            // 下标中剩余的 VariableNode 与普通表达式中的变量使用同一套名字检查。
+            walkExpression(std::as_const(*ast), [&](const ExpressionNode& node) {
                 if (node.kind() != NodeKind::Variable) return;
-                for (const auto& index : static_cast<const VariableNode&>(node).indices()) {
-                    if (!index) continue;
-                    walkExpression(*index, [&](ExpressionNode& indexNode) {
-                        exemptNodes.insert(&indexNode);
-                    });
-                }
-            });
-            walkExpression(*ast, [&](ExpressionNode& node) {
-                if (exemptNodes.contains(&node) || node.kind() != NodeKind::Variable) return;
                 const auto& var = static_cast<const VariableNode&>(node);
                 if (var.accessKind == VariableNode::AccessKind::Dynamic) return;
                 reportUnknownName(var.name());

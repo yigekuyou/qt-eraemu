@@ -17,7 +17,7 @@ package "GameProc / engine" {
     resume(value)
     resumeString(value)
     deliverInputValues(values)
-    onFramePresented()
+    startPresentedTimedWait(waitGeneration)
   }
   class EraEngine {
     provideInput(value)
@@ -58,7 +58,7 @@ EraEngine --> ConsoleBackend : print / notifyInputRequested
 ConsoleBackend ..> EraEngine : inputSubmitted / inputSubmittedString\nmouseKeySubmitted
 EraEngine --> SystemStateMachine : resume / resumeString / deliverInputValues
 EraEngine --> SystemStatusManager : execution / state signals
-ConsoleBackend ..> SystemStateMachine : framePresented -> onFramePresented\n(wired by EraEngine)
+ConsoleBackend ..> SystemStateMachine : timedInputPresented(waitGeneration)\n(queued from threaded GUI)
 Main *-- Stage
 Stage *-- EraRender : logical stage + contain scale
 EraRender *-- Console : engine.console binding

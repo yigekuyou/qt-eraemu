@@ -160,6 +160,10 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
                 if (!hasHoles) return;
                 for (const auto& hole : fragments(args.mid(consumed, end - consumed), expressions)) {
                     if (!hole.expression) continue;
+                    if (part.tagHoles.isEmpty()) {
+                        for (const auto& key : tagAttributes(openingTag))
+                            part.tagAllowed.insert(key, 0);
+                    }
                     part.tagHoles.append(hole.expression);
                     part.tagHoleIds.append(hole.occurrenceId);
                 }
@@ -171,6 +175,8 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
                 appendHoles(match.capturedStart());
                 consumed = match.capturedEnd();
                 const QString key = match.captured(1).toLower();
+                if (auto allowed = part.tagAllowed.find(key); allowed != part.tagAllowed.end())
+                    allowed.value() = part.tagHoles.size();
                 const QString rawValue = match.captured(attributeValueGroup(match));
                 const auto value = hasHoles ? fragments(rawValue, expressions) : QList<FormPart<Expression>>{};
                 QString literal;
@@ -192,7 +198,6 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
                 }
             }
             appendHoles(args.size());
-            if (!part.tagHoles.isEmpty()) part.tagAllowed = tagAttributes(openingTag);
             if (part.attributes.isEmpty() && part.tagHoles.isEmpty())
                 bindAttributes(part, literals, part.attributeProblems);
             else
@@ -495,14 +500,15 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
             attrs[key] = value;
         }
         // 语法位置的洞：只贡献**属性键值对**，名字必须在装载期锁定的名单里
-        //（`nonsense = 'x'` 直接忽略）；标签本身（div/img/…）早已确定。
-        for (int i = 0; i < compiled.tagHoles.size(); ++i) {
+        //（`nonsense = 'x'` 直接忽略）；同名的后续显式属性也会盖过这个洞。
+        for (qsizetype i = 0; i < compiled.tagHoles.size(); ++i) {
             const QString text = stringText(eval(*compiled.tagHoles.at(i), compiled.tagHoleIds.value(i)));
             auto matches = attributePattern().globalMatch(text);
             while (matches.hasNext()) {
                 const auto match = matches.next();
                 const QString key = match.captured(1).toLower();
-                if (compiled.tagAllowed.contains(key))
+                const auto allowed = compiled.tagAllowed.constFind(key);
+                if (allowed != compiled.tagAllowed.cend() && i >= allowed.value())
                     attrs[key] = match.captured(attributeValueGroup(match));
             }
         }

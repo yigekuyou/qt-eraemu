@@ -1,7 +1,9 @@
 #include <QSet>
 #include "era_binary_data.h"
 #include "era_save_1808.h"
+#include <QScopeGuard>
 #include <QtEndian>
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <zlib.h>
@@ -124,7 +126,7 @@ struct Reader {
         fail("Invalid integer tag");
     }
     qint64 integer() { return integer(byte()); }
-    QString string() {
+    quint32 stringLength() {
         quint32 n = 0;
         for (int shift = 0; ; shift += 7) {
             quint8 b = byte();
@@ -133,7 +135,12 @@ struct Reader {
             if (!(b & 128)) break;
             if (shift == 28) fail("Invalid string length");
         }
-        if ((n & 1) || n > quint32(data.size() - pos)) fail("Invalid UTF-16 length");
+        if (n & 1) fail("Invalid UTF-16 length");
+        return n;
+    }
+    QString string() {
+        const quint32 n = stringLength();
+        if (n > data.size() - pos) fail("Invalid UTF-16 length");
         QString s; s.reserve(n / 2);
         for (quint32 i = 0; i < n / 2; ++i) s.append(QChar(fixed<quint16>()));
         return s;
@@ -188,6 +195,43 @@ struct Reader {
         return v;
     }
 };
+
+QByteArray gzipMetadata(const QByteArray& bytes, qsizetype bodyOffset) {
+    z_stream stream{};
+    const qsizetype compressedSize = bytes.size() - bodyOffset;
+    if (compressedSize > std::numeric_limits<uInt>::max()) fail("Oversized gzip input");
+    if (inflateInit2(&stream, 15 + 16) != Z_OK) fail("Cannot initialize gzip");
+    const auto end = qScopeGuard([&] { inflateEnd(&stream); });
+    stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(bytes.constData() + bodyOffset));
+    stream.avail_in = uInt(compressedSize);
+
+    // Probe only the metadata prefix. Z_BLOCK stops at the final deflate block
+    // before the footer; full decode is responsible for checksum and size checks.
+    QByteArray prefix = bytes.left(bodyOffset);
+    const auto append = [&](qsizetype remaining) {
+        if (remaining > MaxPayload - (prefix.size() - bodyOffset)) fail("Oversized gzip metadata");
+        while (remaining > 0) {
+            char chunk[32768];
+            const uInt size = uInt(qMin(remaining, qsizetype(sizeof(chunk))));
+            stream.next_out = reinterpret_cast<Bytef*>(chunk);
+            stream.avail_out = size;
+            const int status = inflate(&stream, Z_BLOCK);
+            const qsizetype produced = size - stream.avail_out;
+            if (status != Z_OK && produced != remaining) fail("Invalid or truncated gzip metadata");
+            prefix.append(chunk, produced);
+            remaining -= produced;
+        }
+    };
+    // FileType, game code and script version precede the length-prefixed description.
+    append(sizeof(quint8) + 2 * sizeof(qint64));
+    const qsizetype lengthOffset = prefix.size();
+    for (int i = 0; i < 5; ++i) {
+        append(1);
+        if (!(quint8(prefix.back()) & 128)) break;
+    }
+    append(Reader{prefix, lengthOffset}.stringLength());
+    return prefix;
+}
 }
 bool encode(const Document& d, QByteArray& bytes, QString* error, bool gzip) {
     try {
@@ -258,7 +302,10 @@ static bool decodeBinary(const QByteArray& bytes, Document& document, QString* e
         if (header.extensionCount != 0) fail("Unsupported save format");
         Reader r{decodedBytes};
         r.pos = pos;
-        if (header.gzipped()) decodedBytes = decodedBytes.left(r.pos) + gzipPayload(decodedBytes.mid(r.pos), false);
+        if (header.gzipped()) {
+            if (headerOnly) decodedBytes = gzipMetadata(bytes, pos);
+            else decodedBytes = bytes.left(pos) + gzipPayload(bytes.mid(pos), false);
+        }
         Document d; quint8 type = r.byte();
         if (!EraSave1808::isKnownFileType(type)) fail("Invalid file type");
         d.containerVersion = version;
@@ -356,10 +403,14 @@ void arrayLines(QStringList& lines,const Variable& v) {
     if(v.string && v.dimensions.size()>1) fail("C# text does not support multidimensional strings");
     int last=int(count(v))-1;
     while(last>=0 && (v.string ? v.strings.value(last).isEmpty() : v.integers.value(last)==0)) --last;
+    if (last < 0) {
+        lines.append(Fin);
+        return;
+    }
     if(v.dimensions.size()==1) for(int i=0;i<=last;++i) line(lines,cell(v,i));
     else {
         const int width=v.dimensions.last(), height=v.dimensions.size()==3 ? v.dimensions[1] : 1;
-        const int planes=v.dimensions.size()==3 && width && height ? last/(width*height)+1 : (last>=0 ? 1:0);
+        const int planes=v.dimensions.size()==3 ? last/(width*height)+1 : 1;
         for(int p=0;p<planes;++p) {
             if(v.dimensions.size()==3) lines.append(QString::number(p)+"{");
             const int rows=v.dimensions.size()==3 ? height : v.dimensions[0];
@@ -396,9 +447,15 @@ void sectionsWrite(QStringList& lines,const QList<Variable>& vars,bool chara,boo
             if(!user && (base.contains(v.name) || v.name=="SAVESTR" || (chara && names("NAME CALLNAME ISASSI NO").contains(v.name)))) continue;
             if(rank==0) { if(str ? !v.strings.value(0).isEmpty() : v.integers.value(0)!=0) line(lines,v.name+":"+cell(v,0)); }
             else {
-                bool any=false; if(str) { for(const auto& value:v.strings) any|=!value.isEmpty(); }
-                else { for(auto value:v.integers) any|=value!=0; }
-                if(!any)continue;
+                // A named, empty array body clears all mapped cells on load.
+                // A C# text reader requires the multidimensional string sections
+                // to be empty. Keep omitting empty arrays of that unsupported type.
+                if (!user || (str && rank > 1)) {
+                    const bool hasValue = str
+                        ? std::ranges::any_of(v.strings, [](const QString& value) { return !value.isEmpty(); })
+                        : std::ranges::any_of(v.integers, [](qint64 value) { return value != 0; });
+                    if (!hasValue) continue;
+                }
                 line(lines,v.name); arrayLines(lines,v);
             }
         }

@@ -174,7 +174,7 @@ int run_audio_pipeline(int argc, char* argv[]) {
         int plays = 0, stops = 0;
         quint32 lastChannel = 99; int lastLoops = 0;
         QObject::connect(&pool, &AudioPipelinePool::channelPlay,
-                         [&](quint32 ch, const QString&, int, int loops) {
+                         [&](quint32 ch, const QString&, const QString&, qreal, int loops) {
                              ++plays; lastChannel = ch; lastLoops = loops;
                          });
         QObject::connect(&pool, &AudioPipelinePool::channelStop, [&](quint32) { ++stops; });
@@ -198,8 +198,13 @@ int run_audio_pipeline(int argc, char* argv[]) {
         pool.setSoundDirectory(tmp.path());
         QHash<quint32, int> plays;
         QHash<quint32, int> loops;
+        QHash<quint32, QString> tokens;
         QObject::connect(&pool, &AudioPipelinePool::channelPlay,
-                         [&](quint32 ch, const QString&, int, int l) { plays[ch] += 1; loops[ch] = l; });
+                         [&](quint32 ch, const QString& token, const QString&, qreal, int l) {
+                             ++plays[ch];
+                             loops[ch] = l;
+                             tokens[ch] = token;
+                         });
         pool.playSound(QStringLiteral("se1"));
         pool.playSound(QStringLiteral("se2"));
         check(plays.value(1) == 1 && plays.value(2) == 1, "两条 SE 各占 1、2 号管线");
@@ -208,7 +213,7 @@ int run_audio_pipeline(int argc, char* argv[]) {
         pool.playSound(QStringLiteral("se1"), 3);   // 全忙 -> EE 用 0 号（1 号管线）
         check(plays.value(1) == 2 && loops.value(1) == 3,
               "全忙 -> 用 0 号 SE（管线 1）且 repeat=3");
-        pool.reportFinished(2u);
+        pool.reportFinished(2u, tokens.value(2), false);
         check(pool.activeChannels() == 1, "reportFinished(2) 归还一条");
         pool.playSound(QStringLiteral("se2"));       // 有空闲（2）-> 复用
         check(plays.value(2) == 2 && pool.activeChannels() == 2, "空闲管线被复用");
@@ -447,14 +452,14 @@ QByteArray tinyWav() {
 }
 
 struct Recorder {
-    struct Play { quint32 channel; QString source; int volume; int loops; };
+    struct Play { quint32 channel; QString token; QString source; qreal gain; int loops; };
     QList<Play> plays;
     QList<quint32> stops;
     QList<QPair<quint32, int>> volumes;
     void attach(AudioPipelinePool& pool) {
         QObject::connect(&pool, &AudioPipelinePool::channelPlay,
-                         [this](quint32 c, const QString& s, int v, int l) {
-                             plays.append({c, s, v, l});
+                         [this](quint32 c, const QString& token, const QString& s, qreal gain, int l) {
+                             plays.append({c, token, s, gain, l});
                          });
         QObject::connect(&pool, &AudioPipelinePool::channelStop,
                          [this](quint32 c) { stops.append(c); });
@@ -528,27 +533,67 @@ int run_audio_pipeline_contracts(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    qDebug() << "\n3) reportFinished 的边界：BGM（0 号）不受理，SE 归还空闲池";
+    qDebug() << "\n3) 共享管线只接受当前播放的回调";
     {
         AudioPipelinePool pool;
-        pool.setSoundPipelines(2u);
+        AudioPipelinePool presenter;
+        // Hold GUI feedback until after the worker has assigned a replacement.
+        QList<AudioPipelinePool::Command> pending;
+        presenter.setCommandSink([&](AudioPipelinePool::Command command) {
+            pending.append(std::move(command));
+        });
+        const auto deliverFeedback = [&] {
+            for (const auto& command : std::as_const(pending)) command(pool);
+            pending.clear();
+        };
+        pool.setSoundPipelines(1u);
         pool.setSoundDirectory(tmp.path());
         Recorder rec;
         rec.attach(pool);
-        pool.playBgm(QStringLiteral("a"));
-        pool.reportFinished(0u);   // QML 对 BGM 的 EndOfMedia 不应走到这里，但也不能误清状态
-        check(pool.bgmPlaying() && pool.activeChannels() == 1,
-              "reportFinished(0) 不得清掉 BGM（BGM 是 loops=-1，永不自然结束）");
+
         pool.playSound(QStringLiteral("se1"));
-        pool.playSound(QStringLiteral("se2"));
-        check(pool.activeChannels() == 3, "BGM + 2 SE = 3 条在响");
-        pool.reportFinished(1u);
-        check(pool.activeChannels() == 2, "SE 播完归还：只减 SE，不减 BGM");
-        pool.reportFinished(99u);   // 越界：忽略
-        pool.reportFinished(0u);
-        check(pool.activeChannels() == 2 && pool.bgmPlaying(),
-              "越界/0 号 reportFinished 被忽略，状态不变");
-        check(rec.stops.isEmpty(), "整段没有多余的 channelStop（归还不是 Stop）");
+        const QString oldSe = rec.plays.last().token;
+        presenter.reportFinished(1u, oldSe, false);
+        presenter.updateChannelInfo(1u, oldSe, 400, 399, false);
+        pool.playSound(QStringLiteral("se2")); // Full pool replaces SE 1.
+        const QString newSe = rec.plays.last().token;
+        presenter.updateChannelInfo(1u, newSe, 600, 100, true);
+
+        pool.playBgm(QStringLiteral("a"));
+        const QString oldBgm = rec.plays.last().token;
+        presenter.reportFinished(0u, oldBgm, true);
+        pool.playBgm(QStringLiteral("a")); // Same URL still starts a new playback.
+        const QString newBgm = rec.plays.last().token;
+        deliverFeedback();
+        check(newSe != oldSe && newBgm != oldBgm && !newSe.isEmpty() && !newBgm.isEmpty(),
+              "替换音效和重播同曲都获得新 token");
+        check(pool.activeChannels() == 2 && pool.bgmPlaying() && rec.stops.isEmpty(),
+              "过期的 SE 结束和 BGM 错误不影响当前播放");
+        check(pool.channelInfo(0, 1) == 600 && pool.channelInfo(0, 2) == 100,
+              "只接受当前 SE 的时间信息");
+        pool.updateChannelInfo(1u, oldSe, 700, 699, false);
+        pool.reportFinished(99u, newSe, true);
+        pool.reportFinished(1u, {}, true);
+        pool.reportFinished(0u, newBgm, false);
+        check(pool.channelInfo(0, 1) == 600 && pool.channelInfo(0, 2) == 100
+                  && pool.activeChannels() == 2,
+              "播放进度不被旧回调覆盖，越界、空 token 或 BGM 自然结束被忽略");
+        pool.reportFinished(1u, newSe, false);
+        pool.reportFinished(1u, newSe, true);
+        check(pool.activeChannels() == 1 && rec.stops.count(1u) == 1,
+              "当前 SE 播放结束归还管线，重复回调被忽略");
+        pool.reportFinished(0u, newBgm, true);
+        check(!pool.bgmPlaying() && pool.bgmSource().isEmpty() && pool.activeChannels() == 0
+                  && rec.stops.count(0u) == 1,
+              "当前 BGM 播放失败归还管线");
+
+        pool.playSound(QStringLiteral("se1"));
+        const QString removed = rec.plays.last().token;
+        pool.setSoundPipelines(0u);
+        pool.setSoundPipelines(1u);
+        pool.playSound(QStringLiteral("se1"));
+        pool.reportFinished(1u, removed, true);
+        check(pool.activeChannels() == 1, "缩容后重建的管线不接受旧回调");
     }
 
     // =====================================================================

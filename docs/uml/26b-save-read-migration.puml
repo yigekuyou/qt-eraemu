@@ -10,7 +10,8 @@ start
 :header 合法则登记档位；尝试 decode / decodeText
 载荷失败单独标记，不丢弃 header;
 note right
-  gzip 先解开固定头之后的主体。布局以 [[11-save-format.puml]] 为权威。
+  gzip 预检只解压到描述结尾，完整解码才校验 gzip 尾部。
+  载荷或 gzip 尾部损坏仍保留可读元数据。布局见 [[11-save-format.puml]]。
   decode / decodeText 失败不替换目标 Document。
   header 无效或类型不符不进入普通档缓存；
   header 合法而 payload 损坏仍可经 CHKDATA 到达 LoadFrom 清理。
@@ -47,6 +48,7 @@ MAP 清内容 / XML 删除 / DT 清行保留列;
 类型和维数匹配才复制；逐轴复制重叠区;
 note right
   已映射数组超出源形状的格子补 0 / 空串。
+  文本有名字但无值行的数组将清空全槽；
   整个缺失的普通变量条目保留重置后的声明默认值。
   角色实例先按模板种子创建，再清零映射的可存档角色槽，
   最后叠加该角色 builtin / userDefined 条目。

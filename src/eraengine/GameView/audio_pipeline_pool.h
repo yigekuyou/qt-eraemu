@@ -41,9 +41,8 @@ namespace SkAudio { enum class Command; }
 // 分工（音频不在 C# 原版内，属 EE 扩展能力）：
 //   * **C++ 控制**：本类只决定「第几条管线该播什么、音量多少、循环几次」，
 //     并以信号广播给 QML；不直接持有任何音频后端。
-//   * **QML 维护播放**：QML 侧按 soundPipelines() 维护这么多条音效管线
-//     （+ 1 条 BGM 管线），监听本类信号真正开始/停止播放，音效播完
-//     （非循环时）回调 reportFinished(channel) 归还管线。
+//   * **QML 维护播放**：监听本类信号开始/停止播放。每次播放有独立 token，
+//     QML 回传带 token 的状态或终止事件，C++ 只接受当前播放的回调。
 //
 // 数量**不硬编码**：由扩展在装配时声明（`ExtensionContext::Audio::soundPipelines`）。
 // 数值对齐 EE 源码（emuera.em）`Instraction.Child.cs`：
@@ -115,9 +114,7 @@ public:
     // ---- C++ 控制 API（扩展的音频命令调用）--------------------------------
     // 返回「实际使用的资源名」：命中磁盘时是绝对路径，否则原样返回（空串 = 参数为空）。
     QString playBgm(const QString& source);              // 循环播放 BGM
-    // STOPBGM；也是 QML 播放层对「BGM 资源无效（InvalidMedia）」的回收入口 ——
-    // BGM 是 loops=-1，永远不会 EndOfMedia，坏文件若不回收会让「播放中」永久亮着。
-    Q_INVOKABLE void stopBgm();
+    void stopBgm();                                       // STOPBGM
     // PLAYSOUND：挑一条空闲 SE 管线（全忙则用 0 号，对齐 EE `if (i >= sound.Length) i = 0`）；
     // repeat 为播放次数（EE 的 `Opt`，>=1）。
     QString playSound(const QString& source, int repeat = 1);
@@ -150,22 +147,21 @@ public:
     Q_INVOKABLE void reportInstanceFinished(const QString& token, bool failed);
     Q_INVOKABLE qreal legacyGain(quint32 channel) const;
 
-    // QML 播放层回调：某条 SE 管线播完了（归还空闲池）
-    Q_INVOKABLE void reportFinished(quint32 channel);
-    // QML 播放器状态回传，单位为毫秒。
-    Q_INVOKABLE void updateChannelInfo(quint32 channel, qint64 duration,
+    // Legacy channel feedback uses a per-play token, independent of SK instance tokens.
+    Q_INVOKABLE void reportFinished(quint32 channel, const QString& token, bool failed);
+    Q_INVOKABLE void updateChannelInfo(quint32 channel, const QString& token, qint64 duration,
                                        qint64 position, bool playing);
 
 signals:
     // 交给 QML 播放维护层（由 QML 真正驱动音频后端）。
     // loops：-1 = 无限循环（BGM / 长音效），否则为播放次数（>=1）。
-    void channelPlay(quint32 channel, const QString& source, int volume, int loops);
-    void channelStop(quint32 channel);
-    void channelPause(quint32 channel, bool paused);
-    void channelRate(quint32 channel, int speed, bool preservePitch);
+    void channelPlay(quint32 channel, const QString& token, const QString& source, qreal gain, int loops);
+    void channelStop(quint32 channel, const QString& token);
+    void channelPause(quint32 channel, const QString& token, bool paused);
+    void channelRate(quint32 channel, const QString& token, int speed, bool preservePitch);
     void channelVolume(quint32 channel, int volume);
 
-    void legacyGainChanged(quint32 channel, qreal gain);
+    void legacyGainChanged(quint32 channel, const QString& token, qreal gain);
 
     void instancePlay(const QString& token, const QUrl& source, qreal gain, int loops,
                       qreal rate, bool preservePitch, bool paused, qint64 position);
@@ -233,6 +229,7 @@ private:
     };
     struct Channel {
         QString source;
+        QString token;
         bool playing = false;
         bool paused = false;
         qint64 duration = 0;
@@ -260,6 +257,8 @@ private:
     void deferTransport();
     void finishInstance(qint64 handle, State end, qint64 stolenBy = 0);
     void stopInstance(qint64 handle, qint64 duration, Curve curve = Curve::Linear);
+    [[nodiscard]] Channel* currentLegacyPlayback(quint32 channel, const QString& token);
+    void startLegacyChannel(quint32 channel, Channel& state, const QString& source, int loops);
     void stopLegacyChannel(quint32 channel);
 
     // The admission limit applies only to v1 instances.
@@ -287,6 +286,7 @@ private:
     quint32 m_soundPipelines = 0;    // SE 管线数（4 字节无符号；由扩展登记，EE = 10）
     QString m_soundDirectory;
     FileSystem* m_fileSystem = nullptr;
+    quint64 m_lastPlaybackId = 0;
     Channel m_bgm;
     std::vector<Channel> m_sounds;   // 大小 = soundPipelines()
     int m_bgmVolume = 100;

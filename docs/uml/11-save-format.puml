@@ -46,6 +46,7 @@ note right of Header
   magic / version / extensionCount 均校验，非零 extensionCount 拒读；
   该固定头字段不同于主体内的 EM extensions 列表。
   gzip 使用 ZipHeaderMagic；完整主体含扩展 EOF 一起压缩。
+  普通档预检只需解压到描述结尾；完整解码校验 gzip 的 CRC32、ISIZE 与尾随字节。
 end note
 note right of Var
   string = UTF-16LE，前缀是 .NET 7bit 编码的字节长度。
@@ -60,6 +61,7 @@ note bottom of Body
   未知标签、非法形状、截断及尾随字节拒读；失败不替换目标 Document。
   文本另用 EraDataStream 行格式：UTF-8 BOM / CRLF，
   起始标记 __EMUERA_<Version>_STRAT__；读取接受1808/1809标记。
+  支持的全零 / 全空用户数组写成名字行紧跟 __FINISHED，无值行。
   文本仅支持 Normal / Global，可表达性检查与拒写条件：[[26-ast-save-migration.puml]]。
 end note
 legend bottom

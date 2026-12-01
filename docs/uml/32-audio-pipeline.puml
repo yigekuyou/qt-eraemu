@@ -36,9 +36,11 @@ package "GameView" {
     + controlSound(channel, action, speed, preservePitch)
     + channelInfo(channel, infoType)
     + isPlayingBgm() / isPlayingSound(channel?)
-    + updateChannelInfo(channel, duration, position, playing)
+    + updateChannelInfo(channel, token, duration, position, playing)
+    + reportFinished(channel, token, failed)
     + skCommand(command, args)
     - instance handles, mixer buses, duck and fade ramps
+    - current playback token per legacy channel
     - BGM channel 0
     - SE channels 1..N
   }
@@ -50,8 +52,8 @@ package "GameView" {
 
 package "QML / Qt Multimedia" {
   class AudioPlayers {
-    + Repeater(totalPipelines)
-    + lazy MediaPlayer per channel or instance
+    + separate legacy channel and instance player maps
+    + lazy MediaPlayer per playback
     + pause / playbackRate / stop
     + duration / position / playbackState
   }
@@ -64,12 +66,11 @@ EeAudio --> ExtensionDispatcher : statement / expression call
 ExtensionDispatcher --> ExtensionContext : audio callbacks
 ExtensionContext --> AudioPipelinePool : instance-owned pool
 EraEngine *-- AudioPipelinePool : owns
-AudioPipelinePool --> AudioPlayers : channelPlay / channelStop
-AudioPipelinePool --> AudioPlayers : channelPause / channelRate
-AudioPlayers *-- MediaPlayer : lazy channel player
+AudioPipelinePool --> AudioPlayers : channelPlay / channelStop (channel + token)
+AudioPipelinePool --> AudioPlayers : channelPause / channelRate / legacyGainChanged (channel + token)
+AudioPlayers *-- MediaPlayer : one player per playback
 MediaPlayer *-- AudioOutput
-AudioPlayers --> AudioPipelinePool : reportFinished
-AudioPlayers --> AudioPipelinePool : updateChannelInfo
+AudioPlayers --> AudioPipelinePool : reportFinished / updateChannelInfo (channel + token)
 AudioPipelinePool --> AudioPlayers : instancePlay / instanceStop / gain / seek
 AudioPlayers --> AudioPipelinePool : instance playback feedback and terminal status
 
@@ -85,12 +86,13 @@ note right of AudioPipelinePool
 end note
 
 note bottom of AudioPlayers
-  C++ never owns a media backend. It publishes commands and stores the
-  last state reported by QML. QML creates a MediaPlayer only after a play
-  request, forwards playback state and position changes, and reports
-  EndOfMedia or InvalidMedia to return a SE channel or clear BGM.
+  Each legacy play gets a fresh token and MediaPlayer, even on a same-file
+  replay. QML removes the old player from its slot before stopping it.
+  Only the current player reports position and terminal events. C++ checks
+  the token again when feedback reaches the runtime, including queued feedback.
+  A current SE can end or fail. Looping BGM only clears on failure or stop.
 
-  AUDIO_PLAY uses session-scoped handles independent of legacy channels.
+  AUDIO_PLAY uses separate session-scoped handles and instance transport tokens.
   The pool computes bus and instance gain and applies duck and fade ramps.
   Pitch compensation depends on the Qt Multimedia backend.
   Device latency is unavailable and queries return -1.

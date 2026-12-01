@@ -1558,8 +1558,12 @@ static bool extensionResetLists() {
     const auto ordinaryPayloadFailure = [&](int slot, const QByteArray& bytes, const QString& phase) {
         check(put(QString("sav/save%1.sav").arg(slot, 2, 10, QLatin1Char('0')), bytes), phase + ": fixture");
         engine.reloadSaveSnapshots(); reseed();
+        owner.setSystemVariable("DAY", 0, 417);
+        owner.setSystemVariable("LASTLOAD_NO", 0, 42);
         check(engine.checkSaveSnapshot(slot) == 0, phase + ": header accepted");
         check(!engine.loadSaveSnapshot(slot), phase + ": payload rejected");
+        check(owner.getSystemVariable("DAY", 0) == 417 && owner.getSystemVariable("LASTLOAD_NO", 0) == 42,
+              phase + ": variables and load metadata unchanged");
         verify("S", phase);
     };
     ordinaryPayloadFailure(4, duplicateBytes, "LOADDATA duplicate MAP key");
@@ -1578,6 +1582,27 @@ static bool extensionResetLists() {
     check(EraBinaryData::encodeText(truncatedDoc, truncatedText), "encode text truncation fixture");
     truncatedText = truncatedText.left(truncatedText.indexOf("__FINISHED"));
     ordinaryPayloadFailure(7, truncatedText, "LOADDATA truncated text payload");
+    auto gzipDoc = truncatedDoc;
+    gzipDoc.description = QString(128, QChar(u'界'));
+    gzipDoc.extensions = {seed[0], seed[1], seed[2]};
+    QByteArray gzip;
+    if (EraBinaryData::encode(gzipDoc, gzip, nullptr, true)) {
+        auto badCrc = gzip;
+        // The gzip footer is CRC32 then ISIZE (both little-endian uint32).
+        badCrc[badCrc.size() - 8] = char(quint8(badCrc.at(badCrc.size() - 8)) ^ 1);
+        EraBinaryData::Document metadata;
+        check(EraBinaryData::decodeNormalHeader(badCrc, metadata) && metadata.description == gzipDoc.description,
+              "gzip precheck recovers the full description with a damaged CRC");
+        ordinaryPayloadFailure(8, badCrc, "LOADDATA bad gzip CRC");
+        ordinaryPayloadFailure(9, gzip.chopped(8), "LOADDATA missing gzip footer");
+        check(put("sav/save10.sav", gzip.left(16)), "gzip fixture without compressed metadata");
+        engine.reloadSaveSnapshots(); reseed();
+        check(engine.checkSaveSnapshot(10) == 1 && !engine.loadSaveSnapshot(10),
+              "gzip without readable metadata is not an accepted slot");
+        verify("", "LOADDATA missing gzip metadata");
+    } else {
+        check(false, "encode gzip corruption fixture");
+    }
     // Restore the adapter-only phase after the ordinary failure probes.
     reseed(); run("LOADGLOBAL");
     // Raw adapter is still an overlay; list cleanup belongs to lifecycle entry points.

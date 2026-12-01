@@ -338,7 +338,9 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     m_presentationFallback.setSingleShot(true);
     m_presentationFallback.setInterval(50);
     connect(&m_presentationFallback, &QTimer::timeout, this, [this]() {
-        notifyFramePresented(m_presentationGeneration);
+        const auto generation = m_presentationGeneration;
+        if (m_presentationNeedsPublication) flush();
+        notifyFramePresented(generation);
     });
 }
 
@@ -469,6 +471,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_inputToken = m_inputToken,
         m_inputNoFocus = m_inputNoFocus,
         m_timedInput = m_timedInput,
+        m_timedWait = m_timedWait,
         m_inputRequest = m_inputRequest,
         m_inputLine = m_inputLine,
         m_inputSeries = m_inputSeries,
@@ -680,6 +683,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         if (newWait) {
             ++target.m_presentationGeneration;
             target.m_presentationPending = true;
+            target.m_presentationTimedWait = m_timedWait;
             target.m_ackStartedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
             if (target.framePacingAttached()) {
@@ -2785,18 +2789,21 @@ void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
         m_windowDestroyedConnection = connect(window, &QObject::destroyed, this,
                                               [this] { setPresentationWindow(nullptr); });
     } else {
-        notifyFramePresented(m_presentationGeneration);
-        m_presentationNeedsPublication = false;
+        const auto generation = m_presentationGeneration;
+        if (m_presentationNeedsPublication) flush();
+        notifyFramePresented(generation);
     }
     emit framePacingAttachedChanged();
     requestRefresh(m_autoRedraw);
 }
 
 void ConsoleBackend::notifyFramePresented(quint64 generation) {
-    if (!m_presentationPending || (generation != 0 && generation != m_presentationGeneration))
+    if (!m_presentationPending || m_presentationNeedsPublication
+        || (generation != 0 && generation != m_presentationGeneration))
         return;
     m_presentationPending = false;
     m_presentationFallback.stop();
+    const auto timedWait = std::exchange(m_presentationTimedWait, 0);
     if (m_ackStartedNs > 0) {
         const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -2804,6 +2811,7 @@ void ConsoleBackend::notifyFramePresented(quint64 generation) {
         m_ackStartedNs = 0;
     }
     emit framePresented();
+    if (timedWait) emit timedInputPresented(timedWait);
 }
 
 // 输入类型 ↔ 按钮类型的裁决（**唯一事实**，clickAt / QML clickable 都读它）。
@@ -2916,7 +2924,7 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
 
 void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString& kind,
                                           const QVariant& defaultValue, bool mouseInput,
-                                          const QString& lineKey, bool noFocus, bool timed) {
+                                          const QString& lineKey, bool noFocus, bool timed, quint64 timedWait) {
     if (m_sequenceSkipping) {
         m_sequenceSkipping = false;
         emit sequenceSkipChanged(false);
@@ -2936,6 +2944,7 @@ void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString&
     m_inputToken = token;
     m_inputNoFocus = noFocus;
     m_timedInput = timed;
+    m_timedWait = timedWait;
     m_mouseInput = mouseInput;
     m_inputDefault = defaultValue;
     m_waitingInput = true;
@@ -2956,10 +2965,10 @@ void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString&
     if (!framePacingAttached()) requestRefresh(!m_autoRedraw);
     emit inputRequested(kind);
     emit waitingInputChanged();
-    // Presentation can be acknowledged separately from input and script timing.
     if (framePacingAttached()) {
         ++m_presentationGeneration;
         m_presentationPending = true;
+        m_presentationTimedWait = timedWait;
         m_presentationNeedsPublication = true;
         m_presentationFallback.start();
         requestRefresh(!m_autoRedraw);

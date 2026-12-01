@@ -18,8 +18,20 @@ participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
 
 User -> Loader : loadDirectory / loadDirectoryAsync
-Loader -> Scan : scan declarations once
-Scan --> Loader : Scan + preprocessed content
+Loader -> Loader : read each ERH/ERB once (reuse ERH text for macros)
+opt successful source read (includes zero bytes)
+  Loader -> Scan : preprocess and scan declarations once
+  Scan --> Loader : Scan + preprocessed content
+end
+alt any ERH/ERB read fails
+  Loader -> Loader : report failed paths, with a total if the list is capped
+  Loader --> User : false / loadCompleted(false)
+  note over Loader,Table
+    Stop before declaration registration, the declarations-ready callback and AST installation.
+    Incremental loads retain the previous script, labels, functions and declarations.
+    Direct loadFile also returns false before touching the previous version.
+  end note
+else all reads succeed (including no files)
 Loader -> Table : beginDeclarationPreRegistration()
 Loader -> Table : preRegisterHeaderDeclarations(all ERH scans in file order)
 Table -> Table : withdraw prior versions; collect DeclarationSite batch
@@ -112,6 +124,7 @@ Table -> Table : sync function contributions / sort diagnostics / finalize / inv
 Diagnostics --> User : load diagnostics
 end
 end
+end
 
 note over Loader,Constants
   ERH ignores empty/comment lines. Declaration failures, unknown #DIM-family
@@ -182,7 +195,8 @@ note right of Table
   Global/constants removal is by successful registering source only; other
   scripts retain first-wins + Conflict, and builtin/host classifications remain.
   C# ErbLoader.cs:343 clears labels by filename before reading content.
-  A successful zero-byte read must install an empty version, not skip merge.
+  Here the source must be read successfully before replacement may begin.
+  A successful zero-byte read installs an empty version and withdraws old contributions.
   Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
   uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
   Replacement regressions: [[../../src/eraengine/test/suite_loader.cpp]].

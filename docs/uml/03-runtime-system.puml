@@ -23,7 +23,7 @@ package "GameProc" {
     + waitTimedInput(ms, defaultValue, oneInput)
     + waitTimedStringInput(ms, defaultValue, oneInput)
     + waitTimedAnyKey(ms)
-    + onFramePresented()
+    + startPresentedTimedWait(waitGeneration)
     + requestSaveLoad(save)
     - beginSaveGame()
     - beginLoadGame()

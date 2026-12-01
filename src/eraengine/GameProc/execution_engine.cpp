@@ -1285,7 +1285,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     const bool htmlIsland = htmlInfo.mode == AstBuilder::HtmlPrintMode::Island;
     const bool htmlCell = htmlInfo.isCellVariant();
     if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default || htmlCell || htmlIsland) {
-        if ((htmlCell || htmlIsland) && m_skipDisp) return true;
+        if (m_skipDisp) return true;
         if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
         const auto secondOperand = [&]() -> qint64 {
             if (line.arguments.size() < 2 || !line.arguments.at(1).value) return 0;

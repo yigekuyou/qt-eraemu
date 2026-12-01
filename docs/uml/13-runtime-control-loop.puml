@@ -83,7 +83,7 @@ note over M,P
   System input resumes the handler; script input resumes the script owner.
   Reentrant pump schedules a continuation without recursion.
   System setWaitInput commits WaitSystemInput before publishing notifications;
-  synchronous resume is not overwritten on callback return. skipNow bypasses
+  synchronous resume counts as progress even on same-state retries. skipNow bypasses
   both wait state and UI. Regression: [[../../src/eraengine/test/suite_system.cpp]].
   This ordering applies to value-taking setWaitInput, not system setWait(anykey).
   Only ExecState moves earlier, to protect synchronous hosts.

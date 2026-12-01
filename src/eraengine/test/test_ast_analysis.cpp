@@ -1666,7 +1666,7 @@ void TestAstAnalysis::htmlBindsLayoutAttributes() {
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("LAYOUT_IR.ERB");
     const QString literal = QStringLiteral(R"erb(HTML_PRINT_ISLAND "<p align='CeNtEr'><nobr><div rect='10px,20,120px,80' margin='5,2px' padding='3px' border='1px' radius='4px,10'><font color='red'><b><button value='007' title='a<br>b'><img src='icon' srcb='hover' width='90' height='16px'></button></b></font><shape type='space' param='1, 2'><br/></div></nobr></p>")erb");
-    const QString mixed = QStringLiteral(R"erb(HTML_PRINT @"<b><img src='%LOCALS:0%' %LOCALS:1% width='90'>[%LOCALS:2,1,LEFT%]</b>")erb");
+    const QString mixed = QStringLiteral(R"erb(HTML_PRINT @"<b><img src='%LOCALS:0%' height='11' %LOCALS:1% width='90' %LOCALS:2%>[%LOCALS:3,1,LEFT%]</b>")erb");
     const QString bad = QStringLiteral(R"erb(HTML_PRINTLC "<button pos='bad'>text</button>")erb");
     const QString propagated = QStringLiteral("HTML_PRINT LOCALS:3");
     QVERIFY(loadFixture(table, script, {"@MAIN", literal, mixed, bad,
@@ -1719,15 +1719,18 @@ void TestAstAnalysis::htmlBindsLayoutAttributes() {
     QCOMPARE(imageOp.kind, Kind::Image);
     QCOMPARE(imageOp.literalAttributes.value(QStringLiteral("width")), QStringLiteral("90"));
     QCOMPARE(imageOp.attributeOrder, QStringList{QStringLiteral("src")});
-    QCOMPARE(imageOp.tagHoleIds, QList<int>{1});
-    const QStringList values{QStringLiteral("width='999px'"), QStringLiteral("height='16px'"),
-                             QStringLiteral("<em>&#10;</em>")};
+    QCOMPARE(imageOp.tagHoleIds, (QList<int>{1, 2}));
+    const QStringList values{QStringLiteral("width='999px'"),
+                             QStringLiteral("WIDTH='99px' height='15px'"),
+                             QStringLiteral("height='16px'"), QStringLiteral("<em>&#10;</em>")};
     const auto expanded = PrintTemplateCompiler::evaluateOccurrences(program, [&](const execution::Expr&, int id) {
         return QVariant(values.at(id));
     });
     QCOMPARE(expanded.parts.at(1).text, values.first());
-    QCOMPARE(expanded.parts.at(1).width, 90);
-    QCOMPARE(expanded.parts.at(1).height, 16);
+    QCOMPARE(expanded.parts.at(1).width, 90); // Explicit width overrides the earlier hole.
+    QVERIFY(!expanded.parts.at(1).widthIsPixels);
+    QCOMPARE(expanded.parts.at(1).height, 16); // Last hole overrides both earlier heights.
+    QVERIFY(expanded.parts.at(1).heightIsPixels);
     QCOMPARE(expanded.parts.at(3).kind, Kind::Text);
     QCOMPARE(expanded.parts.at(3).text, QStringLiteral("<em>&#10;</em>"));
 

@@ -1,9 +1,9 @@
 @startuml 23-test-pipeline
 !pragma layout smetana
-' 来源：test/example_groups.tsv, MAIN.ERB, run_example.sh,
+' 来源：src/eraengine/tests.cmake, test/test_unified.cpp, test/example_groups.tsv, MAIN.ERB,
 '       gen_doc_smoke.py, gen_doc_examples.py, gen_doc_sections.py,
 '       check_doc_smoke.py, run_example_contracts.py, run_interaction_contracts.py
- title 测试：30场景、契约生成、隔离执行与校验
+ title 测试：32场景、契约生成、隔离执行与校验
 component "test/data/**/*.md\n命令语义与示例" as Docs
 component "C# 参考源码" as CS
 component "gen_doc_sections.py\n生成 AUTO ret" as Sections
@@ -12,13 +12,14 @@ component "doc_examples.exceptions.tsv\n上下文豁免与内容摘要" as Excep
 component "doc_smoke.tsv\n复核后的执行契约" as Manifest
 component "gen_doc_smoke.py" as Generate
 component "21_DOC_SMOKE.ERB/.ERH\n场景21" as Generated
-component "example_groups.tsv\n1..30 / 名称 / 文件" as Registry
-component "MAIN.ERB\n直接 CALL EXAMPLE_SCENE_01..30" as Main
-component "30个编号场景 ERB\n普通 helper 同进程累计失败" as Scenes
+component "example_groups.tsv\n1..32 / 名称 / 文件" as Registry
+component "MAIN.ERB\n直接 CALL EXAMPLE_SCENE_01..32" as Main
+component "32个编号场景 ERB\n普通 helper 同进程累计失败" as Scenes
 component "MIGRATED_CONTRACTS.ERB\nMUTABILITY.ERB/.ERH" as Helpers
 component "check_doc_smoke.py" as Check
-component "run_example.sh N\n默认 / 0 / --all：完整30场景" as Runner
-component "test_cli\n每个场景使用完整临时游戏副本" as CLI
+component "test_unified\n默认完整 32 场景 / --scene N / --only" as Runner
+component "local::test_cli\n本进程在每场景的临时游戏副本中执行" as LocalCLI
+component "test_cli\n独立契约宿主" as CLI
 component "run_example_contracts.py\n具名函数的终止 / 错误 / 重启契约" as Terminating
 component "test_qml_console\n运行期精灵的 HTML 渲染" as QmlTests
 component "run_doc_isolated.py\n文档隔离与负向诊断夹具" as DocIsolated
@@ -27,7 +28,7 @@ component "run_interaction_contracts.py" as Isolated
 component "test/interaction/<group>/<name>.ERB\n历史目录标识" as Fixtures
 component "run_extension_lifetimes.py" as Lifetimes
 component "fixtures/extension_lifetimes\nVarExt.csv + MAIN.ERB" as LifetimeFixture
-component "CTest\ntest_unified\n(文档闸门 + 场景 1..32 + D-Bus)" as CTest
+component "CTest" as CTest
 component "check_ext_commands.py\n15 扩展场景 · 诊断基线 · 独立契约" as Ext
 component "扩展隔离夹具\nMETA 输入/控制流 · CVARSET 角色 · ERB/ERH 装载处置" as ExtIsolated
 component "known-defects.tsv" as Defects
@@ -45,12 +46,12 @@ Generate --> Generated : 生成
 Manifest --> Check
 Generated --> Check : 比对片段和断言
 Registry --> Main : 编号 / 菜单 / 入口一致
-Main --> Scenes : 1..30 同号直接分派
+Main --> Scenes : 1..32 同号直接分派
 Generated --> Scenes
 Helpers --> Scenes : 所属场景调用并累计 RESULT
 Registry --> Runner : 全量逐场景调度
-Runner --> CLI : 复制 CSV / ERB / 配置，注入专用输入
-Scenes --> CLI : 普通 helper 在场景进程内执行
+Runner --> LocalCLI : 复制 CSV / ERB / 配置，注入专用输入
+Scenes --> LocalCLI : 普通 helper 在同一场景会话内执行
 Runner --> Terminating : 场景15 / 16 / 17 / 19，按函数名隔离
 CTest --> QmlTests : 独立 Qt Quick 验证
 Runner --> DocIsolated : 场景21
@@ -59,10 +60,14 @@ Interactions --> Isolated
 Fixtures --> Isolated : 复制 CSV 和单个 ERB 到临时游戏
 Runner --> Lifetimes : 场景22
 LifetimeFixture --> Lifetimes : 临时CSV，独立ERB与进程
-CTest --> Runner : 30项同号场景，标签 example
-CTest --> Registry : runner 合并注册表检查
-CTest --> Scenes : runner 契约与夹具角色闸门
-CTest --> Ext : test_unified example_ext
+CTest --> Runner : 一个条目，标签 示例脚本
+Runner --> Registry : --check-groups
+Runner --> Scenes : 场景结果与夹具角色闸门
+Runner --> Ext : example_ext
+Terminating --> CLI
+DocIsolated --> CLI
+Isolated --> CLI
+Lifetimes --> CLI
 Ext --> CLI : 临时副本执行场景，并逐条复现诊断
 Ext --> ExtIsolated : 独立进程执行
 Manifest --> DefectCheck : 文档契约 xfail
@@ -74,11 +79,11 @@ Scenes --> Coverage : 测量调用覆盖，不等于执行通过
 Coverage --> Report
 
 note right of Main
-  仅有30个编号场景，无旧场景、--case、-2兼容通道。
-  菜单0提示 shell 全量命令；完整验收由 runner 驱动。
+  仅有32个编号场景，无旧场景、--case、-2兼容通道。
+  菜单0提示 test_unified 全量命令；完整验收由 runner 驱动。
   IMAGE32 / TRAIN68 / LOAD40 / group=67 是稳定断言标签。
 end note
-note right of CLI
+note right of LocalCLI
   所有场景的存档、图片、配置修改均在临时副本，完成后删除。
   普通 helper 不按历史片段另开进程。
   LOADDATA 清栈后通过加载钩子继续累计断言与失败。
@@ -100,8 +105,9 @@ note right of Lifetimes
   检查名称、顺序、数量及唯一完成标记。
 end note
 note right of CTest
-  不注册重复全量的 test_example_0。
-  test_example_groups 检查合入 test_example_runner。
+  场景、文档闸门与输入/屏幕/命令通道由 test_unified 调度。
+  主场景在进程内执行，输入通道无需 D-Bus 中转。
+  场景清单和 runner_contract 集中检查入口与终态。
   test_train_reset / test_variable_mutability 独立目标撤除；
   可变性存储交叉检查进入 test_variable_storage_matrix。
   test_print_whitespace 的 AST 检查进入 test_print_template；
@@ -117,7 +123,7 @@ note bottom of Isolated
   清单的历史 group/路径标识映射到当前所属场景；只执行该场景的契约。
   @inline 行已由所属场景执行，非内联项在独立临时游戏运行 test_cli。
   输出按 PASS / XFAIL / XPASS / 夹具错误判定。
-  0/--all 逐场景调度时包含全部所属隔离契约。
+  默认逐场景调度时包含全部所属隔离契约。
 end note
 note bottom of DefectCheck
   登记与 xfail 必须双向对应。

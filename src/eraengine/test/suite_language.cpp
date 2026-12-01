@@ -4999,6 +4999,8 @@ int run_print_template(int argc, char** argv) {
     QObject::disconnect(timesErrorConnection);
     ConsoleBackend console;
     QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate, &console, &ConsoleBackend::printTemplate);
+    QObject::connect(&engine, &ExecutionEngine::consolePrintTemplateBuffered,
+                     &console, &ConsoleBackend::printTemplateBuffered);
     QString drawn;
     const auto drawConnection = QObject::connect(&engine, &ExecutionEngine::consolePrint,
         [&drawn](const QString& text, bool) { drawn = text; });
@@ -5007,6 +5009,19 @@ int run_print_template(int argc, char** argv) {
     engine.executeInstruction(AstBuilder::build("CUSTOMDRAWLINE a,b", {}, resolve));
     check(drawn.startsWith("a,ba,b"), "CUSTOMDRAWLINE repeats entire comma-containing pattern");
     QObject::disconnect(drawConnection);
+    storage.setLocalInt(0, 7);
+    check(engine.executeInstruction(AstBuilder::build("SKIPDISP 1", {}, resolve)), "enable HTML SKIPDISP fixture");
+    check(engine.executeInstruction(AstBuilder::build(
+              R"ERB(HTML_PRINT @"<b>{LOCAL++}</b>")ERB", {}, resolve)),
+          "SKIPDISP consumes direct HTML_PRINT");
+    check(engine.executeInstruction(AstBuilder::build(
+              R"ERB(HTML_PRINT @"<b>{LOCAL++}</b>", LOCAL++)ERB", {}, resolve)),
+          "SKIPDISP consumes buffered HTML_PRINT");
+    check(storage.getLocalInt(0) == 7, "SKIPDISP skips HTML_PRINT text and buffer flag evaluation");
+    check(console.lineCount() == 0 && console.currentLineText().isEmpty(),
+          "SKIPDISP suppresses direct and buffered HTML_PRINT output");
+    check(engine.executeInstruction(AstBuilder::build("SKIPDISP 0", {}, resolve)), "disable HTML SKIPDISP fixture");
+    console.clearAll();
     auto line = AstBuilder::build(QStringLiteral("HTML_PRINT @\"<button value='{LOCAL++}' title='a > b'><b>{LOCAL++}</b><i>%LOCALS%</i></button><br>\""), {}, resolve);
     check(bool(line.printTemplate), "formatted literal compiles at load time");
     storage.setLocalInt(0, 7); storage.setLocalStr(0, "<b>&amp;</b>");

@@ -27,6 +27,7 @@ group 装载期编译 HTML 排版串
     字体样式、对齐、不折行、按钮、图片、形状、div 生成对应操作。
     无需插值的操作在此定型，携带颜色、对齐枚举、按钮整数值和带单位的尺寸。
     属性值插值保留在所属字段，独立属性片段按所属标签的名单取键。
+    显式属性与独立属性片段按原文顺序决定优先级，同名属性以后者为准。
   end note
   Compiler --> IR : CompiledPrintTemplate
   IR -> Compiler : compileLiteral(全字面量模板) / compileText(静态候选的完整文本)
@@ -58,6 +59,9 @@ alt ERB 脚本执行普通 PRINT 族
   Host -> Backend : print(text)
 else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAND
   Runner -> Exec : executeInstruction(line, scope)
+  break SKIPDISP 已开启
+    Exec --> Runner : 成功返回，跳过实参求值与输出
+  end
   alt 指令具有 htmlOperations
     Exec -> Exec : 直接使用操作序列
   else 需要读取字符串值

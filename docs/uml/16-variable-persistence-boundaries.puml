@@ -41,12 +41,12 @@ Storage --> Doc : captureBinarySave：角色与变量、扩展采集
 Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
 Doc --> Adapter : 真正载入时传入 owner + extensions
-Adapter --> ExtStores : 全批校验；按名单清理；重置后恢复到同一 owner
+Adapter --> ExtStores : 按名单清理；变量应用后恢复到同一 owner
 note right of ExtStores
   RESETDATA/LOADDATA 只清 SAVE；RESETGLOBAL 清 GLOBAL + STATIC。
   LOADGLOBAL 现存文件校验前清 GLOBAL；缺文件保留。
-  普通档缓存分离 header 与 payload 状态；header 通过后、payload 校验前清 SAVE。
-  decode 失败也不能提前丢档；MAP/DT 留对象，XML 删对象。
+  普通档缓存分离 header 与 payload 状态；预检通过后先清 SAVE，再检查载荷。
+  gzip 可读元数据不依赖载荷校验；MAP/DT 留对象，XML 删对象。
   clearForReload 为全 owner 重建，含未列名对象。
 end note
 
@@ -71,7 +71,7 @@ note right of Doc
   写出边界：[[26-ast-save-migration.puml]]；布局：[[11-save-format.puml]]。
 end note
 note right of Adapter
-  全批校验成功后才恢复扩展，随后调用方才应用变量。
+  全批校验成功后调用方先应用变量（普通档会重置），最后恢复扩展。
   版本兼容及真正载入的顺序：[[26b-save-read-migration.puml]]。
 end note
 @enduml

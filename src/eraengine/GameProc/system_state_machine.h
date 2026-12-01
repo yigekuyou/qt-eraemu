@@ -168,6 +168,9 @@ public:
     // 计时器注入：GUI 用 QTimer；测试可手动触发。未注入时由外部恢复。
     using TimerFn = std::function<void(int ms, std::function<void()> cb)>;
     void setTimer(TimerFn fn) { m_timer = std::move(fn); }
+    void setTimedWaitPresentationGate(std::function<bool()> enabled) { m_presentationGate = std::move(enabled); }
+    quint64 pendingTimedWait() const { return m_pendingTimedWait.callback ? m_waitGeneration : 0; }
+    void startPresentedTimedWait(quint64 generation);
     // 空白鼠标点击会取消当前限时等待，但不自动交付输入。
     // 已创建的 Qt/fake timer 无法强制撤销时，由 m_waitGeneration 使其回调失效。
     void cancelTimedWait();
@@ -350,8 +353,12 @@ private:
     SystemHost       m_host;
     TimerFn          m_timer;
     std::function<bool()> m_outputBackpressure;
-    // Start the business timeout at suspension, independently of presentation.
     void armTimedWait(int ms, std::function<void()> callback);
+    std::function<bool()> m_presentationGate;
+    struct PendingTimedWait {
+        int ms = 0;
+        std::function<void()> callback;
+    } m_pendingTimedWait;
 
     QHash<SystemStateCode, Handler> m_handlers;
     bool m_initialized = false;
@@ -367,6 +374,7 @@ private:
     TimingSamples m_sliceTiming;
     quint64 m_runGeneration = 0;
     quint64 m_waitGeneration = 0;
+    quint64 m_inputDeliveryCount = 0;
     bool m_hasTimedWait = false;
     void schedulePump();
     ExecState continueAfterInput();

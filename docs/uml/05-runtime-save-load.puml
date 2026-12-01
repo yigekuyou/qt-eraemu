@@ -106,7 +106,8 @@ note right of ExtensionSaveAdapter
   MAP/DT clear contents (retain schema), XML removes objects.
   LOADGLOBAL: existing file clears GLOBAL before validation; missing file preserves.
   Ordinary load: cache header metadata independently of payload decode.
-  Accepted header: clear SAVE, then reject decode/adapter failures.
+  Readable gzip metadata still registers a slot if its footer fails validation.
+  After type/game/version precheck: clear SAVE, then reject decode/adapter failures.
   Actual restore boundary: [[16-variable-persistence-boundaries.puml]].
 end note
 VariableStorage --> SaveMap : entries and loci

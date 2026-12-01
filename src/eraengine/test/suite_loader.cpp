@@ -71,6 +71,7 @@
 #include "variable_storage.h"
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QMutex>
 #include <QTimer>
 #include <type_traits>
 #include <utility>
@@ -285,20 +286,90 @@ int run_load_snapshots(int argc,char** argv) {
     const auto compressed=read(second.filePath("sav/save02.sav"));
     check(compressed.startsWith(QByteArray::fromHex("894552415a49500a")) && EraBinaryData::decode(compressed,document),"engine honors gzip setting");
     engine.setSaveFormatProvider([]{return QPair<bool,bool>{false,true};});
-    storage.delAllChara();
+    auto& declarations = const_cast<VariableTable&>(table.variableTable());
+    VariableDecl clearedInt;
+    clearedInt.name = "TEXT_CLEAR_INT";
+    clearedInt.isSavedata = true;
+    clearedInt.lengths = {2};
+    clearedInt.defaultInt = {23, 42};
+    declarations.add(clearedInt);
+    VariableDecl clearedString = clearedInt;
+    clearedString.name = "TEXT_CLEAR_STRING";
+    clearedString.type = OperandType::Str;
+    clearedString.defaultInt.clear();
+    clearedString.defaultStr = {"first", "second"};
+    declarations.add(clearedString);
+    auto unsupportedTextArray = clearedString;
+    unsupportedTextArray.name = "TEXT_EMPTY_STRING_MATRIX";
+    unsupportedTextArray.dimension = 2;
+    unsupportedTextArray.lengths = {2, 2};
+    unsupportedTextArray.defaultStr.clear();
+    declarations.add(unsupportedTextArray);
+    auto clearedPrivate = clearedInt;
+    clearedPrivate.name = "TEXT_CLEAR_PRIVATE";
+    clearedPrivate.scope = VarScope::Local;
+    clearedPrivate.function = local.function;
+    clearedPrivate.scopeKey = local.scopeKey;
+    clearedPrivate.dimension = 3;
+    clearedPrivate.lengths = {2, 2, 2};
+    declarations.add(clearedPrivate);
+    auto clearedGlobal = global;
+    clearedGlobal.name = "TEXT_CLEAR_GLOBAL";
+    declarations.add(clearedGlobal);
+    storage.resetForNewGame();
+    storage.setSystemVariable("DAY",0,7);
+    check(storage.getGlobalInt1DInCurrentFrame(clearedInt.name, 1) == 42
+              && storage.getGlobalStr1DInCurrentFrame(clearedString.name, 1) == "second",
+          "text fixture has nonempty declaration defaults");
+    for (int i : {0, 1}) {
+        storage.setGlobalInt1DInCurrentFrame(clearedInt.name, i, 0);
+        storage.setGlobalStr1DInCurrentFrame(clearedString.name, i, {});
+    }
+    const auto enterPrivate = [&] {
+        storage.setPrivateScope(eravar::internName(clearedPrivate.scopeKey), {clearedPrivate.name});
+    };
+    enterPrivate();
+    check(storage.getGlobalInt3DInCurrentFrame(clearedPrivate.name, 0, 0, 1) == 42,
+          "text fixture has a nonzero private initializer");
+    for (int i : {0, 1}) storage.setGlobalInt3DInCurrentFrame(clearedPrivate.name, 0, 0, i, 0);
+    storage.setLocalContext({});
     storage.setGlobalStr1DInCurrentFrame("SAVESTR",0,"text界😀");
     check(engine.writeSaveSnapshot(3,"text"),"native text mode saves");
     const auto textBytes=read(second.filePath("sav/save03.sav"));
     const QByteArray textMarker = QByteArrayLiteral("__EMUERA_")+QByteArray::number(EraBinaryData::Version)+QByteArrayLiteral("_STRAT__");
     check(textBytes.startsWith(QByteArray::fromHex("efbbbf")) && textBytes.contains(textMarker),"text mode honors binary false even if zip true");
+    const auto emptyTextEntry = [](const QString& name) {
+        return "\r\n" + name.toUtf8() + "\r\n__FINISHED\r\n";
+    };
+    check(textBytes.contains(emptyTextEntry(clearedInt.name))
+              && textBytes.contains(emptyTextEntry(clearedString.name))
+              && textBytes.contains(emptyTextEntry(eravar::makePrivateStorageKey(clearedPrivate.scopeKey, clearedPrivate.name))),
+          "empty SAVEDATA entries use native named array framing");
+    check(!textBytes.contains(unsupportedTextArray.name.toUtf8()),
+          "empty multidimensional string arrays do not invalidate a C#-compatible text save");
     engine.reloadSaveSnapshots();storage.setSystemVariable("DAY",0,123);
     const bool nativeTextLoaded = engine.loadSaveSnapshot(3);
     check(nativeTextLoaded,"native text reload succeeds");
     check(storage.getSystemVariable("DAY",0)==7,"native text reload restores state");
+    check(storage.getGlobalInt1DInCurrentFrame(clearedInt.name, 0) == 0
+              && storage.getGlobalInt1DInCurrentFrame(clearedInt.name, 1) == 0,
+          "text reload keeps integer SAVEDATA cleared instead of restoring initializers");
+    check(storage.getGlobalStr1DInCurrentFrame(clearedString.name, 0).isEmpty()
+              && storage.getGlobalStr1DInCurrentFrame(clearedString.name, 1).isEmpty(),
+          "text reload keeps string SAVEDATA cleared instead of restoring initializers");
+    enterPrivate();
+    check(storage.getGlobalInt3DInCurrentFrame(clearedPrivate.name, 0, 0, 0) == 0
+              && storage.getGlobalInt3DInCurrentFrame(clearedPrivate.name, 0, 0, 1) == 0,
+          "text reload keeps the private 3-D SAVEDATA array cleared");
+    storage.setLocalContext({});
     run("SAVEGLOBAL");const auto textGlobal=read(second.filePath("sav/global.sav"));
     EraBinaryData::Document globalSchema;globalSchema.type=EraBinaryData::FileType::Global;
     check(EraBinaryData::decodeText(textGlobal,globalSchema,document),"native GLOBAL text decodes");
+    check(textGlobal.contains(emptyTextEntry(clearedGlobal.name)), "empty GLOBAL SAVEDATA entry uses native array framing");
+    storage.setGlobalInt2DInCurrentFrame(clearedGlobal.name, 1, 2, 99);
     engine.reloadSaveSnapshots();run("LOADGLOBAL");check(storage.getSystemVariable("RESULT",0)==1,"native GLOBAL reload succeeds");
+    check(storage.getGlobalInt2DInCurrentFrame(clearedGlobal.name, 1, 2) == 0,
+          "text GLOBAL reload clears live values for the zero-filled saved array");
     // ---- eraUpperKey 的大小写折叠语义（零分配快路径不改结果）----
     //   · 纯 CJK 名字 toUpper() 恒等 —— 读写必须仍落同一槽位；
     //   · 全角小写 ａ(U+FF41) 属 Ll（isLower==true），仍要正确映射到 Ａ 键
@@ -2806,6 +2877,57 @@ int run_load_contracts(int argc, char* argv[]) {
     }
     {
         QTemporaryDir dir;
+        const QString file = QStringLiteral("index-names.ERB");
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIM SIDE_SLOT"),
+            QStringLiteral("PRINTV BAG:MISSING"),
+            QStringLiteral("PRINTV BAG:(CSV_SLOT + 1)"),
+            QStringLiteral("PRINTV BAG:CSV_SLOT"),
+            QStringLiteral("PRINTV BAG:ERD_SLOT"),
+            QStringLiteral("PRINTV BAG:SIDE_SLOT"),
+            QStringLiteral("RETURN"),
+        };
+        ConstantTable constants;
+        check(dir.isValid()
+                  && writeUtf8(dir.filePath(QStringLiteral("index-names.ERH")), QStringLiteral("#DIM BAG, 4\n"))
+                  && writeUtf8(dir.filePath(QStringLiteral("BAG.csv")), QStringLiteral("1,CSV_SLOT\n"))
+                  && writeUtf8(dir.filePath(QStringLiteral("BAG.erd")), QStringLiteral("2,ERD_SLOT\n"))
+                  && writeUtf8(dir.filePath(file), source.join(QLatin1Char('\n')) + QLatin1Char('\n'))
+                  && constants.loadCsvDirectory(dir.path(), false) == 1,
+              "13) Strict index names fixture has CSV and ERD keywords");
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        t.setConstantTable(&constants);
+        ErbLoader loader;
+        loader.setParseTable(&t);
+        loader.setConstantTable(&constants);
+        loader.setDeclarationsReadyCallback([&] {
+            return constants.loadErdDirectory(FileSystem::collectTree(dir.path()), DirNode{},
+                                              t.variableTable());
+        });
+        check(loader.loadDirectory(dir.path()), "13) Load strict index names fixture");
+        t.markLoadComplete();
+        const auto unknown = withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined);
+        check(unknown.size() == 2, "13) Only undeclared variable uses in indices are diagnosed");
+        for (const auto& [lineNumber, name] : {std::pair{3, "MISSING"}, std::pair{4, "CSV_SLOT"}}) {
+            const auto* line = t.lineAt(file, lineNumber - 1);
+            const auto found = std::find_if(unknown.cbegin(), unknown.cend(), [&](const auto& d) {
+                return d.file.endsWith(file) && d.line == lineNumber && d.snippet == source.at(lineNumber - 1)
+                    && d.message.contains(QLatin1String(name)) && d.effect == DiagEffect::RejectLine;
+            });
+            check(line && line->isError && !line->argument.typeOk && found != unknown.cend(),
+                  QStringLiteral("13) Strict index check rejects %1 in its source line").arg(QLatin1String(name)));
+        }
+        for (int i : {4, 5, 6}) {
+            const auto* line = t.lineAt(file, i);
+            check(line && !line->isError, QStringLiteral("13) Valid index stays executable: %1").arg(source.at(i)));
+        }
+    }
+    {
+        QTemporaryDir dir;
         ConstantTable constants;
         check(dir.isValid()
                   && writeUtf8(dir.filePath("Talent.csv"), QStringLiteral("84,嫉妒\n"))
@@ -3055,8 +3177,96 @@ bool loadErb(ErbLoader& loader, const QString& root, bool async)
     loader.loadDirectoryAsync(root);
     if (!completed) loop.exec();
     QObject::disconnect(connection);
+    check(completed && !loader.isLoading(), "ErbLoader async load emitted completion and left loading state");
     if (!completed) loader.cancelAndWait();
     return completed && success;
+}
+
+QMutex readWarningLock;
+QStringList readWarnings;
+
+void testErbReadFailures()
+{
+    const QString headerName = QStringLiteral("DECL.ERH");
+    const QString scriptName = QStringLiteral("MAIN.ERB");
+    const QString globalName = QStringLiteral("READ_TEST_GLOBAL");
+    const QString functionName = QStringLiteral("READ_TEST_FUNCTION");
+    // Snapshot once, then remove a file without refreshing the tree. Like a stale
+    // SAF document this still enumerates, while opening it fails even as root.
+    for (const QString& missing : {headerName, scriptName}) {
+        for (int mode = 0; mode < 4; ++mode) {
+            const QString name = QStringLiteral("ERB/ERH read: %1, mode %2").arg(missing).arg(mode);
+            QTemporaryDir fixture;
+            const QString path = fixture.filePath(missing);
+            if (!fixture.isValid()
+                || !writeFile(fixture.filePath(headerName), "#DIM READ_TEST_GLOBAL, 2\n")
+                || !writeFile(fixture.filePath(scriptName), "@READ_TEST_FUNCTION\n#FUNCTION\nRETURN 1\n")) {
+                check(false, name + QStringLiteral(" fixture written"));
+                continue;
+            }
+            FileSystem snapshot;
+            snapshot.setRootTree(FileSystem::collectTree(fixture.path()));
+            ProcessState state;
+            EraParseTable table(&state);
+            ErbLoader loader;
+            loader.setFileSystem(&snapshot);
+            loader.setParseTable(&table);
+            loader.setParallelLoad(mode != 0);
+            int declarationsReady = 0;
+            loader.setDeclarationsReadyCallback([&] { ++declarationsReady; return true; });
+            const auto load = [&] {
+                if (mode == 3) return loader.loadFile(path, fixture.path());
+                return loadErb(loader, fixture.path(), mode == 2);
+            };
+            if (!loadErb(loader, fixture.path(), mode == 2)) {
+                check(false, name + QStringLiteral(" initial load succeeds"));
+                continue;
+            }
+            table.markLoadComplete();
+            if (!table.beginIncrementalLoad() || !QFile::remove(path)) {
+                check(false, name + QStringLiteral(" stale snapshot fixture prepared"));
+                continue;
+            }
+            const auto* installed = table.script(missing);
+            if (!installed) {
+                check(false, name + QStringLiteral(" initial version installed"));
+                continue;
+            }
+            const auto oldLineCount = installed->lines.size();
+            declarationsReady = 0;
+            readWarnings.clear();
+            const auto handler = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& msg) {
+                if (type == QtWarningMsg && msg.contains(QStringLiteral("ERB/ERH 读取失败:"))) {
+                    const QMutexLocker lock(&readWarningLock);
+                    readWarnings.append(msg);
+                }
+            });
+            const bool ok = load();
+            qInstallMessageHandler(handler);
+            check(!ok && !table.declarationsPreRegistered() && declarationsReady == 0,
+                  name + QStringLiteral(" read failure stops before declaration registration"));
+            check(readWarnings.size() == 1 && readWarnings.first().contains(path),
+                  name + QStringLiteral(" reports the failed path once"));
+            const auto* old = table.script(missing);
+            check(old && old->lines.size() == oldLineCount
+                      && table.variableTable().find(globalName)
+                      && table.userFunction(functionName) && table.labelIndex().contains(functionName),
+                  name + QStringLiteral(" incremental read failure preserves the installed version"));
+
+            check(writeFile(path, {}) && load(), name + QStringLiteral(" retry accepts zero bytes"));
+            const auto* empty = table.script(missing);
+            check(empty && empty->lines.isEmpty() && loader.loadedFileCount() == 2,
+                  name + QStringLiteral(" empty source is installed under the same script name"));
+            if (missing == headerName) {
+                check(!table.variableTable().find(globalName) && table.userFunction(functionName),
+                      name + QStringLiteral(" empty header withdraws its declaration"));
+            } else {
+                check(table.variableTable().find(globalName) && !table.userFunction(functionName)
+                          && !table.labelIndex().contains(functionName),
+                      name + QStringLiteral(" empty script withdraws its label and function"));
+            }
+        }
+    }
 }
 
 void testHeaderDeclarationDependencies()
@@ -3459,6 +3669,7 @@ int run_directory_load_modes(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     testErbModes();
+    testErbReadFailures();
     testHeaderDeclarationDependencies();
     testUnresolvedHeaderDependencies();
     testHeaderDeclarationFailures();

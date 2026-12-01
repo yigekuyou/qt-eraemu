@@ -262,7 +262,8 @@ struct MarkupPart : PrintTemplatePart {
     // A standalone hole can supply attributes without replacing the tag.
     QList<QSharedPointer<Expression>> tagHoles;
     QList<int> tagHoleIds;
-    QStringList tagAllowed;
+    // Allowed key -> first hole index that may override its last explicit value.
+    QHash<QString, qsizetype> tagAllowed;
 };
 template<class Expression>
 struct MarkupProgram {

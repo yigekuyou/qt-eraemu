@@ -144,6 +144,11 @@ GETLINEY	5	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；�
 GETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARF	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARS	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
+ISDEFINED	1	parse error	7	1	无法解析的标识符"体力"（未定义标识符；该行已失效）；变量 体力 未声明
+ISDEFINED	2	parse error	8	1	无法解析的标识符"気力"（未定义标识符；该行已失效）；变量 気力 未声明
+ISDEFINED	3	parse error	7	1	无法解析的标识符"体力"（未定义标识符；该行已失效）；变量 体力 未声明
+ISDEFINED	4	parse error	8	1	无法解析的标识符"気力"（未定义标识符；该行已失效）；变量 気力 未声明
+ISDEFINED	5	era.error	7	1	无法解析的标识符"体力"（未定义标识符；该行已失效）；变量 体力 未声明
 MAP_FROMSTRING	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
 MAP_FROMSTRING	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
 MAP_FROMXML	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名

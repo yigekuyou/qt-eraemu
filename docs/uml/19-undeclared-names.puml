@@ -25,11 +25,13 @@ if (变量名来自运行期字符串?\n例如 VARSIZE / GETVAR / SETVAR) then (
   endif
   stop
 endif
-:检查赋值左值 / 普通表达式 / PRINTV 实参\n以及 FORM 插值表达式中的变量节点;
+:沿 AST 检查赋值左值 / 普通表达式 / PRINTV 实参\n以及 FORM 插值中的变量节点，递归进入下标表达式;
 note right
   PRINTV UNKNOWN 是表达式中的名字；
   PRINTV "UNKNOWN" 是字符串字面量，不是变量节点。
   原文参数内有 StrForm 时仍检查其插值表达式。
+  声明 BAG 后，若 MISSING 不是其 CSV / ERD 关键词，
+  BAG:MISSING 中的 MISSING 仍须通过变量名检查。
 end note
 if (名字被声明 / 内置 / 当前段形参识别?) then (yes)
   :绑定类型、维度、存储键或对应访问种类;
@@ -43,9 +45,10 @@ legend right
   内置变量与声明表参与装载期识别；不存在统一的
   “先把所有 A..Z / S 消费完，再检查所有其它名字”的语句流程。
   私有名字的跨段引用由独立作用域检查处理。
-  变量下标中的裸名字先保留已知用户/内置变量身份；其余候选仅在
-  对应位置命中 CSV / ERD 关键词后才转为字符串字面量，未命中仍检查未知名字。
-  维度与角色号省略规则：[[07-variable-resolution.puml]]。
+  ExpressionParser 在编译下标时保留已知用户/内置变量身份。其余裸名字
+  仅在对应位置命中 CSV / ERD 关键词时改写为字符串字面量。检查阶段
+  直接使用改写后的 AST，下标内的其余变量节点照常检查。
+  关键词查表、维度与角色号省略规则：[[07-variable-resolution.puml]]。
   ERB 函数外的顶层 #DIM 不登记为声明；使用时可提示声明位置。
   严格未知名字诊断以 strictLoadDiagnostics=true 为前提：ErbLoader 启用，
   直接 AST 夹具默认保留隐式槽兼容模式，不承诺同样的 RejectLine。

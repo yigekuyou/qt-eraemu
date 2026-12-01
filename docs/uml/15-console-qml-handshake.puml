@@ -8,90 +8,70 @@ participant SystemStateMachine as S
 participant EraEngine as E
 participant ConsoleBackend as B
 participant "QML Console / ListView" as C
-participant "Qt event loop" as Qt
-participant "50 ms presentation fallback" as F
+participant "GUI ConsoleBackend" as G
 participant "Injected TimerFn" as T
 
 alt script input (timed example)
-  R -> S : waitTimedInput / waitTimedStringInput / waitMouseKey
-  S -> S : WaitInput; armTimedWait(ms>0) before UI notification
-  S -> S : with TimerFn + pacing: save PendingTimedWait
-  R -> R : suspend; capture kind/default/mouse/position
-  R -> E : inputRequested(kind, defaultValue), exactly once
-else system value-taking input (non-skip path)
-  S -> S : setWaitInput(): commit WaitSystemInput
+  R -> S : waitTimedInput / waitTimedAnyKey / waitMouseKey
+  S -> S : set WaitInput and capture wait generation
+  alt presenter or publication sink attached
+    S -> S : keep PendingTimedWait(ms, callback)
+  else headless
+    S -> T : start timer at suspension
+  end
+  R -> E : inputRequested(kind, defaultValue), once
+else system value-taking input
+  S -> S : commit WaitSystemInput
   S -> E : inputKindRequested(kind, defaultValue)
   note over S,E
-    C6: caller assigns the next SystemState after notification returns.
-    Deferred input arrives after that assignment (C# private
-    Process.SystemProc.cs:234-237,895-901). Earlier ExecState commit
-    only protects synchronous receivers; it does not deliver a value.
+    The caller can assign the next SystemState after notification.
+    An inline result is recorded as progress even on a same-state retry.
   end note
 end
-E -> B : notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
-B -> B : set waiting state; commit nonempty print buffer\nadvanceGenerationForInput()
-B --> C : inputRequested / waitingInputChanged
-alt framePacingAttached
-  B -> B : reserve presentation token
-  B -> Qt : requestRefresh(force if REDRAW 0), coalesce
-  E --> R : script notification returns (system request returns to S)
-  Qt -> B : flush(): publish document and stage snapshots
-  B -> F : start()
-  B --> C : presentationRequested(token)
-  C -> Qt : Qt.callLater(presentInputFrame)
-  alt input arrives before acknowledgement
-    C -> Qt : enqueue input
-    Qt -> B : validate and submit
-    B -> E : accepted submission
-    E -> S : resume / resumeString / deliverInputValues
-    S -> S : ++waitGeneration; clear PendingTimedWait; pump()
-    Qt -> C : deferred presentInputFrame(): layout and position
-    C -> B : notifyFramePresented(token)
-    B -> B : matching pending ack: clear pending; stop fallback
-    B --> S : framePresented() -> onFramePresented()
-    S -> S : no pending business timer to start
-  else view callback or fallback releases gate
-    alt deferred layout callback
-      Qt -> C : presentInputFrame(): layout and position
-      C -> B : notifyFramePresented(token)
-    else no view ack within 50 ms
-      F -> B : notifyFramePresented(current token)
-    end
-    B -> B : matching pending ack: clear pending; stop fallback
-    B --> S : framePresented() -> onFramePresented()
-    S -> S : move and clear PendingTimedWait
-    S -> T : pending timer(ms, callback), if armed and valid
-    T --> S : callback checks captured waitGeneration
-    opt timed integer/string value input
-      S -> E : timedInputCommitted(default text)
-      E -> B : notifyInputCommitted(text, clearTextbox=false)
-      B -> B : print(default); newline(); notifyInputDone()
-    end
-    S -> S : deliver default / resume wait; pump()
+E -> B : notifyInputRequested(..., pendingWaitGeneration)
+B -> B : commit nonempty print buffer and advance input generation
+alt threaded presenter
+  B -> G : output publication with input snapshot and wait generation
+  G -> G : apply document and stage models and reserve presentation token
+else local attached window
+  B -> B : reserve token and request refresh (forced if REDRAW 0)
+  B -> B : publish document and stage models in flush()
+else headless
+  B -> B : publish without a presentation handshake
+end
+opt GUI acknowledgement
+  alt Quick window attached
+    G -> C : presentationRequested(token)
+    C -> G : notifyFramePresented(token) after deferred layout
+    G -> G : 50 ms fallback if no acknowledgement
+  else publication consumer without window
+    G -> G : acknowledge after applying input models
   end
-else no attached view
-  B -> B : flush immediately
-  note over S,T
-    For timed script input, the helper already invoked TimerFn directly
-    before runner notification; callback checks waitGeneration and resumes.
-    System value-taking input has no business timeout here.
-  end note
+  G -> S : timedInputPresented(waitGeneration) (queued across threads)
+  alt matching pending wait
+    S -> T : start full requested interval once
+  else input, cancellation or replacement already won
+    S -> S : ignore stale acknowledgement
+  end
 end
-note over S,T
-  No TimerFn: armTimedWait does not schedule a timeout.
-  Submission / cancelTimedWait invalidates older callbacks and clears pending state;
-  TimerFn has no cancellation interface. Input can also win after timer start.
-  AWAIT / TWAIT skip!=0 use the direct delay timer: [[20-wait-result-contract.puml]].
+T --> S : only current generation may expire
+opt timed integer / string timeout
+  S -> E : timedInputCommitted(default text)
+  E -> B : echo default and complete input (preserve textbox)
+end
+S -> S : deliver default or resume wait; pump()
+note over B,G
+  In the local path the producer also handles acknowledgement.
+  If its window stalls or detaches, flush the pending snapshot before
+  fallback acknowledgement. With threaded publication the fallback
+  belongs to the consumer and runs after the models are applied.
+  Acknowledgement covers layout work, not displayed pixels or a scene swap.
 end note
-note over B,F
-  Stale nonzero / duplicate tokens return without emitting framePresented.
-  Token 0 is a compatibility acknowledgement of the current pending request.
-  Console attaches pacing on creation and detaches on destruction.
-  Detach changes only the flag: an existing pending fallback remains armed.
-  The fallback releases the presentation gate after snapshot publication.
-  ConsoleBackend, Qt models and QML live on the GUI thread.
-  Posted events separate script and view updates; no blocking queue or worker is used.
-  An acknowledgement confirms model/layout work, not displayed pixels or a scene swap.
+note over S,T
+  Submission or cancellation clears the pending timer and invalidates
+  callbacks. Stale or duplicate presentation tokens cannot start a timer.
+  AWAIT / TWAIT skip!=0 use a direct delay timer:
+  [[20-wait-result-contract.puml]].
 end note
 note over B,C
   C4: submission attempts clear textbox before delivery/rejection;

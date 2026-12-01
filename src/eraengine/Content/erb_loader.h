@@ -32,6 +32,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 #include "text_encoding.h"
 #include "GameData/file_system_io.h"
 #include "ast/logical_line.h"
@@ -131,11 +132,12 @@ public:
     // 调用方手里没有（单文件装载）：这里读一次、预处理一次。
     bool loadFile(const QString& filePath, const QString& root = QString(),
                   const ScannedFile* scanned = nullptr, qint64 loadIndex = -1);
+    // 任何 ERB/ERH 读取失败都在声明预登记之前结束本轮目录装载。
     bool loadDirectory(const QString& dirPath, int depth = 0);
 
     // ---- 异步装载（分块：后台解析 -> 主线程合并，不阻塞 UI）----
     // 完成/进度通过 loadProgress / loadCompleted 信号上报；最终仍需调用方
-    // 在 loadCompleted 槽里执行 EraParseTable::markLoadComplete()（声明定稿 + 全体脚本就地定型/重绑 + 诊断）。
+    // 在 loadCompleted(true) 时执行 EraParseTable::markLoadComplete()（声明定稿 + 全体脚本就地定型/重绑 + 诊断）。
     void loadDirectoryAsync(const QString& dirPath, int depth = 0);
     [[nodiscard]] bool isLoading() const { return m_async.active; }
     void cancelLoad();
@@ -217,7 +219,7 @@ public:
 
     int getScriptLineCount(const QString& scriptName) const;
     QString getScriptPath(const QString& scriptName) const;
-    // 已合并进解析表的非空 ERB/ERH 文件数（= ScriptData 条目数）。
+    // 已合并进解析表的 ERB/ERH 文件数（含成功读取的空文件，= ScriptData 条目数）。
     // 没有第二份「脚本清单」：装载表里有多少条 ScriptData，这里就是多少，
     // 日志/入口检查/DBus 统计都读它。独立装载器（未接解析表）退回行存储
     // m_logicalLines 的条目数 —— 那种模式下没有 ScriptData，它是唯一存储。
@@ -255,14 +257,10 @@ private:
         // 于是「同一份文本被预处理两次」不再存在。分块消费后即从 map 移除，
         // 峰值内存 ≈ 全部文件的预处理行（见 ErbPreprocessed 的内存说明）。
         QHash<QString, ScannedFile> scanned;
-        // 没有 ok 字段：prepareLoad 的**每一个**出口都是「准备完成」（空目录 =
-        // 零个文件的空集，也是一次完成的准备），完成与否由装载状态机按 files/
-        // total 推进（total=0 → scheduleNextChunk 直接 finishAsync(true)）。
-        // 读取失败是另一个事实（m_readFailures 计数），不是「准备失败」。
+        // 失败的路径不进入 scanned。非空时禁止发布宏、声明或 AST。
+        QStringList unreadableFiles;
     };
     LoadPrep prepareLoad(const QString& dirPath, int depth) const;
-    // 主线程合并一批解析结果
-    bool mergeChunk(QList<ParsedErbFile>&& parsed);
     // 主线程合并「一小批」（见 kMergeBatch）：把一整块解析结果拆成多次
     // 事件循环往返，单次阻塞从 ~80ms 降到 ~10ms（UI 抖动更平）。
     void mergeStep();
@@ -374,10 +372,8 @@ private:
     struct ParallelParseInputs {
         const FunctionTypes* types = nullptr;          // 函数名 -> 返回类型
         const LoadTimeVarTypes* varTypes = nullptr;    // 用户变量类型（可空）
-        // 预扫描的产物（可空 = 手里没有：这里读盘 + 预处理 + 扫描）。
-        // 非空时构建期**不再**预处理：行、扫描、告警都来自这一份（每文件
-        // ErbPreprocessor::process 2 -> 1）。
-        const ScannedFile* scanned = nullptr;
+        // 构建期必须复用成功读取并预扫描的产物。
+        const ScannedFile& scanned;
     };
     [[nodiscard]] ParsedErbFile parseOneFileReadOnly(const QString& filePath,
                                                      const ParallelParseInputs& inputs,
@@ -409,11 +405,12 @@ private:
                                     ParseDiagnostics* diagnostics = nullptr,
                                     const ScannedFile* scanned = nullptr);
 
-    QString readFileContent(const QString& filePath) const;
-    // 同上，但返回读取是否成功：后台预扫描用它把「读取失败」计数并告警。
-    // 读取失败（权限被收回 / SAF 文档失效）此前会静默变成空文本 → 脚本
-    // 静默消失；Android 上这是最需要留痕的一类失败。
-    QString readFileContent(const QString& filePath, bool* ok) const;
+    // nullopt 表示打开或读取失败。成功的空文件仍有值。
+    [[nodiscard]] std::optional<QString> readFileContent(const QString& filePath) const;
+    // 头文件（含读取失败的占位）在收集宏时已读取。脚本在预扫描时读取。
+    using HeaderReads = QHash<QString, std::optional<QString>>;
+    [[nodiscard]] std::optional<QString> readForScan(const QString& filePath,
+                                                    const HeaderReads& headers) const;
 
     // 预处理（_Rename 替换 + 行连接 + 预处理指令）-> 物理行一一对应
     ErbPreprocessed prepareLines(const QString& content, const QString& fileName,

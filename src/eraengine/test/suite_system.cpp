@@ -306,6 +306,26 @@ int run_system_flow(int argc, char* argv[]) {
         qDebug() << "  errors:" << errors;
     }
 
+    // A host can submit to a system request inline, including the shop retry.
+    {
+        SystemHost host;
+        int buyAttempts = 0;
+        int requests = 0;
+        host.maxShopItem = [] { return 1; };
+        host.itemSales = [](int) { return true; };
+        host.buyItem = [&](int) { return ++buyAttempts == 2; };
+        machine.setHost(std::move(host));
+        const auto reply = QObject::connect(&machine, &SystemStateMachine::inputKindRequested,
+            [&](const QString&, const QVariant&, InstructionToken) {
+                if (++requests <= 2) machine.resume(0);
+            });
+        st = machine.resume(0); // Leave SHOW_SHOP's script-level ONEINPUT.
+        QObject::disconnect(reply);
+        check(buyAttempts == 2 && requests == 2 && st == ExecState::WaitInput && errors.isEmpty(),
+              "synchronous shop retry consumes the new answer and returns to SHOW_SHOP");
+        machine.setHost({});
+    }
+
     qDebug() << "\n3) BEGIN 校验（错误消息带函数名）";
     {
         // 在 Normal 之外、不允许 BEGIN 的状态下发起 BEGIN TRAIN → 应报错
@@ -411,6 +431,43 @@ int run_system_flow(int argc, char* argv[]) {
         timedMachine.cancelTimedWait();
         pending.last().cb();
         check(committed.size() == 1, "explicit cancellation invalidates an already scheduled timeout");
+    }
+
+    {
+        EraEngine runtime;
+        auto* machine = runtime.getSystemStateMachine();
+        auto* producer = runtime.getConsole();
+        ConsoleBackend presenter;
+        presenter.setPublicationConsumer(true);
+        ConsoleBackend::Publication publication;
+        producer->setPublicationSink([&](ConsoleBackend::Publication frame) { publication = std::move(frame); });
+        QObject::connect(&presenter, &ConsoleBackend::timedInputPresented,
+                         machine, &SystemStateMachine::startPresentedTimedWait);
+        QList<int> durations;
+        machine->setTimer([&](int ms, std::function<void()>) { durations.append(ms); });
+        machine->setPacingEnabled(false);
+        auto* table = runtime.getParseTable();
+        check(table->loadScript("gated", table->buildScriptAst("gated", {
+            "@SYSTEM_TITLE", "PRINT Prompt", "TINPUT 5, 1", "TWAIT 7, 0", "INPUTMOUSEKEY 9", "WAIT"})),
+              "load timed presentation fixture");
+        table->markLoadComplete();
+        runtime.runSystem();
+        const auto first = machine->pendingTimedWait();
+        check(first != 0 && durations.isEmpty(), "prompt budget waits while output remains unpublished");
+        producer->flush();
+        check(bool(publication) && durations.isEmpty(), "producer publication alone does not start GUI timeout");
+        runtime.provideInput(2); // Input wins before the first presentation.
+        if (publication) publication(presenter);
+        check(durations.isEmpty() && machine->pendingTimedWait() != first,
+              "a late TINPUT presentation cannot arm the replacement TWAIT");
+        producer->flush();
+        if (publication) publication(presenter);
+        if (publication) publication(presenter);
+        check(durations == QList<int>{7}, "applying the matching snapshot starts the full TWAIT budget once");
+        runtime.provideInput(0);
+        producer->flush();
+        if (publication) publication(presenter);
+        check(durations == QList<int>{7, 9}, "INPUTMOUSEKEY also starts after presentation");
     }
 
     // C# saveCurrentState/loadPrevState: menu scripts use a separate stack,

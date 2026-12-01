@@ -81,6 +81,7 @@ bool decodeText(const QByteArray& bytes, const Document& schema, Document& docum
 // Normal-save precheck: read type/game/version/description only, without parsing
 // characters, variables or extensions. C# VariableEvaluator.cs:1873-1940 returns
 // here; a malformed payload must still reach LoadFrom:2448 SAVE-list cleanup.
+// Gzip precheck needs only the inflated metadata prefix; decode validates the footer.
 // Binary and native text are accepted; failure leaves document unchanged.
 bool decodeNormalHeader(const QByteArray& bytes, Document& document);
 bool decode(const QByteArray& bytes, Document& document, QString* error = nullptr);

@@ -676,6 +676,7 @@ ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
 }
 
 ExecState SystemStateMachine::continueAfterInput() {
+    ++m_inputDeliveryCount;
     if (!m_pacingEnabled) return pump();
     schedulePump();
     return m_state->getExecState();
@@ -724,11 +725,22 @@ void SystemStateMachine::waitAnyKey() {
 void SystemStateMachine::armTimedWait(int ms, std::function<void()> callback) {
     if (!m_timer) return;
     m_hasTimedWait = true;
-    m_timer(ms, std::move(callback));
+    if (m_presentationGate && m_presentationGate()) {
+        m_pendingTimedWait = {ms, std::move(callback)};
+    } else {
+        m_timer(ms, std::move(callback));
+    }
+}
+
+void SystemStateMachine::startPresentedTimedWait(quint64 generation) {
+    if (generation == 0 || generation != pendingTimedWait()) return;
+    auto pending = std::exchange(m_pendingTimedWait, {});
+    if (m_timer) m_timer(pending.ms, std::move(pending.callback));
 }
 
 void SystemStateMachine::cancelTimedWait() {
     m_hasTimedWait = false;
+    m_pendingTimedWait = {};
     ++m_waitGeneration;
 }
 
@@ -914,6 +926,7 @@ ExecState SystemStateMachine::pump() {
         // 3) 运行当前状态的处理函数
         const SystemStateCode before = m_state->getSystemState();
         const int depthBefore = m_table ? m_table->depth() : 0;
+        const auto inputBefore = m_inputDeliveryCount;
         runSystemProc();
         emit stateAdvanced(m_state->getSystemState());
 
@@ -942,6 +955,8 @@ ExecState SystemStateMachine::pump() {
         if (m_state->getSystemState() != before) {
             continue;   // 状态推进：继续处理下一个状态
         }
+        // A synchronous reply to a retry is progress even in the same state.
+        if (m_inputDeliveryCount != inputBefore) continue;
         // 既没调用脚本、也没切换状态、也没挂起 —— 视为停滞（C# 会死循环）
         emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "系统状态 %1 没有产生任何进展").arg(stateName(before)));
         m_state->setErrorState();

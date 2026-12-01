@@ -387,6 +387,7 @@ public:
     explicit ConsoleBackend(QObject* parent = nullptr);
     using Publication = std::function<void(ConsoleBackend&)>;
     void setPublicationSink(std::function<void(Publication)> sink);
+    bool waitsForInputPresentation() const { return framePacingAttached() || bool(m_publicationSink); }
     void setPublicationConsumer(bool consumer) { m_publicationConsumer = consumer; }
     Publication preparePublication();
     [[nodiscard]] QStringList publicationSprites() const { return m_publicationSprites.values(); }
@@ -499,7 +500,7 @@ public:
     [[nodiscard]] bool framePacingAttached() const { return m_presentationWindow != nullptr; }
     [[nodiscard]] QQuickWindow* presentationWindow() const { return m_presentationWindow; }
     void setPresentationWindow(QQuickWindow* window);
-    // Acknowledge a UI presentation request. Timed waits run independently.
+    // Acknowledge a presentation request for the current input snapshot.
     Q_INVOKABLE void notifyFramePresented(quint64 generation = 0);
     // ---- 输入类型 ↔ 按钮类型的裁决（**唯一事实**）----------------------------
     // C# EmueraConsole.SelectedString（任意类型按钮都接受，整数按钮交
@@ -636,7 +637,8 @@ public:
                               bool noFocus = false, bool timed = false);
     void notifyInputRequested(InstructionToken token, const QString& kind,
                               const QVariant& defaultValue = QVariant(), bool mouseInput = false,
-                              const QString& lineKey = QString(), bool noFocus = false, bool timed = false);
+                              const QString& lineKey = QString(), bool noFocus = false, bool timed = false,
+                              quint64 timedWait = 0);
     void notifyInputDone();
     void setInputMacroEnabled(bool enabled) { m_inputMacroEnabled = enabled; }
     void queueSequenceInput(const QString& text);
@@ -799,6 +801,7 @@ signals:
     void presentationRequested(quint64 generation);
     // The presenter finished processing a UI presentation request.
     void framePresented();
+    void timedInputPresented(quint64 waitGeneration);
     void framePacingAttachedChanged();
     void renderingChanged();
 
@@ -1008,6 +1011,7 @@ private:
     bool m_inputNoFocus = false;
     bool m_timedInput = false;
     quint64 m_inputRequest = 0;
+    quint64 m_timedWait = 0;
     quint64 m_inputSeries = 0;
     QString m_inputLine;
     QString m_inputSeriesKind;
@@ -1098,6 +1102,7 @@ private:
     // Release the UI acknowledgement if the window cannot present.
     QTimer m_presentationFallback;
     quint64 m_presentationGeneration = 0;
+    quint64 m_presentationTimedWait = 0;
     bool m_presentationPending = false;
     bool m_presentationNeedsPublication = false;
 

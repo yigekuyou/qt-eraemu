@@ -1,55 +1,64 @@
 @startuml 25-android-saf
 !pragma layout smetana
-' Sources: Content/erb_loader.cpp:146-345; GameData/game_paths.h;
-' TextCodecUtil::readFile
- title Android SAF：按目录枚举与独立 Rename 探测
+' Sources: eraengine.cpp; GameData/file_system_io.{h,cpp}; Content/erb_loader.cpp
+ title Android SAF：共享目录快照、Rename 与脚本读取
 actor 用户
 participant "目录选择器" as Picker
-participant "ErbLoader" as Loader
+participant "EraEngine" as Engine
+participant "FileSystem" as FS
 participant "QDir / SAF provider" as Provider
-participant "TextCodecUtil / QFile" as Reader
-participant "ErbPreprocessor" as Preprocessor
+participant "ErbLoader" as Loader
+participant "QFile / TextCodecUtil" as Reader
 用户 -> Picker : 选择 content:// tree
-Picker --> Loader : 游戏脚本目录 URI
+Picker --> Engine : 游戏根目录 URI
 
-== 独立的 tryAutoLoadRename(dirPath) ==
-Loader -> Loader : renameMap 非空或目录空 -> 返回
-Loader -> Loader : GamePaths::renameDirectories(dirPath, csvDirectory)
-note right of Loader
-  候选选择、显式 CSV 与本地父目录策略以 [[27-erb-load-order.puml]] 为准。
-  content URI 没有显式 CSV 时返回空候选与诊断，不推导父目录。
-end note
-loop 按候选目录顺序
-  Loader -> Provider : entryList(Files)，寻找 _Rename.csv（忽略大小写）
-  Provider --> Loader : QFileInfo；取 entry.absoluteFilePath()
-  Loader -> Reader : readFile(renamePath, readEncoding)
-  Reader --> Loader : 文本 / 读取失败
-  alt 成功读取
-    Loader -> Preprocessor : parseRenameCsv / setRenameMap
-    note right of Preprocessor : 设置后结束本次 Rename 探测
-  else 读取失败
-    Loader -> Loader : 告警并继续候选
+== 每次加载 / 重载建立共享目录快照 ==
+Engine -> FS : collectTree(gameRoot)
+loop 每个目录
+  FS -> Provider : entryInfoList(AllEntries | Hidden | System, Unsorted)
+  Provider --> FS : QFileInfo（显示名、原始 absoluteFilePath）
+  FS -> FS : 分拣文件/子目录，保留名称、路径及 provider 顺序
+end
+Engine -> FS : setRootTree(DirNode)
+Engine -> Loader : setFileSystem；传入已解析的 ERB、CSV 目录
+
+== Rename 与脚本枚举复用目录快照 ==
+opt renameMap 为空且 ERB 目录非空
+  Loader -> FS : treeDirectory(显式 CSV URI)
+  FS --> Loader : CSV 子树（目录条目已缓存）
+  opt 存在 _Rename.csv（忽略大小写）
+    Loader -> Reader : 读取条目的原始路径
+    Reader --> Loader : 文本 / 读取失败
+    Loader -> Loader : 读取成功时安装 renameMap，失败时记录告警
   end
 end
-note over Loader, Reader
-  Rename 探测独立枚举与读取；不与 ERB 文件读取合批。
-  Rename 文件直接复用 provider 的 absoluteFilePath()；不拼接猜测 URI。
+note over Loader,FS
+  content URI 无显式 CSV 时，Rename 探测报告诊断。
+  同步先收集脚本清单，异步在后台准备前探测 Rename。
+  未提供 FileSystem 时，独立装载器使用 QDir（包括 # 目录优先扫描）。
 end note
-
-== collectFiles：递归收集 ERB / ERH ==
-loop 每次 collectFiles 访问一个目录（有深度限制）
-  Loader -> Provider : entryInfoList(AllEntries | Hidden | System, Unsorted)
-  Provider --> Loader : 全部文件与子目录的 QFileInfo
-  Loader -> Loader : 内存分成目录与 ERB/ERH 文件；按策略排序
-  Loader -> Loader : SAF 子项复用 provider 的 absoluteFilePath() URI
-  Loader -> Loader : 按 ShallowFirst / DeepFirst 追加文件与递归结果
+Loader -> FS : treeDirectory(ERB URI)
+FS --> Loader : ERB 子树
+Loader -> Loader : 内存排序、# 目录优先与去重（按装载策略）
+note over Loader,FS
+  共享树的 # 优先扫描可能重复遍历内存节点。
+  装载顺序见 [[27-erb-load-order.puml]]。
+end note
+loop 每个已收集的 ERH / ERB（头文件先）
+  Loader -> FS : resolvePath(目录条目路径)
+  FS --> Loader : 原始路径 / URI
+  Loader -> Reader : 打开、读取并解码
+  Reader --> Loader : 文本（可为空）/ 打开或读取失败
 end
-note over Loader, Provider
-  单次普通目录收集共用一次全项枚举，不逐文件重新拼路径探测。
-  ShallowFirst 在根入口另有 # 目录预扫描，普通递归仍会再次遇到它们；
-  最后按文件路径去重保留首次出现位置，不能描述成全树仅遍历一次。
-end note
-Loader -> Reader : 按收集到的路径读取脚本文本
-Reader --> Loader : 用于预处理与 AST 构建的文本
-Loader --> 用户 : 装载进度 / 结果
+alt 存在读取失败
+  Loader -> Loader : 记录读取失败路径（限条数）
+  Loader --> Engine : false / loadCompleted(false)
+  note over Loader,Reader
+    快照保存的是目录清单。打开时，权限可能已经撤销，文档也可能已失效。
+    读取失败在声明登记与 AST 安装前结束本轮。
+  end note
+else 读取成功
+  Loader -> Loader : 预扫描与声明登记，构建并安装 AST
+  Loader --> Engine : 装载结果
+end
 @enduml

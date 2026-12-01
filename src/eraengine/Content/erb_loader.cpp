@@ -49,6 +49,17 @@ static constexpr int kMaxScanDepth = 255;
 // 逐文件告警会刷屏；超过上限只计数，收尾日志给出总数。
 static constexpr int kMaxReadFailureLogs = 20;
 
+static void reportReadFailures(const QStringList& files) {
+    for (qsizetype i = 0; i < files.size() && i < kMaxReadFailureLogs; ++i) {
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB/ERH 读取失败:")
+                   << files.at(i);
+    }
+    if (files.size() > kMaxReadFailureLogs) {
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB/ERH 读取失败文件总数:")
+                   << files.size();
+    }
+}
+
 // 诊断开关：EMUERA_THREADS=N 限制装载/收尾的并行度（未设或 <=0 = 用 QThreadPool
 // 默认）。环境变量只在下面这一个静态里读一次，写进**全局**线程池；后续所有
 // 并行段（预扫描 / 分块解析 / markLoadComplete 的逐脚本 pass）都以
@@ -104,7 +115,7 @@ void ErbLoader::setParseTable(EraParseTable* parseTable) {
     if (m_parseTable) m_parseTable->setStrictLoadDiagnostics(true);
 }
 
-QString ErbLoader::readFileContent(const QString& filePath) const {
+std::optional<QString> ErbLoader::readFileContent(const QString& filePath) const {
     // 编码按文件嗅探（BOM → UTF-8 → Shift-JIS → Latin-1）：
     // 同一游戏目录里 UTF-8 的汉化 ERB 与 Shift-JIS 的原始 ERB 可以共存。
     //
@@ -114,21 +125,20 @@ QString ErbLoader::readFileContent(const QString& filePath) const {
     // `Foo.ERB` 而磁盘上是 `foo.erb` 时必然踩中。已在磁盘上存在时走快路径。
     const QString realPath = m_fileSystem ? m_fileSystem->resolvePath(filePath)
                                          : FileSystem::resolvePathCase(filePath);
-    TextEncoding detected = TextEncoding::Auto;
-    return TextCodecUtil::readFile(realPath, m_readEncoding, &detected, nullptr);
+    if (realPath.isEmpty()) return std::nullopt;
+    QFile file(realPath);
+    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QByteArray bytes = file.readAll();
+    // readAll may return partial or empty data after an I/O error.
+    if (file.error() != QFileDevice::NoError) return std::nullopt;
+    return TextCodecUtil::decode(bytes, m_readEncoding);
 }
 
-QString ErbLoader::readFileContent(const QString& filePath, bool* ok) const {
-    // 与上个重载同一路径，只是把成功与否交回调用方：后台预扫描需要区分
-    // 「空文件」与「读不进来」。Android SAF 下权限被收回 / 文档失效会让
-    // QFile::open 失败，旧实现静默得到空文本 → 脚本无声消失（装载仍报 ok）。
-    const QString realPath = m_fileSystem ? m_fileSystem->resolvePath(filePath)
-                                         : FileSystem::resolvePathCase(filePath);
-    TextEncoding detected = TextEncoding::Auto;
-    bool readOk = false;
-    const QString text = TextCodecUtil::readFile(realPath, m_readEncoding, &detected, &readOk);
-    if (ok) *ok = readOk;
-    return readOk ? text : QString();
+std::optional<QString> ErbLoader::readForScan(const QString& filePath,
+                                              const HeaderReads& headers) const {
+    const auto header = headers.constFind(filePath);
+    if (header != headers.constEnd()) return header.value();
+    return readFileContent(filePath);
 }
 
 // ---------------------------------------------------------------------------
@@ -140,10 +150,9 @@ ErbPreprocessed ErbLoader::prepareLines(const QString& content, const QString& f
 }
 
 bool ErbLoader::loadRenameFile(const QString& filePath) {
-    bool ok = false;
-    const QString text = readFileContent(filePath, &ok);
-    if (!ok) return false;
-    m_preprocessor.setRenameMap(ErbPreprocessor::parseRenameCsv(text));
+    const auto text = readFileContent(filePath);
+    if (!text) return false;
+    m_preprocessor.setRenameMap(ErbPreprocessor::parseRenameCsv(*text));
     return true;
 }
 
@@ -628,16 +637,9 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
     pf.loadIndex = loadIndex;
     // 预扫描的产物随行数据往后带（mergeParsedFile -> loadScript 直接消费它）：
     // 这份 Scan 是预扫描对**同一批行**扫出来的，不是对行的第二次扫描。
-    if (inputs.scanned) {
-        pf.declScan = inputs.scanned->scan;
-        // 告警是那一次预处理的产物：沿用，不再为了拿告警把同一份文本重跑一遍。
-        pf.warnings = inputs.scanned->warnings;
-    }
-
-    // 行也来自那一份产物（inputs.scanned->pre）；只有手里没有产物（单文件
-    // 装载）时才在这里读盘 + 预处理一次。
-    const ErbPreprocessed source =
-        inputs.scanned ? inputs.scanned->pre : prepareLines(readFileContent(filePath), filePath, &pf.warnings);
+    pf.declScan = inputs.scanned.scan;
+    pf.warnings = inputs.scanned.warnings;
+    const ErbPreprocessed& source = inputs.scanned.pre;
     if (!source.isEmpty()) {
         pf.lines.reserve(source.size());
 
@@ -733,9 +735,8 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
     if (pf.scriptName.isEmpty()) {
         return false;
     }
-    // C# ErbLoader.cs:343 clears the old file's labels before reading it.
-    // Install even zero lines: skipping an empty replacement leaves stale
-    // label/parameter/function contributions in the same parse table.
+    // Install even zero lines after a successful read. An empty replacement
+    // withdraws the old file's labels, parameters and function contributions.
 
     // 标签登记只有一处：EraParseTable::loadScript 的 m_labelIndex
     //（裸名/大小写敏感/last-wins 的第三张表已删 —— 那是同一事实的第三份副本，
@@ -784,11 +785,14 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     // —— 同一份文本不会有两份副本，也不会被处理第二遍。
     // scanned == nullptr 只出现在「单文件装载」（调用方手里确实没有），那时
     // 这里读唯一的一次、预处理唯一的一次。
-    bool readOk = false;
-    const QString body = scanned ? QString() : readFileContent(filePath, &readOk);
-    if (!scanned && !readOk) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 读取失败:") << filePath;
-        return false;
+    QString body;
+    if (!scanned) {
+        auto text = readFileContent(filePath);
+        if (!text) {
+            reportReadFailures({filePath});
+            return false;
+        }
+        body = std::move(*text);
     }
 
     ParsedErbFile pf;
@@ -831,124 +835,95 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
     // _Rename.csv（若未显式设置）
     tryAutoLoadRename(dirPath);
 
-    // 宏表：#DEFINE（仅头文件，对齐 C# HeaderFileLoader）
-    //
-    // 头文件的**同一份字节只读一次**：宏名表与宏表来自同一次读取，读到的文本
-    // 直接留在这里，供随后的预扫描复用（串行/并行两条分支的预扫描都先查它）
-    // —— 于是「宏表 -> 预扫描 -> 构建」不加读盘次数。
-    QHash<QString, QString> headerText;
-    headerText.reserve(headers.size());
-    for (const QString& h : headers) headerText.insert(h, readFileContent(h));
-    QSet<QString> macros = m_preprocessor.macros();
-    ErbPreprocessor::MacroTable macroTable = m_preprocessor.macroTable();
+    // 头文件的文本在宏收集与预扫描间复用，读取失败也随结果一起保留。
+    HeaderReads headerReads;
+    headerReads.reserve(headers.size());
+    ErbPreprocessor scanPP = m_preprocessor;
+    QSet<QString> macros = scanPP.macros();
+    ErbPreprocessor::MacroTable macroTable = scanPP.macroTable();
     for (const QString& h : headers) {
-        const QString& text = headerText[h];
-        macros.unite(ErbPreprocessor::collectDefines(text));
-        const ErbPreprocessor::MacroTable t = ErbPreprocessor::collectMacroTable(text);
-        for (auto it = t.constBegin(); it != t.constEnd(); ++it) macroTable.insert(it.key(), it.value());
+        auto text = readFileContent(h);
+        if (text) {
+            macros.unite(ErbPreprocessor::collectDefines(*text));
+            const auto definitions = ErbPreprocessor::collectMacroTable(*text);
+            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it)
+                macroTable.insert(it.key(), it.value());
+        }
+        headerReads.insert(h, std::move(text));
     }
+    scanPP.setMacros(macros);
+    scanPP.setMacroTable(macroTable);
+
+    const bool parallel = m_parallel && files.size() >= 2;
+    if (parallel) applyThreadLimit();
+    QElapsedTimer timer;
+    timer.start();
+
+    // 预扫描产物在登记和 AST 构建时共用。失败的读取没有 ScannedFile。
+    struct FileScan {
+        std::optional<ScannedFile> file;
+        FunctionTypes functionTypes;
+        LoadTimeVarTypes varTypes;
+    };
+    const auto scanOne = [pool = eravar::currentNamePool(), this, &scanPP,
+                          &headerReads, &dirPath, parallel](const QString& f) {
+        eravar::NamePoolScope names(pool);
+        FileScan scan;
+        const auto text = readForScan(f, headerReads);
+        if (!text) return scan;
+        const bool isHeader = headerReads.contains(f);
+        scan.file = scanFileDeclarations(*text, isHeader, scriptNameFor(dirPath, f), f, scanPP,
+                                         parallel && !m_parseTable ? &scan.varTypes : nullptr);
+        if (parallel && !isHeader) scan.functionTypes = scanFunctionTypes(scan.file->pre);
+        return scan;
+    };
+    QHash<QString, ScannedFile> scanned;
+    scanned.reserve(files.size());
+    FunctionTypes functionTypes;
+    LoadTimeVarTypes varTypes;
+    QStringList unreadableFiles;
+    const auto collectScan = [&](const QString& file, FileScan&& scan) {
+        if (!scan.file) {
+            unreadableFiles.append(file);
+            return;
+        }
+        scanned.insert(file, std::move(*scan.file));
+        for (auto it = scan.functionTypes.cbegin(); it != scan.functionTypes.cend(); ++it)
+            functionTypes.insert(it.key(), it.value());
+        mergeVarTypes(varTypes, scan.varTypes);
+    };
+    if (parallel) {
+        auto scans = QtConcurrent::blockingMapped(files, scanOne);
+        for (qsizetype i = 0; i < scans.size(); ++i) collectScan(files.at(i), std::move(scans[i]));
+    } else {
+        for (const QString& f : files) collectScan(f, scanOne(f));
+    }
+    headerReads.clear();
+    if (!unreadableFiles.isEmpty()) {
+        reportReadFailures(unreadableFiles);
+        return false;
+    }
+
+    const qint64 tScan = timer.elapsed();
     m_preprocessor.setMacros(macros);
     m_preprocessor.setMacroTable(macroTable);
+    if (!preRegisterDeclarations(files, scanned)) return false;
 
-    if (!m_parallel || files.size() < 2) {
-        // 串行分支也**先预扫描、再建 AST**（与并行分支同一条规则，见下面的
-        // 「先登记 #DIM/#DIMS，再构造 AST」）：跨文件的声明（.ERH 的 #DIM）必须
-        // 在构建期可见，否则赋值左值的类型只能退化成「未声明」。
-        // 预扫描只做「读 + 按预处理后的行登记声明」，不产出 AST。
-        QSet<QString> headerSet;
-        for (const QString& f : files) {
-            if (f.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive)) headerSet.insert(f);
-        }
-        // 每文件**读一次、预处理一次**：产出的 ScannedFile（行 + 扫描 + 告警）
-        // 就是登记、构建、装载三处共用的那一份。文本在扫描后即释放（只有头文件
-        // 的宏表需要它提前读一遍，见上面的 headerText）。
-        QHash<QString, ScannedFile> scanned;
-        scanned.reserve(files.size());
-        for (const QString& f : files) {
-            const bool isHeader = headerSet.contains(f);
-            const QString text = isHeader ? headerText.value(f) : readFileContent(f);
-            scanned.insert(f, scanFileDeclarations(text, isHeader, scriptNameFor(dirPath, f), f,
-                                                   m_preprocessor, /*varTypes=*/nullptr));
-        }
-        headerText.clear();   // 宏表已建好，头文件文本不再需要（预处理行在 scanned 里）
-        if (!preRegisterDeclarations(files, scanned)) return false;
-
+    if (!parallel) {
         bool ok = true;
-        for (int i = 0; i < files.size(); ++i) {
+        for (qsizetype i = 0; i < files.size(); ++i) {
             const QString& f = files.at(i);
-            // 直接把这一份产物交给 loadFile（不拷贝：它在本次调用期间只读）
             const auto it = scanned.constFind(f);
-            const bool fileOk = loadFile(f, dirPath, it == scanned.constEnd() ? nullptr : &it.value(),
-                                         i);
-            if (!fileOk) ok = false;
-            // 本文件已消费：立即释放它的预处理行与扫描（峰值内存不随文件数累积）。
+            Q_ASSERT(it != scanned.constEnd());
+            if (!loadFile(f, dirPath, &it.value(), i)) ok = false;
             scanned.remove(f);
         }
-        // 标签数不再单独记账：唯一那份数据在 EraParseTable::m_labelIndex
-        //（裸名第三张表已删，见 mergeParsedFile 的注释）。
         qDebug() << "[load] ERB（串行）" << dirPath << ":" << files.size() << "个文件,"
                  << "脚本" << loadedFileCount() << "个";
         return ok;
     }
 
-    // 限制并行度（EMUERA_THREADS 诊断开关）
-    applyThreadLimit();
-
-    QElapsedTimer timer;
-    timer.start();
-    qint64 tScan = 0, tParse = 0, tMerge = 0;
-
-    // 1) 预扫描（并行）：**读+解码一次**，产出函数返回类型表 + 解码文本缓存；
-    //    解析阶段复用该文本，避免第二次读盘/解码/编码嗅探。
-    // 同一次读取里同时产出函数返回类型与**用户变量类型**（见 LoadTimeVarTypes）：
-    // 声明必须早于 AST 构建，否则装载期所有用户变量都是「类型未知」。
-    QSet<QString> headerSet;
-    for (const QString& f : files) {
-        if (f.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive)) headerSet.insert(f);
-    }
-    // 预扫描的**产物**（每文件：预处理行 + 声明扫描 + 告警）在登记与分块解析
-    // 之间只有一份（QHash<QString, ScannedFile>），不再「文本一份 + 扫描一份」。
-    QHash<QString, ScannedFile> scanned;
-    FunctionTypes functionTypes;
-    LoadTimeVarTypes varTypes;
-    {
-        // 一次读取（头文件复用宏表那一次的文本）→ 一次预处理 + 一次声明扫描。
-        struct SyncScan {
-            ScannedFile file;
-            FunctionTypes functionTypes;
-            LoadTimeVarTypes varTypes;
-        };
-        const QList<SyncScan> s2 =
-            QtConcurrent::blockingMapped(files, [pool = eravar::currentNamePool(), this, &headerSet, &dirPath, &headerText](const QString& f) {
-                eravar::NamePoolScope names(pool);
-                SyncScan scan;
-                // 头文件在宏表阶段已经读过这份字节：直接复用（同一个文件不读第二次）。
-                const auto pre = headerText.constFind(f);
-                const QString content = pre != headerText.constEnd() ? pre.value() : readFileContent(f);
-                scan.file = scanFileDeclarations(content, headerSet.contains(f),
-                                                 scriptNameFor(dirPath, f), f, m_preprocessor,
-                                                 m_parseTable ? nullptr : &scan.varTypes);
-                if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
-                return scan;
-            });
-        scanned.reserve(s2.size());
-        for (int i = 0; i < s2.size(); ++i) {
-            scanned.insert(files.at(i), s2.at(i).file);
-            const FunctionTypes& m = s2.at(i).functionTypes;
-            for (auto it = m.constBegin(); it != m.constEnd(); ++it) {
-                functionTypes.insert(it.key(), it.value());
-            }
-            mergeVarTypes(varTypes, s2.at(i).varTypes);
-        }
-    }
-    headerText.clear();   // 宏表已建好；头文件文本已变成本文件的预处理行
-    tScan = timer.elapsed();
-
-    // 「先登记 #DIM/#DIMS，再构造 AST」：按预处理后的行登记声明 + 结算，之后
-    // 并行构建时解析器即可拿到完整用户变量类型。
-    if (!preRegisterDeclarations(files, scanned)) return false;
-
-
+    qint64 tParse = 0, tMerge = 0;
     // 2) 分块并行解析 + 主线程合并（限制内存峰值）
     const int chunk = kDefaultChunkSize;
     bool ok = true;
@@ -958,9 +933,9 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
         QList<ParsedErbFile> parsed = QtConcurrent::blockingMapped(slice,
             [pool = eravar::currentNamePool(), this, &functionTypes, &varTypes, &scanned, dirPath, slice, base](const QString& f) {
                 eravar::NamePoolScope names(pool);
-                // 本文件的预扫描产物（行 + 扫描 + 告警）：浅拷贝（隐式共享）
-                const ScannedFile prod = scanned.value(f);
-                const ParallelParseInputs inputs{&functionTypes, &varTypes, &prod};
+                const auto it = scanned.constFind(f);
+                Q_ASSERT(it != scanned.constEnd());
+                const ParallelParseInputs inputs{&functionTypes, &varTypes, it.value()};
                 return parseOneFileReadOnly(f, inputs, dirPath, base + slice.indexOf(f));
             });
         tParse += pt.elapsed();
@@ -983,9 +958,8 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
 // 异步装载：后台 prepare + 分块解析，主线程合并（不阻塞 UI）
 // ---------------------------------------------------------------------------
 ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) const {
-    // 预扫描的单文件结果（函数返回类型 + 用户变量类型 + 已解码文本）
     struct FileScan {
-        ScannedFile file;          // 预处理行 + 声明扫描 + 告警（一次预处理的产物）
+        std::optional<ScannedFile> file;
         FunctionTypes functionTypes;
         LoadTimeVarTypes varTypes;
     };
@@ -997,17 +971,8 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
     const QStringList allFiles = collectFiles(dirPath, depth);
     qInfo().noquote() << "[ErbLoader] 预扫描:枚举到" << allFiles.size()
                       << "个 ERB/ERH 文件，目录枚举耗时" << prepClock.elapsed() << "ms";
-    if (allFiles.isEmpty()) {
-        // 「零个 ERB 文件」是一条**显式的装载状态**，不是失败：目录里没有脚本，
-        // 装载的就是空集，与同步路径一致。两条路径仍执行声明就绪回调；
-        // 回调成功后，返回空 prep 的状态机在
-        // onPrepFinished → scheduleNextChunk 的 total=0 判断处显式收尾
-        // （finishAsync(true)）；**不需要**在每个 early return 前各自发一次
-        // 完成/失败 —— 那正是旧写法散落补救的地方（旧代码在这里留了一个
-        // ok=false，于是同一条空目录：同步成功、异步报失败、--async 退出 1
-        // 且不产出输出文件）。
-        return prep;
-    }
+    // 空目录仍由 onPrepFinished 执行声明就绪回调，随后按零个文件收尾。
+    if (allFiles.isEmpty()) return prep;
     // 头文件（.ERH）先行：其 #DIM 为全局、#DEFINE 定义宏
     QStringList headers, scripts;
     for (const QString& f : allFiles) {
@@ -1026,23 +991,19 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
     // 与 collectMacroTable 各读一遍，同一个 .ERH 被解码两次）。读到的文本连着
     // 「这次读成功了没有」一起留在这里：紧随其后的预扫描对头文件复用同一份字节
     // （不再读盘），读取失败也仍然只计一次、只报一次。
-    struct PreRead {
-        QString text;
-        bool ok = false;
-    };
-    QHash<QString, PreRead> headerReads;
+    HeaderReads headerReads;
     headerReads.reserve(headers.size());
     for (const QString& h : headers) {
-        PreRead r;
-        r.text = readFileContent(h, &r.ok);
-        if (!r.ok) {
+        auto text = readFileContent(h);
+        if (text) {
+            prep.macros.unite(ErbPreprocessor::collectDefines(*text));
+            const auto definitions = ErbPreprocessor::collectMacroTable(*text);
+            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it)
+                prep.macroTable.insert(it.key(), it.value());
+        } else {
             noteReadFailure();
-            qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 头文件读取失败（宏表/全局 #DIM 可能缺失）:") << h;
         }
-        prep.macros.unite(ErbPreprocessor::collectDefines(r.text));
-        const ErbPreprocessor::MacroTable t = ErbPreprocessor::collectMacroTable(r.text);
-        for (auto it = t.constBegin(); it != t.constEnd(); ++it) prep.macroTable.insert(it.key(), it.value());
-        headerReads.insert(h, r);
+        headerReads.insert(h, std::move(text));
         bumpLoadStage(1);
     }
 
@@ -1056,11 +1017,6 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
     // 见 LoadTimeVarTypes 的说明）。头文件的 #DIM 是广域，所以按「是否头文件」
     // 分别扫。eraTW 实测这一遍纯文本扫描 <100ms（不读盘、不解码）。
     const QStringList& filesForScan = prep.files;
-    const QSet<QString> headerSet = [&headers] {
-        QSet<QString> set;
-        for (const QString& h : headers) set.insert(h);
-        return set;
-    }();
     // 预扫描用的预处理器快照：本函数是 const，不能改 m_preprocessor；而扫描
     // 必须与后续装载用**同一套**宏/Rename（段起点下标完全一致），所以在本地
     // 复制一份只读实例交给各 worker 线程并发 process()（process 是 const）。
@@ -1075,35 +1031,21 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
                       << threadCount << "），宏表耗时" << macroClock.elapsed() << "ms";
     QElapsedTimer scanClock;
     scanClock.start();
-    // 读取失败的文件（SAF 权限/文档失效）：计数 + 逐条告警（上限 20 条，避免刷屏），
-    // 否则脚本会静默缺失而装载仍报 ok=true。
-    std::atomic<int> failed{0};
-    const auto scanOne = [pool = eravar::currentNamePool(), this, &headerSet, &failed, &headerReads, scanPP, &dirPath](const QString& f) {
+    const auto scanOne = [pool = eravar::currentNamePool(), this, &headerReads, &scanPP, &dirPath](const QString& f) {
         eravar::NamePoolScope names(pool);
         FileScan scan;
-        // 头文件：宏表阶段已经读过这份字节（连成败一起带过来），不再读第二次。
-        const auto pre = headerReads.constFind(f);
-        bool readOk = false;
-        const QString content = [&] {
-            if (pre != headerReads.constEnd()) {
-                readOk = pre.value().ok;
-                return pre.value().text;
-            }
-            return readFileContent(f, &readOk);
-        }();
-        if (!readOk) {
-            noteReadFailure();
-            if (failed.fetch_add(1, std::memory_order_relaxed) < kMaxReadFailureLogs)
-                qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB/ERH 读取失败，已跳过:") << f;
+        const bool isHeader = headerReads.contains(f);
+        const auto text = readForScan(f, headerReads);
+        if (text) {
+            scan.file = scanFileDeclarations(*text, isHeader, scriptNameFor(dirPath, f), f, scanPP,
+                                             m_parseTable ? nullptr : &scan.varTypes);
+            if (!isHeader) scan.functionTypes = scanFunctionTypes(scan.file->pre);
         }
-        // 预处理一次 + 声明扫描一次：类型快照、预登记、构建、loadScript 共用这一份。
-        // 预处理的行随 scan.file 常驻到分块解析期（不再在构建期重新预处理）；
-        // 原文在本次工作项结束时就释放（它的两份用途都已在上面用完）。
-        scan.file = scanFileDeclarations(content, headerSet.contains(f),
-                                         scriptNameFor(dirPath, f), f, scanPP,
-                                         m_parseTable ? nullptr : &scan.varTypes);
-        if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
-        bumpLoadStage(1);
+        // 头文件的读取及失败已在收集宏时计数。
+        if (!isHeader) {
+            if (!text) noteReadFailure();
+            bumpLoadStage(1);
+        }
         return scan;
     };
     QList<FileScan> scans;
@@ -1119,28 +1061,22 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
         for (const QString& f : filesForScan) scans.append(scanOne(f));
     }
     prep.scanned.reserve(prep.files.size());
-    for (int i = 0; i < scans.size(); ++i) {
-        // 每文件的产物（预处理行 + 扫描 + 告警）与它一起往后走：同一个键、同一个
-        // 生命期，不再有「文本一份、扫描一份」两份 map。
-        prep.scanned.insert(prep.files.at(i), std::move(scans[i].file));
-        const FunctionTypes& m = scans.at(i).functionTypes;
-        for (auto it = m.constBegin(); it != m.constEnd(); ++it) {
-            prep.functionTypes.insert(it.key(), it.value());
+    for (qsizetype i = 0; i < scans.size(); ++i) {
+        auto& scan = scans[i];
+        const QString& f = prep.files.at(i);
+        if (!scan.file) {
+            prep.unreadableFiles.append(f);
+            continue;
         }
-        mergeVarTypes(prep.varTypes, scans.at(i).varTypes);
+        prep.scanned.insert(f, std::move(*scan.file));
+        for (auto it = scan.functionTypes.cbegin(); it != scan.functionTypes.cend(); ++it)
+            prep.functionTypes.insert(it.key(), it.value());
+        mergeVarTypes(prep.varTypes, scan.varTypes);
     }
     qInfo().noquote() << "[ErbLoader] 预扫描:读+解码+类型扫描完成" << prep.files.size()
                       << "个文件，" << scanClock.elapsed() << "ms，读取失败"
-                      << m_readFailures.load(std::memory_order_relaxed);
+                      << prep.unreadableFiles.size();
     return prep;
-}
-
-bool ErbLoader::mergeChunk(QList<ParsedErbFile>&& parsed) {
-    bool ok = true;
-    for (ParsedErbFile& pf : parsed) {
-        if (!mergeParsedFile(std::move(pf))) ok = false;
-    }
-    return ok;
 }
 
 void ErbLoader::finishAsync(bool ok) {
@@ -1305,6 +1241,7 @@ void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
     m_async.dirPath = dirPath;
     m_async.depth = depth;
     m_async.clock.start();
+    m_readFailures.store(0, std::memory_order_relaxed);
     applyThreadLimit();
     qInfo().noquote() << "[ErbLoader] 异步装载参数: 并行" << (m_parallel ? "是" : "否")
                       << "块大小" << kDefaultChunkSize << "线程池"
@@ -1383,8 +1320,12 @@ void ErbLoader::onPrepFinished() {
     m_prepWatcher->setFuture(QFuture<LoadPrep>());
     m_prepFuture = {};
     m_async.prepMs = m_async.clock.isValid() ? m_async.clock.elapsed() : 0;
-    // 没有「准备失败」的分支：prepareLoad 的每个出口都是完成（空目录 = 空集），
-    // 零点由下面的 total=0 在 scheduleNextChunk 里显式收尾（finishAsync(true)）。
+    m_async.total = prep.files.size();
+    if (!prep.unreadableFiles.isEmpty()) {
+        reportReadFailures(prep.unreadableFiles);
+        finishAsync(false);
+        return;
+    }
     // _Rename.csv：未显式设置时按目录自动探测（对齐 C# 从 CsvDir 读取）
     if (m_preprocessor.renameMap().isEmpty()) {
         tryAutoLoadRename(m_async.dirPath);
@@ -1396,7 +1337,6 @@ void ErbLoader::onPrepFinished() {
     m_async.files = prep.files;
     // 复用预扫描的产物（每文件：预处理行 + 声明扫描 + 告警，一份值一个生命期）
     m_async.scanned = std::move(prep.scanned);
-    m_async.total = prep.files.size();
     {
         // 先登记 #DIM/#DIMS（按预处理后的行），再让分块并行构建 AST。
         // **这一段在 GUI 线程上**（要写解析表，之后并行解析只读它），且此前
@@ -1463,8 +1403,9 @@ void ErbLoader::scheduleNextChunk() {
     m_chunkFuture = QtConcurrent::mapped(slice,
         [pool = eravar::currentNamePool(), this, types, varTypes](const QString& f) {
             eravar::NamePoolScope names(pool);
-            const ScannedFile prod = m_async.scanned.value(f);   // 浅拷贝（隐式共享）
-            const ParallelParseInputs inputs{&types, &varTypes, &prod};
+            const auto it = m_async.scanned.constFind(f);
+            Q_ASSERT(it != m_async.scanned.constEnd());
+            const ParallelParseInputs inputs{&types, &varTypes, it.value()};
             return parseOneFileReadOnly(f, inputs, m_async.dirPath,
                                         m_async.files.indexOf(f));
         });

@@ -93,11 +93,10 @@ int AudioPipelinePool::activeChannels() const {
 
 void AudioPipelinePool::setSoundPipelines(quint32 value) {
     if (m_soundPipelines == value) return;
-    const quint32 old = m_soundPipelines;
+    // Retire removed playbacks before dropping their tokens.
+    for (quint32 ch = m_soundPipelines; ch > value; --ch) stopLegacyChannel(ch);
     m_soundPipelines = value;
     m_sounds.resize(value);
-    // 缩小容量时停掉被裁掉的管线（并让 QML 释放它们）
-    for (quint32 ch = value + 1; ch <= old; ++ch) emit channelStop(ch);
     emit capacityChanged();
     refreshMixer();
     touch();
@@ -165,16 +164,7 @@ QString AudioPipelinePool::playBgm(const QString& source) {
     // 每次 PLAYBGM 都要重新发起（对齐 EE `Sound.play()`：先 stop() 再打开文件）。
     // 同一文件再播 = 从 0:00 重新开始，而不是「当作已在播就忽略」—— 脚本用
     // `PLAYBGM "theme"` 回到标题曲时，期望的是从头播，不是接着上一半。
-    m_bgm = Channel{};
-    m_bgm.source = resolved;
-    m_bgm.playing = true;
-    m_bgm.paused = false;
-    m_bgm.position = 0;
-    m_bgm.duration = 0;
-    m_bgm.speed = 100;
-    refreshMixer();
-    emit channelPlay(kBgmChannel, resolved, m_bgmVolume, /*loops*/ -1);   // EE: repeat=-1
-    touch();
+    startLegacyChannel(kBgmChannel, m_bgm, resolved, /*loops*/ -1);   // EE: repeat=-1
     return resolved;
 }
 
@@ -200,18 +190,7 @@ QString AudioPipelinePool::playSound(const QString& source, int repeat) {
     // EE：找不到空闲就用 0 号（覆盖最旧的一条），不报错
     if (slot < 0) slot = 0;
     const quint32 channel = static_cast<quint32>(slot) + 1;
-    Channel& c = m_sounds.at(slot);
-    c = Channel{};
-    c.source = resolved;
-    c.playing = true;
-    c.paused = false;
-    c.position = 0;
-    c.duration = 0;
-    c.speed = 100;
-    const int loops = repeat < 1 ? 1 : repeat;   // EE: Math.Max(opt, 1)
-    refreshMixer();
-    emit channelPlay(channel, resolved, m_soundVolume, loops);
-    touch();
+    startLegacyChannel(channel, m_sounds.at(slot), resolved, qMax(1, repeat));
     return resolved;
 }
 
@@ -246,14 +225,16 @@ void AudioPipelinePool::setSoundVolume(int volume) {
     emit volumeChanged();
 }
 
-void AudioPipelinePool::reportFinished(quint32 channel) {
-    if (m_commandSink) { m_commandSink([channel](AudioPipelinePool& t) { t.reportFinished(channel); }); return; }
-    if (channel <= kBgmChannel) return;   // BGM 循环，不会自然结束
-    const int idx = static_cast<int>(channel) - 1;
-    if (idx < 0 || idx >= static_cast<int>(m_sounds.size())) return;
-    Channel& c = m_sounds.at(idx);
-    if (!c.playing) return;
-    c = Channel{};
+void AudioPipelinePool::reportFinished(quint32 channel, const QString& token, bool failed) {
+    if (m_commandSink) {
+        m_commandSink([channel, token, failed](AudioPipelinePool& t) {
+            t.reportFinished(channel, token, failed);
+        });
+        return;
+    }
+    // BGM loops indefinitely; only a failure is terminal.
+    if ((channel == kBgmChannel && !failed) || !currentLegacyPlayback(channel, token)) return;
+    stopLegacyChannel(channel);
     refreshMixer();
     touch();
 }
@@ -265,13 +246,13 @@ int AudioPipelinePool::controlSound(int channelId, int action, int speed, bool p
     const quint32 qmlChannel = static_cast<quint32>(channelId) + 1;
     if (action == 0 || action == 1) {
         channel.paused = action == 0;
-        emit channelPause(qmlChannel, channel.paused);
+        if (channel.playing) emit channelPause(qmlChannel, channel.token, channel.paused);
     } else if (action == 2) {
         stopLegacyChannel(qmlChannel);
     } else {
         if (speed <= 0) return -2;
         channel.speed = speed;
-        emit channelRate(qmlChannel, speed, preservePitch);
+        if (channel.playing) emit channelRate(qmlChannel, channel.token, speed, preservePitch);
     }
     refreshMixer();
     touch();
@@ -282,14 +263,14 @@ int AudioPipelinePool::controlBgm(int action, int speed, bool preservePitch) {
     if (action < 0 || action > 3) return -2;
     if (action == 0 || action == 1) {
         m_bgm.paused = action == 0;
-        emit channelPause(kBgmChannel, m_bgm.paused);
+        if (m_bgm.playing) emit channelPause(kBgmChannel, m_bgm.token, m_bgm.paused);
     } else if (action == 2) {
         stopBgm();
         return 1;
     } else {
         if (speed <= 0) return -2;
         m_bgm.speed = speed;
-        emit channelRate(kBgmChannel, speed, preservePitch);
+        if (m_bgm.playing) emit channelRate(kBgmChannel, m_bgm.token, speed, preservePitch);
     }
     refreshMixer();
     touch();
@@ -326,13 +307,16 @@ int AudioPipelinePool::isPlayingSound(int channelId) const {
     return -1;
 }
 
-void AudioPipelinePool::updateChannelInfo(quint32 channel, qint64 duration,
+void AudioPipelinePool::updateChannelInfo(quint32 channel, const QString& token, qint64 duration,
                                           qint64 position, bool playing) {
-    if (m_commandSink) { m_commandSink([channel, duration, position, playing](AudioPipelinePool& t) { t.updateChannelInfo(channel, duration, position, playing); }); return; }
-    Channel* target = nullptr;
-    if (channel == kBgmChannel) target = &m_bgm;
-    else if (channel - 1 < static_cast<quint32>(m_sounds.size())) target = &m_sounds.at(channel - 1);
-    if (!target || !target->playing) return;
+    if (m_commandSink) {
+        m_commandSink([channel, token, duration, position, playing](AudioPipelinePool& t) {
+            t.updateChannelInfo(channel, token, duration, position, playing);
+        });
+        return;
+    }
+    Channel* target = currentLegacyPlayback(channel, token);
+    if (!target) return;
     target->duration = qMax<qint64>(0, duration);
     target->position = qMax<qint64>(0, position);
     Q_UNUSED(playing);
@@ -795,7 +779,7 @@ void AudioPipelinePool::advanceMixer() {
             legacyStopped = true;
         } else {
             running |= ramping;
-            emit legacyGainChanged(id, legacyGain(id));
+            if (channel.playing) emit legacyGainChanged(id, channel.token, legacyGain(id));
         }
     };
     updateLegacy(kBgmChannel, m_bgm);
@@ -811,10 +795,28 @@ void AudioPipelinePool::advanceMixer() {
     else if (!running && m_mixerTimer.isActive()) m_mixerTimer.stop();
 }
 
+AudioPipelinePool::Channel* AudioPipelinePool::currentLegacyPlayback(quint32 channel, const QString& token) {
+    if (token.isEmpty() || channel > m_soundPipelines) return nullptr;
+    Channel& state = channel == kBgmChannel ? m_bgm : m_sounds[channel - 1];
+    return state.token == token ? &state : nullptr;
+}
+
+void AudioPipelinePool::startLegacyChannel(quint32 channel, Channel& state, const QString& source, int loops) {
+    const QString token = QStringLiteral("legacy:") + QString::number(++m_lastPlaybackId);
+    state = Channel{};
+    state.token = token;
+    state.source = source;
+    state.playing = true;
+    refreshMixer();
+    emit channelPlay(channel, token, source, legacyGain(channel), loops);
+    touch();
+}
+
 void AudioPipelinePool::stopLegacyChannel(quint32 channel) {
-    if (channel == kBgmChannel) m_bgm = Channel{};
-    else m_sounds[channel - 1] = Channel{};
-    emit channelStop(channel);
+    Channel& state = channel == kBgmChannel ? m_bgm : m_sounds[channel - 1];
+    const QString token = state.token;
+    state = Channel{};
+    if (!token.isEmpty()) emit channelStop(channel, token);
 }
 
 void AudioPipelinePool::attachInstanceTransport(QObject* owner) {

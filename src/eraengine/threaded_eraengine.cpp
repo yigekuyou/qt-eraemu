@@ -128,6 +128,8 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     connect(console(), &ConsoleBackend::mouseKeySubmitted, m_runtime, &EraEngine::provideMouseKey, Qt::QueuedConnection);
     connect(console(), &ConsoleBackend::timedWaitCancelRequested,
             m_runtime->getSystemStateMachine(), &SystemStateMachine::cancelTimedWait, Qt::QueuedConnection);
+    connect(console(), &ConsoleBackend::timedInputPresented,
+            m_runtime->getSystemStateMachine(), &SystemStateMachine::startPresentedTimedWait, Qt::QueuedConnection);
     connect(console(), &ConsoleBackend::mouseButtonClicked, m_runtime,
             [this](int button, int modifiers, const QString& text, bool hit, bool known) {
         auto* storage = m_runtime->getVariableStorage();

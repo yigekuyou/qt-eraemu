@@ -12,6 +12,7 @@ note right
   Rename 自动发现返回明确诊断，不构造猜测 URI。
   本地独立装载器可枚举 ERB 父目录寻找 CSV。
 end note
+:共享 FileSystem 树提供目录与文件条目\n独立装载器通过 QDir 枚举;
 :选择 DirectoryLoadOrder / SortWithFilename;
 note right
   配置键：読み込み順をファイル名順にソートする。
@@ -35,9 +36,10 @@ NO：保留 provider 枚举顺序;
     # 可出现在目录名任意位置，不限前缀。
     命中目录时整棵子树优先收集；普通递归仍会遇到它。
     YES 比较器是 QString CaseSensitive UTF-16 序；
-    # 优先预扫描的目录名使用 QDir::Name。
-    NO 时普通遍历与 # 预扫描均显式用 QDir::Unsorted，
-    保留 provider 返回的文件及子目录顺序。
+    # 优先扫描在共享树中按目录名的 QString 序排序，
+    独立装载器使用 QDir::Name。
+    NO 时按共享树保存的 provider 顺序遍历，
+    独立装载器使用 QDir::Unsorted。
     YES / 缺省首胜测试锁定 Z < a < ä；
     串行和并行解析都取 Z.ERB 的声明。
     公共游戏入口测试读取 emuera.config 的显式 NO / YES，
@@ -48,7 +50,14 @@ else (DeepFirst)
   :递归子目录先，再本目录文件\nYES：目录与文件名按 CaseInsensitive 比较排序
 NO：保留 provider 枚举顺序;
 endif
-:保留 ERB / ERH 收集位置作为 FileIndex\n读取、预处理与构建脚本 AST;
+:稳定分组为 ERH 在前、ERB 在后，组内保留收集顺序\n按分组后的顺序分配 FileIndex;
+:读取并预扫描成功读取的文件\nERH 同一份文本供宏表与预扫描复用;
+if (有 ERB / ERH 读取失败?) then (yes)
+  :报告路径并以失败结束\n声明登记及替换前停止，保留已安装版本;
+  stop
+else (no)
+  :登记声明并构建脚本 AST\n成功读取的空文件也作为版本安装;
+endif
 :EraParseTable 建立标签索引与函数声明表;
 fork
   :普通同名函数 / 标签择一\n按 (FileIndex, LineNo) 取第一条;

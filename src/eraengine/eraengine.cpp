@@ -257,10 +257,15 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			if (!m_console.currentLineEmpty()) m_console.newline();
 			return m_console.hasEnabledButton(integersOnly);
 		});
-		// Start the monotonic Qt timer at suspension. PreciseTimer never expires early.
+		// Pure delays and headless input start immediately. GUI input starts after presentation.
 		m_systemStateMachine.setTimer([this](int ms, std::function<void()> cb) {
 			QTimer::singleShot(ms, Qt::PreciseTimer, &m_systemStateMachine, std::move(cb));
 		});
+        m_systemStateMachine.setTimedWaitPresentationGate([this] {
+            return m_console.waitsForInputPresentation();
+        });
+        connect(&m_console, &ConsoleBackend::timedInputPresented,
+                &m_systemStateMachine, &SystemStateMachine::startPresentedTimedWait);
         connect(&m_console, &ConsoleBackend::timedWaitCancelRequested,
                 &m_systemStateMachine, &SystemStateMachine::cancelTimedWait);
         connect(&m_console, &ConsoleBackend::consoleCommandEntered,
@@ -781,7 +786,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 				lineKey = position.filename + QLatin1Char(':')
 				          + QString::number(position.lineNumber);
 			m_console.notifyInputRequested(token, kind, def, m_scriptRunner.waitMouseInput(), lineKey,
-                                           m_scriptRunner.waitNoFocus(), m_systemStateMachine.hasTimedWait());
+                                           m_scriptRunner.waitNoFocus(), m_systemStateMachine.hasTimedWait(),
+                                           m_systemStateMachine.pendingTimedWait());
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
 		// 一次点击的变量交付：依据是**私家版 fork**

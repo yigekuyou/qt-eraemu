@@ -18,7 +18,6 @@
 #include "program_analysis.h"
 
 #include "ast_optimizer.h"
-#include "game_base_data.h"
 
 #include "ast/ast_builder.h"
 #include "ast/parse_diagnostic.h"
@@ -172,7 +171,7 @@ struct TraceOptions {
     // The executable proof additionally checks actual declaration geometry and
     // scope. The diagnostic trace also accepts its original symbolic cells.
     const VariableTable* variables = nullptr;
-    const GameBaseData* gameBase = nullptr;
+    QString gameTitle;
     bool requireLiteralCondition = false;
     bool hasDynamicMarkup = false;
     bool hasPreparedMarkup = false;
@@ -241,10 +240,9 @@ bool readStrings(const ExpressionNode* node, Demands& out, TraceOptions& options
         if (options.variables && read.isString()) {
             if (const auto value = constString(read, *options.variables, scope)) return appendToAll(*value);
         }
-        if (options.gameBase && read.name() == QLatin1String("GAMEBASE_TITLE") && read.isString()
+        if (!options.gameTitle.isEmpty() && read.name() == QLatin1String("GAMEBASE_TITLE") && read.isString()
             && read.indices().isEmpty() && read.accessKind != Access::Param
-            && !options.variables->find(read.name(), scope)
-            && !options.gameBase->title().isEmpty()) return appendToAll(options.gameBase->title());
+            && !options.variables->find(read.name(), scope)) return appendToAll(options.gameTitle);
         if (const auto cell = stringCell(&read, options.variables, scope)) return appendToAll(*cell);
         return false;
     }
@@ -555,11 +553,11 @@ const ExpressionNode* singleStringRhs(const LogicalLine& line) {
 }
 
 std::optional<QString> fixedAssignmentText(const ExpressionNode& rhs, const VariableTable& variables,
-                                           const QString& scope, const GameBaseData* gameBase = nullptr) {
+                                           const QString& scope, const QString& gameTitle = {}) {
     Demands demands{Demand{}};
     TraceOptions options;
     options.variables = &variables;
-    options.gameBase = gameBase;
+    options.gameTitle = gameTitle;
     options.requireLiteralCondition = true;
     int budget = maxSteps;
     if (!readStrings(&rhs, demands, options, scope, budget) || options.hasPreparedMarkup
@@ -607,7 +605,7 @@ bool overwrittenBeforeRead(const ScriptData& data, const execution::SsaIr::Segme
 } // namespace
 
 execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable& variables, const ScriptData& data,
-                                                              const GameBaseData* gameBase) {
+                                                              const QString& gameTitle) {
     using Assignment = execution::Instruction::StringAssignment;
     execution::SsaIr::StringAssignments result;
     const int lines = int(data.lines.size());
@@ -621,7 +619,7 @@ execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTabl
             if (!rhs) continue;
             const auto* target = variable(line.arguments.first().ast.data());
             if (windowTitle(target, variables, line.scopeKey)) {
-                if (auto text = fixedAssignmentText(*rhs, variables, line.scopeKey, gameBase))
+                if (auto text = fixedAssignmentText(*rhs, variables, line.scopeKey, gameTitle))
                     result.insert(pc, {Assignment::Kind::SetWindowTitle, std::move(*text)});
                 continue;
             }

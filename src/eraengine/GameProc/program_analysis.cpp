@@ -49,6 +49,37 @@ bool entryName(const QString& name) {
         || name == u"MAIN_LOOP" || name == u"MAIN" || name == u"TITLE";
 }
 
+bool startupRoot(QStringView name, QStringView directEntry) {
+    return name == u"SYSTEM_TITLE" || name == u"SYSTEM" || name == u"SYSTEM_INIT"
+        || name == u"EVENTFIRST" || name == directEntry;
+}
+
+QList<bool> beforeFirstWait(const ScriptData& script, const execution::SsaIr::Segment& segment) {
+    QList<bool> visited(segment.lines.size(), false);
+    QList<int> pending{0};
+    visited[0] = true;
+    for (int index = 0; index < pending.size(); ++index) {
+        const int row = pending.at(index);
+        const auto& line = script.lines.at(segment.begin + row);
+        if (!line.isError && !line.skipDebugExecution) {
+            switch (line.runnerInstruction) {
+            case Op::WaitForKey: case Op::WaitForDuration:
+            case Op::ReadValue: case Op::ReadAnyValue: case Op::ReadButton:
+            case Op::ReadMouseKey: case Op::ReadTimedValue:
+                continue;
+            default:
+                break;
+            }
+        }
+        for (int next : segment.lines.at(row).next) {
+            if (visited.at(next)) continue;
+            visited[next] = true;
+            pending.append(next);
+        }
+    }
+    return visited;
+}
+
 std::optional<QString> staticText(const ExpressionNode* expression) {
     if (!expression || expression->markupTemplate) return {};
     if (expression->kind() == NodeKind::Literal && expression->isString())
@@ -423,8 +454,12 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
             for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
             auto segment = ir.buildSegment(data, begin, end);
             detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
+            const int id = int(functionIndex);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &functions[functionIndex++] : nullptr;
+            const bool startup = fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry);
+            QList<int>* startupCalls = startup ? &output.startupCallees[id] : nullptr;
+            const auto beforeWait = startup && !segment.uncertain ? beforeFirstWait(data, segment) : QList<bool>{};
             size_t count = 0;
             while (count < loops.size() && loops[count].head < end) ++count;
             detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
@@ -446,7 +481,14 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                         ++fn->reachableInstructions;
                         fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
                     }
-                    if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) scanCalls(line, listOps.value(i), names, *fn);
+                    if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
+                        const auto first = fn->callees.size();
+                        scanCalls(line, listOps.value(i), names, *fn);
+                        if (startupCalls && (beforeWait.isEmpty() || beforeWait.at(i - begin))) {
+                            for (auto n = first; n < fn->callees.size(); ++n)
+                                startupCalls->append(fn->callees.at(n));
+                        }
+                    }
                 }
                 switch (line.runnerInstruction) {
                 case Op::Else: case Op::ElseIf: case Op::EndIf:
@@ -483,6 +525,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
         facts.stringVariables.append(std::move(output.stringVariables));
         facts.htmlStrings.append(std::move(output.htmlStrings));
         facts.indices.append(std::move(output.indices));
+        facts.startupCallees.insert(output.startupCallees);
         if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
     }
     analyzeCallGraph(facts);

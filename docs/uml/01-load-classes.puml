@@ -37,7 +37,8 @@ package "GameProc" {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
     + beginIncrementalLoad()
-    + markLoadComplete()
+    + markLoadComplete(mode)
+    + executableIrReady(script) : bool
     + lineAt(script, line) : LogicalLine*
     - m_loadPasses : std::array<LoadPass, 7>
   }
@@ -77,6 +78,8 @@ note right of ResourceImageProvider
   full file path / SAF URI. Decoded pixels are cached by that path / URI;
   files with the same basename in different directories stay distinct.
   setRoot / reloadAtlas clears definitions and decoded / sprite caches.
+  A full G sprite shares its QImage buffer with the pinned snapshot.
+  Subsequent drawing detaches on write. A partial sprite still owns cropped pixels.
   Regressions: test_resource_image (duplicates, case, pixels, warnings, reload),
   test_file_case (first-wins merged traversal through the engine tree).
 end note

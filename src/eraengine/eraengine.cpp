@@ -2085,7 +2085,7 @@ void EraEngine::reloadAsync(bool startSystem)
 				setLoadStageText(QStringLiteral("收尾（声明定稿/定型/校验）"));
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段开始(声明定稿+定型+校验):"
 				                  << loaderPtr->loadedFileCount() << "个文件";
-				m_parseTable.markLoadComplete();
+				m_parseTable.markLoadComplete(EraParseTable::IrLoadMode::Background);
 				const qint64 finalizeMs = chainElapsed() - finalizeStart;
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段完成:" << finalizeMs << "ms";
 				collectEntryPoints();
@@ -2095,7 +2095,7 @@ void EraEngine::reloadAsync(bool startSystem)
 				                  << "共" << chainElapsed() << "ms";
 				// 推迟到下一事件循环再发 scriptsLoaded（由 completeAsyncLoad 统一
 				// 负责）：期间若有新的 loadAsync（世代 +1），本次完成即被丢弃 ——
-				// 与原「语义阶段」相同的取消语义，只是不再有后台线程/future。
+				// 旧的后台 IR 任务由清表统一取消，结果只属于本次装载。
 				// m_completingLoad 让 isLoadingScripts() 在收尾窗口内仍报「正在装载」。
 				completeAsyncLoad();
 		});

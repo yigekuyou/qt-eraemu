@@ -69,7 +69,7 @@
 }
 
 class ConfigLoader;
-namespace execution { class Variable; struct CellBinding; }
+namespace execution { class Variable; struct CellBinding; struct CellBindingSnapshot; }
 
 namespace forkmap { struct Store; }
 namespace forkxml { struct Store; }
@@ -553,6 +553,9 @@ public:
         }
         // The binding owns metadata, and borrows a stable container, never its element buffer.
         [[nodiscard]] QSharedPointer<const execution::CellBinding> bindCell(const execution::Variable& node) const;
+        [[nodiscard]] execution::CellBindingSnapshot snapshotIrBindings() const;
+        [[nodiscard]] static std::optional<qint64> bindOffsetAtRevision(
+            const execution::CellBinding&, const QList<int>&, quint64 geometryRevision);
         [[nodiscard]] bool bindingIsLive(const execution::Variable&, eravar::ScopeId) const;
         // No name-based fallback or geometry allocation during speculative reads.
         [[nodiscard]] std::optional<qint64> snapshotBoundInt(const execution::Variable&, eravar::ScopeId) const;

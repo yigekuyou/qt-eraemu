@@ -696,7 +696,8 @@ int main(int argc, char* argv[]) {
         for (const QString& name : {QStringLiteral("doc_smoke"), QStringLiteral("doc_sections"),
                                     QStringLiteral("doc_coverage"), QStringLiteral("doc_audit"),
                                     QStringLiteral("doc_examples"), QStringLiteral("erb_fixture_roles"),
-                                    QStringLiteral("known_defects"), QStringLiteral("example_ext")}) {
+                                    QStringLiteral("known_defects"), QStringLiteral("example_ext"),
+                                    QStringLiteral("check_example_negatives")}) {
             jobs.append(NamedJob{name, []() { return Result{}; }});
         }
     }

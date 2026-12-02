@@ -180,6 +180,8 @@ struct FiniteStringReadFact {
 
 struct ProgramFacts {
     QList<FunctionFacts> functions;
+    // Root function ID -> static targets reachable before the first input/wait.
+    QHash<int, QList<int>> startupCallees;
     QList<int> callableTargets; // shared domain for unknown label calls
     QList<int> methodTargets;   // shared domain for unknown expression calls
     QList<LineId> unreachable;
@@ -209,7 +211,7 @@ void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics
 void propagateFixedStrings(const VariableTable&, const QString& script, ScriptData&,
                            QList<FiniteStringReadFact>&);
 execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable&, const ScriptData&,
-                                                              const GameBaseData*);
+                                                              const QString& gameTitle);
 
 namespace detail {
 

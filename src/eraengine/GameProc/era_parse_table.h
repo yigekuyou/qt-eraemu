@@ -35,6 +35,7 @@
 
 // Forward declarations
 class ConstantTable;
+class QThreadPool;
 class ProcessState;
 class ExecutionEngine;
 class VariableStorage;
@@ -458,7 +459,12 @@ public:
     // 已 Finalized 时 qWarning + no-op —— 要再收尾必须先 beginIncrementalLoad()
     // + loadScript。增量重收尾是**幂等**的：每个 pass 的诊断切片原位替换，
     // 反复「装载 → 收尾」后的诊断集合等于「同样输入一次性装载」。
-    void markLoadComplete();
+    enum class IrLoadMode { Eager, Background };
+    void markLoadComplete(IrLoadMode mode = IrLoadMode::Eager);
+    [[nodiscard]] bool executableIrReady(const QString& scriptName) const {
+        const auto* data = script(scriptName);
+        return data && data->executableIrReady();
+    }
 
     // 配置下一次收尾的绑定前自定义分析。结果也包含内置的绑定后分析，重载开始时失效。
     void setAstAnalysisPipeline(astanalysis::Pipeline pipeline) {
@@ -679,7 +685,8 @@ private:
     static void prepareScriptStructure(ScriptData& data);
     bool installScript(const QString& scriptName, ScriptData&& data, bool isHeaderFile,
                        const QString& path, const declscan::Scan* declScan, qint64 loadIndex);
-    friend void astanalysis::Pipeline::runLoad(EraParseTable& table) const;
+    friend void astanalysis::Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const;
+    void stopBackgroundIr();
 
     // 只读步骤的统一守卫：阶段不符 -> qWarning + false（调用方 no-op）；
     // 阶段符合 -> true。不记录运行次数：每个 pass 的诊断按 origin 切片替换，
@@ -738,6 +745,7 @@ private:
     // unknown use can explain the earlier root cause.
     QHash<QString, QString> m_orphanDeclarationSites;
     QHash<QString, ScriptData> m_scripts;
+    std::unique_ptr<QThreadPool> m_irWorkers;
     // Cached only until a script switch or a load operation that can move QHash values.
     mutable const ScriptData* m_currentScriptData = nullptr;
     // 用户函数的**当前投影**（大写函数名 -> 获胜声明）：查询端唯一读的口径。

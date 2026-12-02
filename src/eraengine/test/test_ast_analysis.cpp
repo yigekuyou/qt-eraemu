@@ -114,6 +114,7 @@ private slots:
     void constExpressionWalk();
     void staticJumpAndLiteralBranches();
     void loweredBranchesPreserveTrace();
+    void publishesBackgroundIr();
     void convertsSimpleBranches();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
@@ -347,6 +348,61 @@ void TestAstAnalysis::loweredBranchesPreserveTrace() {
     QCOMPARE(storage.getResult(0), qint64(21));
     QCOMPARE(executed, before);
     QCOMPARE(positions, positionsBefore);
+}
+
+void TestAstAnalysis::publishesBackgroundIr() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+
+    const QString title = QStringLiteral("TITLE.ERB");
+    const QString helper = QStringLiteral("HELPER.ERB");
+    const QString cold = QStringLiteral("COLD.ERB");
+    const QString unused = QStringLiteral("UNUSED.ERB");
+    QVERIFY(loadFixture(table, title, {"@SYSTEM_TITLE", "CALL HELPER", "WAIT", "CALL UNUSED", "QUIT"}));
+    QVERIFY(loadFixture(table, helper, {"@HELPER", "CALLFORM BACKGROUND_{FLAG:1}", "RETURN RESULT:0"}));
+    QVERIFY(loadFixture(table, cold, {"@BACKGROUND_7", "RETURN FLAG:0 + 3"}));
+    QVERIFY(loadFixture(table, unused, {"@UNUSED", "RETURN 99"}));
+    table.setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+    table.markLoadComplete(EraParseTable::IrLoadMode::Background);
+
+    QVERIFY(table.executableIrReady(title));
+    QVERIFY(table.executableIrReady(helper));
+    QVERIFY(table.script(cold)->backgroundIr.has_value());
+    QVERIFY(table.script(unused)->backgroundIr.has_value());
+    QVERIFY(!table.executableIrReady(QStringLiteral("MISSING.ERB")));
+    // A position/AST query does not consume the scheduled IR.
+    QVERIFY(table.lineAt(cold, 0));
+    QVERIFY(!table.script(cold)->ssaIr.has_value());
+    // Resolve a dynamic cross-file target in the runner. The pending IR must
+    // publish once and read the current values, with original source PCs.
+    storage.setFlag(0, 8);
+    storage.setFlag(1, 7);
+    QCOMPARE(runner.runToCompletion(), ExecState::WaitInput);
+    QCOMPARE(storage.getResult(0), qint64(11));
+    QVERIFY(!table.script(cold)->backgroundIr.has_value());
+    QVERIFY(table.executableIrReady(cold));
+    const auto* instruction = table.instructionAt(cold, 1);
+    QVERIFY(instruction && instruction->is("RETURN"));
+    QCOMPARE(table.instructionAt(cold, 1), instruction);
+
+    // Retire a generation with an unconsumed future and replace that source.
+    QVERIFY(table.beginIncrementalLoad());
+    QVERIFY(loadFixture(table, unused, {"@UNUSED", "RETURN 27"}));
+    table.markLoadComplete(EraParseTable::IrLoadMode::Background);
+    table.setEntryPoint(QStringLiteral("UNUSED"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(27));
+    table.clear();
+    QVERIFY(!table.executableIrReady(unused));
 }
 
 void TestAstAnalysis::convertsSimpleBranches() {

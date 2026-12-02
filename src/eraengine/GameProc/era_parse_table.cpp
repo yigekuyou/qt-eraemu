@@ -65,7 +65,35 @@ EraParseTable::EraParseTable(ProcessState* state, QObject* parent)
 {
 }
 
-EraParseTable::~EraParseTable() = default;
+EraParseTable::~EraParseTable() {
+    stopBackgroundIr();
+}
+
+void EraParseTable::stopBackgroundIr() {
+    if (!m_irWorkers) return;
+    for (const auto& script : std::as_const(m_scripts)) {
+        if (script.backgroundIr) script.backgroundIr->cancel();
+    }
+    m_irWorkers->waitForDone();
+    m_irWorkers.reset();
+}
+
+const execution::SsaIr& ScriptData::ir() const {
+    if (!ssaIr) {
+        if (backgroundIr) {
+            QElapsedTimer timer;
+            const bool traceWait = !executableIrReady() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+            if (traceWait) timer.start();
+            ssaIr = backgroundIr->result();
+            backgroundIr.reset();
+            if (traceWait)
+                qInfo().noquote() << "[parse] background IR wait" << path << timer.elapsed() << "ms";
+        } else {
+            ssaIr = execution::SsaIr::lower(*this, false);
+        }
+    }
+    return *ssaIr;
+}
 
 bool EraParseTable::ignoreTripleSymbols() const {
     return m_evaluator && m_evaluator->ignoreTripleSymbols();
@@ -498,6 +526,7 @@ bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool&
 // ---------------------------------------------------------------------------
 
 void EraParseTable::clear() {
+    stopBackgroundIr();
     // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
     invalidateRuntimeRefCache();   // 失效点①（整表作废，见 syncRuntimeRefCache）
     m_astAnalysisResults = {};
@@ -1140,6 +1169,7 @@ bool EraParseTable::beginIncrementalLoad() {
                              << loadPhaseName(m_phase) << QCoreApplication::translate("LoadWarnings", "），忽略");
         return false;
     }
+    stopBackgroundIr();
     // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
     invalidateRuntimeRefCache();
@@ -1152,6 +1182,7 @@ bool EraParseTable::beginIncrementalLoad() {
         for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
             script.lines[original->lineIndex] = std::move(*original);
         script.beforeOptimization.clear();
+        script.backgroundIr.reset();
         script.ssaIr.reset();
     }
     m_phase = LoadPhase::Loading;
@@ -1722,7 +1753,7 @@ bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
     return true;
 }
 
-void EraParseTable::markLoadComplete() {
+void EraParseTable::markLoadComplete(IrLoadMode mode) {
     // 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断。
     // 必须在**全部**声明就绪后进行：跨文件前向引用（先装载的文件调用后装载文件的
     // 函数）此刻才可解析；诊断随后统一产生，不重复。各步串行（eraTW 桌面 13s+，
@@ -1735,7 +1766,7 @@ void EraParseTable::markLoadComplete() {
     QElapsedTimer completeTimer;
     completeTimer.start();
     m_currentScriptData = nullptr;
-    m_astAnalysisPipeline.runLoad(*this);
+    m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background);
     m_currentScriptData = nullptr;
     // 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
     // 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。

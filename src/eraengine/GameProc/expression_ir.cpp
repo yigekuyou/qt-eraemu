@@ -141,13 +141,18 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
                 variable->addIndex(lower(index));
             }
         }
-        if (m_storage && !source.markupTemplate
+        if ((m_storage || m_snapshot) && !source.markupTemplate
             && (VariableAccess::usesKey(source.accessKind) || source.accessKind == VariableAccess::AccessKind::System)) {
             const auto identity = source.accessKey.name ? source.accessKey
                 : eravar::VariableKey{eravar::kGlobalScope, eravar::internName(source.name())};
             const auto key = std::pair{identity.packed(), asNumeric(source.valueType())};
             auto it = m_bindings.constFind(key);
-            if (it == m_bindings.cend()) it = m_bindings.insert(key, m_storage->bindCell(*variable));
+            if (it == m_bindings.cend()) {
+                auto cell = m_snapshot ? m_snapshot->cells.value(eravar::storageKeyOf(identity))
+                                       : m_storage->bindCell(*variable);
+                if (cell && cell->elementType != key.second) cell.reset();
+                it = m_bindings.insert(key, std::move(cell));
+            }
             if (*it && (*it)->kind == source.accessKind && (*it)->identity == source.accessKey) {
                 variable->binding = *it;
             }
@@ -169,7 +174,11 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
                 indices.append(static_cast<int>(value));
             }
             if (fixed) {
-                if (variable->binding) variable->fixedOffset = m_storage->bindOffset(*variable->binding, indices);
+                if (variable->binding) {
+                    variable->fixedOffset = m_snapshot
+                        ? VariableStorage::bindOffsetAtRevision(*variable->binding, indices, m_snapshot->geometryRevision)
+                        : m_storage->bindOffset(*variable->binding, indices);
+                }
                 variable->fixedIndices = std::move(indices);
             }
         }

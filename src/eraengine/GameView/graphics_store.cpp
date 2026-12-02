@@ -383,7 +383,10 @@ QImage GraphicsStore::spriteImage(const QString& name) {
         }
         if (!s->ownedImage.isNull()) return s->ownedImage;
         const QImage current = gImage(s->sourceGId);
-        return current.isNull() ? QImage() : current.copy(s->sourceRect);
+        // Full-canvas snapshots share Qt's pixel buffer. The next draw on G
+        // detaches it while consumers keep the pixels they were given.
+        if (current.isNull() || s->sourceRect == current.rect()) return current;
+        return current.copy(s->sourceRect);
     }
     const auto anime = gExtra().anime.constFind(name.toUpper());
     if (anime != gExtra().anime.cend()) {

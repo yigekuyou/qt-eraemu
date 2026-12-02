@@ -25,6 +25,13 @@ struct CellBinding {
     mutable quint64 slotRevision = 0;
 };
 
+// Only load-time binding metadata is read by the compiler. The live cell
+// cache inside each binding is used exclusively by the interpreter.
+struct CellBindingSnapshot {
+    QHash<QString, QSharedPointer<const CellBinding>> cells;
+    quint64 geometryRevision = 0;
+};
+
 // Value operations and their operands, with a separate lifetime from the parser.
 // Inputs are evaluated on demand to preserve REF, deferred args and short circuiting.
 class Expr {
@@ -188,6 +195,8 @@ class ExpressionLowering {
 public:
     ExpressionLowering() = default;
     explicit ExpressionLowering(const VariableStorage* storage) : m_storage(storage), m_finalized(true) {}
+    explicit ExpressionLowering(const CellBindingSnapshot& bindings)
+        : m_snapshot(&bindings), m_finalized(true) {}
     void beginInstruction() { m_values.clear(); }
     ExprPtr lower(const ExpressionNode&);
     ExprPtr lower(const QSharedPointer<ExpressionNode>& node) { return node ? lower(*node) : ExprPtr{}; }
@@ -199,6 +208,7 @@ private:
     QHash<const ExpressionNode*, ExprPtr> m_values;
     QHash<std::pair<quint64, OperandType>, QSharedPointer<const CellBinding>> m_bindings;
     const VariableStorage* m_storage = nullptr;
+    const CellBindingSnapshot* m_snapshot = nullptr;
     bool m_finalized = false;
 };
 

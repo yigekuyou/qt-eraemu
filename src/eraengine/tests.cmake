@@ -137,6 +137,11 @@ eraengine_test_single(test_parse_diagnostic "解析诊断")
 eraengine_test_target(test_g_drawing)
 eraengine_test_single(test_g_drawing "绘图")
 set_tests_properties(test_g_drawing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_executable(bench_generated_images ${CMAKE_SOURCE_DIR}/test/example/generated_images/bench.cpp)
+target_include_directories(bench_generated_images PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
+target_link_libraries(bench_generated_images PRIVATE eraengine Qt6::Quick)
+add_test(NAME test_generated_images COMMAND bench_generated_images --check)
+set_tests_properties(test_generated_images PROPERTIES LABELS "绘图" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # SQL provider 只覆盖数据库状态机，不经过 ERB 解析，作为独立进程运行。
 eraengine_test_target(test_sql_provider)

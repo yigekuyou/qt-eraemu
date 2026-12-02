@@ -1467,6 +1467,18 @@ QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const exe
     return bindStorageKey(key, access, node.accessKey, type);
 }
 
+execution::CellBindingSnapshot VariableStorage::snapshotIrBindings() const
+{
+    execution::CellBindingSnapshot snapshot{{}, m_geometryRevision};
+    snapshot.cells.reserve(m_compiledSlots.size());
+    for (auto it = m_compiledSlots.cbegin(); it != m_compiledSlots.cend(); ++it) {
+        const auto type = asNumeric(it->elementType);
+        auto cell = bindStorageKey(it.key(), it->access, it->access.key, type);
+        if (cell) snapshot.cells.insert(it.key(), std::move(cell));
+    }
+    return snapshot;
+}
+
 QSharedPointer<const execution::CellBinding> VariableStorage::bindStorageKey(
     const QString& key, VariableAccess access, eravar::VariableKey identity, OperandType type) const
 {
@@ -1548,9 +1560,21 @@ std::optional<qint64> VariableStorage::boundOffset(const execution::CellBinding&
 
 std::optional<qint64> VariableStorage::bindOffset(const execution::CellBinding& binding, const QList<int>& indices) const
 {
-    if (!binding.memberCells && (binding.geometry
-        ? !binding.geometry->authoritative : binding.geometryRevision != m_geometryRevision)) return {};
-    return boundOffset(binding, indices);
+    return bindOffsetAtRevision(binding, indices, m_geometryRevision);
+}
+
+std::optional<qint64> VariableStorage::bindOffsetAtRevision(
+    const execution::CellBinding& binding, const QList<int>& indices, quint64 geometryRevision)
+{
+    if (binding.memberCells) {
+        if (indices.size() <= 1) return indices.value(0);
+        return {};
+    }
+    if (binding.geometry ? !binding.geometry->authoritative : binding.geometryRevision != geometryRevision)
+        return {};
+    if (indices.size() > 1 && binding.elementType != OperandType::Str && indices.size() > binding.rank)
+        return {};
+    return addressOf(binding.geometry ? &*binding.geometry : nullptr, indices);
 }
 
 bool VariableStorage::bindingIsLive(const execution::Variable& node, eravar::ScopeId scope) const

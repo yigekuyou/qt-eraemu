@@ -18,6 +18,7 @@
 #ifndef ERAENGINE_GAMEPROC_SCRIPT_DATA_H
 #define ERAENGINE_GAMEPROC_SCRIPT_DATA_H
 
+#include <QFuture>
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -72,10 +73,13 @@ struct ScriptData {
     // The executable owns its instructions and expressions. Loading-phase
     // callers lower on demand and finalization replaces that snapshot.
     mutable std::optional<execution::SsaIr> ssaIr;
-    const execution::SsaIr& ir() const {
-        if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
-        return *ssaIr;
+    // Only the engine thread publishes the worker's complete result here.
+    mutable std::optional<QFuture<execution::SsaIr>> backgroundIr;
+    [[nodiscard]] bool executableIrReady() const {
+        return backgroundIr ? backgroundIr->isResultReadyAt(0)
+                            : ssaIr && (lines.isEmpty() || !ssaIr->instructions().isEmpty());
     }
+    const execution::SsaIr& ir() const;
     QString             path;           // 源文件路径（供入口点/诊断显示）
 };
 

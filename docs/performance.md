@@ -1268,3 +1268,29 @@ python3 test/bench_startup.py /path/to/baseline/appemuera /path/to/candidate/app
 ```
 
 三款游戏的 `dump_warnings --async --jumpcheck` 在基线、候选 12 线程和候选单线程下输出相同的诊断文件及跳转计数，坏跳转均为 0。`suite_loader` 用大小不同的脚本验证异步发布顺序、同名函数首个定义优先，以及发布时跳转和数据块索引已就绪。
+
+### 按文件后台生成可执行 IR
+
+异步装载先为标题、初始入口和首次输入等待前可达的静态调用生成可执行 IR。其余文件交给两个后台 worker（单核限为一个）。预扫描、声明裁决、全量 AST、诊断和程序分析仍在启动阶段完成。执行命中后台文件时，只等待该文件的结果，逻辑行号保持不变。同步装载仍一次性生成全部 IR。流程见 [装载流水线](uml/12-load-pipeline.puml)。
+
+`test/example` 使用同一份游戏，父提交 `75b2c685` 与候选版本分别构建 Release，在 Linux offscreen 热缓存下交替采样各 10 次。实测分流 2 个立即文件、64 个后台文件。
+
+| 阶段中位数 | 基线 | 后台 IR |
+| --- | ---: | ---: |
+| 枚举、读解码与预扫描 | 5 ms | 5 ms |
+| 声明登记 | 14 ms | 14 ms |
+| AST 构建 | 23 ms | 24 ms |
+| 可执行 IR 启动阶段 | 8.49 ms（全部） | 1.23 ms（立即组与入队） |
+| 脚本收尾 | 57.5 ms | 52.5 ms |
+| 首个无遮挡游戏帧 | 125 ms | 118 ms |
+
+首帧样本范围为 116–143 ms 和 112–130 ms。
+
+```sh
+python3 test/bench_startup.py /path/to/baseline/appemuera build/gcc-release/appemuera \
+    --game test/example --game-frame --runs 10
+```
+
+### 生成图片遍历
+
+[图片遍历基准](../test/example/generated_images/README.md) 使用 64 张 512×512 画布，每张发布并取图六次。用 `LD_LIBRARY_PATH` 切换该基准加载的父提交或候选引擎库，分别交替采样 10 次。CPU 像素缓冲从 128 MiB 降至 64 MiB，遍历中位数从 71.49 ms 降至 0.37 ms。这里统计同一画布多次发布的开销和去重后的像素缓冲，整张画布共享 `QImage` 数据，绘制时按需分离，子矩形仍裁切。覆盖重绘、清屏及卸载后的快照验证。

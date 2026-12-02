@@ -49,7 +49,7 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     forkem::registerBasicForkExtensions(publicRegistry);
     ast.declareVariable(emuera::extension::typedSpelling(QStringLiteral("RESULT"), emuera::extension::ValueType::Float),
                         OperandType::Float);
-    registerSkExtensions(publicRegistry);
+    registerSkExtensions(publicRegistry, ast);
     registerSqlExtensions(publicRegistry);
     forkxml::registerBasicXmlExtensions(publicRegistry);
     forkdt::registerBasicDataTableExtensions(publicRegistry);

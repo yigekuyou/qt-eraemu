@@ -278,7 +278,7 @@ void ConstantTable::clear() {
 }
 
 // 原生变量名 → CSV 文件名（对齐 C# VariableCode 的 NameTable 归属）。
-// 只含原生映射；fork 专有映射（DAY -> DAY.CSV）由扩展登记，见 csvForVariable。
+// fork 兼容映射（如 DAY -> DAY.CSV、UP -> PALAM.CSV）由各扩展登记，见 csvForVariable。
 QString ConstantTable::coreCsvForVariable(const QString& variableName) {
     static const QHash<QString, QString> map = {
         {QStringLiteral("FLAG"),      QStringLiteral("FLAG.CSV")},
@@ -321,8 +321,6 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("GLOBAL"),    QStringLiteral("GLOBAL.CSV")},
         {QStringLiteral("GLOBALS"),   QStringLiteral("GLOBALS.CSV")},
         {QStringLiteral("TSTR"),      QStringLiteral("TSTR.CSV")},
-        // 注：DAY/TIME/MONEY 的名表是 fork（EmueraEM+EE）专有，不在此原生表；
-        // 由扩展登记（ee_extension.cpp: ast.declareNameTable("DAY", "DAY.CSV")…）。
     };
     return map.value(variableName.toUpper());
 }

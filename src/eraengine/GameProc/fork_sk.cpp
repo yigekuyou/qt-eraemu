@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "fork_sk.h"
+#include "extension_ast_adapter.h"
 #include "fork_sk_audio.h"
 #include "fork_sk_csv.h"
 #include "fork_sk_graphics.h"
@@ -699,8 +700,14 @@ void registerBitArray(emuera::extension::Registrar& registrar)
 }
 }
 
-void registerSkExtensions(emuera::extension::Registrar& registrar)
+void registerSkExtensions(emuera::extension::Registrar& registrar, ExtensionAstAdapter& ast)
 {
+    // SK/EM ConstantData.GetKeywordDictionary: share the existing CSV name tables.
+    ast.declareNameTable(QStringLiteral("UP"), QStringLiteral("PALAM.CSV"));
+    ast.declareNameTable(QStringLiteral("DOWN"), QStringLiteral("PALAM.CSV"));
+    ast.declareNameTable(QStringLiteral("LOSEBASE"), QStringLiteral("BASE.CSV"));
+    ast.declareNameTable(QStringLiteral("ITEMPRICE"), QStringLiteral("ITEM.CSV"));
+
     // These commands transfer control in ScriptRunner. Their spellings are
     // derived from the same prefix/keyword/suffix structure as the AST token.
     for (const auto prefix : {QLatin1String(""), QLatin1String("TRY"), QLatin1String("TRYC")}) {

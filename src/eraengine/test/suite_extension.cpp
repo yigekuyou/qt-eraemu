@@ -709,6 +709,16 @@ int run_extension_registry(int argc, char* argv[]) {
                   && ConstantTable::csvForVariable(QStringLiteral("TIME")) == QStringLiteral("TIME.CSV")
                   && ConstantTable::csvForVariable(QStringLiteral("MONEY")) == QStringLiteral("MONEY.CSV"),
               "注册类登记 DAY/TIME/MONEY 名表映射");
+        const struct { const char* variable; const char* csv; } skNameTables[] = {
+            {"up", "PALAM.CSV"}, {"down", "PALAM.CSV"},
+            {"losebase", "BASE.CSV"}, {"itemprice", "ITEM.CSV"},
+        };
+        for (const auto& entry : skNameTables) {
+            const QString variable = QString::fromLatin1(entry.variable);
+            check(ConstantTable::coreCsvForVariable(variable).isEmpty()
+                      && ConstantTable::csvForVariable(variable) == QLatin1String(entry.csv),
+                  QStringLiteral("SK 扩展登记 %1 的名表").arg(variable));
+        }
 
         // 默认长度：VariableConfig 兜底查扩展表（DAYNAME 一维长度 1000）。
         VariableConfig cfg;

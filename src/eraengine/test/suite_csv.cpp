@@ -112,7 +112,15 @@ bool createFixture(const QString& root) {
         || !writeFile(QDir(csv).filePath("StrName.csv"),
                       "0,NameZero\n17,NameSeventeen\n")
         || !writeFile(QDir(erb).filePath("MAIN.ERB"),
-                      "@SYSTEM_TITLE\nRETURN\n")) return false;
+                      "@SYSTEM_TITLE\n"
+                      "ADDCHARA 0\n"
+                      "CDFLAG:0:AxisShared:AxisShared = 12\n"
+                      "RESULT:1 = CDFLAG:0:1:2\n"
+                      "RESULT:2 = CDFLAG:0:\"AxisShared\":\"AxisShared\"\n"
+                      "RESULT:3 = GETNUM(CDFLAGNAME1, \"AxisShared\")\n"
+                      "RESULT:4 = GETNUMB(\"CDFLAGNAME2\", \"AxisShared\")\n"
+                      "RESULT:5 = GETNUM(DAY, \"CalendarDay\")\n"
+                      "RETURN\n")) return false;
 
     // Cover ordinary NAME arrays as well as the non-suffix CDFLAG mappings.
     const struct NameTable {
@@ -124,8 +132,11 @@ bool createFixture(const QString& root) {
         {"Train.csv", "0,TrainZero\n"},
         {"CFlag.csv", "0,CharacterFlagZero\n"},
         {"CStr.csv", "0,CharacterStringZero\n"},
-        {"CDFLAG1.csv", "0,FirstFlagDimension\n"},
-        {"CDFLAG2.csv", "0,SecondFlagDimension\n"},
+        {"CDFLAG1.csv", "0,FirstFlagDimension\n1,AxisShared\n"},
+        {"CDFLAG2.csv", "0,SecondFlagDimension\n2,AxisShared\n"},
+        {"CDFLAGNAME1.csv", "2,AxisShared\n"},
+        {"CDFLAGNAME2.csv", "1,AxisShared\n"},
+        {"Day.csv", "2,CalendarDay\n"},
     };
     for (const auto& name : names) {
         if (!writeFile(QDir(csv).filePath(QString::fromLatin1(name.file)), name.text))
@@ -375,6 +386,17 @@ void checkStorage(EraEngine& engine, const QString& mode) {
           mode + ": valid price after repeated rows is loaded; invalid price is skipped");
     check(storage->getSystemVariable("ITEMPRICE", 3) == 0,
           mode + ": untouched price slot remains zero");
+
+    engine.getParseTable()->setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+    engine.getScriptRunner()->setStepLimit(1000);
+    check(engine.getScriptRunner()->runToCompletion() == ExecState::Halt && !engine.hasError(),
+          mode + ": CSV keyword script completes");
+    check(storage->getResult(1) == 12 && storage->getResult(2) == 12,
+          mode + ": CDFLAG resolves identical keywords separately on each axis");
+    check(storage->getResult(3) == 1 && storage->getResult(4) == 2,
+          mode + ": GETNUM and GETNUMB use CDFLAG1/2.csv for each NAME variable");
+    check(storage->getResult(5) == 2 && stringAt("DAYNAME", 2) == "CalendarDay",
+          mode + ": EE registers the DAY keyword mapping and publishes DAYNAME");
 }
 } // namespace
 

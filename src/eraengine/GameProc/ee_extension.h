@@ -21,6 +21,7 @@
 
 #include "ExtensionApi/extension_api.h"
 
+class ExtensionAstAdapter;
 struct ExtensionContext;
 
 // ---------------------------------------------------------------------------
@@ -31,7 +32,7 @@ struct ExtensionContext;
 //
 // 实现通过公开 Registrar 登记词头与实现，通过 Runtime 访问宿主能力。
 // UPDATECHECK 的通知经内部 ExtensionContext 回调。
-// ExtensionCatalog 为 EE 装配系统变量、名表与核心函数兼容声明。
+// 系统变量与名表经 ExtensionAstAdapter 登记。
 //
 // 名单（test/data/emuera_ee_cmds.txt 已转移到扩展）：
 //   · EE 存档系：CHKVARDATA / CHKGLOBALDATA / FIND_VARDATA —— **真实现**
@@ -63,5 +64,6 @@ struct ExtensionContext;
 
 // EE 扩展登记入口（定义在 ee_extension.cpp；只由 ExtensionCatalog::install 调用）
 void registerEeExtensions(emuera::extension::Registrar& registrar,
+                          ExtensionAstAdapter& ast,
                           emuera::extension::Runtime& runtime,
                           const ExtensionContext& context);

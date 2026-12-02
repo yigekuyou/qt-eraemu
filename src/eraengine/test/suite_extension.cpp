@@ -709,15 +709,15 @@ int run_extension_registry(int argc, char* argv[]) {
                   && ConstantTable::csvForVariable(QStringLiteral("TIME")) == QStringLiteral("TIME.CSV")
                   && ConstantTable::csvForVariable(QStringLiteral("MONEY")) == QStringLiteral("MONEY.CSV"),
               "注册类登记 DAY/TIME/MONEY 名表映射");
-        const struct { const char* variable; const char* csv; } skNameTables[] = {
+        const struct { const char* variable; const char* csv; } coreNameTables[] = {
             {"up", "PALAM.CSV"}, {"down", "PALAM.CSV"},
             {"losebase", "BASE.CSV"}, {"itemprice", "ITEM.CSV"},
         };
-        for (const auto& entry : skNameTables) {
+        for (const auto& entry : coreNameTables) {
             const QString variable = QString::fromLatin1(entry.variable);
-            check(ConstantTable::coreCsvForVariable(variable).isEmpty()
-                      && ConstantTable::csvForVariable(variable) == QLatin1String(entry.csv),
-                  QStringLiteral("SK 扩展登记 %1 的名表").arg(variable));
+            check(ConstantTable::coreCsvForVariable(variable) == QLatin1String(entry.csv)
+                      && sysvar::extensionNameTableCsvOf(entry.variable).empty(),
+                  QStringLiteral("%1 的 CSV 映射属于核心").arg(variable));
         }
 
         // 默认长度：VariableConfig 兜底查扩展表（DAYNAME 一维长度 1000）。
@@ -731,9 +731,14 @@ int run_extension_registry(int argc, char* argv[]) {
         ast.declareVariable(QStringLiteral("FLAG"), OperandType::Int);
         check(sysvar::findExtensionSystemVariable("FLAG") == nullptr,
               "原生变量 FLAG 拒绝注册（fail-fast：不进扩展表）");
-        ast.declareNameTable(QStringLiteral("CFLAG"), QStringLiteral("CFLAG.CSV"));
+        ast.declareNameTable(QStringLiteral("CFLAG"), QStringLiteral("OVERRIDE.CSV"));
+        ast.declareNameTable(QStringLiteral("day"), QStringLiteral("OVERRIDE.CSV"));
         check(ConstantTable::csvForVariable(QStringLiteral("CFLAG")) == QStringLiteral("CFLAG.CSV"),
               "核心已映射名表拒绝注册（CFLAG 仍是核心映射）");
+        check(sysvar::extensionNameTableCsvOf("CFLAG").empty(),
+              "核心名表未写入扩展表");
+        check(ConstantTable::csvForVariable(QStringLiteral("DAY")) == QStringLiteral("DAY.CSV"),
+              "扩展名表拒绝重复注册（first-wins）");
         // first-wins：同名扩展变量拒绝重复注册。
         ast.declareVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
         check(sysvar::findExtensionSystemVariable("DAYNAME") != nullptr,

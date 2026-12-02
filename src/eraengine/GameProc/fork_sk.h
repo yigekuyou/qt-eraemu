@@ -6,6 +6,4 @@
 
 #include "ExtensionApi/extension_api.h"
 
-class ExtensionAstAdapter;
-
-void registerSkExtensions(emuera::extension::Registrar& registrar, ExtensionAstAdapter& ast);
+void registerSkExtensions(emuera::extension::Registrar& registrar);

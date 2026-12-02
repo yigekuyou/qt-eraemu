@@ -278,7 +278,7 @@ void ConstantTable::clear() {
 }
 
 // 原生变量名 → CSV 文件名（对齐 C# VariableCode 的 NameTable 归属）。
-// fork 兼容映射（如 DAY -> DAY.CSV、UP -> PALAM.CSV）由各扩展登记，见 csvForVariable。
+// fork 兼容映射（如 DAY -> DAY.CSV）由各扩展登记，见 csvForVariable。
 QString ConstantTable::coreCsvForVariable(const QString& variableName) {
     static const QHash<QString, QString> map = {
         {QStringLiteral("FLAG"),      QStringLiteral("FLAG.CSV")},
@@ -290,12 +290,15 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("TALENT"),    QStringLiteral("TALENT.CSV")},
         {QStringLiteral("MARK"),      QStringLiteral("MARK.CSV")},
         {QStringLiteral("PALAM"),     QStringLiteral("PALAM.CSV")},
+        {QStringLiteral("UP"),        QStringLiteral("PALAM.CSV")},
+        {QStringLiteral("DOWN"),      QStringLiteral("PALAM.CSV")},
         // C# ConstantData.GetKeywordDictionary: TRAINNAME uses trainIndex.
         // Its CSV is TRAIN.CSV; the same-name user-variable fallback cannot apply.
         {QStringLiteral("TRAINNAME"), QStringLiteral("TRAIN.CSV")},
         {QStringLiteral("BASE"),      QStringLiteral("BASE.CSV")},
         {QStringLiteral("MAXBASE"),   QStringLiteral("BASE.CSV")},
         {QStringLiteral("DOWNBASE"),  QStringLiteral("BASE.CSV")},
+        {QStringLiteral("LOSEBASE"),  QStringLiteral("BASE.CSV")},
         {QStringLiteral("CUP"),       QStringLiteral("PALAM.CSV")},
         {QStringLiteral("CDOWN"),     QStringLiteral("PALAM.CSV")},
         {QStringLiteral("SOURCE"),    QStringLiteral("SOURCE.CSV")},
@@ -309,7 +312,10 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("TEQUIP"),    QStringLiteral("TEQUIP.CSV")},
         {QStringLiteral("ITEM"),      QStringLiteral("ITEM.CSV")},
         {QStringLiteral("ITEMSALES"), QStringLiteral("ITEM.CSV")},
+        {QStringLiteral("ITEMPRICE"), QStringLiteral("ITEM.CSV")},
         {QStringLiteral("STAIN"),     QStringLiteral("STAIN.CSV")},
+        {QStringLiteral("CDFLAGNAME1"), QStringLiteral("CDFLAG1.CSV")},
+        {QStringLiteral("CDFLAGNAME2"), QStringLiteral("CDFLAG2.CSV")},
         // STR 的**值**来自 Str.csv，但 `STR:名前` 的**名表**是 StrName.csv
         // （C# ConstantData.ResolveName：case VariableCode.STR -> nameToIntDics[strnameIndex],
         //  errPos = "strname.csv"；而 STR.CSV 的逆引き字典被显式跳过「Strは逆引き無用」）。
@@ -325,20 +331,7 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
     return map.value(variableName.toUpper());
 }
 
-// 合并查表：原生优先（核心不得被扩展改写），其次扩展名表映射，
-// 最后是**用户变量**的兜底：CSV 文件名 == 变量名（大小写不敏感）。
-//
-// 为什么需要这条兜底：`#DIM SAVEDATA FLCONFIG, 300` 这类**用户自定义数组**
-// 的要素名由 CSV/FLconfig.CSV 定义（101=BGMの音量、102=SEの音量…），
-// 而 C# 的 ConstantData 只登记内建 VariableCode，靠 EmueraEM+EE 的
-// 「CSV 文件名即变量名」约定接上用户变量。缺这条兜底时：
-//   * `FLCONFIG:BGMの音量` 的下标既不是数字也不是已登记关键词，
-//     被当成**普通变量名**求值 -> Unknown -> 整型全局 -> 永远 0；
-//   * 于是 @INIT_CONFIG_FLCONFIG 里几十条 `FLCONFIG:xx = n` 全写到下标 0，
-//     最后一次写入再把它盖成 0；`SETBGMVOLUME FLCONFIG:BGMの音量` 读到的
-//     也是 0 -> 游戏在跑、音乐管线在跑，但音量 0 = 用户听不见声音；
-//   * `GETNUM(FLCONFIG, "BGMの音量")` 返回 -1（配置页 [変更] 按钮值变成 -1）。
-// 这条兜底只在本表里**确实存在**同名 CSV 时生效，不会把普通变量误判成关键词表。
+// 合并固定映射与扩展登记。依赖已装载 CSV 的同名兜底在 indexForVariable。
 QString ConstantTable::csvForVariable(const QString& variableName) {
     const QString core = coreCsvForVariable(variableName);
     if (!core.isEmpty()) return core;
@@ -349,7 +342,14 @@ QString ConstantTable::csvForVariable(const QString& variableName) {
 
 int ConstantTable::indexForVariable(const QString& variableName, const QString& name,
                                     int argumentPosition, int argumentCount) const {
+    if (name.isEmpty()) return -1;
     const QString upper = variableName.toUpper();
+    if (upper == QLatin1String("CDFLAG")) {
+        // CDFLAG:角色:x:y。按下标位置选轴，GETNUM 直接用 CDFLAGNAME1/2。
+        if (argumentPosition == 1) return indexOf(QStringLiteral("CDFLAG1.CSV"), name);
+        if (argumentPosition == 2) return indexOf(QStringLiteral("CDFLAG2.CSV"), name);
+        return -1;
+    }
     if (upper == QLatin1String("NAME") || upper == QLatin1String("CALLNAME")
         || upper == QLatin1String("RELATION")) {
         const auto found = m_characterNames.constFind(name);
@@ -373,7 +373,6 @@ int ConstantTable::indexForVariable(const QString& variableName, const QString& 
             && m_tables.contains(userKey))
             csv = userKey;
     }
-    if (name.isEmpty()) return -1;
     const int csvIndex = csv.isEmpty() ? -1 : indexOf(csv, name);
     if (csvIndex >= 0) return csvIndex;
     // C# ConstantData.TryKeywordToInteger: CSV first, then all ERD aliases.

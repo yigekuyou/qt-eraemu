@@ -37,6 +37,7 @@
 #include <limits>
 
 #include "ee_extension.h"
+#include "extension_ast_adapter.h"
 #include "extension_context.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
 
@@ -298,9 +299,15 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
 void registerEeExtensions(emuera::extension::Registrar& registrar,
+                          ExtensionAstAdapter& ast,
                           emuera::extension::Runtime& runtime,
                           const ExtensionContext& context)
 {
+    // EE CSV expansion shared by SK and EM (ConstantData.GetKeywordDictionary).
+    for (const QString& base : {QStringLiteral("DAY"), QStringLiteral("TIME"), QStringLiteral("MONEY")}) {
+        ast.declareVariable(base + u"NAME", OperandType::Str, 1000);
+        ast.declareNameTable(base, base + u".CSV");
+    }
     registerEeExpressionFunctions(registrar);
     registerEeAudio(registrar, runtime);
 

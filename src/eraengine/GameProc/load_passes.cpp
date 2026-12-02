@@ -235,7 +235,9 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
     // walkExpression 是先序（父→子）；把节点收集后逆序应用即得 子→父 的求值顺序。
     // 例：A(B(C,D),E) 先序为 A,B,C,D,E，逆序 E,D,C,B,A —— 任一子节点都在其父之前。
     QList<ExpressionNode*> nodes;
-    walkExpression(ast, [&nodes](ExpressionNode& n) { nodes.append(&n); });
+    walkExpression(ast, [&nodes](ExpressionNode& n) {
+        if (n.kind() == NodeKind::Function) nodes.append(&n);
+    });
     for (auto it = nodes.crbegin(); it != nodes.crend(); ++it) resolveNode(**it);
 
 }
@@ -613,20 +615,21 @@ void applyVariableTypes(LoadContext& ctx) {
         QSet<const ExpressionNode*>* seen = nullptr;
         const QSet<QString>* paramNames = nullptr;
         QString scope;
+        VariableTable::ConstantIndexEvaluator evaluateIndex;
         for (LogicalLine& line : sd->lines) {
             if (!seen || line.scopeKey != scope) {
                 scope = line.scopeKey;
                 seen = &typed[scope];
                 // 形参名表按**段身份**（与私有域、AST 定型同一个键）。
                 paramNames = paramNamesOf(ctx.paramNames, line.scopeKey);
+                evaluateIndex = constantIndexEvaluator(ctx, scope);
             }
-            const auto bind = [ctx, seen, &scope, paramNames](QSharedPointer<ExpressionNode>& ast) {
+            const auto bind = [&ctx, seen, &scope, paramNames, &evaluateIndex](QSharedPointer<ExpressionNode>& ast) {
                 if (!ast || seen->contains(ast.data())) return;
                 seen->insert(ast.data());
                 // 定型与「下标常量值」同趟写完（唯一写入点）：常量下标在这里
                 // 算一次，3/6 与 6/6 之后只读 ExpressionNode::constantIndex。
-                VariableTable::applyTypes(*ast, ctx.variables, scope, paramNames,
-                                          constantIndexEvaluator(ctx, scope));
+                VariableTable::applyTypes(*ast, ctx.variables, scope, paramNames, evaluateIndex);
                 PrintTemplateCompiler::prepare(ast);
             };
             for (auto& op : line.arguments) bind(op.ast);
@@ -637,8 +640,7 @@ void applyVariableTypes(LoadContext& ctx) {
             line.conditionNeedsScope = false;
             if (line.condition) {
                 seen->insert(line.condition.data());
-                VariableTable::applyTypes(*line.condition, ctx.variables, scope, paramNames,
-                                          constantIndexEvaluator(ctx, scope),
+                VariableTable::applyTypes(*line.condition, ctx.variables, scope, paramNames, evaluateIndex,
                                           &line.conditionNeedsScope);
                 PrintTemplateCompiler::prepare(line.condition);
             }

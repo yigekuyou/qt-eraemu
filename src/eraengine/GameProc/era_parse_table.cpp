@@ -614,9 +614,69 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     return loadScript(scriptName, QList<LogicalLine>(lines), isHeaderFile, path, declScan, loadIndex);
 }
 
+void EraParseTable::prepareScriptStructure(ScriptData& data) {
+    // PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
+    for (int i = 0; i < data.lines.size(); ++i) {
+        LogicalLine& line = data.lines[i];
+        // Also bind callers that supply LogicalLine directly rather than AstBuilder.
+        AstBuilder::bindInstructionToken(line);
+        line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
+        if (!line.instructionToken.isDataConsumer()) continue;
+        // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
+        // 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
+        // 都懒建 extras（那是白占，见 logical_line.h 的冷字段说明）。
+        QList<QList<int>> groups;
+        int endLine = -1;
+        bool inList = false;
+        for (int j = i + 1; j < data.lines.size(); ++j) {
+            const QString& name = data.lines.at(j).functionName;
+            if (name == QLatin1String("ENDDATA")) {
+                endLine = j;
+                break;
+            }
+            if (name == QLatin1String("DATALIST")) {
+                inList = true;
+                groups.append(QList<int>());
+            } else if (name == QLatin1String("ENDLIST")) {
+                inList = false;
+            } else if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")) {
+                if (inList) {
+                    if (groups.isEmpty()) groups.append(QList<int>());
+                    groups.last().append(j);
+                } else {
+                    groups.append(QList<int>{j});
+                }
+            } else {
+                break;
+            }
+        }
+        if (!groups.isEmpty() || endLine >= 0) {
+            line.mutablePrintDataGroups() = groups;
+            line.mutablePrintDataEndLine() = endLine;
+        } else {
+            // 重复装载同一脚本时清掉旧索引；没有 extras 时本来就是空的。
+            line.clearPrintDataIndex();
+        }
+    }
+
+    // Structure pairing only depends on the row kinds and instruction tokens.
+    jumpmark::buildJumpMarkings(data);
+}
+
 bool EraParseTable::loadScript(const QString& scriptName, QList<LogicalLine>&& sourceLines,
                               bool isHeaderFile, const QString& path,
                               const declscan::Scan* declScan, qint64 loadIndex) {
+    ScriptData data;
+    if (m_phase != LoadPhase::Finalized && !scriptName.isEmpty()) {
+        data.lines = std::move(sourceLines);
+        prepareScriptStructure(data);
+    }
+    return installScript(scriptName, std::move(data), isHeaderFile, path, declScan, loadIndex);
+}
+
+bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
+                                  bool isHeaderFile, const QString& path,
+                                  const declscan::Scan* declScan, qint64 loadIndex) {
     // 增量装载协议（显式）：Finalized 之后必须先 beginIncrementalLoad()。
     // loadScript 不再兼职「重置状态机」—— 隐含的重开会让调用方以为装载一行
     // 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
@@ -674,54 +734,8 @@ bool EraParseTable::loadScript(const QString& scriptName, QList<LogicalLine>&& s
         }
     }
 
-    ScriptData data;
-    data.lines = std::move(sourceLines);
     const auto& lines = std::as_const(data.lines);
     data.path = path;
-
-    // PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
-    for (int i = 0; i < data.lines.size(); ++i) {
-        LogicalLine& line = data.lines[i];
-        // Also bind callers that supply LogicalLine directly rather than AstBuilder.
-        AstBuilder::bindInstructionToken(line);
-        line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
-        if (!line.instructionToken.isDataConsumer()) continue;
-        // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
-        // 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
-        // 都懒建 extras（那是白占，见 logical_line.h 的冷字段说明）。
-        QList<QList<int>> groups;
-        int endLine = -1;
-        bool inList = false;
-        for (int j = i + 1; j < data.lines.size(); ++j) {
-            const QString& name = data.lines.at(j).functionName;
-            if (name == QLatin1String("ENDDATA")) {
-                endLine = j;
-                break;
-            }
-            if (name == QLatin1String("DATALIST")) {
-                inList = true;
-                groups.append(QList<int>());
-            } else if (name == QLatin1String("ENDLIST")) {
-                inList = false;
-            } else if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")) {
-                if (inList) {
-                    if (groups.isEmpty()) groups.append(QList<int>());
-                    groups.last().append(j);
-                } else {
-                    groups.append(QList<int>{j});
-                }
-            } else {
-                break;
-            }
-        }
-        if (!groups.isEmpty() || endLine >= 0) {
-            line.mutablePrintDataGroups() = groups;
-            line.mutablePrintDataEndLine() = endLine;
-        } else {
-            // 重复装载同一脚本时清掉旧索引；没有 extras 时本来就是空的。
-            line.clearPrintDataIndex();
-        }
-    }
 
     // ---- 声明：**先登记，后使用**（不是事后补）----
     // 判据只有一份（declscan::scanScript）。这里优先**消费**调用方随行数据带来的
@@ -1010,9 +1024,6 @@ bool EraParseTable::loadScript(const QString& scriptName, QList<LogicalLine>&& s
     // 的 append-only 表：本脚本的条目已在扫描时写入，替换脚本时旧段身份键已逐个
     // 删除（见上方替换分支）。这里不能整表清空 —— 多脚本装载会抹掉别的脚本。
     // 整表清空只发生在 clear()。
-
-    // 标记区：跳转标记 + 控制转移预绑定。
-    jumpmark::buildJumpMarkings(installed.value());
 
     // 绑定/校验统一在 markLoadComplete 里单趟完成（全局定稿 → 重绑 → 诊断）：
     // 跨文件前向引用需要「全部声明就绪」，且避免了每脚本一次全局扫描

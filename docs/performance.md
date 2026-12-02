@@ -1243,3 +1243,28 @@ python3 test/bench_startup.py /path/to/baseline/appemuera /path/to/candidate/app
 - 对基线 `dump_warnings FL3.8 … --async --jumpcheck` 做 `perf record -e cycles:u -F 399` 平面采样，共 3225 个样本，其中宏表达式分类函数占 3.42% 的采样周期。改为 `QStringView` 前缀比较后，分类不再为每个字符构造子字符串。
 - 候选版的主要剩余开销集中在 AST 构建、声明登记和收尾绑定。基线单次详细日志中收尾绑定 `finalizeBindings` 用时 218 ms。
 - 三款游戏的异步 `dump_warnings` 输出逐字节一致，`--jumpcheck` 的脚本、逻辑行和跳转计数一致，坏跳转均为 0。分析测试分别用 1 个和 4 个线程校验跨脚本调用图、私有初值及 HTML 分析结果顺序。
+
+### 将脚本结构索引移到 AST 任务
+
+以 `6ad3c1ff` 为基线。AST 工作者同时生成指令分类、数据块索引和脚本内跳转配对，装载线程接收完整的 `ScriptData` 后登记跨文件标签和函数。AST 分块与 IR 降低优先调度行数多的脚本，仍按原顺序安装文件和合并分析结果。声明登记和全局收尾保留阶段屏障。
+
+在上文相同的机器和 Release 配置下，每个二进制预热一次，每款游戏交替采样各 10 次。表中为中位数，单位为 ms。`AST 构建` 对候选版包含新增的脚本内结构索引工作，`IR 降低` 包含最终字符串传播之后的存储准备。
+
+| `FL3.8` 阶段 | 基线 | 候选 |
+|:---|---:|---:|
+| 枚举、读解码及预扫描 | 55.5 | 57.0 |
+| 声明登记 | 238.0 | 242.0 |
+| AST 构建 | 305.5 | 297.0 |
+| 装载线程合并 | 61.0 | 28.0 |
+| IR 降低 | 115.0 | 112.6 |
+| 脚本收尾 | 661.0 | 668.5 |
+| 发起装载到首个无遮挡游戏帧 | 1991.5 | 1957.0 |
+
+`FL3.8` 的首帧样本范围为 1964–2020 ms → 1916–2013 ms。`无名深潜` 首帧中位数为 260.5 → 247.5 ms，`test/example` 为 181.5 → 169.5 ms。合并阶段的耗时下降最明显，IR 降低的中位数变化较小，`FL3.8` 收尾中位数略升。这组数据来自热缓存下的 offscreen 帧提交，实际屏幕提交和 Android 尚未测量。
+
+```sh
+python3 test/bench_startup.py /path/to/baseline/appemuera /path/to/candidate/appemuera \
+    --platform offscreen --game FL3.8 --game-frame --runs 10
+```
+
+三款游戏的 `dump_warnings --async --jumpcheck` 在基线、候选 12 线程和候选单线程下输出相同的诊断文件及跳转计数，坏跳转均为 0。`suite_loader` 用大小不同的脚本验证异步发布顺序、同名函数首个定义优先，以及发布时跳转和数据块索引已就绪。

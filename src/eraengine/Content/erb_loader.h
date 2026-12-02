@@ -40,6 +40,7 @@
 #include "ast/operand_type.h"
 #include "erb_preprocessor.h"
 #include "ast/parse_diagnostic.h"
+#include "GameProc/script_data.h"
 #include "declaration_scan.h"   // declscan::Scan：一次扫描，随文件数据传递
 
 class EraParseTable;
@@ -71,7 +72,7 @@ struct ParsedErbFile {
     QString path;
     // 文件在本轮目录装载中的确定性序号；-1 表示单文件/工具路径。
     qint64 loadIndex = -1;
-    QList<LogicalLine> lines;
+    ScriptData script;
     // 这些行的声明扫描（**同一份源码的唯一一份**扫描结果）。
     // 由预扫描（ErbLoader::scanFileDeclarations）产出并随行数据一路传到
     // EraParseTable::loadScript —— 于是「预登记 / 类型快照 / 装载」读的是同一个

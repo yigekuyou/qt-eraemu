@@ -266,13 +266,23 @@ void Pipeline::runLoad(EraParseTable& table) const {
         scripts.append({it.key(), &it.value(), {}, {}});
     std::sort(scripts.begin(), scripts.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
 
+    QList<ScriptWork*> scheduled;
+    if (scripts.size() >= 4 && QThreadPool::globalInstance()->maxThreadCount() > 1) {
+        scheduled.reserve(scripts.size());
+        for (auto& job : scripts) scheduled.append(&job);
+        // Start the expensive scripts early and retain the original order for
+        // merging loop candidates and string facts after each barrier.
+        std::stable_sort(scheduled.begin(), scheduled.end(), [](const auto* a, const auto* b) {
+            return a->script->lines.size() > b->script->lines.size();
+        });
+    }
     const auto runScripts = [&](const auto& work) {
-        if (scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+        if (scheduled.isEmpty()) {
             for (auto& job : scripts) work(job);
         } else {
-            QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &work](ScriptWork& job) {
+            QtConcurrent::blockingMap(scheduled, [pool = eravar::currentNamePool(), &work](ScriptWork* job) {
                 eravar::NamePoolScope names(pool);
-                work(job);
+                work(*job);
             });
         }
     };

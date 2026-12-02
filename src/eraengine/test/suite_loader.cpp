@@ -4942,6 +4942,32 @@ int run_async_lifecycle(int argc, char** argv) {
               "worker FORM receives owner private type before publication");
         check(engine.parseWarnings().isEmpty(), "valid private FORM emits no load diagnostics");
     }
+    {
+        const QString root = tmp.filePath("ordered");
+        QDir().mkpath(root + "/CSV"); QDir().mkpath(root + "/ERB");
+        write(root + "/ERB/A.ERB", "@DUP\nRETURN 1\n");
+        write(root + "/ERB/Z.ERB",
+              "@DUP\nREPEAT 1\nPRINTDATA\nDATA hello\nENDDATA\nREND\nRETURN 2\n");
+        EraEngine engine;
+        auto* table = engine.getParseTable();
+        QStringList installed;
+        bool indicesReady = false;
+        QObject::connect(table, &EraParseTable::parseCompleted, &engine, [&](const QString& name) {
+            installed.append(name);
+            if (name != QStringLiteral("Z.ERB")) return;
+            const auto* script = table->script(name);
+            indicesReady = script && script->loopEndLines.value(1, -1) == 5
+                && script->lines.at(5).jumpTo == 1
+                && script->lines.at(2).printDataGroups() == QList<QList<int>>{{3}}
+                && script->lines.at(2).printDataEndLine() == 4;
+        });
+        engine.loadAsync(root);
+        check(waitLoaded(engine), "uneven scripts load asynchronously");
+        check(installed == QStringList{"A.ERB", "Z.ERB"}, "AST tasks publish in file order");
+        check(indicesReady, "script-local indices are ready at publication");
+        const auto* winner = table->userFunction(QStringLiteral("DUP"));
+        check(winner && winner->script == QStringLiteral("A.ERB"), "first duplicate label wins");
+    }
     { EraEngine engine; engine.loadAsync(first); } // destruction during preparation
     { ErbLoader loader; loader.loadDirectoryAsync(first + "/ERB"); }
     QCoreApplication::processEvents();

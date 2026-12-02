@@ -635,7 +635,7 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
     pf.warnings = inputs.scanned.warnings;
     const ErbPreprocessed& source = inputs.scanned.pre;
     if (!source.isEmpty()) {
-        pf.lines.reserve(source.size());
+        pf.script.lines.reserve(source.size());
 
         // 结构化诊断出口（本文件；随后经 ParsedErbFile 汇总回灌解析表）
         QSet<QString> exprFailed;   // 同一文件的同一表达式文本只记一次
@@ -714,9 +714,10 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
             }
             line.segmentStart = segmentStart;
             line.scopeKey = currentScope;
-            pf.lines.append(std::move(line));
+            pf.script.lines.append(std::move(line));
         }
     }
+    if (m_parseTable) EraParseTable::prepareScriptStructure(pf.script);
     return pf;
 }
 
@@ -742,8 +743,8 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
         // 行数据只存一份：交给解析表（省内存）
         // 行 + 它们的声明扫描一起交给解析表：同一份源码不再被扫第二遍。
         const declscan::Scan* declScan = pf.declScan.isEmpty() ? nullptr : &pf.declScan;
-        const bool loaded = m_parseTable->loadScript(
-            pf.scriptName, std::move(pf.lines),
+        const bool loaded = m_parseTable->installScript(
+            pf.scriptName, std::move(pf.script),
             pf.path.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive), pf.path, declScan,
             pf.loadIndex);
         if (!loaded) {
@@ -759,7 +760,7 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
             m_parseTable->addParseDiagnostics(pf.diagnostics);
         }
     } else {
-        m_logicalLines.insert(pf.scriptName, pf.lines);
+        m_logicalLines.insert(pf.scriptName, pf.script.lines);
     }
 
     return true;
@@ -795,7 +796,8 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     // 的产物（以前为了取告警在这里把同一份文本又预处理了一遍）。
     if (m_parseTable) m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
     BuiltAst built = buildAst(body, filePath, root, &pf.diagnostics, scanned);
-    pf.lines = std::move(built.lines);
+    pf.script.lines = std::move(built.lines);
+    if (m_parseTable) EraParseTable::prepareScriptStructure(pf.script);
     pf.warnings = std::move(built.warnings);
     pf.declScan = std::move(built.scan);
 
@@ -1374,6 +1376,16 @@ void ErbLoader::scheduleNextChunk() {
     const int end = m_async.parsed + qMin(chunk, m_async.total - m_async.parsed);
     indices.reserve(end - m_async.parsed);
     for (int i = m_async.parsed; i < end; ++i) indices.append(i);
+    if (QThreadPool::globalInstance()->maxThreadCount() > 1) {
+        // Start the largest files first so a long script at the end of a
+        // chunk is less likely to leave the rest of the pool idle.
+        const auto rowCount = [this](int index) {
+            return m_async.scanned.constFind(m_async.files.at(index))->pre.size();
+        };
+        std::stable_sort(indices.begin(), indices.end(), [&](int a, int b) {
+            return rowCount(a) > rowCount(b);
+        });
+    }
     // 阶段=解析：心跳据此上报「解析 已调度/总数」。分块序号 + 文件区间一并打印，
     // Android 上「解析到第几块」就是判断是慢还是死的唯一依据。
     ++m_async.chunkIndex;
@@ -1429,10 +1441,11 @@ void ErbLoader::onChunkFinished() {
     m_async.parseMs += chunkParseMs;
     qInfo().noquote() << "[ErbLoader] 分块解析 #" << m_async.chunkIndex << "完成:"
                       << n << "个文件，" << chunkParseMs << "ms（累计解析" << m_async.parseMs << "ms）";
-    // 结果入队，交给 mergeStep 分小批并入（每批后回事件循环，避免长时间阻塞 UI）
-    for (ParsedErbFile& pf : parsed) {
-        m_async.pending.append(std::move(pf));
-    }
+    // Restore file order before publishing any labels or diagnostics.
+    std::sort(parsed.begin(), parsed.end(), [](const auto& a, const auto& b) {
+        return a.loadIndex < b.loadIndex;
+    });
+    m_async.pending = std::move(parsed);
     mergeStep();
 }
 

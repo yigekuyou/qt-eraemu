@@ -673,6 +673,12 @@ public:
 
 private:
     friend class ParallelLoopExecution;
+    friend class ErbLoader;
+    // The loader can prepare script-local indices on its AST workers. Only
+    // installScript touches the shared declarations, labels and diagnostics.
+    static void prepareScriptStructure(ScriptData& data);
+    bool installScript(const QString& scriptName, ScriptData&& data, bool isHeaderFile,
+                       const QString& path, const declscan::Scan* declScan, qint64 loadIndex);
     friend void astanalysis::Pipeline::runLoad(EraParseTable& table) const;
 
     // 只读步骤的统一守卫：阶段不符 -> qWarning + false（调用方 no-op）；

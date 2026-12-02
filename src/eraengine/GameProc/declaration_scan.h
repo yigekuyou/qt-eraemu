@@ -59,6 +59,8 @@ class VariableTable;
 //   VARI/VARS 形态的语句    -> 声明（作用域 = 当前段）
 //   其它                    -> 结束声明区
 // ---------------------------------------------------------------------------
+class ErbPreprocessed;
+
 namespace declscan {
 
 // 预处理后的一行：与原行数组逐字一致（AstBuilder 看到的就是这份文本）。
@@ -132,7 +134,9 @@ struct BuiltScript {
     Scan scan;
 };
 
-// 扫描一段预处理后的源码（三种输入形态共用**同一个**扫描循环）。
+// 扫描一段预处理后的源码（各输入形态共用**同一个**扫描循环）。
+[[nodiscard]] Scan scanScript(const ErbPreprocessed& lines, const QString& scriptName,
+                              const QString& fileName, bool isHeaderFile);
 [[nodiscard]] Scan scanScript(const QList<SourceLine>& lines, const QString& scriptName,
                               bool isHeaderFile);
 [[nodiscard]] Scan scanScript(const QList<LogicalLine>& lines, const QString& scriptName,

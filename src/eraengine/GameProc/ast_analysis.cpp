@@ -18,6 +18,7 @@
 #include "ast_analysis.h"
 
 #include "ast/expression_ast.h"
+#include "ast/name_pool.h"
 #include "ast_optimizer.h"
 #include "era_parse_table.h"
 #include "load_passes.h"
@@ -28,6 +29,8 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QThreadPool>
+#include <QtConcurrentMap>
 #include <algorithm>
 
 namespace astanalysis {
@@ -243,14 +246,45 @@ void Pipeline::runLoad(EraParseTable& table) const {
     runPasses(bindingPasses, [&] { return table.makeLoadContext(); });
     runPasses(boundChecks, [&] { return table.makeIrView(); });
 
+    QElapsedTimer optimizationTimer;
+    const bool traceTiming = qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+    if (traceTiming) optimizationTimer.start();
+    const auto mark = [&](const char* stage) {
+        if (traceTiming)
+            qInfo().nospace() << "[game-load] " << stage << ' '
+                              << optimizationTimer.nsecsElapsed() / 1000000.0 << " ms";
+    };
+    struct ScriptWork {
+        QString name;
+        ScriptData* script;
+        QList<LoopCandidate> loops;
+        QList<FiniteStringReadFact> finiteReads;
+    };
+    QList<ScriptWork> scripts;
+    scripts.reserve(table.m_scripts.size());
+    for (auto it = table.m_scripts.begin(); it != table.m_scripts.end(); ++it)
+        scripts.append({it.key(), &it.value(), {}, {}});
+    std::sort(scripts.begin(), scripts.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+
+    const auto runScripts = [&](const auto& work) {
+        if (scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+            for (auto& job : scripts) work(job);
+        } else {
+            QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &work](ScriptWork& job) {
+                eravar::NamePoolScope names(pool);
+                work(job);
+            });
+        }
+    };
+    runScripts([](ScriptWork& job) {
+        optimizeAst(*job.script);
+        job.loops = findLoopCandidates(*job.script);
+        job.script->ssaIr = execution::SsaIr::lower(*job.script, true);
+    });
     LoopCandidates candidates;
-    for (auto script = table.m_scripts.begin(); script != table.m_scripts.end(); ++script) {
-        optimizeAst(*script);
-        auto loops = findLoopCandidates(*script);
-        if (!loops.isEmpty()) candidates.insert(script.key(), std::move(loops));
-    }
-    for (auto& script : table.m_scripts)
-        script.ssaIr = execution::SsaIr::lower(script, true);
+    for (auto& job : scripts)
+        if (!job.loops.isEmpty()) candidates.insert(job.name, std::move(job.loops));
+    mark("ast-cfg");
 
     auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
         ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
@@ -267,21 +301,22 @@ void Pipeline::runLoad(EraParseTable& table) const {
         analyzeProgram(optimized, candidates, results);
         table.m_variableStorage->installDynamicPrivateVars(optimizedVariables.declarationsRef());
     }
+    mark("program-analysis");
     auto facts = *results.find<ProgramFacts>();
     ParseDiagnostics html;
     reportHtmlTraceProblems(input, facts, html);
     table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());
     // Source-based facts and diagnostics are computed before substituting reads.
     // The replacements are visible to final instruction/expression lowering.
-    auto scriptNames = table.m_scripts.keys();
-    std::sort(scriptNames.begin(), scriptNames.end());
-    for (const auto& name : scriptNames)
-        propagateFixedStrings(table.m_variables, name, table.m_scripts[name], facts.finiteStringReads);
+    runScripts([&](ScriptWork& job) {
+        propagateFixedStrings(input.variables, job.name, *job.script, job.finiteReads);
+    });
+    // Merge analysis output in source order irrespective of worker completion.
+    for (auto& job : scripts)
+        facts.finiteStringReads.append(std::move(job.finiteReads));
+    mark("string-propagation");
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
-    // Bind after localization and declared storage allocation. The bindings
-    // borrow array owners and precompute offsets against the final geometry.
-    execution::ExpressionLowering expressions(table.m_variableStorage);
     QHash<QString, execution::SsaIr::HtmlVariants> htmlVariants;
     for (const auto& fact : facts.htmlStrings) {
         if (fact.hasDynamicMarkup) continue;
@@ -289,21 +324,25 @@ void Pipeline::runLoad(EraParseTable& table) const {
         for (const auto& candidate : fact.candidates)
             variants.append({candidate.text, candidate.operations});
     }
-    for (auto it = table.m_scripts.begin(); it != table.m_scripts.end(); ++it) {
-        auto& script = it.value();
-        const auto assignments = optimizeStringAssignments(table.m_variables, script, table.m_gameBaseData);
-        script.ssaIr->lowerInstructions(script, &expressions, assignments, htmlVariants.value(it.key()));
+    const auto& variantsByScript = std::as_const(htmlVariants);
+    const auto& loopFacts = std::as_const(facts.loops);
+    runScripts([&](ScriptWork& job) {
+        auto& script = *job.script;
+        const auto assignments = optimizeStringAssignments(input.variables, script, table.m_gameBaseData);
+        // Storage geometry is already allocated. The expression/binding cache
+        // belongs to this task, and bindCell/bindOffset only read shared storage.
+        execution::ExpressionLowering expressions(table.m_variableStorage);
+        script.ssaIr->lowerInstructions(script, &expressions, assignments, variantsByScript.value(job.name));
         script.ssaIr->lowerExecutableValues(script);
-    }
-    for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {
-        const auto loops = facts.loops.constFind(script.key());
-        if (loops == facts.loops.cend()) continue;
+        const auto loops = loopFacts.constFind(job.name);
+        if (loops == loopFacts.cend()) return;
         for (auto loop = loops->cbegin(); loop != loops->cend(); ++loop) {
             if (loop->stableCounter || loop->maxIterations)
-                script->ssaIr->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
+                script.ssaIr->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
         }
-    }
+    });
     results.set(std::move(facts));
+    mark("ir-ready");
 }
 
 }  // namespace astanalysis

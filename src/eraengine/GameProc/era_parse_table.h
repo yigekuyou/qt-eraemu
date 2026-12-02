@@ -242,6 +242,10 @@ public:
                     bool isHeaderFile = false, const QString& path = QString(),
                     const declscan::Scan* declScan = nullptr,
                     qint64 loadIndex = -1);
+    // The loader can transfer its owned rows without a copy-on-write detach.
+    bool loadScript(const QString& scriptName, QList<LogicalLine>&& lines,
+                    bool isHeaderFile, const QString& path, const declscan::Scan* declScan,
+                    qint64 loadIndex);
     // 便捷重载：buildScriptAst 的产物直接交给 loadScript —— 扫描随行数据一起走，
     // 同一个脚本只扫一次（「AST 一次构造成型」的传递单元，见 declscan::BuiltScript）。
     bool loadScript(const QString& scriptName, const declscan::BuiltScript& built,

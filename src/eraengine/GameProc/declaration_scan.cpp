@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "declaration_scan.h"
+#include "erb_preprocessor.h"
 
 #include <QCoreApplication>
 #include <QSet>
@@ -244,10 +245,10 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
     int segmentStart = -1;     // 当前段起点（@ 所在行；文件头段 = -1）
     bool afterLabel = false;   // .ERB 的 # 行必须紧跟函数标签（对齐 C# ErbLoader）
     for (int i = 0; i < count; ++i) {
-        const QString& raw = textOf(i);
-        const QString t = raw.trimmed();
+        const QStringView raw = textOf(i);
+        const QStringView t = raw.trimmed();
         const bool scopedCandidate = isScopedVariableCandidate(t.startsWith(QLatin1String(";!;"))
-            ? AstBuilder::codeAfterMarkers(raw).trimmed() : QStringView(t));
+            ? AstBuilder::codeAfterMarkers(raw).trimmed() : t);
         // Ordinary comments do not end the #DIM block; a marked VARI/VARS is executable.
         if (t.isEmpty() || (t.startsWith(u';') && !scopedCandidate)) {
             out.segmentStartOfLine.append(segmentStart);
@@ -256,7 +257,7 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         if (isHeaderFile && (out.invalidHeaderLine.lineNumber > 0 || !t.startsWith(QLatin1Char('#')))) {
             if (out.invalidHeaderLine.lineNumber <= 0) {
                 out.invalidHeaderLine = posOf(i);
-                out.invalidHeaderSource = raw;
+                out.invalidHeaderSource = raw.toString();
             }
             out.segmentStartOfLine.append(-1);
             continue;
@@ -264,7 +265,7 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         if (t.startsWith(QLatin1Char('#'))) {
             out.segmentStartOfLine.append(segmentStart);
             if (!isHeaderFile && !afterLabel) {
-                out.orphanSharpLines.insert(i, raw);
+                out.orphanSharpLines.insert(i, raw.toString());
                 continue;   // Skia ErbLoader checks placement before parsing the directive.
             }
             const auto token = tokenizeSharp(t);
@@ -276,7 +277,7 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
             }
             DeclarationSite site;
             site.kind = DeclarationKind::SharpDirective;
-            site.rawLine = raw;
+            site.rawLine = raw.toString();
             site.position = posOf(i);
             site.function = currentFunction;
             site.scriptName = scriptName;
@@ -288,7 +289,7 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         }
         if (t.startsWith(QLatin1Char('@'))) {
             // 标签名 = 首个标识符（与 AstBuilder 同一判据/同一实现）。
-            const QString labelText = t.mid(1).trimmed();
+            const QString labelText = t.mid(1).trimmed().toString();
             const QString name = labelText.left(AstBuilder::labelNameEnd(labelText)).trimmed();
             if (!name.isEmpty()) currentFunction = name;
             segmentStart = i;
@@ -308,7 +309,7 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         if (scopedCandidate) {
             DeclarationSite site;
             site.kind = DeclarationKind::ScopedVariable;
-            site.rawLine = raw;
+            site.rawLine = raw.toString();
             site.position = posOf(i);
             site.function = currentFunction;
             site.scriptName = scriptName;
@@ -324,6 +325,13 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
 }
 
 }  // namespace
+
+Scan scanScript(const ErbPreprocessed& lines, const QString& scriptName, const QString& fileName,
+                bool isHeaderFile) {
+    return scanImpl(lines.size(), scriptName, isHeaderFile,
+                    [&lines](int i) { return lines.textViewAt(i); },
+                    [&lines, &fileName](int i) { return ScriptPosition(fileName, lines.physicalLineAt(i), 1); });
+}
 
 Scan scanScript(const QList<SourceLine>& lines, const QString& scriptName, bool isHeaderFile) {
     return scanImpl(lines.size(), scriptName, isHeaderFile,

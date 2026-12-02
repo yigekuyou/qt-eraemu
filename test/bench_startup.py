@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure main-to-first-frame startup; alternate binaries under isolated settings.
+"""Measure application or game startup; alternate binaries under isolated settings.
 
 Usage: python3 test/bench_startup.py build/gcc-release/appemuera --runs 7
 Linux uses a private D-Bus session so an existing application cannot steal a run.
@@ -19,7 +19,7 @@ import tempfile
 import time
 
 
-def sample(app, platform, game, config):
+def sample(app, platform, game, config, stop_stage):
     env = dict(os.environ, EMUERA_STARTUP_TIMING="1", QT_QPA_PLATFORM=platform,
                XDG_CONFIG_HOME=config, QT_FORCE_STDERR_LOGGING="1")
     command = [app]
@@ -49,12 +49,18 @@ def sample(app, platform, game, config):
                     line, pending = pending.split(b"\n", 1)
                     text = line.decode(errors="replace")
                     output.append(text)
-                    match = re.search(r"\[startup\] ([\w-]+) ([\d.]+) ms", text)
+                    match = re.search(r"\[(?:startup|game-load)\] ([\w-]+) ([\d.]+) ms", text)
                     if match:
                         stages[match[1]] = float(match[2])
-                if "first-frame" in stages:
+                    if stop_stage == "first-game-frame":
+                        loader = re.search(r"主线程合并 (\d+) ms\s+阶段\[枚举\+读解码 (\d+)"
+                                           r"\s+登记声明 (\d+)\s+解析 (\d+) \] ms", text)
+                        if loader:
+                            stages.update(zip(("script-merge", "script-read-scan", "script-declarations",
+                                               "script-ast"), map(float, loader.groups())))
+                if stop_stage in stages:
                     return stages
-        raise RuntimeError(f"No first frame from {app}:\n" + "\n".join(output))
+        raise RuntimeError(f"No {stop_stage} from {app}:\n" + "\n".join(output))
     finally:
         # Clean up only this launch and its private D-Bus daemon.
         try:
@@ -75,20 +81,26 @@ def main():
     parser.add_argument("--runs", type=int, default=7)
     parser.add_argument("--platform", default="offscreen")
     parser.add_argument("--game")
+    parser.add_argument("--game-frame", action="store_true",
+                        help="wait for the first uncovered game frame (requires --game)")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
+    if args.game_frame and not args.game:
+        parser.error("--game-frame requires --game")
+    stop_stage = "first-game-frame" if args.game_frame else "first-frame"
     apps = [str(Path(app).resolve(strict=True)) for app in args.apps]
     results = {app: [] for app in apps}
     with tempfile.TemporaryDirectory(prefix="emuera-startup-") as config:
         for app in apps:
-            sample(app, args.platform, args.game, config)  # warmup, excluded
+            sample(app, args.platform, args.game, config, stop_stage)  # warmup, excluded
         for _ in range(args.runs):
             for app in apps:
-                results[app].append(sample(app, args.platform, args.game, config))
+                results[app].append(sample(app, args.platform, args.game, config, stop_stage))
     print(json.dumps({
         "platform": args.platform,
         "game": args.game,
+        "stop_stage": stop_stage,
         "results": {app: {
             "median_ms": {stage: statistics.median(row[stage] for row in rows)
                           for stage in rows[0]},

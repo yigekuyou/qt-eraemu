@@ -321,6 +321,7 @@ ApplicationWindow {
     property bool scriptsLoading: false
     readonly property bool preparingGame: scriptsLoading || gameLibrary.busy
     property int loadDiagnosticCount: 0
+    property bool traceStartupTiming: false
     property bool gameLoadTimingActive: false
     property bool awaitingGameFrame: false
     property bool awaitingUncoveredGameFrame: false
@@ -356,6 +357,8 @@ ApplicationWindow {
         if (!awaitingUncoveredGameFrame)
             return;
         gameLoadElapsedMs = Date.now() - gameLoadStartedAt;
+        if (traceStartupTiming)
+            console.info("[game-load] first-game-frame " + gameLoadElapsedMs + " ms");
         gameLoadTimingActive = false;
         awaitingUncoveredGameFrame = false;
     }

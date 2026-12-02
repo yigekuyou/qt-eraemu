@@ -658,12 +658,12 @@ bool AstBuilder::isBareVariableLhs(const QString& lhs) {
 // ---------------------------------------------------------------------------
 // tokenize —— 对齐 C# LexicalAnalyzer.Analyse 的简化版本
 // ---------------------------------------------------------------------------
-WordCollection AstBuilder::tokenize(const QString& line) {
+static WordCollection tokenizeWords(const QString& line, bool firstOnly) {
     WordCollection wc;
     const int n = line.length();
     int i = 0;
 
-    while (i < n) {
+    while (i < n && (!firstOnly || wc.isEmpty())) {
         const QChar ch = line.at(i);
 
         if (ch.isSpace()) { ++i; continue; }
@@ -772,6 +772,10 @@ WordCollection AstBuilder::tokenize(const QString& line) {
     }
 
     return wc;
+}
+
+WordCollection AstBuilder::tokenize(const QString& line) {
+    return tokenizeWords(line, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -1037,7 +1041,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 先看首个 token 是不是「已知指令名」：是则走命令文（对齐 C# LogicalLineParser
     // 先查函数名表）；否则按赋值解 —— 这样 `ステージ:(ステージ幅 - 1):i = v`
     // 这类 **LHS 含空白** 的赋值才能被识别，而 `PRINTFORML a = b` 仍是指令。
-    const WordCollection wcHead = tokenize(trimmed);
+    // Only dispatch uses this token. Each instruction parses its own operands.
+    const WordCollection wcHead = tokenizeWords(trimmed, true);
     const QString head = wcHead.isEmpty() ? QString() : wcHead.words().first().text.toUpper();
     bool knownHead;
     const InstructionToken headToken = tokenizeInstruction(head, knownHead);

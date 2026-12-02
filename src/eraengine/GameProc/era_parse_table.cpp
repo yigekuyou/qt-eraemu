@@ -611,6 +611,12 @@ void EraParseTable::syncFunctionContributionsFromWinners()
 bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLine>& lines,
                               bool isHeaderFile, const QString& path,
                               const declscan::Scan* declScan, qint64 loadIndex) {
+    return loadScript(scriptName, QList<LogicalLine>(lines), isHeaderFile, path, declScan, loadIndex);
+}
+
+bool EraParseTable::loadScript(const QString& scriptName, QList<LogicalLine>&& sourceLines,
+                              bool isHeaderFile, const QString& path,
+                              const declscan::Scan* declScan, qint64 loadIndex) {
     // 增量装载协议（显式）：Finalized 之后必须先 beginIncrementalLoad()。
     // loadScript 不再兼职「重置状态机」—— 隐含的重开会让调用方以为装载一行
     // 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
@@ -669,7 +675,8 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     }
 
     ScriptData data;
-    data.lines = lines;
+    data.lines = std::move(sourceLines);
+    const auto& lines = std::as_const(data.lines);
     data.path = path;
 
     // PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
@@ -996,7 +1003,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     for (const QString& name : touchedFunctions) refreshUserFunction(name);
 
     m_currentScriptData = nullptr;
-    m_scripts.insert(scriptName, data);
+    const auto installed = m_scripts.insert(scriptName, std::move(data));
     m_preparedDeclarationScripts.remove(scriptName);
     m_privateDefaultPlans.clear();   // 新脚本可能带来新的私有声明 -> 计划重建
     // 注意：m_paramNamesBySegment 是「段身份 -> 形参名」的装载期表，不是按函数名
@@ -1005,11 +1012,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     // 整表清空只发生在 clear()。
 
     // 标记区：跳转标记 + 控制转移预绑定。
-    // 注意构建的是 **m_scripts 里的那一份**（进表的是上面 insert 的拷贝，局部
-    // `data` 已经不是运行期读的那份）—— 顺序与语义和搬出去之前逐字一致。
-    if (auto markingIt = m_scripts.find(scriptName); markingIt != m_scripts.end()) {
-        jumpmark::buildJumpMarkings(markingIt.value());
-    }
+    jumpmark::buildJumpMarkings(installed.value());
 
     // 绑定/校验统一在 markLoadComplete 里单趟完成（全局定稿 → 重绑 → 诊断）：
     // 跨文件前向引用需要「全部声明就绪」，且避免了每脚本一次全局扫描
@@ -1020,7 +1023,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     }
 
     qCDebug(eraTrace) << "[parse] 脚本" << scriptName << (isHeaderFile ? "(头文件)" : "")
-             << "逻辑行" << data.lines.size() << "标签" << labelNames.size();
+             << "逻辑行" << installed->lines.size() << "标签" << labelNames.size();
     emit parseCompleted(scriptName);
     return true;
 }
@@ -1518,6 +1521,7 @@ void EraParseTable::applyDeclarationErrors(QList<LogicalLine>& lines) const {
             && diagnostic.effect == DiagEffect::RejectLine)
             errors[diagnostic.file].insert(diagnostic.line, diagnostic.message);
     }
+    if (errors.isEmpty()) return;
     for (LogicalLine& line : lines) {
         const auto file = errors.constFind(line.position.filename);
         if (file == errors.cend()) continue;

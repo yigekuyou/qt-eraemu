@@ -76,11 +76,12 @@ public:
     [[nodiscard]] int size() const { return spans_.size(); }
     [[nodiscard]] bool isEmpty() const { return spans_.isEmpty(); }
     [[nodiscard]] int physicalLineAt(int i) const { return spans_.at(i).physicalLine; }
-    // 一行的文本（从唯一那份 text_ 里切出；逐行临时拷贝，不常驻）
-    [[nodiscard]] QString textAt(int i) const {
+    // 预扫描只借用文本。需要保留原文的 AST 和诊断再按行复制。
+    [[nodiscard]] QStringView textViewAt(int i) const {
         const ErbLineSpan& s = spans_.at(i);
-        return s.length > 0 ? text_.mid(s.offset, s.length) : QString();
+        return s.length > 0 ? QStringView(text_).sliced(s.offset, s.length) : QStringView{};
     }
+    [[nodiscard]] QString textAt(int i) const { return textViewAt(i).toString(); }
 
     // 需要「每行一个 QString」的消费者（单测 / 工具 / 一次性投影）用它：
     // 这是一份**投影**，不是第二份事实 —— 常驻形态始终是 text_ + spans_。

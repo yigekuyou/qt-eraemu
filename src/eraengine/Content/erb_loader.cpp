@@ -514,13 +514,7 @@ ScannedFile ErbLoader::scanFileDeclarations(const QString& content, bool isHeade
     // 所以同一份文本在这个文件上只被 process 一次（见 ScannedFile 的说明）。
     ScannedFile out;
     out.pre = pp.process(content, &out.warnings, diagnosticName);
-    // 扫描吃的是同一批行：这里把紧凑形态摊成 declscan::SourceLine（每行一个
-    // QString，**临时**——扫描结束即释放；常驻的是 out.pre）。
-    QList<declscan::SourceLine> scanLines;
-    scanLines.reserve(out.pre.size());
-    for (int i = 0; i < out.pre.size(); ++i)
-        scanLines.append({out.pre.textAt(i), ScriptPosition(diagnosticName, out.pre.physicalLineAt(i), 1)});
-    out.scan = declscan::scanScript(scanLines, scriptName, isHeaderFile);
+    out.scan = declscan::scanScript(out.pre, scriptName, diagnosticName, isHeaderFile);
     declscan::Scan& scan = out.scan;
     if (!varTypes) return out;
     // 类型快照 = 「同一份声明扫描 + 同一份登记」的产物摊平：登记进临时变量表
@@ -597,15 +591,15 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
 ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const ErbPreprocessed& lines) const {
     FunctionTypes types;
     for (int i = 0; i < lines.size(); ++i) {
-        const QString trimmed = lines.textAt(i).trimmed();
+        const auto trimmed = lines.textViewAt(i).trimmed();
         if (!trimmed.startsWith(QLatin1Char('@'))) continue;
-        const QString labelText = StrFormParser::stripComment(trimmed.mid(1)).trimmed();
+        const QString labelText = StrFormParser::stripComment(trimmed.mid(1).toString()).trimmed();
         const QString label = labelText.left(AstBuilder::labelNameEnd(labelText)).toUpper();
         if (label.isEmpty()) continue;
 
         OperandType returnType = OperandType::Unknown;
         for (int j = i + 1; j < lines.size(); ++j) {
-            const QString dir = lines.textAt(j).trimmed();
+            const auto dir = lines.textViewAt(j).trimmed();
             if (dir.isEmpty() || dir.startsWith(QLatin1Char(';'))) continue;
             if (!dir.startsWith(QLatin1Char('#'))) break;
             const auto token = tokenizeSharp(dir);
@@ -649,7 +643,6 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
         // 当前函数作用域（#DIM/#DIMS 私有变量的类型查询要用）。与 loadScript
         // 同一规则：遇到函数标签行就切换；本行自身的归约用**切换前**的作用域
         //（标签行的实参列表不是表达式，无影响）。
-        QString currentFunction;   // 函数名事实（展示/形参），**不是**作用域键
         // 段身份 = (脚本名, 段起点行)：与 preRegisterDeclarations / loadScript
         // 用同一个 eravar::segmentKeyText。文件头段 = -1，也是独立身份。
         int segmentStart = -1;
@@ -683,7 +676,7 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
         };
         for (int i = 0; i < source.size(); ++i) {
             currentPhysicalLine = source.physicalLineAt(i);
-            const ScriptPosition pos(filePath, source.physicalLineAt(i), 1);
+            const ScriptPosition pos(filePath, currentPhysicalLine, 1);
             // 左值「已声明类型」：取自**预扫描已登记**的变量表（#DIM/#DIMS/
             // #GLOBAL(S)/#PRIVATE 与 VARI/VARS 走同一条登记路径，系统变量由
             // VariableTable::typeOf 回退）。传入的是整个左值文本（`LOCAL:1`、
@@ -716,13 +709,12 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
             // 作用域切换在构建**之后**（与 loadScript 的顺序一致：行自身先按
             // 旧作用域归约，遇到标签行才切到新段）。@ 行属于它自己开启的新段。
             if (line.kind == LineKind::FunctionLabel) {
-                currentFunction = line.labelName;
                 segmentStart = i;
                 currentScope = eravar::segmentKeyText(pf.scriptName, segmentStart);
             }
             line.segmentStart = segmentStart;
             line.scopeKey = currentScope;
-            pf.lines.append(line);
+            pf.lines.append(std::move(line));
         }
     }
     return pf;
@@ -751,7 +743,7 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
         // 行 + 它们的声明扫描一起交给解析表：同一份源码不再被扫第二遍。
         const declscan::Scan* declScan = pf.declScan.isEmpty() ? nullptr : &pf.declScan;
         const bool loaded = m_parseTable->loadScript(
-            pf.scriptName, pf.lines,
+            pf.scriptName, std::move(pf.lines),
             pf.path.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive), pf.path, declScan,
             pf.loadIndex);
         if (!loaded) {
@@ -766,8 +758,6 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
         if (!pf.diagnostics.isEmpty()) {
             m_parseTable->addParseDiagnostics(pf.diagnostics);
         }
-        // 行内 AST 已交给解析表，释放本文件的临时行持有者。
-        pf.lines.clear();
     } else {
         m_logicalLines.insert(pf.scriptName, pf.lines);
     }
@@ -844,10 +834,11 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
     for (const QString& h : headers) {
         auto text = readFileContent(h);
         if (text) {
-            macros.unite(ErbPreprocessor::collectDefines(*text));
             const auto definitions = ErbPreprocessor::collectMacroTable(*text);
-            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it)
+            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it) {
+                macros.insert(it.key());
                 macroTable.insert(it.key(), it.value());
+            }
         }
         headerReads.insert(h, std::move(text));
     }
@@ -987,19 +978,17 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
     setLoadStage(StageRead, 0, prep.files.size());
     QElapsedTimer macroClock;
     macroClock.start();
-    // 头文件：#DEFINE 宏名与宏表来自同一份内容 —— 只读一次（以前 collectDefines
-    // 与 collectMacroTable 各读一遍，同一个 .ERH 被解码两次）。读到的文本连着
-    // 「这次读成功了没有」一起留在这里：紧随其后的预扫描对头文件复用同一份字节
-    // （不再读盘），读取失败也仍然只计一次、只报一次。
+    // 头文件一次读取、一次提取宏。预扫描复用文本及读取失败状态。
     HeaderReads headerReads;
     headerReads.reserve(headers.size());
     for (const QString& h : headers) {
         auto text = readFileContent(h);
         if (text) {
-            prep.macros.unite(ErbPreprocessor::collectDefines(*text));
             const auto definitions = ErbPreprocessor::collectMacroTable(*text);
-            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it)
+            for (auto it = definitions.constBegin(); it != definitions.constEnd(); ++it) {
+                prep.macros.insert(it.key());
                 prep.macroTable.insert(it.key(), it.value());
+            }
         } else {
             noteReadFailure();
         }
@@ -1381,18 +1370,17 @@ void ErbLoader::scheduleNextChunk() {
         finishAsync(m_async.ok);
         return;
     }
-    const QStringList slice = m_async.files.mid(m_async.parsed, chunk);
-    if (slice.isEmpty()) {
-        finishAsync(m_async.ok);
-        return;
-    }
+    QList<int> indices;
+    const int end = m_async.parsed + qMin(chunk, m_async.total - m_async.parsed);
+    indices.reserve(end - m_async.parsed);
+    for (int i = m_async.parsed; i < end; ++i) indices.append(i);
     // 阶段=解析：心跳据此上报「解析 已调度/总数」。分块序号 + 文件区间一并打印，
     // Android 上「解析到第几块」就是判断是慢还是死的唯一依据。
     ++m_async.chunkIndex;
     m_async.chunkStartedMs = m_async.clock.isValid() ? m_async.clock.elapsed() : 0;
     setLoadStage(StageParse, m_async.parsed, m_async.total);
     qInfo().noquote() << "[ErbLoader] 分块解析 #" << m_async.chunkIndex
-                      << "文件 [" << m_async.parsed << "," << (m_async.parsed + slice.size()) << ")"
+                      << "文件 [" << m_async.parsed << "," << end << ")"
                       << "/" << m_async.total << "（已耗时" << m_async.chunkStartedMs << "ms）";
     const FunctionTypes types = m_asyncTypes;
     // 用户变量类型快照同样是「本次 mapped 运行期间只读」，按值捕获
@@ -1400,14 +1388,14 @@ void ErbLoader::scheduleNextChunk() {
     const LoadTimeVarTypes varTypes = m_asyncVarTypes;
     // 复用预扫描的产物（m_async.scanned 在本次 mapped 运行期间只读，直到
     // onChunkFinished 才回收 —— 无并发写）：构建期因此**不再预处理**这份文本。
-    m_chunkFuture = QtConcurrent::mapped(slice,
-        [pool = eravar::currentNamePool(), this, types, varTypes](const QString& f) {
+    m_chunkFuture = QtConcurrent::mapped(std::move(indices),
+        [pool = eravar::currentNamePool(), this, types, varTypes](int index) {
             eravar::NamePoolScope names(pool);
-            const auto it = m_async.scanned.constFind(f);
+            const QString& file = m_async.files.at(index);
+            const auto it = m_async.scanned.constFind(file);
             Q_ASSERT(it != m_async.scanned.constEnd());
             const ParallelParseInputs inputs{&types, &varTypes, it.value()};
-            return parseOneFileReadOnly(f, inputs, m_async.dirPath,
-                                        m_async.files.indexOf(f));
+            return parseOneFileReadOnly(file, inputs, m_async.dirPath, index);
         });
     m_chunkWatcher->setFuture(m_chunkFuture);
 }

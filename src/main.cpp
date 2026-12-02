@@ -146,6 +146,7 @@ int main(int argc, char *argv[])
     markStartup("platform");
 	QQmlApplicationEngine engine;
     if (traceStartup) {
+        engine.setInitialProperties({{QStringLiteral("traceStartupTiming"), true}});
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app,
                          [&app, markStartup](QObject* object, const QUrl&) {
             auto* window = qobject_cast<QQuickWindow*>(object);

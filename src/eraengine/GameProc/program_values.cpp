@@ -1522,10 +1522,10 @@ void SegmentValues::publish() {
 }
 
 void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSsa& visitSsa) {
-    if (!m_scope.isEmpty()) {
-        for (const auto& decl : m_input.variables.localsOfRef(m_scope))
-            addVariable(decl.name.toUpper(), &decl, decl.type);
-    }
+    // Keep the declarations alive for the segment and avoid the execution
+    // cache in localsOfRef(), which is written on a cache miss.
+    const auto locals = m_scope.isEmpty() ? QList<VariableDecl>{} : m_input.variables.localsOf(m_scope);
+    for (const auto& decl : locals) addVariable(decl.name.toUpper(), &decl, decl.type);
     const auto prepareTarget = [&](Statement& st, const VariableNode* target) {
         if (!target || target->readOnly) { st.barrier = true; return; }
         st.target = target;

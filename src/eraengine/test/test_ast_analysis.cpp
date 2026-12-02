@@ -28,6 +28,7 @@
 #include "game_base_data.h"
 
 #include <QtTest>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QThreadPool>
 #include <algorithm>
@@ -117,6 +118,7 @@ private slots:
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
     void keepsGlobalsWithUnmodeledAccess();
+    void callGraph_data();
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
@@ -522,10 +524,26 @@ void TestAstAnalysis::optimizesValidatedExpressions() {
     QCOMPARE(table.script(script)->ir().exit(sif).test, execution::Test::Never);
 }
 
+void TestAstAnalysis::callGraph_data() {
+    QTest::addColumn<int>("threads");
+    QTest::newRow("serial") << 1;
+    QTest::newRow("parallel") << 4;
+}
+
 void TestAstAnalysis::callGraph() {
+    QFETCH(int, threads);
+    auto* pool = QThreadPool::globalInstance();
+    const auto restoreThreads = qScopeGuard([pool, previous = pool->maxThreadCount()] {
+        pool->setMaxThreadCount(previous);
+    });
+    pool->setMaxThreadCount(threads);
     EraParseTable table(nullptr);
     const QString main = QStringLiteral("MAIN.ERB");
     const QString sub = QStringLiteral("SUBS.ERB");
+    const QString earlier = QStringLiteral("A.ERB");
+    const QString later = QStringLiteral("Z.ERB");
+    QVERIFY(loadFixture(table, later, {"@LAST_FN", "#DIM LAST_VAR = 2", "HTML_PRINT \"last\"", "RETURN LAST_VAR"}));
+    QVERIFY(loadFixture(table, earlier, {"@FIRST_FN", "#DIM FIRST_VAR = 1", "HTML_PRINT \"first\"", "RETURN FIRST_VAR"}));
     QVERIFY(loadFixture(table, main, {
         "@SYSTEM_TITLE", "CALL CYCLE_A", "CALL DUPLICATE",
         "I = 0", "IF I > 1", "CALL UNUSED_FN", "ENDIF", "RETURN",
@@ -542,6 +560,19 @@ void TestAstAnalysis::callGraph() {
     table.markLoadComplete();
     const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
     QVERIFY(facts);
+
+    QCOMPARE(facts->functions.first().label.script, earlier);
+    QCOMPARE(facts->functions.last().label.script, later);
+    QCOMPARE(facts->htmlStrings.size(), 2);
+    QCOMPARE(facts->htmlStrings.at(0).line.script, earlier);
+    QCOMPARE(facts->htmlStrings.at(0).candidates.first().text, QStringLiteral("first"));
+    QCOMPARE(facts->htmlStrings.at(1).line.script, later);
+    QCOMPARE(facts->htmlStrings.at(1).candidates.first().text, QStringLiteral("last"));
+    const auto* firstVar = findVariable(*facts, u"FIRST_VAR");
+    const auto* lastVar = findVariable(*facts, u"LAST_VAR");
+    QVERIFY(firstVar && lastVar);
+    QCOMPARE(firstVar->defaultValue.toLongLong(), 1);
+    QCOMPARE(lastVar->defaultValue.toLongLong(), 2);
 
     const int title = functionIndex(*facts, findLine(table, main, u"@SYSTEM_TITLE"));
     const int cycleA = functionIndex(*facts, findLine(table, sub, u"@CYCLE_A"));

@@ -53,12 +53,29 @@ def sample(app, platform, game, config, stop_stage):
                     if match:
                         stages[match[1]] = float(match[2])
                     if stop_stage == "first-game-frame":
-                        loader = re.search(r"主线程合并 (\d+) ms\s+阶段\[枚举\+读解码 (\d+)"
-                                           r"\s+登记声明 (\d+)\s+解析 (\d+) \] ms", text)
+                        loader = re.search(r"总耗时 (\d+) ms\s+主线程合并 (\d+) ms"
+                                           r"\s+阶段\[枚举\+读解码 (\d+)\s+登记声明 (\d+)"
+                                           r"\s+解析 (\d+) \] ms", text)
                         if loader:
-                            stages.update(zip(("script-merge", "script-read-scan", "script-declarations",
-                                               "script-ast"), map(float, loader.groups())))
+                            stages.update(zip(("script-total", "script-merge", "script-read-scan",
+                                               "script-declarations", "script-ast"),
+                                              map(float, loader.groups())))
+                        finalize = re.search(r"收尾阶段完成: (\d+) ms", text)
+                        if finalize:
+                            stages["script-finalize"] = float(finalize[1])
+                        engine = re.search(r"全链路: .* 共 (\d+) ms", text)
+                        if engine:
+                            stages["engine-load"] = float(engine[1])
                 if stop_stage in stages:
+                    # These opt-in engine markers share a clock started after
+                    # binding and checks. Compute phase durations per sample.
+                    for stage, start, end in (
+                        ("program-analysis-phase", "ast-cfg", "program-analysis"),
+                        ("string-propagation-phase", "program-analysis", "string-propagation"),
+                        ("ir-lowering-phase", "string-propagation", "ir-ready"),
+                    ):
+                        if start in stages and end in stages:
+                            stages[stage] = stages[end] - stages[start]
                     return stages
         raise RuntimeError(f"No {stop_stage} from {app}:\n" + "\n".join(output))
     finally:
@@ -91,12 +108,16 @@ def main():
     stop_stage = "first-game-frame" if args.game_frame else "first-frame"
     apps = [str(Path(app).resolve(strict=True)) for app in args.apps]
     results = {app: [] for app in apps}
-    with tempfile.TemporaryDirectory(prefix="emuera-startup-") as config:
+    if len(results) != len(apps):
+        parser.error("each app must refer to a distinct path")
+    with tempfile.TemporaryDirectory(prefix="emuera-startup-") as config_root:
+        configs = {app: str(Path(config_root) / str(i)) for i, app in enumerate(apps)}
         for app in apps:
-            sample(app, args.platform, args.game, config, stop_stage)  # warmup, excluded
-        for _ in range(args.runs):
-            for app in apps:
-                results[app].append(sample(app, args.platform, args.game, config, stop_stage))
+            sample(app, args.platform, args.game, configs[app], stop_stage)  # warmup, excluded
+        for run in range(args.runs):
+            order = apps if run % 2 == 0 else reversed(apps)
+            for app in order:
+                results[app].append(sample(app, args.platform, args.game, configs[app], stop_stage))
     print(json.dumps({
         "platform": args.platform,
         "game": args.game,

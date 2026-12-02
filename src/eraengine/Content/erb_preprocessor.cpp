@@ -245,6 +245,7 @@ bool isIdentChar(QChar c) {
 // Classify the source before substituting anything: quotes/commas introduced by
 // a macro body must not change which source characters belong to FORM text.
 QVector<bool> macroExpressionCharacters(const QString& text) {
+    const QStringView view(text);
     QVector<bool> active(text.size(), true);
     const auto suppress = [&](int begin, int end) {
         for (int i = begin; i < end; ++i) active[i] = false;
@@ -260,7 +261,7 @@ QVector<bool> macroExpressionCharacters(const QString& text) {
                     expression(i + 1, close);
                     i = close;
                 }
-            } else if (text.mid(i, 2) == QLatin1String("\\@")) {
+            } else if (view.sliced(i).startsWith(u"\\@")) {
                 const int close = StrFormParser::expressionSpanEnd(text, i);
                 expression(i, qMin(close, end));
                 i = qMin(close, end) - 1;
@@ -272,12 +273,12 @@ QVector<bool> macroExpressionCharacters(const QString& text) {
     expression = [&](int begin, int end) {
         for (int i = begin; i < end; ++i) active[i] = true;
         for (int i = begin; i < end; ++i) {
-            if (text.mid(i, 2) == QLatin1String("@\"")) {
+            if (view.sliced(i).startsWith(u"@\"")) {
                 const int close = qMin(StrFormParser::expressionSpanEnd(text, i), end);
                 suppress(i, close);
                 form(i + 2, qMax(i + 2, close - 1));
                 i = close - 1;
-            } else if (text.mid(i, 2) == QLatin1String("\\@")) {
+            } else if (view.sliced(i).startsWith(u"\\@")) {
                 const auto span = StrFormParser::scanYenAt(text, i + 2);
                 const int close = span.close < 0 ? end : qMin(end, span.close + 2);
                 suppress(i, close);

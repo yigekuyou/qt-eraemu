@@ -18,10 +18,13 @@
 #include "program_analysis.h"
 
 #include "ast/ast_builder.h"
+#include "ast/name_pool.h"
 #include "ast/variable_table.h"
 #include "jump_markings.h"
 
+#include <QThreadPool>
 #include <QVarLengthArray>
+#include <QtConcurrentMap>
 
 #include <algorithm>
 #include <deque>
@@ -364,7 +367,17 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
     ProgramFacts facts;
     const auto directEntry = input.directEntry.toUpper();
     QHash<QString, Names> names;
+    struct ScriptWork {
+        QString name;
+        const ScriptData* data;
+        qsizetype firstFunction;
+        ProgramFacts output;
+    };
+    QList<ScriptWork> scripts;
+    scripts.reserve(input.scripts.size());
     input.forEachScript([&](const QString& script, const ScriptData& data) {
+        if (data.lines.isEmpty()) return;
+        scripts.append({script, &data, facts.functions.size(), {}});
         for (int i = 0; i < data.lines.size(); ++i) {
             const auto& line = data.lines.at(i);
             if (line.kind != LineKind::FunctionLabel) continue;
@@ -392,9 +405,15 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
         }
     });
 
-    int functionIndex = 0;
-    QHash<const UserFunctionDecl*, bool> frameSafe;
-    input.forEachScript([&](const QString& script, const ScriptData& data) {
+    // Function IDs and output order come from the serial label scan. Each job
+    // writes only its own function range and accumulates its own ordered facts.
+    const std::span functions(facts.functions.data(), size_t(facts.functions.size()));
+    const auto analyzeScript = [&](ScriptWork& job) {
+        const auto& script = job.name;
+        const auto& data = *job.data;
+        auto& output = job.output;
+        auto functionIndex = job.firstFunction;
+        QHash<const UserFunctionDecl*, bool> frameSafe;
         std::span<const LoopCandidate> loops;
         if (const auto it = candidates.constFind(script); it != candidates.cend())
             loops = {it->constData(), size_t(it->size())};
@@ -403,12 +422,12 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
         for (int begin = 0, end; begin < lines; begin = end) {
             for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
             auto segment = ir.buildSegment(data, begin, end);
-            detail::traceHtmlStrings(script, data, segment, facts.htmlStrings);
+            detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
-                ? &facts.functions[functionIndex++] : nullptr;
+                ? &functions[functionIndex++] : nullptr;
             size_t count = 0;
             while (count < loops.size() && loops[count].head < end) ++count;
-            detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, facts, visitSsa);
+            detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
             loops = loops.subspan(count);
             QHash<int, Op> listOps;
             for (int i = begin; i < end; ++i) {
@@ -436,7 +455,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                     break; // Structural markers are not reported as dead statements.
                 default:
                     if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
-                        facts.unreachable.append({script, i});
+                        output.unreachable.append({script, i});
                 }
             }
             if (fn) {
@@ -445,7 +464,27 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                 callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
             }
         }
-    });
+    };
+    // Visitors may own mutable state and observe the order of segment visits.
+    if (visitSsa || scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+        for (auto& job : scripts) analyzeScript(job);
+    } else {
+        QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &analyzeScript](ScriptWork& job) {
+            eravar::NamePoolScope scope(pool);
+            analyzeScript(job);
+        });
+    }
+    for (auto& job : scripts) {
+        auto& output = job.output;
+        facts.unreachable.append(std::move(output.unreachable));
+        facts.deadStores.append(std::move(output.deadStores));
+        facts.variables.append(std::move(output.variables));
+        facts.values.append(std::move(output.values));
+        facts.stringVariables.append(std::move(output.stringVariables));
+        facts.htmlStrings.append(std::move(output.htmlStrings));
+        facts.indices.append(std::move(output.indices));
+        if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
+    }
     analyzeCallGraph(facts);
     mergeGlobalVariables(input.variables, facts);
     results.set(std::move(facts));

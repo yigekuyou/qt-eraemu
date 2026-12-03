@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "program_analysis.h"
+#include "effect_summary.h"
 
 #include <QVarLengthArray>
 
@@ -208,12 +209,7 @@ bool safeLoopControl(Op op) {
 }
 
 bool simpleBuiltin(const FunctionNode& fn) {
-    // Explicitly reviewed scalar operations. In particular, an extension with a
-    // builtin signature is not a proof of purity.
-    if (fn.isUserFunction() || !fn.builtinSpec()) return false;
-    const auto name = fn.name().toUpper();
-    return name == u"ABS" || name == u"MIN" || name == u"MAX" || name == u"LIMIT"
-        || name == u"INRANGE" || name == u"STRLEN" || name == u"STRLENS";
+    return expressionEffects(fn).pure();
 }
 
 // A direct call may change globals while leaving its caller's dynamic private
@@ -1004,6 +1000,11 @@ void SegmentValues::analyzeLoopAccesses(LoopFact& fact) const {
                 if (index) read(*index);
             if (st.source) read(*st.source);
         } else {
+            const auto effects = instructionEffects(current);
+            if (!effects.pure()) {
+                reject(LoopReason::UnmodeledEffect, i);
+                return;
+            }
             // I/O and other unmodeled instructions can have effects beyond user storage.
             switch (current.runnerInstruction) {
             case Op::WHILE: case Op::LOOP:
@@ -1591,12 +1592,10 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSs
                 const int head = current.jumpTo - m_segment.begin;
                 const bool repeatLatch = op == Op::REND || (op == Op::LOOP && head >= 0 && head < i
                                                            && line(head).runnerInstruction == Op::REPEAT);
-                if (op == Op::REPEAT || repeatLatch) m_function->globalWrites.insert(QStringLiteral("COUNT"));
-                if (repeatLatch) m_function->globalReads.insert(QStringLiteral("COUNT"));
-                if (op == Op::RETURN && !current.instructionToken.has(InstructionSuffix::Method))
-                    m_function->globalWrites.insert(QStringLiteral("RESULT"));
-                if (op == Op::RETURNFORM && !current.arguments.isEmpty())
-                    m_function->globalWrites.insert(QStringLiteral("RESULTS"));
+                const auto effects = instructionEffects(current, repeatLatch);
+                m_function->globalReads.unite(effects.implicitReads);
+                m_function->globalWrites.unite(effects.implicitWrites);
+                m_function->unknownVariableEffects |= effects.unknownStorage;
             }
             if (current.argument.kind == ArgKind::VarSet || current.argument.kind == ArgKind::Swap
                 || current.argument.kind == ArgKind::Power || current.argument.kind == ArgKind::Times

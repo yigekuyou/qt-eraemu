@@ -282,6 +282,19 @@ CALL ASSERT_EQ, SPRITEPOSY("off_legacy"), 0, @"只有 6 列（旧写法）-> 偏
 FAILS += RESULT
 CALL ASSERT_EQ, SPRITEPOSX("off_no_such_resource"), 0, @"不存在的精灵 -> 0（C# 语义，非 -1）"
 FAILS += RESULT
+;源文件缺失（eraTW 实测 305 个立绘名都是这种）：C# CreateFromCsv 会 Warn +
+;return null，精灵**不登记**。若仍登记，SPRITECREATED 会假报 1，而宽高是 0，
+;缺图要等到运行期打 <img> 才暴露。
+CALL ASSERT_EQ, SPRITECREATED("off_missing"), 0, @"源文件缺失 -> 不登记（C# CreateFromCsv 口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEWIDTH("off_missing"), 0, @"未登记 -> 宽 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEHEIGHT("off_missing"), 0, @"未登记 -> 高 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEPOSX("off_missing"), 0, @"未登记 -> 偏移 X 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEPOSY("off_missing"), 0, @"未登记 -> 偏移 Y 0"
+FAILS += RESULT
 
 ;========================================================================
 ; B) GDRAWSPRITE 必须按偏移落点
@@ -1087,9 +1100,9 @@ FAILS += RESULT
 CALL ASSERT_EQ, GDISPOSE(GF3), 1, @"GDISPOSE(帧3)"
 FAILS += RESULT
 ACTUAL_COUNT = TEST_ASSERT_COUNT - BEFORE_COUNT
-CALL ASSERT_EQ, ACTUAL_COUNT, 303, "IMG32_ASSERTION_COUNT"
+CALL ASSERT_EQ, ACTUAL_COUNT, 308, "IMG32_ASSERTION_COUNT"
 FAILS += RESULT
-PRINTFORML [IMAGE32] completed assertions={ACTUAL_COUNT} expected=303 failures={FAILS}
+PRINTFORML [IMAGE32] completed assertions={ACTUAL_COUNT} expected=308 failures={FAILS}
 RETURN FAILS
 
 ; 独立运行的异常契约，由 run_example_contracts.py 验证执行终止。

@@ -320,11 +320,13 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
         if (m_waitingInput && !m_timedInput) {
             const QStringList animated = GraphicsStore::animatedSpriteNames();
             if (m_publicationSink) {
+                bool changed = false;
                 for (const auto& sprite : animated) {
-                    (void)ResourceImageProvider::pinImage(sprite);
+                    if (!ResourceImageProvider::refreshPinnedImage(sprite)) continue;
                     m_publicationSprites.insert(sprite);
+                    changed = true;
                 }
-                if (!animated.isEmpty()) requestRefresh();
+                if (changed) requestRefresh();
             } else if (!animated.isEmpty()) emit spriteImagesChanged(animated);
         }
     });
@@ -1993,7 +1995,7 @@ void ConsoleBackend::printButtonCell(const QString& text, const QVariant& value,
     part.fieldPadding = padding;
 }
 
-// 区块生成时钉住像素；解析不到就把**资源名**交给上层（EraEngine 用当前执行
+// 区块生成时记录图像引用；解析不到就把**资源名**交给上层（EraEngine 用当前执行
 // 位置落一条可定位诊断）。空名字不算「缺资源」（`<img>` 没写 src 是排版问题，
 // 不是资源问题）。
 void ConsoleBackend::reportMissingImage(const QString& resourceName) {
@@ -2015,7 +2017,7 @@ void ConsoleBackend::printImage(const QString& resourceName, int width, int heig
     part.altText = QStringLiteral("<img src='%1'>").arg(resourceName);   // C# AltText 回退
     part.imageSize = QSizeF(width, height);
     part.yposRaw = ypos;               // 字号百分比的纵向偏移（measurePart 折算成像素）
-    // 同 <img> 路径：区块生成时钉住像素（C# ConsoleImagePart 的 cImage 语义）
+    // 同 <img> 路径：区块生成时记录图像引用（C# ConsoleImagePart 的 cImage 语义）
     reportMissingImage(resourceName);
     // 与 `<img>` 同源：默认高度为字号，固有尺寸只用于保持纵横比。
     int iw = 0, ih = 0;
@@ -2138,8 +2140,14 @@ void ConsoleBackend::clearAll() {
     const bool hadIsland = !m_islandLines.isEmpty();
     m_islandLines.clear();
     m_overhangSerials.clear();       // 越界行索引随清屏整表作废
-    // 屏上已无任何区块引用图片像素：把钉住的副本一起释放（下一次装载重新钉）。
+    // Drop references from console rows. Window backgrounds and image layers
+    // outlive CLEAR and still need published references for the threaded provider.
     ResourceImageProvider::clearPinnedImages();
+    if (m_publicationSink) {
+        for (const auto& image : m_bgImages) (void)ResourceImageProvider::pinImage(image.name);
+        for (const auto& layer : imageLayers())
+            (void)ResourceImageProvider::pinImage(layer.toMap().value(QStringLiteral("sprite")).toString());
+    }
     invalidateLineCache();        // 行全部消失 -> 按行缓存作废
     ++m_generation;
     // 清屏 = 屏上按钮全部消失（C# ClearDisplay 走 forceUpdateGeneration）。
@@ -2714,12 +2722,8 @@ void ConsoleBackend::publishSpriteChanges() {
     if (!GraphicsStore::hasDirtySprites()) return;
     const QStringList changedSprites = GraphicsStore::takeDirtySpriteNames();
     for (const auto& sprite : changedSprites) {
-        if (m_publicationSink) {
-            (void)ResourceImageProvider::pinImage(sprite);
+        if (ResourceImageProvider::refreshPinnedImage(sprite) && m_publicationSink)
             m_publicationSprites.insert(sprite);
-        } else {
-            ResourceImageProvider::refreshPinnedImage(sprite);
-        }
     }
     if (!changedSprites.isEmpty())
         emit spriteImagesChanged(changedSprites);

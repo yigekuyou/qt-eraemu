@@ -37,6 +37,8 @@
 //     :e EXPR         -> 求值任意表达式（调试表达式/常量）
 //     :eval EXPR      -> 在当前运行期上下文求值并输出值与类型（如 SPRITECREATED）
 //     :vars           -> 打印若干系统变量（RESULT / 常用变量）
+//     :img NAME       -> 静态资源审计：登记/路径/文件存在/固有尺寸/能否解码
+//     :img-list FILE  -> 批量审计（每行一个名字，也可直接喂 QML 失败日志）
 //     :model          -> 显示模型：逐 span（文本/颜色/粗斜体/内联图/图形）逐按钮
 //     :check          -> 渲染自检：本应是按钮的 [n]、空行、对齐与几何
 //     x               -> 注入一次鼠标点击（INPUTMOUSEKEY）
@@ -613,7 +615,7 @@ int test_cli::run() {
 
     // ---- 外部输入通道：stdin / --script / DBus / socket / 同进程槽 统一走「命令队列」----
     QList<QString>& pending = m_pending;
-    bool stdinOpen = interactive;
+    bool stdinOpen = interactive && config.openStdin;   // 真挂了 stdin 才算这个输入源
     // 服务器与客户端挂在 this 下：本局结束（run() 返回）后随之析构，不会漏到下一局。
     QList<QLocalSocket*> localClients;
     QList<QTcpSocket*> tcpClients;
@@ -627,12 +629,18 @@ int test_cli::run() {
     // 进程内宿主（test_unified）必须关掉：否则会抢走调用者的标准输入。
     if (config.openStdin) {
     auto* stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
-    QObject::connect(stdinNotifier, &QSocketNotifier::activated, [&pending, stdinNotifier]() {
+    QObject::connect(stdinNotifier, &QSocketNotifier::activated, [&pending, &stdinOpen, stdinNotifier]() {
         char buf[4096];
         while (true) {
             const ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf) - 1);
             if (n <= 0) {
-                if (n == 0) stdinNotifier->setEnabled(false);   // EOF
+                if (n == 0) {
+                    // EOF：stdin 这个输入源没了。交互模式若继续等，CLI 在管道/
+                    // `</dev/null` 下会永远挂着（筛查脚本 `test_cli <dir> --frames 0`
+                    // 就是这么跑完就停的）。记住状态，让主循环收尾。
+                    stdinNotifier->setEnabled(false);
+                    stdinOpen = false;
+                }
                 return;
             }
             buf[n] = '\0';
@@ -1077,6 +1085,74 @@ int test_cli::run() {
                          withDebug, withColor, withAnsi);
             return true;
         }
+        if (cmd.startsWith(QLatin1String(":img "))) {   // :img NAME —— 单个静态资源的解析审计
+            // 「资源名认得吗」与「像素拿得到吗」是两件事：图集里登记了名字
+            // （hasStaticSprite），但源文件缺失时 loadResourceImage 仍是 null
+            // ——eraTW 的立绘 CSV 就大量引用未随包发布的 webp。
+            const QString name = cmd.mid(5).trimmed();
+            const bool defined = ResourceImageProvider::hasStaticSprite(name);
+            const QString path = ResourceImageProvider::resolvePath(name);
+            int w = 0, h = 0;
+            const bool sized = ResourceImageProvider::intrinsicSize(name, w, h);
+            const QImage pixels = ResourceImageProvider::loadResourceImage(name);
+            std::cout << "  img name=\"" << name.toStdString() << "\""
+                      << " defined=" << (defined ? 1 : 0)
+                      << " has=" << (ResourceImageProvider::hasResource(name) ? 1 : 0)
+                      << " path=\"" << path.toStdString() << "\""
+                      << " file=" << (!path.isEmpty() && QFile::exists(path) ? 1 : 0)
+                      << " size=" << (sized ? QStringLiteral("%1x%2").arg(w).arg(h)
+                                            : QStringLiteral("?")).toStdString()
+                      << " pixels=" << (pixels.isNull()
+                                            ? QStringLiteral("null")
+                                            : QStringLiteral("%1x%2").arg(pixels.width()).arg(pixels.height())).toStdString()
+                      << "\n";
+            return true;
+        }
+        if (cmd.startsWith(QLatin1String(":img-list "))) {   // :img-list FILE —— 批量审计
+            // 文件每行一个名字；也接受 `N name`（image_fail.txt 的计数列）
+            // 与 `Failed to get image ... image://emuera/<name>` 这类日志行。
+            const QString listPath = cmd.mid(10).trimmed();
+            QFile f(listPath);
+            if (!f.open(QIODevice::ReadOnly)) {
+                std::cout << "  读不到列表: " << listPath.toStdString() << "\n";
+                return true;
+            }
+            const QString text = QString::fromUtf8(f.readAll());
+            f.close();
+            int total = 0, undefinedNames = 0, missingFiles = 0, decoded = 0;
+            QSet<QString> seen;
+            for (const QString& raw : text.split(QLatin1Char('\n'))) {
+                QString name = raw.trimmed();
+                if (name.isEmpty() || name.startsWith(QLatin1Char('#'))) continue;
+                if (name.startsWith(QLatin1String("Failed to get image"))) {
+                    const int at = name.lastIndexOf(QLatin1String("image://emuera/"));
+                    if (at < 0) continue;
+                    name = name.mid(at + int(sizeof("image://emuera/") - 1));
+                } else if (!name.contains(QLatin1Char(' ')) && name.contains(QLatin1Char('/'))) {
+                    name = name.mid(name.lastIndexOf(QLatin1Char('/')) + 1);
+                } else if (name.contains(QLatin1Char(' '))) {
+                    name = name.section(QLatin1Char(' '), -1);
+                }
+                if (name.isEmpty() || seen.contains(name)) continue;
+                seen.insert(name);
+                const bool defined = ResourceImageProvider::hasStaticSprite(name);
+                const QString path = ResourceImageProvider::resolvePath(name);
+                const bool file = !path.isEmpty() && QFile::exists(path);
+                const QImage pixels = ResourceImageProvider::loadResourceImage(name);
+                ++total;
+                if (!defined) ++undefinedNames;
+                else if (!file) ++missingFiles;
+                else if (!pixels.isNull()) ++decoded;
+                std::cout << "  " << name.toStdString()
+                          << " defined=" << (defined ? 1 : 0)
+                          << " file=" << (file ? 1 : 0)
+                          << " pixels=" << (pixels.isNull() ? "null" : "ok") << "\n";
+            }
+            std::cout << "  [img-list] 共 " << total << " 个名字：未登记 " << undefinedNames
+                      << "，已登记但源文件缺失 " << missingFiles
+                      << "，可解码 " << decoded << "\n";
+            return true;
+        }
         if (cmd.startsWith(QLatin1String(":cv "))) {   // :cv NAME:CHARA:ELEM —— dump 角色变量
             const QString spec = cmd.mid(4);
             const QStringList parts = spec.split(QLatin1Char(':'));
@@ -1167,7 +1243,7 @@ int test_cli::run() {
             // 实时等待：AWAIT / TONEINPUT / INPUTMOUSEKEY 本身不需要用户操作，
             // 必须**真的跑事件循环**让 QTimer 到点（EraEngine 用 QTimer::singleShot）。
             // 期间随时接受外部注入（DBus / socket / stdin 的 'k …'）。
-            if (!interactive && scripted.isEmpty() && !hasExternal && runMs <= 0) {
+            if (!stdinOpen && scripted.isEmpty() && !hasExternal && runMs <= 0) {
                 // 输入源用尽 —— 但**限时等待还有 QTimer 这个输入源**：
                 // 给它一段有界时间到点（TINPUT 50 / INPUTMOUSEKEY 50 的超时
                 // 交付）；无计时器的等待（INPUTMOUSEKEY 0）到时退出。
@@ -1199,7 +1275,7 @@ int test_cli::run() {
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 QThread::msleep(5);
                 if (++pump % 40 == 0) pushScreen();       // 让 socket 客户端看到进展
-                if (!interactive && runMs > 0 && runClock.elapsed() > runMs) break;
+                if (!stdinOpen && runMs > 0 && runClock.elapsed() > runMs) break;
             }
             if (state->getExecState() == ExecState::Continue) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
@@ -1213,7 +1289,7 @@ int test_cli::run() {
                     bannerShown = false;
                     continue;                               // 定时器到点 -> 重新判断
                 }
-                if (!interactive && runMs > 0 && runClock.elapsed() > runMs) {
+                if (!stdinOpen && runMs > 0 && runClock.elapsed() > runMs) {
                     std::cout << "\n（--run-ms 到期，退出）\n";
                     break;
                 }
@@ -1269,13 +1345,15 @@ int test_cli::run() {
             }
         } else if (stdinOpen || hasExternal || runMs > 0) {
             // stdin 由 QSocketNotifier 非阻塞喂进 pending；外部通道由 socket/dbus 回调喂。
-            // 交互/外部模式下一直等（临时挂起让数据到达），非交互且无外部输入则收尾。
-            const bool waitForever = interactive || stdinOpen || hasExternal;
+            // 输入源可能在等待期间消失（stdin EOF：`</dev/null` 或管道的写端关闭），
+            // 所以每圈都重新判断，不能在进循环前算一次 waitForever —— 那样 EOF
+            // 把 stdinOpen 置 false 之后循环仍会一直等下去。
             while (pending.isEmpty()) {
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 QThread::msleep(5);
-                if (!waitForever && runMs > 0 && runClock.elapsed() > runMs) break;
-                if (!waitForever && runMs <= 0) break;
+                const bool hasInputSource = stdinOpen || hasExternal;
+                if (runMs > 0 && runClock.elapsed() > runMs) break;
+                if (!hasInputSource && runMs <= 0) break;
             }
             if (!pending.isEmpty()) {
                 cmd = pending.takeFirst();

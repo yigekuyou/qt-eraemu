@@ -276,9 +276,12 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     const auto& fact = found.value();
     if (!fact.maxIterations || *fact.maxIterations < minBatches * minIterationsPerBatch) return {};
     const auto* script = table.script(opener.script);
-    if (!script || opener.line < 0 || fact.tail.line <= opener.line || fact.tail.line >= script->ir().instructions().size()) return {};
-    const auto& head = script->ir().instructions().at(opener.line);
-    const auto& tail = script->ir().instructions().at(fact.tail.line);
+    if (!script || fact.tail.line <= opener.line) return {};
+    const auto* ir = script->executableIrAt(opener.line);
+    const auto* closing = ir ? ir->instructionAt(fact.tail.line) : nullptr;
+    if (!closing) return {};
+    const auto& head = *ir->instructionAt(opener.line);
+    const auto& tail = *closing;
     const bool repeat = head.runnerInstruction == Instruction::REPEAT && tail.runnerInstruction == Instruction::REND;
     const auto& params = head.argument.params;
     const execution::Variable* counterNode = nullptr;
@@ -321,7 +324,7 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     auto plan = std::make_shared<WorkerPlan>();
     plan->step = *step;
     for (int pc = opener.line + 1; pc < fact.tail.line; ++pc) {
-        const auto& line = script->ir().instructions().at(pc);
+        const auto& line = *ir->instructionAt(pc);
         if (line.isError || !line.argument.typeOk) return {};
         if (line.skipDebugExecution || line.kind == LineKind::Null) continue;
         if (line.scopeId != head.scopeId) return {};

@@ -232,6 +232,7 @@ private:
 
     // 表达式求值（优先缓存 AST）
     bool evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out);
+    const execution::Instruction& fragmentInstructionAt(const execution::SsaIr&, const QString&, int pc) const;
     bool evalCondition(const execution::SsaIr&, int pc, bool& out);
     void advanceIfLookahead(const execution::SsaIr&, int pc) noexcept;
     std::optional<bool> takeIfLookahead(const execution::SsaIr&, int pc) noexcept;

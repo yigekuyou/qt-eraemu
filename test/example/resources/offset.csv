@@ -22,3 +22,8 @@ off_legacy,offset_atlas.png,0,4,4,4
 ;Qt 的 webp 解码器解不了它（libwebp 可以）—— 尺寸必须能从文件头回退出来，
 ;因为 eraTW 的立绘合成第一步就是 GCREATE(GID, SPRITEWIDTH("ダミー"), ...)。
 off_dummy,transparent.webp
+
+;声明了名字、但源文件不存在（eraTW 立绘清单常态：305 个 webp 未随包发布）。
+;C# AppContents.CreateFromCsv 在 File.Exists 失败时 Warn + return null：
+;精灵不进资源表 -> SPRITECREATED/SPRITEWIDTH/SPRITEPOS 都按「未创建」返回。
+off_missing,no_such_source.webp,0,0,6,5,1,2

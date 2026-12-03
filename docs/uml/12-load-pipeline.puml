@@ -115,19 +115,20 @@ note right of Analysis
 end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
 Analysis -> LoadPass : initialize declared storage and apply defaults
-Analysis -> Analysis : propagate fixed strings / select IR priority by file
+Analysis -> Analysis : propagate fixed strings / classify bound function segments
 alt Eager mode (CLI / synchronous load)
   Analysis -> IR : lower all executable IR and attach loop policies
 else Background mode (asynchronous game load)
-  Analysis -> IR : lower startup files and attach loop policies
-  Analysis ->> Workers : queue remaining files with immutable snapshots
+  Analysis -> IR : publish immediate executable fragments
+  Analysis ->> Workers : queue remaining function/preamble fragments\n(from immutable AST and binding snapshots)
   Workers -> Workers : lower instructions, expressions and loop policies
 end
 note right of IR
-  Startup priority includes the title and initial event roots and their
-  statically known callees reachable before these roots first wait for input.
-  Dynamic calls resolve through the normal label index.
-  Each executable owns its operands and retains the original source row IDs.
+  预扫描仍按文件读取并保留声明顺序。全局绑定后再按函数段分类，
+  同一文件可同时包含立即段和后台段。立即组由标题、初始事件
+  和显式入口出发，沿各段首次输入等待前的静态调用边扩展。
+  当前冷段全部入后台队列。仅首次命中才生成的独立队列留待后续。
+  动态调用仍走全局标签索引。片段独立持有操作数，PC 仍为文件逻辑行号。
 end note
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
@@ -135,10 +136,14 @@ Diagnostics --> User : load diagnostics
 opt Background mode
   Table --> User : startup IR and diagnostics ready
   User -> Runner : run startup and display frame
-  opt execution reaches a background file
-    Runner -> Table : request executable IR at original PC
-    Table -> Workers : await only the selected future if pending
-    Workers --> Table : complete file IR
+  opt execution reaches a background fragment
+    Runner -> Table : resolve fragment from (script, original PC)
+    note right of Table
+      executableIrReady(script, PC) 查询完成状态，不等待也不消费结果。
+      执行首次命中时只取对应片段，后续直接复用已发布结果。
+    end note
+    Table -> Workers : await selected future only if pending
+    Workers --> Table : complete fragment IR
     Table --> Runner : publish on engine thread and execute
   end
 end

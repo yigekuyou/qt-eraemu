@@ -64,10 +64,13 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 }
 } // namespace
 
-SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
+SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end) {
+    if (end < 0) end = int(script.lines.size());
+    Q_ASSERT(begin >= 0 && begin <= end && end <= script.lines.size());
     SsaIr ir;
-    const int end = script.lines.size();
-    for (int pc = 0; pc < end; ++pc) {
+    ir.m_begin = begin;
+    ir.m_end = end;
+    for (int pc = begin; pc < end; ++pc) {
         const auto& line = script.lines.at(pc);
         if (!line.isInstruction()) continue;
         Exit exit;
@@ -189,8 +192,8 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
             if (exit.missingTarget < 0) continue;
             break;
         }
-        if (ir.m_exitByLine.isEmpty()) ir.m_exitByLine.fill(-1, end);
-        ir.m_exitByLine[pc] = static_cast<int>(ir.m_exits.size());
+        if (ir.m_exitByLine.isEmpty()) ir.m_exitByLine.fill(-1, end - begin);
+        ir.m_exitByLine[pc - begin] = static_cast<int>(ir.m_exits.size());
         ir.m_exits.append(exit);
     }
     if (!specialize) ir.lowerInstructions(script);
@@ -214,10 +217,10 @@ std::optional<int> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) con
 void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* finalized,
                               const StringAssignments& stringAssignments, const HtmlVariants& htmlVariants) {
     Q_ASSERT(m_instructions.isEmpty());
-    m_instructions.reserve(script.lines.size());
+    m_instructions.reserve(m_end - m_begin);
     ExpressionLowering defaultLowering;
     auto& lowering = finalized ? *finalized : defaultLowering;
-    for (int pc = 0; pc < script.lines.size(); ++pc) {
+    for (int pc = m_begin; pc < m_end; ++pc) {
         const auto edit = stringAssignments.constFind(pc);
         m_instructions.append(Instruction::lower(script.lines.at(pc), lowering,
             edit == stringAssignments.cend() ? nullptr : &edit.value(), htmlVariants.value(pc)));
@@ -284,11 +287,13 @@ bool sameIntegerDestination(const ExprPtr& a, const ExprPtr& b) {
 
 // Keep the canonical rows and CFG for diagnostics, labels and incremental
 // reload. Only the executable IF gains a shortcut to the common continuation.
-std::optional<IfConversion> convertIf(const ScriptData& script, const QList<Instruction>& lines, int pc) {
-    const auto& head = lines.at(pc);
+std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir, int pc) {
+    const auto& head = *ir.instructionAt(pc);
     const int after = script.lines.at(pc).jumpTo;
-    if (!head.conditionValidated || !head.condition || after <= pc + 1 || after > lines.size()) return {};
-    const auto& end = lines.at(after - 1);
+    if (!head.conditionValidated || !head.condition || after <= pc + 1) return {};
+    const auto* tail = ir.instructionAt(after - 1);
+    if (!tail) return {};
+    const auto& end = *tail;
     if (!executable(end) || end.runnerInstruction != Op::EndIf || end.scopeId != head.scopeId) return {};
     const auto arms = jumpmark::ifBranches(&script, pc);
     if (arms.isEmpty() && after == pc + 2) return IfConversion{after};
@@ -297,13 +302,13 @@ std::optional<IfConversion> convertIf(const ScriptData& script, const QList<Inst
     // Either IF / ELSE / ENDIF, or exactly one assignment in each arm.
     const bool empty = middle == pc + 1 && after == pc + 3;
     if (!empty && !(middle == pc + 2 && after == pc + 5)) return {};
-    const auto& otherwise = lines.at(middle);
+    const auto& otherwise = *ir.instructionAt(middle);
     if (!executable(otherwise) || otherwise.runnerInstruction != Op::Else || otherwise.scopeId != head.scopeId)
         return {};
     if (empty) return IfConversion{after};
 
-    const auto& yes = lines.at(pc + 1);
-    const auto& no = lines.at(middle + 1);
+    const auto& yes = *ir.instructionAt(pc + 1);
+    const auto& no = *ir.instructionAt(middle + 1);
     if (!executable(yes) || !executable(no) || yes.scopeId != head.scopeId || no.scopeId != head.scopeId
         || yes.runnerInstruction != Op::Other || no.runnerInstruction != Op::Other) return {};
     const auto yesValue = assignmentValue(yes), noValue = assignmentValue(no);
@@ -328,20 +333,19 @@ ExprPtr executableRoot(const Instruction& line) {
 
 void SsaIr::lowerExecutableValues(const ScriptData& script) {
     Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
-    const int end = int(m_instructions.size());
-    for (int pc = 0; pc < end; ++pc) {
-        const auto& line = m_instructions.at(pc);
+    for (int pc = m_begin; pc < m_end; ++pc) {
+        const auto& line = *instructionAt(pc);
         if (!executable(line)) continue;
         if (line.runnerInstruction == Op::If && exit(pc).test == Test::Evaluate) {
-            if (const auto conversion = convertIf(script, m_instructions, pc)) {
-                m_exits[m_exitByLine.at(pc)].detail = int(m_ifConversions.size());
+            if (const auto conversion = convertIf(script, *this, pc)) {
+                m_exits[m_exitByLine.at(pc - m_begin)].detail = int(m_ifConversions.size());
                 m_ifConversions.append(*conversion);
             }
         }
         const auto root = executableRoot(line);
         if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
-        if (m_exitByLine.isEmpty()) m_exitByLine.fill(-1, end);
-        int& index = m_exitByLine[pc];
+        if (m_exitByLine.isEmpty()) m_exitByLine.fill(-1, m_end - m_begin);
+        int& index = m_exitByLine[pc - m_begin];
         if (index < 0) {
             index = int(m_exits.size());
             m_exits.append(Exit{});
@@ -399,13 +403,13 @@ void SsaIr::lowerIfLookahead(int pc) {
     using Kind = Variable::AccessKind;
     constexpr int minOperations = 32;
     constexpr int maxDistance = 64;
-    const auto& head = m_instructions.at(pc);
-    const int windowStart = std::max(0, pc - maxDistance);
+    const auto& head = m_instructions.at(pc - m_begin);
+    const int windowStart = std::max(m_begin, pc - maxDistance);
     int preceding = pc - 1;
-    while (preceding >= windowStart && m_instructions.at(preceding).kind == LineKind::Null)
+    while (preceding >= windowStart && m_instructions.at(preceding - m_begin).kind == LineKind::Null)
         --preceding;
-    if (preceding < windowStart || !executable(m_instructions.at(preceding))
-        || m_instructions.at(preceding).runnerInstruction != Op::Other) return;
+    if (preceding < windowStart || !executable(m_instructions.at(preceding - m_begin))
+        || m_instructions.at(preceding - m_begin).runnerInstruction != Op::Other) return;
 
     IfLookahead plan{pc, head.conditionNeedsScope ? head.scopeId : eravar::kGlobalScope, {}, {}};
     IfLookahead::Program program;
@@ -465,7 +469,7 @@ void SsaIr::lowerIfLookahead(int pc) {
     // host callbacks can still change it, so the consumer must recheck every cell.
     int launch = pc;
     for (int row = preceding; row >= windowStart; --row) {
-        const auto& line = m_instructions.at(row);
+        const auto& line = m_instructions.at(row - m_begin);
         if (line.segmentStart != head.segmentStart || line.scopeId != head.scopeId) break;
         if (line.kind == LineKind::Null) continue;
         if (!executable(line) || line.runnerInstruction != Op::Other) break;
@@ -612,7 +616,7 @@ QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, Var
 }
 
 void SsaIr::setLoopPolicy(int pc, LoopPolicy policy) {
-    auto& exit = m_exits[m_exitByLine.at(pc)];
+    auto& exit = m_exits[m_exitByLine.at(pc - m_begin)];
     Q_ASSERT(exit.detail < 0);
     exit.detail = m_loopPolicies.size();
     m_loopPolicies.append(policy);

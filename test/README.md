@@ -97,8 +97,8 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 ## 图片合成、清除和源 G 生命周期回归
 
 运行 `./build/src/eraengine/test_unified --scene 19`（`ERA_TEST_CLI` 指向同构建目录的 `test_cli`），或 `ctest --test-dir build -R '^test_unified$'`。
-场景19在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
-执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
+场景19在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成308条语义断言、
+执行数量校验并输出 `[IMAGE32] completed assertions=308 expected=308 failures=0`。
 其中54条覆盖画笔和字体状态、实线和虚线像素、文字落像素和测量结果、相对字号及单像素旋转落点。
 场景还校验 `SETANIMETIMER` 的成功返回值 `1`。`SPRITEANIMECREATE` 的零宽异常由
 `run_example_contracts.py` 在独立进程验证。`test_qml_console` 的
@@ -119,6 +119,37 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 HTML 图片入口检查同一delegate/URL在销毁后加载失败、重建后恢复，以及REDRAW发布时机；
 同时覆盖大小写资源名。销毁阶段的 `Failed to get image from provider` 是该测试预期的失效状态。
 C#依据及移植实现说明见 [QML绘制移植差异](change/language/QML绘制移植差异.md)。
+
+### 清单引用的图片文件缺失：按 C# 口径不登记（2026-12）
+
+eraTW 的 `resources/**/*.csv` 会引用大量未随包发布的 webp。旧口径把这些名字
+照样塞进图集：`SPRITECREATED` 返回 1、`SPRITEWIDTH` 却是 0，QML 每打一次
+`<img>` 就多一条 `Failed to get image from provider`（实测一轮 2396 条），
+缺图要到运行期才暴露。C# `AppContents.CreateFromCsv` 在 `File.Exists` 失败时
+是 `Warn + return null`——精灵**不进资源表**。现在按同一口径处理：
+
+- 源文件缺失的条目在装载期跳过（同文件里源文件存在的条目不受影响）；
+- 逐条明细走 `era.trace`，默认只留一条汇总：`[load] 图片资源文件缺失: 跳过 N 个精灵（首个 …）`；
+- 运行期查询回到「未创建」语义：`SPRITECREATED/SPRITEWIDTH/SPRITEPOS` 都是 0。
+
+审计工具（`test_cli`）：
+
+```bash
+# 单个名字：登记/路径/文件是否存在/固有尺寸/能否解码
+:img 顔絵_服_通常_1
+# 批量：每行一个名字，也可直接喂 QML 的 "Failed to get image ... image://emuera/<名>" 日志
+:img-list /tmp/logs/image_fail.txt
+```
+
+eraTW 实测（`/tmp/logs/log`，appemuera 一轮）：306 个被请求但失败的图片名里，
+**305 个是「清单有、源文件不存在」**，1 个是 `TW_title`（清单里根本没有）。
+逐名清单见 [`test/data/扩展/eratw图片审计.tsv`](data/扩展/eratw图片审计.tsv)
+（含清单文件/行号/源文件名）。整个 `resources/` 的 17217 个精灵名里只有 699 个
+的源文件在盘上——这是安装包缺图，不是解析器问题。
+`test/example` 用 `off_missing`（`resources/offset.csv`）固定这条契约。
+
+`test_cli` 的 stdin 关掉后（`</dev/null` 或管道写端关闭）会按「输入源用尽」收尾，
+不再把 `--frames 0` 的筛查命令挂死；交互终端仍保持等待。
 
 ## 参考树：两份 C# 实现，别引错
 
@@ -488,7 +519,7 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 交互契约由 `run_interaction_contracts.py` 随所属场景执行；场景22另运行独立的扩展
 对象生命周期夹具，场景21执行文档隔离与负向诊断夹具。
 
-场景19保留303条图像契约，场景26保留226条游戏语义契约；`IMAGE32`、`group=67`
+场景19保留308条图像契约，场景26保留226条游戏语义契约；`IMAGE32`、`group=67`
 等完成标记保持稳定，数量检查仍防止漏调、重复或提前退出。
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等已被 `.gitignore` 排除）。

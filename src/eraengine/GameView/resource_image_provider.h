@@ -21,7 +21,6 @@
 #include <QQuickImageProvider>
 #include <QString>
 #include <QHash>
-#include <QElapsedTimer>
 #include <memory>
 class FileSystem;
 
@@ -81,21 +80,16 @@ public:
     // 命中 resources/list.csv 的矩形取 w/h，否则按文件实际尺寸。找不到返回 false。
     static bool intrinsicSize(const QString& id, int& width, int& height);
 
-    // 控制台区块取图（对齐 C# ConsoleImagePart：`cImage = AppContents.GetSprite(名)`
-    // 在**解析期**就把图像拿在手里，之后 QUIT/RESETDATA 卸载资源、
-    // GraphicsStore::clearAll() 清运行期精灵都不影响已显示的最后一屏）。
-    // 移植侧 QML 的 `<img>` 是**异步按名取图**，closeGame() 又会
-    // ResourceImageProvider::setRoot("") + GraphicsStore::clearAll()，
-    // 于是 QUIT 之后才被请求的那一屏图片全部「Failed to get image from provider」。
-    // 所以区块生成时必须先把像素钉住（pin），requestImage 优先取钉住的副本。
-    // 返回 true = 资源存在且像素已在手上；false = **解析不到**（C# 同：退化成
-    // AltText）。返回值的唯一消费者是 ConsoleBackend 的 imageResolutionFailed：
-    // 引擎自己知道当前执行位置，所以「取不到图」由引擎报一条可定位的诊断，
-    // 而不是只让 QML 打 "Failed to get image from provider"。
+    // Publish a console image reference. Static images capture resolved paths and
+    // geometry so Qt can decode them even after the resource tree is unloaded.
+    // Runtime sprites publish pixels through a byte-bounded cache. Call these
+    // functions on the interpreter thread when using threaded rendering.
+    // A false result reports an unresolved image at the script's execution site.
     [[nodiscard]] static bool pinImage(const QString& id);
-    static void refreshPinnedImage(const QString& id);
+    // Return whether the name has a console reference that can be invalidated.
+    static bool refreshPinnedImage(const QString& id);
     [[nodiscard]] static QRectF spritePaintRect(const QString& id, qreal width, qreal height);
-    // 控制台清屏（clearAll/CLEAR）后没有任何区块引用这些像素，全部释放。
+    // Release console references and retained runtime pixels on clearAll/CLEAR.
     static void clearPinnedImages();
 
     // 静态资源是否存在（图集条目或 resources 目录下的文件）。
@@ -144,15 +138,32 @@ private:
         QSize destSize;
         bool isAnime = false;
         QList<Frame> frames;
-        QElapsedTimer start;
     };
+    struct StaticImage {
+        Sprite sprite;
+        quint64 generation = 0;
+        qint64 stoppedAt = 0;
+
+        [[nodiscard]] bool isValid() const { return sprite.isAnime || !sprite.image.sourceFile.isEmpty(); }
+    };
+    struct PinnedImage {
+        StaticImage file;
+        QPoint offset;
+        QSize baseSize;
+        QSize pixelSize;
+    };
+
+    [[nodiscard]] static StaticImage staticImage(const QString& name);
+    [[nodiscard]] static QImage loadStaticImage(const QString& key, const StaticImage& image);
+    [[nodiscard]] static qint64 animationElapsed(const QString& key, const StaticImage& image);
+    static bool pinImageLocked(const QString& name, const QString& key);
 
     static QString s_root;
     static QHash<QString, Sprite> s_atlas;
+    static QHash<QString, PinnedImage> s_pinnedImages;
+    static quint64 s_atlasGeneration;
     static QString s_atlasRoot;
     static QString s_resourcesDir;
-
-
 };
 
 #endif // RESOURCE_IMAGE_PROVIDER_H

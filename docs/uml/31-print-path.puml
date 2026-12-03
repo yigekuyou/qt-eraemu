@@ -18,6 +18,7 @@ participant ConsoleLayout as Layout
 participant "Qt GUI 事件 / QQuickWindow 帧" as Qt
 participant "文档 / 舞台快照" as Snapshot
 participant "Console.qml / ConsoleBlock.qml" as QML
+participant "ResourceImageProvider" as Provider
 
 group 装载期编译 HTML 排版串
   AST -> Compiler : compile(字符串 AST)
@@ -128,6 +129,17 @@ note over Backend,Snapshot
   文档发布及裁剪边界见 [[22-stage-history-scroll.puml]]。
 end note
 QML -> QML : ListView 复用行委托，ConsoleBlock 呈现区块
+opt 委托请求可见图片
+  QML -> Provider : requestImage(name, requestedSize)
+  note right of Provider
+    静态 IMG 的控制台引用持有路径、裁切、尺寸和动画定义。
+    像素由 provider 按请求解码并缓存。原文件仍可访问时，
+    卸载后也可绘制旧控制台引用。
+    生成精灵由解释器为已引用的名称发布像素。整张画布共享
+    QImage 缓冲，修改画布时分离。provider 按像素成本淘汰快照。
+  end note
+  Provider --> QML : 当前帧像素
+end
 
 legend bottom
   bench_print 分别测量 AST 到输出信号、C++ 控制台提交、提交加 UI 模型发布。

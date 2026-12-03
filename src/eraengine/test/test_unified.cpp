@@ -735,7 +735,7 @@ int main(int argc, char* argv[]) {
             switch (number) {
             case 19: {
                 checkCompletion(verdict, outcome.assertText,
-                                QStringLiteral("[IMAGE32] completed assertions=303 expected=303 failures=0"),
+                                QStringLiteral("[IMAGE32] completed assertions=308 expected=308 failures=0"),
                                 QStringLiteral("IMAGE32"));
                 break;
             }

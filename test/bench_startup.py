@@ -60,6 +60,10 @@ def sample(app, platform, game, config, stop_stage):
                             stages.update(zip(("script-total", "script-merge", "script-read-scan",
                                                "script-declarations", "script-ast"),
                                               map(float, loader.groups())))
+                        fragments = re.search(r"immediate IR fragments (\d+) background IR fragments (\d+)", text)
+                        if fragments:
+                            stages["immediate-fragments"] = int(fragments[1])
+                            stages["background-fragments"] = int(fragments[2])
                         finalize = re.search(r"收尾阶段完成: (\d+) ms", text)
                         if finalize:
                             stages["script-finalize"] = float(finalize[1])
@@ -72,7 +76,8 @@ def sample(app, platform, game, config, stop_stage):
                     for stage, start, end in (
                         ("program-analysis-phase", "ast-cfg", "program-analysis"),
                         ("string-propagation-phase", "program-analysis", "string-propagation"),
-                        ("ir-lowering-phase", "string-propagation", "ir-ready"),
+                        ("ir-lowering-phase", "string-propagation",
+                         "startup-ir-ready" if "startup-ir-ready" in stages else "ir-ready"),
                     ):
                         if start in stages and end in stages:
                             stages[stage] = stages[end] - stages[start]
@@ -124,7 +129,8 @@ def main():
         "stop_stage": stop_stage,
         "results": {app: {
             "median_ms": {stage: statistics.median(row[stage] for row in rows)
-                          for stage in rows[0]},
+                          for stage in rows[0] if not stage.endswith("-fragments")},
+            "fragment_counts": {stage: rows[0][stage] for stage in rows[0] if stage.endswith("-fragments")},
             "samples_ms": rows,
         } for app, rows in results.items()},
     }, indent=2))

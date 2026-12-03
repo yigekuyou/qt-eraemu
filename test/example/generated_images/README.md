@@ -9,4 +9,4 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/bench_generated_images
 ctest --preset gcc-release -R '^test_generated_images$'
 ```
 
-CTest 使用小规模负载，验证整张画布共享像素、修改 G 后旧快照仍正确、裁切尺寸正确、卸载后快照仍可获取，以及清屏释放已钉住图片。性能测试覆盖 CPU 侧 provider，GPU 纹理和物理显示耗时需用 GUI 单独测量。
+CTest 使用小规模负载，验证整张画布共享像素、修改 G 后旧快照仍正确、裁切尺寸正确、卸载后快照仍可获取，以及清屏释放已钉住图片。完整负载另外验证五张 64 MiB 画布超出 256 MiB 快照预算时，provider 会淘汰最早的快照并保留其余像素。计时范围是 CPU 侧 provider。

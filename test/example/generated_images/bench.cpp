@@ -63,6 +63,26 @@ int main(int argc, char** argv) {
         || retainedCrop.size() != QSize(2, 3) || retainedCrop.pixelColor(1, 2) != QColor(Qt::red)) return 1;
     ResourceImageProvider::clearPinnedImages();
     if (!provider.requestImage(crop, nullptr, {}).isNull()) return 1;
+    if (!quick) {
+        // Five 64 MiB canvases exceed the provider's 256 MiB retention budget.
+        // Drop each G after publication so only the snapshots own its pixels.
+        constexpr int largeEdge = 4096;
+        QStringList largeNames;
+        for (int i = 0; i < 5; ++i) {
+            const QString name = QStringLiteral("large_%1").arg(i);
+            largeNames.append(name);
+            if (!GraphicsStore::gCreate(i, largeEdge, largeEdge)
+                || !GraphicsStore::gClear(i, color(i)) || !GraphicsStore::spriteCreate(name, i)
+                || !ResourceImageProvider::pinImage(name) || !GraphicsStore::gDispose(i)) return 1;
+        }
+        if (!provider.requestImage(largeNames.first(), nullptr, {}).isNull()) return 1;
+        for (int i = 1; i < largeNames.size(); ++i) {
+            const QImage image = provider.requestImage(largeNames.at(i), nullptr, {});
+            if (image.size() != QSize(largeEdge, largeEdge) || image.pixelColor(0, 0) != color(i)) return 1;
+        }
+        GraphicsStore::clearAll();
+        ResourceImageProvider::clearPinnedImages();
+    }
     ResourceImageProvider::setThreadedRendering(false);
     QTextStream(stdout) << "generated_ms=" << generated / 1000000.0
                         << " traverse_ms=" << traversed / 1000000.0

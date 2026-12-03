@@ -21,6 +21,7 @@
 #include <QFuture>
 #include <QHash>
 #include <QList>
+#include <QMap>
 #include <QString>
 #include "ast/logical_line.h"
 #include "structure_issue.h"
@@ -70,15 +71,21 @@ struct ScriptData {
     // the original expressions again against the new declarations. Restore in
     // reverse order when successive passes changed the same row.
     QList<LogicalLine> beforeOptimization;
-    // The executable owns its instructions and expressions. Loading-phase
-    // callers lower on demand and finalization replaces that snapshot.
+    // The full IR is used for analysis, loading-phase queries and eager execution.
     mutable std::optional<execution::SsaIr> ssaIr;
-    // Only the engine thread publishes the worker's complete result here.
-    mutable std::optional<QFuture<execution::SsaIr>> backgroundIr;
-    [[nodiscard]] bool executableIrReady() const {
-        return backgroundIr ? backgroundIr->isResultReadyAt(0)
-                            : ssaIr && (lines.isEmpty() || !ssaIr->instructions().isEmpty());
-    }
+    struct IrFragment {
+        mutable std::optional<execution::SsaIr> executable;
+        mutable QFuture<execution::SsaIr> pending;
+        [[nodiscard]] bool ready() const { return executable || pending.isResultReadyAt(0); }
+    };
+    // Background mode indexes each function (or preamble) by its original first PC.
+    // The map is fixed before runtime. Only the engine thread publishes results.
+    QMap<int, IrFragment> irFragments;
+    int irSourceRows = 0;
+    using FragmentIterator = QMap<int, IrFragment>::const_iterator;
+    [[nodiscard]] FragmentIterator irFragmentAt(int pc) const;
+    [[nodiscard]] bool executableIrReady(int pc) const;
+    [[nodiscard]] const execution::SsaIr* executableIrAt(int pc) const;
     const execution::SsaIr& ir() const;
     QString             path;           // 源文件路径（供入口点/诊断显示）
 };

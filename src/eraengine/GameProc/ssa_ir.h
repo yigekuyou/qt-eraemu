@@ -141,9 +141,13 @@ public:
     }
     bool hasIfLookaheads() const { return !m_ifLookaheads.isEmpty(); }
 
-    static SsaIr lower(const ScriptData& script, bool specialize);
+    static SsaIr lower(const ScriptData& script, bool specialize, int begin = 0, int end = -1);
     // PCs remain stable across lowering, including non-executable source rows.
     const QList<Instruction>& instructions() const { return m_instructions; }
+    const Instruction* instructionAt(int pc) const {
+        const auto index = qsizetype(pc) - m_begin;
+        return index >= 0 && index < m_instructions.size() ? &m_instructions.at(index) : nullptr;
+    }
     using StringAssignments = QHash<int, Instruction::StringAssignment>; // source PC -> IR replacement
     using HtmlVariants = QHash<int, QList<Instruction::HtmlVariant>>;
     void lowerInstructions(const ScriptData& script, ExpressionLowering* finalized = nullptr,
@@ -160,8 +164,9 @@ public:
 
     const Exit& exit(int pc) const {
         static constexpr Exit fallthrough{};
-        if (pc < 0 || pc >= m_exitByLine.size()) return fallthrough;
-        const int id = m_exitByLine.at(pc);
+        const auto index = qsizetype(pc) - m_begin;
+        if (index < 0 || index >= m_exitByLine.size()) return fallthrough;
+        const int id = m_exitByLine.at(index);
         return id < 0 ? fallthrough : m_exits.at(id);
     }
 
@@ -191,6 +196,8 @@ private:
     void lowerIfLookahead(int pc);
     QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
                            GameBaseData*, eravar::ScopeId) const;
+    int m_begin = 0;
+    int m_end = 0;
     QList<Instruction> m_instructions;
     Values m_expressions;
     QList<ExprPtr> m_runtimeValues;

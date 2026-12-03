@@ -72,26 +72,46 @@ EraParseTable::~EraParseTable() {
 void EraParseTable::stopBackgroundIr() {
     if (!m_irWorkers) return;
     for (const auto& script : std::as_const(m_scripts)) {
-        if (script.backgroundIr) script.backgroundIr->cancel();
+        for (const auto& fragment : script.irFragments)
+            if (fragment.pending.isValid()) fragment.pending.cancel();
     }
     m_irWorkers->waitForDone();
     m_irWorkers.reset();
 }
 
-const execution::SsaIr& ScriptData::ir() const {
-    if (!ssaIr) {
-        if (backgroundIr) {
-            QElapsedTimer timer;
-            const bool traceWait = !executableIrReady() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
-            if (traceWait) timer.start();
-            ssaIr = backgroundIr->result();
-            backgroundIr.reset();
-            if (traceWait)
-                qInfo().noquote() << "[parse] background IR wait" << path << timer.elapsed() << "ms";
-        } else {
-            ssaIr = execution::SsaIr::lower(*this, false);
-        }
+ScriptData::FragmentIterator ScriptData::irFragmentAt(int pc) const {
+    if (pc < 0 || pc >= irSourceRows) return irFragments.cend();
+    const auto next = irFragments.upperBound(pc);
+    return next == irFragments.cbegin() ? irFragments.cend() : std::prev(next);
+}
+
+bool ScriptData::executableIrReady(int pc) const {
+    if (irFragments.isEmpty()) return ssaIr && ssaIr->instructionAt(pc);
+    const auto fragment = irFragmentAt(pc);
+    return fragment != irFragments.cend() && fragment->ready();
+}
+
+const execution::SsaIr* ScriptData::executableIrAt(int pc) const {
+    if (irFragments.isEmpty()) {
+        if (ssaIr && ssaIr->instructionAt(pc)) return &*ssaIr;
+        return pc >= 0 && pc < lines.size() ? &ir() : nullptr;
     }
+    const auto fragment = irFragmentAt(pc);
+    if (fragment == irFragments.cend()) return nullptr;
+    if (!fragment->executable) {
+        QElapsedTimer timer;
+        const bool traceWait = !fragment->ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+        if (traceWait) timer.start();
+        fragment->executable = fragment->pending.takeResult();
+        fragment->pending = {};
+        if (traceWait)
+            qInfo().noquote() << "[parse] background IR wait" << path << fragment.key() << timer.elapsed() << "ms";
+    }
+    return &*fragment->executable;
+}
+
+const execution::SsaIr& ScriptData::ir() const {
+    if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
     return *ssaIr;
 }
 
@@ -379,9 +399,8 @@ const QSet<QString>* EraParseTable::paramNamesOf(const QString& scopeKey) const
 
 const execution::Instruction* EraParseTable::instructionAt(const QString& scriptName, int pc) const {
     const auto* data = script(scriptName);
-    if (!data || pc < 0) return nullptr;
-    const auto& instructions = data->ir().instructions();
-    return pc < instructions.size() ? &instructions.at(pc) : nullptr;
+    const auto* ir = data ? data->executableIrAt(pc) : nullptr;
+    return ir ? ir->instructionAt(pc) : nullptr;
 }
 
 const LogicalLine* EraParseTable::lineAt(const QString& scriptName, int line) const {
@@ -1182,7 +1201,8 @@ bool EraParseTable::beginIncrementalLoad() {
         for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
             script.lines[original->lineIndex] = std::move(*original);
         script.beforeOptimization.clear();
-        script.backgroundIr.reset();
+        script.irFragments.clear();
+        script.irSourceRows = 0;
         script.ssaIr.reset();
     }
     m_phase = LoadPhase::Loading;

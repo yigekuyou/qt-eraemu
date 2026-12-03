@@ -713,15 +713,15 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         return false;
     }
     const QString script = m_table->currentScript();
-    const execution::SsaIr* sd = m_table->currentIr();
-    if (!sd) {
+    if (!m_table->currentScriptData()) {
         m_state->setErrorState();
         reportError(QStringLiteral("script not found: %1").arg(script));
         return false;
     }
 
     const int pc = m_table->currentLine();
-    if (pc < 0 || pc >= sd->instructions().size()) {
+    const execution::SsaIr* sd = m_table->currentIr();
+    if (!sd) {
         // 函数体自然结束（无 RETURN/RETURNF）：#FUNCTIONS 缺省返回**空字符串**
         // （eraTW 大量依赖 `STRLENS(GET_TALENTNAME(...))` 过滤无值素질 ——
         //   若缺省成整数 0，字符串化后是 "0"，会把所有无值素質显示成 [0]）。
@@ -748,7 +748,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         return false;
     }
 
-    const execution::Instruction& line = sd->instructions().at(pc);
+    const execution::Instruction& line = *sd->instructionAt(pc);
     // [qdbug] 逐行执行跟踪（保留的调试桩）：高频率输出，仅在
     // EMUERA_QDBUG_TRACE=1 时启用；可用 EMUERA_QDBUG_TRACE_FILE 过滤脚本名
     // （如 COMMON.ERB）把开销降到可控 —— 追查「CHOICE 体内 INPUT 未等待、
@@ -984,13 +984,25 @@ std::optional<bool> ScriptRunner::takeIfLookahead(const execution::SsaIr& ir, in
     return {};
 }
 
-bool ScriptRunner::evalCondition(const execution::SsaIr& ir, int pc, bool& out) {
+const execution::Instruction& ScriptRunner::fragmentInstructionAt(const execution::SsaIr& ir,
+                                                                 const QString& script, int pc) const {
+    if (const auto* line = ir.instructionAt(pc)) return *line;
+    // A malformed cross-segment structure can still leave a source reference.
+    return *m_table->instructionAt(script, pc);
+}
+
+bool ScriptRunner::evalCondition(const execution::SsaIr& current, int pc, bool& out) {
+    const auto* lineAtPc = current.instructionAt(pc);
+    const auto* data = m_table->currentScriptData();
+    const auto* operandIr = lineAtPc ? &current : data->executableIrAt(pc);
+    Q_ASSERT(operandIr);
+    const auto& ir = *operandIr;
     const auto& exit = ir.exit(pc);
     if (exit.test != execution::Test::Evaluate) {
         out = exit.test == execution::Test::Always;
         return true;
     }
-    const auto& line = ir.instructions().at(pc);
+    const auto& line = *ir.instructionAt(pc);
     if (!line.condition) {
         m_state->setErrorState();
         reportError(QStringLiteral("条件表达式缺少装载期 AST：%1").arg(line.raw.trimmed()));
@@ -1103,7 +1115,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
                 && !m_table->hasPositionObservers()) {
                 if (conversion->hasStore() && m_engine) {
                     const int source = conversion->source[condition];
-                    const auto& assignment = ir.instructions().at(source);
+                    const auto& assignment = *ir.instructionAt(source);
                     gotoLine(source);
                     const QScopedValueRollback<const execution::Instruction*> activeAssignment(m_activeLine, &assignment);
                     m_engine->setCurrentScript(script);
@@ -1178,7 +1190,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
             }
         }
         for (const auto& arm : ir.arms(exit)) {
-            if (caseMatches(sd->instructions().at(arm.source), stringValue, text, number)) {
+            if (caseMatches(fragmentInstructionAt(*sd, script, arm.source), stringValue, text, number)) {
                 gotoLine(arm.target);
                 return ExecState::Continue;
             }
@@ -2434,7 +2446,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
             QString value;
             for (int k = 0; k < grp.size(); ++k) {
                 if (k > 0) value += QLatin1Char('\n');
-                value += m_engine->printDataFormText(sd->instructions().at(grp.at(k)));
+                value += m_engine->printDataFormText(fragmentInstructionAt(*sd, script, grp.at(k)));
             }
             m_engine->assignPrintDataString(line.arguments.first(), value, m_currentScopeId);
         }
@@ -2457,7 +2469,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
             }
             const QList<int>& grp = line.printDataGroups().at(choice);
             for (int k = 0; k < grp.size(); ++k) {
-                if (m_engine) m_engine->printDataFormLine(sd->instructions().at(grp.at(k)), token.has(Suffix::DefaultColor), token.has(Suffix::Kana));
+                if (m_engine) m_engine->printDataFormLine(fragmentInstructionAt(*sd, script, grp.at(k)), token.has(Suffix::DefaultColor), token.has(Suffix::Kana));
                 if (k + 1 < grp.size() && m_engine) m_engine->printDataNewline();
             }
             if (token.has(Suffix::Newline) && m_engine) m_engine->printDataNewline();
@@ -2729,7 +2741,7 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
         const auto* sd = m_table->currentIr();
         const int pc = m_table->currentLine();
         const int handler = sd ? sd->exit(pc).missingTarget : -1;
-        const execution::Instruction* current = sd && pc >= 0 && pc < sd->instructions().size() ? &sd->instructions().at(pc) : nullptr;
+        const execution::Instruction* current = sd ? sd->instructionAt(pc) : nullptr;
         const QString source = current
             ? current->position.toString()
             : QStringLiteral("%1:%2").arg(sc).arg(m_table->currentLine() + 1);
@@ -2940,7 +2952,7 @@ ExecState ScriptRunner::doTryListLine(const execution::Instruction& line, const 
     const int afterEnd = exit.target;
 
     for (const auto& arm : ir.arms(exit)) {
-        const auto* entry = &ir.instructions().at(arm.source);
+        const auto* entry = &fragmentInstructionAt(ir, script, arm.source);
         if (entry->arguments.isEmpty()) continue;
         QString target = entry->arguments.first().raw;
         if (!entry->arguments.first().value)

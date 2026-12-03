@@ -458,8 +458,9 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &functions[functionIndex++] : nullptr;
             const bool startup = fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry);
-            QList<int>* startupCalls = startup ? &output.startupCallees[id] : nullptr;
-            const auto beforeWait = startup && !segment.uncertain ? beforeFirstWait(data, segment) : QList<bool>{};
+            if (startup) output.startupRoots.append(id);
+            // Compute the bounded walk only for segments that actually call another function.
+            std::optional<QList<bool>> beforeWait;
             size_t count = 0;
             while (count < loops.size() && loops[count].head < end) ++count;
             detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
@@ -484,9 +485,14 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                     if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
                         const auto first = fn->callees.size();
                         scanCalls(line, listOps.value(i), names, *fn);
-                        if (startupCalls && (beforeWait.isEmpty() || beforeWait.at(i - begin))) {
-                            for (auto n = first; n < fn->callees.size(); ++n)
-                                startupCalls->append(fn->callees.at(n));
+                        if (first != fn->callees.size()) {
+                            if (!beforeWait)
+                                beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);
+                            if (beforeWait->isEmpty() || beforeWait->at(i - begin)) {
+                                auto& targets = output.beforeWaitCallees[id];
+                                for (auto n = first; n < fn->callees.size(); ++n)
+                                    targets.append(fn->callees.at(n));
+                            }
                         }
                     }
                 }
@@ -525,7 +531,8 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
         facts.stringVariables.append(std::move(output.stringVariables));
         facts.htmlStrings.append(std::move(output.htmlStrings));
         facts.indices.append(std::move(output.indices));
-        facts.startupCallees.insert(output.startupCallees);
+        facts.startupRoots.append(std::move(output.startupRoots));
+        facts.beforeWaitCallees.insert(output.beforeWaitCallees);
         if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
     }
     analyzeCallGraph(facts);

@@ -4120,6 +4120,16 @@ int run_resource_image(int argc, char* argv[]) {
             atlas.write("transparent,transparent.webp\n");       // 尺寸头回退
         }
     }
+    // 源文件缺失的图集条目（eraTW 立绘清单常态：webp 没有随包发布）。
+    // C# AppContents.CreateFromCsv 在 File.Exists 失败时 Warn + return null，
+    // 精灵不进资源表；同文件里源文件存在的条目不受影响。
+    {
+        QFile atlas(QDir(root).filePath(QStringLiteral("resources/missing.csv")));
+        if (atlas.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            atlas.write("gone,no_such_source.webp,0,0,6,5,1,2\n");
+            atlas.write("present_sibling,title.webp,0,0,2,2,4,5\n");
+        }
+    }
     // Shift-JIS 的图集清单（日文游戏/补丁里很常见）。图集清单必须和 CSV 装载
     // 走同一套编码处理（TextCodecUtil::readFile/Auto），否则精灵名会被读成
     // 乱码：查表失败 -> 立绘"读不到"，且不会有任何直接报错。
@@ -4160,6 +4170,39 @@ int run_resource_image(int argc, char* argv[]) {
           "不存在的资源 -> 空");
     check(ResourceImageProvider::resolvePath(QStringLiteral("face_01"), QString()).isEmpty(),
           "根目录为空 -> 空");
+
+    // ---- 源文件缺失的条目：Warn + 不登记（对齐 C# CreateFromCsv）----
+    {
+        g_resourceWarnings.clear();
+        const auto capture = [](QtMsgType type, const QMessageLogContext&, const QString& message) {
+            if (type == QtWarningMsg) g_resourceWarnings.append(message);
+        };
+        const QtMessageHandler previous = qInstallMessageHandler(capture);
+        ResourceImageProvider::setRoot(root);
+        qInstallMessageHandler(previous);
+
+        check(!ResourceImageProvider::hasStaticSprite(QStringLiteral("gone")),
+              "源文件缺失的条目不入图集（C# CreateFromCsv 返回 null）");
+        check(!ResourceImageProvider::hasResource(QStringLiteral("gone")),
+              "hasResource 同步为 false（否则 SPRITECREATED 会假装 1）");
+        check(ResourceImageProvider::resolvePath(QStringLiteral("gone")).isEmpty(),
+              "名字不会再解析到不存在的文件");
+        int x = -1, y = -1, w = -1, h = -1;
+        check(!ResourceImageProvider::spriteOffset(QStringLiteral("gone"), x, y),
+              "缺失条目没有偏移");
+        check(!ResourceImageProvider::intrinsicSize(QStringLiteral("gone"), w, h),
+              "缺失条目没有尺寸（以前是 0x0 的假精灵）");
+        check(ResourceImageProvider::hasResource(QStringLiteral("present_sibling")),
+              "同一份清单里源文件存在的条目照常登记");
+        bool warned = false;
+        for (const QString& message : g_resourceWarnings) {
+            if (message.contains(QStringLiteral("图片资源文件缺失"))
+                && message.contains(QStringLiteral("GONE"))
+                && message.contains(QStringLiteral("no_such_source.webp")))
+                warned = true;
+        }
+        check(warned, "装载期留一条可定位的缺失告警（精灵名 + 源文件）");
+    }
 
     ResourceImageProvider::setRoot(root);
     {
@@ -4309,36 +4352,53 @@ int run_resource_image(int argc, char* argv[]) {
               "loadResourceImage 第二次命中裁切缓存（图集源文件已删仍可取出）");
     }
 
-    qDebug() << "\n7) 区块取图钉住（C# ConsoleImagePart 的 cImage 语义：QUIT/RESETDATA 卸载资源后仍要画）";
+    qDebug() << "\n7) 区块图像快照（QUIT/RESETDATA 卸载资源后仍可绘制）";
     {
-        // 场景：QUIT -> closeGame() 会 ResourceImageProvider::setRoot("")
-        // （清图集/解码缓存）+ GraphicsStore::clearAll()（清运行期精灵），而
-        // 最后一屏的 <img> 区块仍留在窗口上。QML 是**异步按名取图**，所以
-        // 区块生成时必须先把像素钉住，否则就是那 5 条
-        // 「QML Image: Failed to get image from provider」。
-        QTemporaryDir dir2;
-        const QString root2 = dir2.path();
-        writeImage(QDir(root2).filePath(QStringLiteral("resources/pinned.png")));
-        ResourceImageProvider::setRoot(root2);
-        ResourceImageProvider prov;
-        QSize size;
-        check(!prov.requestImage(QStringLiteral("pinned"), &size, QSize()).isNull(),
-              "钉住前：资源根在位时可取图");
+        QTemporaryDir assets;
+        const QString loosePath = assets.filePath("resources/pinned.png");
+        const QString atlasPath = assets.filePath("resources/sheet.png");
+        writeImage(loosePath);
+        writeImage(atlasPath);
+        QFile list(assets.filePath("resources/list.csv"));
+        check(list.open(QIODevice::WriteOnly), "create snapshot atlas");
+        list.write("pinned_crop,sheet.png,1,1,2,2,3,-4,,8,10\n"
+                   "pinned_animation,ANIME,5,6\n"
+                   "pinned_animation,sheet.png,1,1,2,2,2,3,100\n");
+        list.close();
 
-        check(ResourceImageProvider::pinImage(QStringLiteral("pinned")),
-              "pinImage 返回值：解析到资源 -> true（ConsoleBackend 据此决定是否报缺图）");
-        ResourceImageProvider::setRoot(QString());        // 模拟 QUIT/closeGame 卸载资源
-        const QImage afterQuit = prov.requestImage(QStringLiteral("pinned"), &size, QSize());
-        check(!afterQuit.isNull() && afterQuit.size() == QSize(4, 4),
-              "QUIT 后：钉住的静态资源仍可取图（不再 Failed to get image）");
-        check(!afterQuit.isNull() && afterQuit.pixel(0, 0) == qRgb(255, 0, 0),
-              "QUIT 后：钉住的像素内容正确（红 4x4）");
+        ResourceImageProvider::setRoot(assets.path());
+        ResourceImageProvider::setThreadedRendering(true);
+        ConsoleBackend console;
+        console.printImage("pinned", 0, 100);
+        console.printImage("pinned_crop", 0, 100);
+        console.printImage("pinned_animation", 0, 100);
+        check(ResourceImageProvider::spritePaintRect("pinned_crop", 80, 100) == QRectF(30, -40, 20, 20),
+              "atlas destination size, offset and crop are available before decoding");
+        ResourceImageProvider provider;
+        QImage blue(4, 4, QImage::Format_ARGB32);
+        blue.fill(Qt::blue);
+        check(blue.save(loosePath), "replace the loose image after printing");
+        check(provider.requestImage("pinned", nullptr, {}).pixelColor(0, 0) == QColor(Qt::blue),
+              "printing a loose image and reading its dimensions did not decode its pixels");
 
-        ResourceImageProvider::clearPinnedImages();       // 控制台清屏
-        check(prov.requestImage(QStringLiteral("pinned"), &size, QSize()).isNull(),
-              "清屏后：钉住的副本已释放（不常驻）");
-        check(!ResourceImageProvider::pinImage(QStringLiteral("no_such_resource")),
-              "pinImage 返回值：解析不到 -> false（唯一消费者据此报 [img] 诊断）");
+        ResourceImageProvider::setRoot(QString());
+        check(blue.save(atlasPath), "replace atlas sheet after unloading its definition");
+        const QImage crop = provider.requestImage("pinned_crop", nullptr, {});
+        check(crop.size() == QSize(2, 2) && crop.pixelColor(1, 1) == QColor(Qt::blue),
+              "first threaded atlas request after teardown decodes the resolved source and crop");
+        const QImage frame = provider.requestImage("pinned_animation", nullptr, {});
+        check(frame.size() == QSize(5, 6) && frame.pixelColor(2, 3) == QColor(Qt::blue)
+                  && frame.pixelColor(0, 0).alpha() == 0,
+              "an undrawn CSV animation retains its canvas and frame definitions through teardown");
+        check(ResourceImageProvider::spritePaintRect("pinned_crop", 80, 100) == QRectF(30, -40, 20, 20),
+              "atlas paint geometry survives teardown");
+        ResourceImageProvider::clearPinnedImages();
+        check(provider.requestImage("pinned_crop", nullptr, {}).isNull()
+                  && provider.requestImage("pinned", nullptr, {}).isNull(),
+              "clear drops static references even if decoded pixels are cached");
+        check(!ResourceImageProvider::pinImage("no_such_resource"),
+              "publishing a missing resource still fails synchronously");
+        ResourceImageProvider::setThreadedRendering(false);
     }
     {
         // 运行期精灵（SPRITECREATE）：C# 的 ConsoleImagePart 同样持有像素，
@@ -4393,6 +4453,40 @@ int run_resource_image(int argc, char* argv[]) {
         GraphicsStore::gDispose(9002);
         ResourceImageProvider::clearPinnedImages();
         ResourceImageProvider::setRoot(QString());
+    }
+
+    {
+        ResourceImageProvider::setThreadedRendering(true);
+        ConsoleBackend console;
+        console.setPublicationSink([](ConsoleBackend::Publication) {});
+        ResourceImageProvider provider;
+        GraphicsStore::gCreate(9003, 4, 4);
+        GraphicsStore::gClear(9003, Qt::red);
+        GraphicsStore::spriteCreate("referenced", 9003);
+        GraphicsStore::spriteCreate("scratch", 9003, QRect(1, 1, 2, 2));
+        console.printImage("referenced", 100, 100);
+        console.newline();
+        console.flush();
+        check(provider.requestImage("scratch", nullptr, {}).isNull(),
+              "dirty runtime sprites without a console reference do not publish pixels");
+        const QImage previous = provider.requestImage("referenced", nullptr, {});
+        GraphicsStore::gClear(9003, Qt::blue);
+        console.flush();
+        const QImage current = provider.requestImage("referenced", nullptr, {});
+        check(previous.pixelColor(0, 0) == QColor(Qt::red) && current.pixelColor(0, 0) == QColor(Qt::blue),
+              "dirty referenced sprites publish the new pixels without mutating old Qt snapshots");
+        GraphicsStore::gDispose(9003);
+        console.flush();
+        check(provider.requestImage("referenced", nullptr, {}).isNull(),
+              "publishing a disposed G invalidates its runtime snapshot");
+        GraphicsStore::gCreate(9003, 4, 4);
+        GraphicsStore::gClear(9003, Qt::green);
+        console.flush();
+        check(provider.requestImage("referenced", nullptr, {}).pixelColor(0, 0) == QColor(Qt::green),
+              "a recreated G can republish a referenced sprite without printing it again");
+        ResourceImageProvider::clearPinnedImages();
+        GraphicsStore::clearAll();
+        ResourceImageProvider::setThreadedRendering(false);
     }
 
     qDebug() << "\n8) RESOURCES / 混合大小写目录（Linux 上兼容 Windows 游戏素材布局）";

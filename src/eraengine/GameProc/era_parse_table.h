@@ -461,9 +461,9 @@ public:
     // 反复「装载 → 收尾」后的诊断集合等于「同样输入一次性装载」。
     enum class IrLoadMode { Eager, Background };
     void markLoadComplete(IrLoadMode mode = IrLoadMode::Eager);
-    [[nodiscard]] bool executableIrReady(const QString& scriptName) const {
+    [[nodiscard]] bool executableIrReady(const QString& scriptName, int pc) const {
         const auto* data = script(scriptName);
-        return data && data->executableIrReady();
+        return data && data->executableIrReady(pc);
     }
 
     // 配置下一次收尾的绑定前自定义分析。结果也包含内置的绑定后分析，重载开始时失效。
@@ -510,7 +510,7 @@ public:
     [[nodiscard]] const QString& currentScript() const;
     [[nodiscard]] const execution::SsaIr* currentIr() const {
         const auto* data = currentScriptData();
-        return data ? &data->ir() : nullptr;
+        return data ? data->executableIrAt(m_position.line) : nullptr;
     }
     [[nodiscard]] const ScriptData* currentScriptData() const {
         if (!m_currentScriptData) m_currentScriptData = script(m_position.script);

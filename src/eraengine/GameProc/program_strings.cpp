@@ -605,11 +605,11 @@ bool overwrittenBeforeRead(const ScriptData& data, const execution::SsaIr::Segme
 } // namespace
 
 execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable& variables, const ScriptData& data,
-                                                              const QString& gameTitle) {
+                                                              const QString& gameTitle, int begin, int endOfRange) {
     using Assignment = execution::Instruction::StringAssignment;
     execution::SsaIr::StringAssignments result;
-    const int lines = int(data.lines.size());
-    for (int begin = 0, end; begin < lines; begin = end) {
+    const int lines = endOfRange < 0 ? int(data.lines.size()) : endOfRange;
+    for (int end; begin < lines; begin = end) {
         for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
         std::optional<execution::SsaIr::Segment> segment;
         int budget = maxSegmentSteps;

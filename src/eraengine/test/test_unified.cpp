@@ -737,6 +737,9 @@ int main(int argc, char* argv[]) {
                 checkCompletion(verdict, outcome.assertText,
                                 QStringLiteral("[IMAGE32] completed assertions=308 expected=308 failures=0"),
                                 QStringLiteral("IMAGE32"));
+                checkCompletion(verdict, outcome.assertText,
+                                QStringLiteral("[IMAGE_LOOP] completed rounds=16 failures=0"),
+                                QStringLiteral("IMAGE_LOOP"));
                 break;
             }
             case 11: {

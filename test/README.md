@@ -100,6 +100,10 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 场景19在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成308条语义断言、
 执行数量校验并输出 `[IMAGE32] completed assertions=308 expected=308 failures=0`。
 其中54条覆盖画笔和字体状态、实线和虚线像素、文字落像素和测量结果、相对字号及单像素旋转落点。
+场景19还运行16轮 `GCREATE → GSAVE → GDISPOSE → GLOAD`。每轮复用同一画布编号和
+`sav/img3499.png`，改变尺寸和像素，检查画布释放状态以及重载后的宽、高、底色和半透明像素，
+并在轮末释放重载的画布。runner 要求输出 `[IMAGE_LOOP] completed rounds=16 failures=0`，
+结束后随临时副本清理 PNG。
 场景还校验 `SETANIMETIMER` 的成功返回值 `1`。`SPRITEANIMECREATE` 的零宽异常由
 `run_example_contracts.py` 在独立进程验证。`test_qml_console` 的
 `ConsoleView::test_workerAnimatesRuntimeSpriteInHtml` 在 Qt Quick 中验证等待期间的帧像素切换和关停。

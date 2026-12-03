@@ -38,6 +38,9 @@
 ; 具名语义回归计数；由 ASSERT helpers 递增，组入口检查实际执行数量。
 #DIM TEST_ASSERT_COUNT
 
+; 性能夹具：GETVAR 的动态变量引用缓存目标。
+#DIM PERF_CACHE_SLOT
+
 ; 组67数组切片：广域数组与函数内同形夹具对照，检验作用域和末维形状。
 #DIM SL70_GN2, 2, 5
 #DIM SL70_GN3, 2, 2, 5

@@ -1,28 +1,44 @@
 # `test/example` 性能场景
 
-`ERB/PERFORMANCE.ERB` 是独立的可选工作负载，不属于 `example_groups.tsv` 的 32 个语义回归场景。它提供固定 100,000 次迭代的运行负载，并逐项输出耗时（毫秒）和 checksum：
+`ERB/PERFORMANCE.ERB` 是可选工作负载，不属于 `example_groups.tsv` 的 32 个语义回归场景。主菜单提示处输入 `99` 执行完整运行时工作集，输入 `98` 只执行动态变量引用缓存工作集。
 
-- `arithmetic/local-slot`：循环计数、整数运算和局部槽更新。
-- `pure-builtin/ABS`：纯内置函数调用。
-- `direct-user-call`：循环内直接调用用户式中函数。
-- `transitive-user-call`：经一层包装调用用户式中函数。
-- `branch/private-slot-write`：动态分支及分支内局部槽写入。
-- `random/host-state-effect`：有随机状态副作用的内置函数。
-
-在游戏主菜单提示处输入 `99`，或用 CLI 自动执行：
+## 运行时成本
 
 ```sh
 QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
-  "$PWD/test/example" --script 99 --seed 1 --no-stderr-debug --frames 8
+  "$PWD/test/example" --script 99 --seed 1 --no-stderr-debug --frames 12
 ```
 
-`--seed 1` 固定随机负载的随机种子。不同机器上的毫秒数不宜直接横向比较；该界面用于显示每类负载的当前成本，不设置性能通过阈值。
+每项输出毫秒数和 checksum。负载包括：
 
-要查看游戏加载成本（ERB 读取、声明、AST、CFG/程序分析、字符串传播、IR 收尾等阶段），使用应用启动计时器：
+- 算术与局部变量槽读写、纯内置函数 `ABS`、分支和槽写入。
+- 直接用户函数调用、跨三级目录 ERB 文件的调用链、深度为 8 的递归函数调用。
+- `CALL` + `RETURN` 写入 `RESULT`，以及 `RETURNF` 的表达式返回值，分别计时。
+- `RAND` 有状态副作用的内置调用。
+- 真实 448×280 PNG 的 24 次 `GCREATEFROMFILE` / `GDISPOSE`，计入文件读取、图像解码与画布创建/释放。
+- 100,000 次 `GETVAR("PERF_CACHE_SLOT")`，重复使用同一动态变量引用。
+
+计时由 ERB 的 `GETMILLISECOND()` 读取，单位为毫秒，分辨率为 1 ms；短负载可能显示为 0 ms。checksum 用于检查循环与返回值确实执行，不作为语义测试的替代。
+
+动态变量引用缓存通过两个新进程对照，缓存开启是默认状态；关闭时设置 `EMUERA_NO_RUNTIME_REF_CACHE=1`。两次都用种子 1 保持随机负载一致（仅运行 cache-only 路径时随机数不会参与）：
+
+```sh
+QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
+  "$PWD/test/example" --script 98 --seed 1 --no-stderr-debug --frames 4
+EMUERA_NO_RUNTIME_REF_CACHE=1 QT_QPA_PLATFORM=offscreen \
+  build/gcc-release/src/eraengine/test_cli "$PWD/test/example" \
+  --script 98 --seed 1 --no-stderr-debug --frames 4
+```
+
+对照输出中的 `runtime-variable-reference-cache/GETVAR`。每个进程都会重新加载游戏，因此比较目标是同一次进程内重复 GETVAR 的运行段；它不把两次启动时间相减。当前引擎的 `BITMAP_CACHE_ENABLE` 不提供可测的显示位图缓存开关，不用于此项对照。
+
+## 加载成本
+
+ERB 负载位于 `ERB/PERF_LOAD/L1/L2/L3/`。启动加载会递归枚举这三级目录中的脚本，函数调用从顶层文件跨越到最深层文件。用以下命令采集脚本读取、声明、AST、CFG/程序分析、字符串传播、IR lowering、收尾和到首个游戏帧的阶段时间：
 
 ```sh
 python3 test/bench_startup.py build/gcc-release/appemuera \
   --runs 7 --game "$PWD/test/example" --game-frame
 ```
 
-脚本报告热启动样本的中位数和各阶段样本。它加载整个 `test/example`，所以其阶段时间反映整套覆盖示例的成本；新增性能函数也会纳入装载分析，但启动耗时不会分摊到各个 ERB 文件或函数。
+输出包含中位数、每轮阶段耗时及立即/后台 IR fragment 数。该结果反映整个 `test/example`，并非单个 ERB 文件的成本；要测新加负载的影响，可在相同机器和相同构建配置下比较修改前后的仓库版本。

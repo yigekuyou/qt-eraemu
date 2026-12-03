@@ -2,6 +2,7 @@
 #ifndef ERAENGINE_GAMEPROC_EFFECT_SUMMARY_H
 #define ERAENGINE_GAMEPROC_EFFECT_SUMMARY_H
 
+#include "ast/ast_builder.h"
 #include "ast/logical_line.h"
 
 #include <QSet>
@@ -76,13 +77,21 @@ inline EffectSummary instructionEffects(const LogicalLine& line, bool repeatLatc
     case RunnerInstruction::RETURNFORM:
         if (!line.arguments.isEmpty()) effects.implicitWrites.insert(QStringLiteral("RESULTS"));
         break;
-    default:
-        // Explicit assignments/control flow are modeled elsewhere; commands,
-        // calls and host-facing operations need an explicit summary before they
-        // can be treated as effect-free.
-        effects.unknownStorage = true;
+    case RunnerInstruction::CALL: case RunnerInstruction::TRYCALL: case RunnerInstruction::TRYCCALL:
+        // The call graph accounts for a resolved callee's effects. The call
+        // itself still needs a barrier in analyses that do not follow that edge.
+        effects.unknownStorage = !line.staticCallee();
         effects.hostEffects = true;
         break;
+    default: {
+        const auto print = AstBuilder::printInfo(line);
+        // Ordinary output touches the host, but its storage accesses come
+        // from parsed expressions. FORMS reparses text at runtime.
+        effects.unknownStorage = print.mode == AstBuilder::PrintArgMode::NotPrint
+            || print.forms || print.waitInput;
+        effects.hostEffects = true;
+        break;
+    }
     }
     return effects;
 }

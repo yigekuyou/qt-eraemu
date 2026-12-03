@@ -20,6 +20,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "expression_evaluator.h"
+#include "GameView/image_operation_queue.h"
 #include "script_time.h"
 #include "array_operations.h"
 #include "system_variables.h"
@@ -1740,7 +1741,9 @@ QVariant ExpressionEvaluator::evaluateFunction(const execution::Call &node, Vari
     // 1) 内置函数（内部命令）
     if (node.isBuiltin()) {
         QVariant out;
-        if (evaluateBuiltin(node, storage, gameBaseData, out, scope)) return out;
+        const auto evaluate = [&] { return evaluateBuiltin(node, storage, gameBaseData, out, scope); };
+        if (node.imageEffect() == execution::ImageEffect::Ordered ? imageops::invoke(evaluate) : evaluate())
+            return out;
     }
 
     // 2) 用户自定义函数：交给执行链回调（ScriptRunner::invokeUserFunction）
@@ -1773,7 +1776,7 @@ QVariant ExpressionEvaluator::evaluateFunction(const execution::Call &node, Vari
             args.append(evaluateNode(*argNode, storage, gameBaseData, scope));
         }
         QVariant out;
-        if (m_userInvoker(funcName, args, argNodes, out)) {
+        if (imageops::invoke([&] { return m_userInvoker(funcName, args, argNodes, out); })) {
             return out;
         }
     }

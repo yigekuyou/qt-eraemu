@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "console_backend.h"
+#include "image_operation_queue.h"
 #include "graphics_store.h"
 #include "ExtensionApi/extension_api.h"
 #include "button_string_creator.h"
@@ -1586,6 +1587,7 @@ void ConsoleBackend::setToolTipColors(const QColor& fore, const QColor& back) {
 
 // ---- SETBGIMAGE 族（C# EmueraConsole.AddBackgroundImage / 背景列表）----
 void ConsoleBackend::addBackgroundImage(const QString& name, int depth, int alpha) {
+    imageops::complete();
     if (name.isEmpty()) return;
     if (m_publicationSink) (void)ResourceImageProvider::pinImage(name);
     BgImage img;
@@ -1601,12 +1603,14 @@ void ConsoleBackend::addBackgroundImage(const QString& name, int depth, int alph
 }
 
 void ConsoleBackend::clearBackgroundImages() {
+    imageops::complete();
     if (m_bgImages.isEmpty()) return;
     m_bgImages.clear();
     emit backgroundImagesChanged();
 }
 
 void ConsoleBackend::removeBackgroundImage(const QString& upperName) {
+    imageops::complete();
     bool removed = false;
     for (int i = m_bgImages.size() - 1; i >= 0; --i) {
         if (m_bgImages.at(i).name.compare(upperName, Qt::CaseInsensitive) == 0) {
@@ -1676,6 +1680,7 @@ void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
 }
 
 void ConsoleBackend::clearImageLayers(std::optional<qint64> depth) {
+    imageops::complete();
     if (m_imageLayers.isEmpty()) return;
     if (depth) {
         if (!m_imageLayers.removeIf([depth](const QVariant& entry) {
@@ -2007,6 +2012,7 @@ QRectF ConsoleBackend::spritePaintRect(const QString& resourceName, qreal width,
 }
 
 void ConsoleBackend::printImage(const QString& resourceName, int width, int height, int ypos) {
+    imageops::complete();
     if (resourceName.isEmpty()) return;
     ensureLineOpen(ConsoleFlow::Graphics);
     ConsoleSpan part;
@@ -2285,6 +2291,7 @@ void ConsoleBackend::requestRefresh(bool force) {
 
 void ConsoleBackend::flush() {
     if (m_publicationConsumer) return;
+    imageops::complete();
     QElapsedTimer publication;
     publication.start();
     const auto measure = qScopeGuard([&] { m_publicationTiming.observe(publication.nsecsElapsed()); });

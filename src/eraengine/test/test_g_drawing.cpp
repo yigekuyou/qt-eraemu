@@ -41,6 +41,7 @@
 #include "GameView/resource_image_provider.h"
 
 #include "GameView/graphics_store.h"
+#include "GameView/image_operation_queue.h"
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "ast/expression_lexer.h"
@@ -250,6 +251,58 @@ static void testSkGraphics() {
     GraphicsStore::clearAll();
 }
 
+static void testImageOperationQueue() {
+    GraphicsStore::clearAll();
+    ResourceImageProvider::setThreadedRendering(true);
+    ResourceImageProvider provider;
+    GraphicsStore::gCreate(81, 2, 2);
+    GraphicsStore::spriteCreate("queued", 81);
+    check(ResourceImageProvider::pinImage("queued"), "publish initial queued sprite");
+    (void)GraphicsStore::takeDirtySpriteNames();
+
+    int dirtySignals = 0;
+    const auto connection = QObject::connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty,
+                                              [&] { ++dirtySignals; });
+    {
+        const imageops::Batch batch;
+        check(GraphicsStore::gClear(81, Qt::red) && GraphicsStore::gSetColor(81, Qt::green, 1, 0)
+                  && !GraphicsStore::gSetColor(81, Qt::black, 2, 0),
+              "queued drawing reports success and bounds errors immediately");
+        check(dirtySignals == 0, "accepted pixel writes remain queued until a fence");
+        check(ResourceImageProvider::refreshPinnedImage("queued"), "sprite publication completes preceding writes");
+        const QImage published = provider.requestImage("queued", nullptr, {});
+        check(published.pixelColor(0, 0) == QColor(Qt::red) && published.pixelColor(1, 0) == QColor(Qt::green)
+                  && dirtySignals == 1, "publication sees the two writes in FIFO order");
+
+        {
+            QImage source(1, 1, QImage::Format_ARGB32);
+            source.fill(Qt::red);
+            float matrix[5][5]{};
+            matrix[0][2] = matrix[3][3] = matrix[4][4] = 1.f;
+            check(GraphicsStore::gDrawImage(81, source, QRect(0, 1, 1, 1), matrix), "queue image and matrix");
+            source.fill(Qt::green);
+            matrix[0][2] = 0.f;
+        }
+        check(GraphicsStore::gImage(81).pixelColor(0, 1) == QColor(Qt::blue),
+              "pixel reads complete queued drawing with owned operands");
+        check(published.pixelColor(0, 1) == QColor(Qt::red), "published snapshot retains its own pixels");
+
+        GraphicsStore::gClear(81, Qt::blue);
+        GraphicsStore::clearAll();
+        GraphicsStore::gCreate(81, 2, 2);
+        check(GraphicsStore::gImage(81).pixelColor(0, 0).alpha() == 0,
+              "reset and recreation fence previously queued writes to the same id");
+        GraphicsStore::spriteCreate("queued", 81);
+        GraphicsStore::gClear(81, Qt::yellow);
+    }
+    check(GraphicsStore::hasDirtySprites() && GraphicsStore::gImage(81).pixelColor(0, 0) == QColor(Qt::yellow),
+          "slice boundary completes remaining image operations");
+    QObject::disconnect(connection);
+    ResourceImageProvider::clearPinnedImages();
+    ResourceImageProvider::setThreadedRendering(false);
+    GraphicsStore::clearAll();
+}
+
 int main(int argc, char* argv[]) {
     // 字体度量需要 QGuiApplication（QCoreApplication 下 QFontDatabase 不可用）；
     // 离屏平台让 ctest / 无显示环境都能跑（对齐 test_qml_console 的运行方式）。
@@ -415,6 +468,7 @@ int main(int argc, char* argv[]) {
     }
 
     testSkGraphics();
+    testImageOperationQueue();
     GraphicsStore::clearAll();
     qDebug() << "======================================";
     if (g_failed == 0) {

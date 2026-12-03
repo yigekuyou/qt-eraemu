@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "script_runner.h"
+#include "GameView/image_operation_queue.h"
 #include "eraengine_log.h"
 #include <algorithm>
 #include <atomic>
@@ -310,11 +311,13 @@ ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     }
     QElapsedTimer elapsed;
     elapsed.start();
+    const imageops::Batch imageBatch;
     // 打印只标记本周期有输出；不能把每条 PRINT 当作一次执行暂停，
     // 否则大量菜单文本会把泵浦速度降到一条指令/帧。
     for (int remaining = instructionBudget; remaining > 0; --remaining) {
         if (!stepOnce(&remaining) || elapsed.elapsed() >= timeBudgetMs) break;
     }
+    imageops::complete();
     m_continuingSlice = m_state->isRunning();
     m_running = false;
     return m_state->getExecState();
@@ -701,6 +704,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         return true;
     }
     if (!m_table || !m_table->hasPosition()) {
+        imageops::complete();
         m_state->requestHalt();
         emit finished();
         return false;
@@ -743,6 +747,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         if (returnFromCall()) {
             return true;
         }
+        imageops::complete();
         m_state->requestHalt();
         emit finished();
         return false;
@@ -777,6 +782,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         if (returnFromCall()) {
             return true;
         }
+        imageops::complete();
         m_state->requestHalt();
         emit finished();
         return false;
@@ -802,7 +808,9 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
             initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
         if (m_ifLookaheadEnabled && (sd->hasIfLookaheads() || m_ifLaunch >= 0))
             advanceIfLookahead(*sd, pc);
-        r = executeLine(line, sd, sliceRemaining);
+        r = line.imageEffect == execution::ImageEffect::Ordered
+            ? imageops::invoke([&] { return executeLine(line, sd, sliceRemaining); })
+            : executeLine(line, sd, sliceRemaining);
     } catch (const std::exception& error) {
         // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
         // 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
@@ -822,6 +830,8 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         return true;
     }
 
+    // Complete pixels before input/halt notifications can publish a frame.
+    imageops::complete();
     // 挂起 / 结束
     m_ifLaunch = -1;
     m_state->setExecState(r);

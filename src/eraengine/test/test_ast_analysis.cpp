@@ -26,6 +26,7 @@
 #include "parallel_loop_execution.h"
 #include "variable_storage.h"
 #include "game_base_data.h"
+#include "GameView/graphics_store.h"
 
 #include <QtTest>
 #include <QScopeGuard>
@@ -124,6 +125,8 @@ private slots:
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
     void ssaDefinitions();
+    void ssaImageDependencies();
+    void executeImageDependencies();
     void ssaPrunesUntakenEdges();
     void ssaPrunesTrivialPhisAndUnusedCells();
     void exclusiveForBounds();
@@ -852,6 +855,94 @@ void TestAstAnalysis::ssaDefinitions() {
         QCOMPARE(loadInputs[1], clobber);
     });
     QVERIFY(visited);
+}
+
+void TestAstAnalysis::ssaImageDependencies() {
+    using Graph = execution::SsaIr::Segment;
+    using Op = Graph::Op;
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("IMAGE_FLOW.ERB");
+    const QString first = QStringLiteral("GCLEAR 1, 0xFFFF0000");
+    const QString second = QStringLiteral("GCLEAR 1, 0xFF00FF00");
+    const QString read = QStringLiteral("PRINTV GGETCOLOR(1, 0, 0)");
+    const QString present = QStringLiteral("PRINT_IMG \"face\"");
+    QVERIFY(loadFixture(table, script, {"@WORK", "IF RAND:2", first, "ELSE", second, "ENDIF",
+        read, present, "RETURN"}));
+    table.markLoadComplete();
+
+    astanalysis::Results results;
+    const astanalysis::Input input{table.scripts(), table.variableTable(), table.userFunctions()};
+    bool visited = false;
+    astanalysis::analyzeProgram(input, {}, results, [&](const auto& start, const Graph& graph) {
+        if (start != findLine(table, script, u"@WORK")) return;
+        visited = true;
+        const auto effect = [&](QStringView text) {
+            const int row = findLine(table, script, text).line - start.line;
+            for (Graph::Id id = 0; id < graph.size(); ++id)
+                if (graph.value(id).row == row && graph.value(id).op == Op::ImageEffect) return id;
+            return Graph::invalid;
+        };
+        const auto yes = effect(first);
+        const auto no = effect(second);
+        const auto query = effect(read);
+        const auto frame = effect(present);
+        QVERIFY(yes >= 0 && no >= 0 && query >= 0 && frame >= 0);
+        const auto join = graph.operands(query).front();
+        QCOMPARE(graph.value(join).op, Op::Phi);
+        const auto branches = graph.operands(join);
+        QCOMPARE(branches.size(), size_t(2));
+        QVERIFY(std::ranges::find(branches, yes) != branches.end());
+        QVERIFY(std::ranges::find(branches, no) != branches.end());
+        QCOMPARE(graph.operands(frame).front(), query);
+        const auto used = graph.usedValues();
+        QVERIFY(used.at(yes) && used.at(no) && used.at(query) && used.at(frame));
+    });
+    QVERIFY(visited);
+}
+
+void TestAstAnalysis::executeImageDependencies() {
+    GraphicsStore::clearAll();
+    const auto cleanup = qScopeGuard([] { GraphicsStore::clearAll(); });
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    table.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    const QString script = QStringLiteral("IMAGE_RUNTIME.ERB");
+    QVERIFY(loadFixture(table, script, {"@MAIN", "GCLEAR 1, 0xFFFF0000", "GSETCOLOR 1, 0xFF00FF00, 1, 0",
+        "PRINTV GGETCOLOR(1, 1, 0)", "GCLEAR 1, 0xFF0000FF", "ONEINPUT"}));
+    table.markLoadComplete();
+    QVERIFY(GraphicsStore::gCreate(1, 2, 2));
+    QVERIFY(GraphicsStore::spriteCreate("face", 1));
+    (void)GraphicsStore::takeDirtySpriteNames();
+    int repaints = 0;
+    QList<int> repaintsAtDrawing;
+    connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, &runner, [&] { ++repaints; });
+    connect(&runner, &ScriptRunner::instructionExecuted, &runner, [&](const QString&, int pc) {
+        if (pc == findLine(table, script, u"GCLEAR 1, 0xFFFF0000").line
+            || pc == findLine(table, script, u"GSETCOLOR 1, 0xFF00FF00, 1, 0").line)
+            repaintsAtDrawing.append(repaints);
+    });
+    QRgb printPixel = 0;
+    QRgb waitPixel = 0;
+    connect(&engine, &ExecutionEngine::consolePrint, &runner, [&](const QString& text, bool) {
+        printPixel = text.toUInt();
+    });
+    connect(&runner, &ScriptRunner::inputRequested, &runner, [&] {
+        waitPixel = GraphicsStore::spriteImage("face").pixel(1, 0);
+    });
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    state.setExecState(ExecState::Continue);
+    QCOMPARE(runner.runSlice(100, 1'000), ExecState::WaitInput);
+    QCOMPARE(repaintsAtDrawing, (QList<int>{0, 0}));
+    QCOMPARE(printPixel, qRgb(0, 255, 0));
+    QCOMPARE(waitPixel, qRgb(0, 0, 255));
 }
 
 void TestAstAnalysis::ssaPrunesUntakenEdges() {

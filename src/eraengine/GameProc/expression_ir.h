@@ -2,7 +2,7 @@
 #ifndef ERAENGINE_GAMEPROC_EXPRESSION_IR_H
 #define ERAENGINE_GAMEPROC_EXPRESSION_IR_H
 
-#include "ast/logical_line.h"
+#include "image_effect.h"
 
 class VariableStorage;
 
@@ -169,8 +169,12 @@ public:
     bool isBuiltin() const { return m_spec != nullptr; }
     const BuiltinFunctionSpec* builtinSpec() const { return m_spec; }
     BuiltinOp builtinOp() const { return m_spec ? m_spec->op : BuiltinOp::None; }
-    void setBuiltinIndex(int i) { m_spec = &kBuiltinFunctions[i]; }
-    void setExtensionSpec(const BuiltinFunctionSpec* spec) { m_spec = spec; }
+    ImageEffect imageEffect() const { return m_imageEffect; }
+    void setBuiltinIndex(int i) { setExtensionSpec(&kBuiltinFunctions[i]); }
+    void setExtensionSpec(const BuiltinFunctionSpec* spec) {
+        m_spec = spec;
+        m_imageEffect = builtinImageEffect(builtinOp());
+    }
     void setValueType(OperandType type) { m_type = type; }
     bool isUserFunction() const { return m_userFunction; }
     void setUserFunction(bool value) { m_userFunction = value; }
@@ -186,6 +190,7 @@ private:
     QString m_error;
     QList<bool> m_references, m_omitted;
     const BuiltinFunctionSpec* m_spec = nullptr;
+    ImageEffect m_imageEffect = ImageEffect::None;
     bool m_userFunction = false;
 };
 

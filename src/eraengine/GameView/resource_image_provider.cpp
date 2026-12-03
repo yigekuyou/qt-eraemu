@@ -20,6 +20,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "resource_image_provider.h"
+#include "image_operation_queue.h"
 
 #include "graphics_store.h"
 #include "eraengine_log.h"
@@ -216,6 +217,7 @@ void ResourceImageProvider::setFileSystem(FileSystem* fileSystem) {
 }
 
 void ResourceImageProvider::setRoot(const QString& dir) {
+    imageops::complete();
     QMutexLocker lock(&resourceMutex());
     const QString normalized = dir.isEmpty() ? QString() : (GamePaths::isContent(dir) ? dir : QDir(dir).absolutePath());
 
@@ -846,6 +848,7 @@ bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& k
 }
 
 bool ResourceImageProvider::pinImage(const QString& id, bool retain) {
+    imageops::complete();
     const QString name = normalizeId(id);
     if (name.isEmpty()) return false;
     QMutexLocker lock(&resourceMutex());
@@ -853,6 +856,7 @@ bool ResourceImageProvider::pinImage(const QString& id, bool retain) {
 }
 
 bool ResourceImageProvider::refreshPinnedImage(const QString& id) {
+    imageops::complete();
     const QString name = normalizeId(id);
     const QString key = name.toUpper();
     QMutexLocker lock(&resourceMutex());
@@ -885,6 +889,7 @@ QRectF ResourceImageProvider::spritePaintRect(const QString& id, qreal width, qr
 }
 
 void ResourceImageProvider::clearPinnedImages() {
+    imageops::complete();
     QMutexLocker lock(&resourceMutex());
     s_pinnedImages.clear();
     runtimePixels().clear();

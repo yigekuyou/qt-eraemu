@@ -16,12 +16,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "graphics_store.h"
+#include "image_operation_queue.h"
 
 #include "resource_image_provider.h"
 
 #include <QDebug>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPolygonF>
@@ -99,14 +101,16 @@ void GraphicsStore::markSpriteDirty(int gId) {
         if (std::any_of(it->frames.cbegin(), it->frames.cend(), [gId](const auto& frame) { return frame.gId == gId; }))
             dirtySprites().insert(it.key());
     }
-    if (wasClean && hasDirtySprites()) emit instance().spritePixelsDirty();
+    if (wasClean && !dirtySprites().isEmpty()) emit instance().spritePixelsDirty();
 }
 
 bool GraphicsStore::hasDirtySprites() {
+    imageops::complete();
     return !dirtySprites().isEmpty();
 }
 
 QStringList GraphicsStore::takeDirtySpriteNames() {
+    imageops::complete();
     QStringList out(dirtySprites().constBegin(), dirtySprites().constEnd());
     dirtySprites().clear();
     out.sort();
@@ -118,6 +122,7 @@ bool GraphicsStore::hasRuntimeSprite(const QString& name) {
 }
 
 bool GraphicsStore::gCreate(int id, int width, int height) {
+    imageops::complete();
     if (gCreated(id)) return false;
     if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return false;
     QImage image(width, height, QImage::Format_ARGB32);
@@ -129,6 +134,7 @@ bool GraphicsStore::gCreate(int id, int width, int height) {
 }
 
 bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
+    imageops::complete();
     if (gImages().contains(id)) return false;   // C#：已存在的 G 不重建
     const QString path = ResourceImageProvider::resolvePath(resourceName);
     if (path.isEmpty()) return false;
@@ -141,6 +147,7 @@ bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
 }
 
 bool GraphicsStore::gDispose(int id) {
+    imageops::complete();
     if (!gImages().remove(id)) return false;
     gExtra().pen.remove(id);
     gExtra().brush.remove(id);
@@ -154,57 +161,84 @@ bool GraphicsStore::gCreated(int id) {
     return gImages().contains(id);
 }
 
+// These writes can return the exact result before touching pixels. Creation,
+// disposal and reads use the synchronous FIFO path, so the validated canvas
+// and its geometry survive until the queued write runs.
 bool GraphicsStore::gClear(int id, const QColor& color) {
-    auto it = gImages().find(id);
-    if (it == gImages().end()) return false;
-    it->fill(color.isValid() ? color : QColor(0, 0, 0, 0));
-    markSpriteDirty(id);
+    if (!gImages().contains(id)) return false;
+    imageops::submit([id, color] {
+        gImages()[id].fill(color.isValid() ? color : QColor(0, 0, 0, 0));
+        markSpriteDirty(id);
+    });
     return true;
 }
 
 bool GraphicsStore::gClearRectangle(int id, const QColor& color, const QRect& rect) {
-    auto it = gImages().find(id);
-    if (it == gImages().end()) return false;
-    // Replace straight ARGB bytes exactly, including RGB at alpha zero.
-    // A painter may round channels through premultiplied intermediate pixels.
+    const auto it = gImages().constFind(id);
+    if (it == gImages().cend()) return false;
     const QRect clipped = rect.intersected(it->rect());
     if (clipped.isEmpty()) return true;
-    for (int y = clipped.top(); y <= clipped.bottom(); ++y) {
-        QRgb* row = reinterpret_cast<QRgb*>(it->scanLine(y));
-        std::fill_n(row + clipped.left(), clipped.width(), color.rgba());
-    }
-    markSpriteDirty(id);
+    const QRgb rgba = color.rgba();
+    imageops::submit([id, clipped, rgba] {
+        // Replace straight ARGB bytes, including hidden RGB at alpha zero.
+        auto& image = gImages()[id];
+        for (int y = clipped.top(); y <= clipped.bottom(); ++y) {
+            auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+            std::fill_n(row + clipped.left(), clipped.width(), rgba);
+        }
+        markSpriteDirty(id);
+    });
     return true;
 }
 
 bool GraphicsStore::gSetColor(int id, const QColor& color, int x, int y) {
-    auto it = gImages().find(id);
-    if (it == gImages().end() || !it->rect().contains(x, y)) return false;
-    // Keep straight ARGB bytes: SetPixel must preserve even transparent RGB.
-    it->setPixelColor(x, y, color);
-    markSpriteDirty(id);
+    const auto it = gImages().constFind(id);
+    if (it == gImages().cend() || !it->rect().contains(x, y)) return false;
+    imageops::submit([id, color, x, y] {
+        // Keep straight ARGB bytes: SetPixel must preserve even transparent RGB.
+        gImages()[id].setPixelColor(x, y, color);
+        markSpriteDirty(id);
+    });
     return true;
 }
 
 bool GraphicsStore::gFillRectangle(int id, const QColor& color, const QRect& rect) {
-    auto it = gImages().find(id);
-    if (it == gImages().end()) return false;
-    QPainter painter(&*it);
-    painter.fillRect(rect, color);
-    markSpriteDirty(id);
+    if (!gImages().contains(id)) return false;
+    imageops::submit([id, color, rect] {
+        {
+            QPainter painter(&gImages()[id]);
+            painter.fillRect(rect, color);
+        }
+        markSpriteDirty(id);
+    });
     return true;
 }
 
 bool GraphicsStore::gDrawImage(int id, const QImage& src, const QRect& destRect,
                                const float colorMatrix[5][5]) {
-    auto it = gImages().find(id);
-    if (it == gImages().end() || src.isNull()) return false;
-    QImage drawn = src;
-    if (colorMatrix) applyColorMatrix(drawn, colorMatrix);
-    QPainter painter(&*it);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(destRect, drawn);
-    markSpriteDirty(id);
+    if (!gImages().contains(id) || src.isNull()) return false;
+    // The matrix usually lives on the evaluator's stack. Copy it and hold the
+    // source by value so the job never reaches back into the evaluator.
+    const auto paint = [id, destRect](QImage drawn, const float matrix[5][5]) {
+        if (matrix) applyColorMatrix(drawn, matrix);
+        {
+            QPainter painter(&gImages()[id]);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(destRect, drawn);
+        }
+        markSpriteDirty(id);
+    };
+    // Bound retained source pixels as well as the number of jobs. Large
+    // images take the synchronous path in the same FIFO.
+    if (src.sizeInBytes() > 4 * 1024 * 1024) {
+        imageops::invoke([&] { paint(src, colorMatrix); });
+    } else if (colorMatrix) {
+        struct Matrix { float values[5][5]; } matrix;
+        std::memcpy(matrix.values, colorMatrix, sizeof(matrix.values));
+        imageops::submit([paint, src, matrix] { paint(src, matrix.values); });
+    } else {
+        imageops::submit([paint, src] { paint(src, nullptr); });
+    }
     return true;
 }
 
@@ -217,10 +251,12 @@ bool GraphicsStore::gDrawG(int id, int srcId, const QRect& destRect, const QRect
 }
 
 QImage GraphicsStore::gImage(int id) {
+    imageops::complete();
     return gImages().value(id);
 }
 
 int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
+    imageops::complete();
     const int runtime = sprites().size() + gExtra().anime.size();
     // C#：delCsv -> imageDictionary.Clear()（运行期 + CSV）返回 **总条数**；
     //     否则 imageDictionary = new(resourceImageDictionary)，返回 **运行期条数**
@@ -236,6 +272,7 @@ int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
 
 bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect,
                                  const QPoint& offset, const QSize& destSize) {
+    imageops::complete();
     if (name.isEmpty() || spriteCreated(name)) return false;
     const QImage src = gImage(gId);
     if (src.isNull()) return false;   // C#：G 未建立 -> 0
@@ -254,6 +291,7 @@ bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect
 
 bool GraphicsStore::spriteCreateFromFile(const QString& name, const QString& path,
                                          qint64 x, qint64 y, qint64 width, qint64 height) {
+    imageops::complete();
     if (name.isEmpty() || path.isEmpty() || hasRuntimeSprite(name) || spriteCreated(name)) return false;
     if (x < 0 || y < 0 || width < 0 || height < 0) return false;
     // Keep the decoded file alive for the lifetime of the runtime sprite.
@@ -283,6 +321,7 @@ bool GraphicsStore::Sprite::isCreated() const {
 }
 
 bool GraphicsStore::spriteDispose(const QString& name) {
+    imageops::complete();
     const QString key = name.toUpper();
     if (const Sprite* s = sprite(name)) {
         // An inactive SpriteG stays registered and can revive with its source G.
@@ -295,6 +334,7 @@ bool GraphicsStore::spriteDispose(const QString& name) {
 }
 
 bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
+    imageops::complete();
     const QString key = name.toUpper();
     auto it = sprites().find(key);
     if (it != sprites().end()) {
@@ -375,6 +415,7 @@ QImage GraphicsStore::composeAnimeFrame(const QSize& size, const QImage& source,
 }
 
 QImage GraphicsStore::spriteImage(const QString& name) {
+    imageops::complete();
     if (const Sprite* s = sprite(name)) {
         if (s->fileAnimation) {
             if (!s->animationStart.isValid()) s->animationStart.start();
@@ -431,6 +472,7 @@ bool GraphicsStore::applyColorMatrix(QImage& image, const float colorMatrix[5][5
 // ---------------- 画笔 / 刷子 / 字体 ----------------
 
 bool GraphicsStore::gSetBrush(int id, const QColor& color) {
+    imageops::complete();
     if (!gImages().contains(id)) return false;
     gExtra().brush[id] = BrushState{ color };
     return true;
@@ -444,6 +486,7 @@ QColor GraphicsStore::brushColor(int id) {
 }
 
 bool GraphicsStore::gSetPen(int id, const QColor& color, int width) {
+    imageops::complete();
     if (!gImages().contains(id)) return false;
     // 对齐 C# `pen = new Pen(color, width)`：整支换新（GDASHSTYLE 此前设置的虚线
     // 样式随之重置 —— GDI+ 语义同样如此）。valid=true 才会被 GDRAWLINE/GGETPEN 采用。
@@ -456,6 +499,7 @@ bool GraphicsStore::gSetPen(int id, const QColor& color, int width) {
 }
 
 bool GraphicsStore::gSetFont(int id, const QString& name, int size, int style) {
+    imageops::complete();
     if (!gImages().contains(id)) return false;
     gExtra().font[id] = FontState{ name, qMax(1, size), style, true };
     return true;
@@ -525,6 +569,7 @@ QSize GraphicsStore::measureText(const QString& text, const QString& fontName,
 bool GraphicsStore::gDrawString(int id, const QString& text, int x, int y,
                                 const QFont& fallbackFont, const QColor& fallbackBrush,
                                 int* measuredW, int* measuredH) {
+    imageops::complete();
     auto it = gImages().find(id);
     if (it == gImages().end() || it->isNull()) return false;
     const FontState fs = gExtra().font.value(id);
@@ -545,34 +590,40 @@ bool GraphicsStore::gDrawString(int id, const QString& text, int x, int y,
 // GDASHSTYLE 的虚线/端点），未设置时用兜底色、宽 1（C# Config.ForeColor）。
 bool GraphicsStore::gDrawLine(int id, int x1, int y1, int x2, int y2,
                                const QColor& fallbackColor) {
-    auto it = gImages().find(id);
-    if (it == gImages().end() || it->isNull()) return false;
+    const auto it = gImages().constFind(id);
+    if (it == gImages().cend() || it->isNull()) return false;
     const PenState ps = gExtra().pen.value(id);
-    QPainter painter(&*it);
-    painter.setPen(drawingPen(ps, fallbackColor));
-    // Qt 的线段栅格化**不含末端端点像素**（实测 (0,16)-(31,16) 只画到 x=30）；
-    // GDI+ DrawLine 两端都画。把线段沿方向延长半像素补上末端端点
-    //（宽笔的端帽形状不受影响 —— 延长量远小于线宽）。
-    QLineF line(x1, y1, x2, y2);
-    const qreal length = std::hypot(line.dx(), line.dy());
-    if (length > 0) line.setLength(length + 0.5);
-    painter.drawLine(line);
+    imageops::submit([id, ps, fallbackColor, line = QLineF(x1, y1, x2, y2)]() mutable {
+        // Qt excludes the end point. Extend the line by half a pixel to
+        // include it as GDI+ does.
+        const qreal length = std::hypot(line.dx(), line.dy());
+        if (length > 0) line.setLength(length + 0.5);
+        {
+            QPainter painter(&gImages()[id]);
+            painter.setPen(drawingPen(ps, fallbackColor));
+            painter.drawLine(line);
+        }
+        markSpriteDirty(id);
+    });
     return true;
 }
 
 bool GraphicsStore::gPolygonPointAdd(int id, int x, int y) {
+    imageops::complete();
     if (!gCreated(id)) return false;
     gExtra().polygonPoints[id].append(QPointF(x, y));
     return true;
 }
 
 bool GraphicsStore::gPolygonPointClear(int id) {
+    imageops::complete();
     if (!gCreated(id)) return false;
     gExtra().polygonPoints.remove(id);
     return true;
 }
 
 bool GraphicsStore::gDrawPolygon(int id, bool fill) {
+    imageops::complete();
     auto image = gImages().find(id);
     if (image == gImages().end()) return false;
     const auto points = gExtra().polygonPoints.constFind(id);
@@ -600,6 +651,7 @@ bool GraphicsStore::gDrawPolygon(int id, bool fill) {
 //（颜色留给 GDRAWLINE 的兜底 = Config.ForeColor），与 C# 的「pen==null 时先 new
 // Pen(Config.ForeColor)」在**最终画出的线**上等价。
 bool GraphicsStore::gDashStyle(int id, int dashStyle, int dashCap) {
+    imageops::complete();
     if (!gImages().contains(id)) return false;
     PenState& ps = gExtra().pen[id];
     ps.dashStyle = dashStyle;
@@ -611,6 +663,7 @@ bool GraphicsStore::gDashStyle(int id, int dashStyle, int dashCap) {
 // Translate(px,py, Append); DrawImage(src, 0,0)` —— 组合起来就是**绕 (px,py)
 // 旋转**。QPainter 的坐标系操作同序可表达：translate(P) · rotate · translate(-P)。
 bool GraphicsStore::gDrawGWithRotate(int dstId, int srcId, double angle, int px, int py) {
+    imageops::complete();
     auto it = gImages().find(dstId);
     const QImage src = gImage(srcId);
     if (it == gImages().end() || it->isNull() || src.isNull()) return false;
@@ -630,6 +683,7 @@ bool GraphicsStore::gSave(int id, const QString& path) {
 }
 
 bool GraphicsStore::gLoad(int id, const QString& path) {
+    imageops::complete();
     if (path.isEmpty()) return false;
     QImage image(path);
     if (image.isNull()) return false;
@@ -681,6 +735,7 @@ bool GraphicsStore::gDrawGWithMask(int dstId, int srcId, int maskId, int dx, int
 
 // ---------------- CBG 角色背景层 ----------------
 bool GraphicsStore::cbgSetG(int gId, int x, int y, int z) {
+    imageops::complete();
     if (!gImages().contains(gId)) return false;
     CbgLayer layer;
     layer.gId = gId; layer.x = x; layer.y = y; layer.z = z;
@@ -690,6 +745,7 @@ bool GraphicsStore::cbgSetG(int gId, int x, int y, int z) {
 
 bool GraphicsStore::cbgSetSprite(const QString& sprite, int x, int y, int z,
                                  const QSize& destSize, int opacity, const QList<float>& colorMatrix) {
+    imageops::complete();
     // C# CBGSetCIMGMethod 用 AppContents.GetSprite(name) —— imageDictionary 里
     // 既有运行期精灵也有 resources/CSV 静态资源，所以这里同样接受静态资源。
     if (!spriteCreated(sprite) && !ResourceImageProvider::hasResource(sprite)) return false;
@@ -707,6 +763,7 @@ bool GraphicsStore::cbgSetSprite(const QString& sprite, int x, int y, int z,
 bool GraphicsStore::cbgSetButtonSprite(qint64 value, const QString& sprite,
                                        const QString& selectedSprite, int x, int y, int z,
                                        const QString& tooltip) {
+    imageops::complete();
     // C# CBGSetButtonSpriteMethod：只校验按钮值范围 0..0xFFFFFF，**不校验精灵是否存在**
     // （`spriteName` / `spriteNameB` 允许空串 —— 空串/未知名的层在绘制时跳过）。
     if (value < 0 || value > 0xFFFFFF) return false;
@@ -721,6 +778,7 @@ bool GraphicsStore::cbgSetButtonSprite(qint64 value, const QString& sprite,
 }
 
 bool GraphicsStore::cbgSetBmapG(int gId) {
+    imageops::complete();
     if (!gImages().contains(gId)) return false;
     CbgLayer layer;
     layer.gId = gId; layer.isBmap = true;
@@ -729,18 +787,21 @@ bool GraphicsStore::cbgSetBmapG(int gId) {
 }
 
 void GraphicsStore::cbgClear() {
+    imageops::complete();
     if (gExtra().cbg.isEmpty()) return;
     gExtra().cbg.clear();
     emit instance().cbgSpriteLayersChanged();
 }
 
 void GraphicsStore::cbgClearButton() {
+    imageops::complete();
     auto& cbg = gExtra().cbg;
     for (int i = cbg.size() - 1; i >= 0; --i)
         if (cbg.at(i).isButton) cbg.removeAt(i);
 }
 
 bool GraphicsStore::cbgRemoveRange(int zMin, int zMax) {
+    imageops::complete();
     // 对齐 C# CBG_ClearRange：zmin > zmax 什么都不做；zdepth == 0 的层（占位）不删。
     // 注意 C# 的 CBGREMOVERANGE 命令**恒返回 1**（与本函数的返回值无关，
     // 由 expression_evaluator 固定给出）。
@@ -757,6 +818,7 @@ bool GraphicsStore::cbgRemoveRange(int zMin, int zMax) {
 }
 
 void GraphicsStore::cbgRemoveBmap() {
+    imageops::complete();
     auto& cbg = gExtra().cbg;
     for (int i = cbg.size() - 1; i >= 0; --i)
         if (cbg.at(i).isBmap) cbg.removeAt(i);
@@ -777,6 +839,7 @@ QStringList GraphicsStore::animatedSpriteNames() {
 }
 
 bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height) {
+    imageops::complete();
     if (name.isEmpty() || spriteCreated(name) || width <= 0 || height <= 0
         || width > 8192 || height > 8192) return false;
     const QString key = name.toUpper();
@@ -792,6 +855,7 @@ bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height
 
 bool GraphicsStore::spriteAnimeAddFrame(const QString& name, int gId, int x, int y,
                                         int width, int height, int dx, int dy, int delay) {
+    imageops::complete();
     const QString key = name.toUpper();
     auto it = gExtra().anime.find(key);
     const QImage source = gImage(gId);
@@ -805,6 +869,7 @@ bool GraphicsStore::spriteAnimeAddFrame(const QString& name, int gId, int x, int
 }
 
 void GraphicsStore::clearAll() {
+    imageops::complete();
     gImages().clear();
     sprites().clear();
     dirtySprites().clear();

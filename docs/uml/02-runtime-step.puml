@@ -79,6 +79,8 @@ enum ExecState {
 
 class EraParseTable
 class VariableStorage
+class "图像操作队列" as ImageQueue
+class GraphicsStore
 class "只读 WorkerPlan" as WorkerPlan
 class "每个任务的写入日志" as WriteLog
 
@@ -92,6 +94,9 @@ EraEngine *-- ExecutionEngine
 EraEngine *-- ScriptRunner
 EraEngine *-- ProcessState
 ScriptRunner --> ExecutionEngine : execute instruction
+ScriptRunner --> ImageQueue : 执行切片与提交边界
+ExecutionEngine --> ImageQueue : 图像副作用依赖
+ImageQueue --> GraphicsStore : FIFO 执行画布操作
 ScriptRunner --> EraParseTable : current logical line
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
@@ -115,6 +120,15 @@ note right of ScriptRunner
   生产恢复由 SystemStateMachine::resume -> pump 重新驱动。
   continueExecution -> runner 是裸 runner 测试的可选接线，
   EraEngine 不建立这条恢复连接。详见 [[13-runtime-control-loop.puml]]。
+end note
+
+note right of ImageQueue
+  SSA 把 G 画布、精灵别名与呈现建模为同一个状态槽。
+  读、写和呈现都消费前一版并定义下一版。
+  控制流汇合使用 phi，循环回边携带最新版本。
+  可执行 IR 在当前路径上按此顺序提交图像操作。
+  返回值已确定的像素写入可在解释器线程的有界队列合批。
+  读取像素、生命周期变更、发布快照和等待会完成前序写入。
 end note
 
 note right of ParallelLoopExecution

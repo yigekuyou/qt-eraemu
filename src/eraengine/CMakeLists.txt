@@ -232,6 +232,7 @@ GameView/gui_manager.h
 GameView/resource_image_provider.cpp
 GameView/resource_image_provider.h
 GameView/graphics_store.cpp
+GameView/image_operation_queue.cpp
 GameView/graphics_store.h
 GameView/audio_pipeline_pool.cpp
 GameView/audio_pipeline_pool.h

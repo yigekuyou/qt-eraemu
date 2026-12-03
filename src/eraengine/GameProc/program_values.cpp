@@ -17,6 +17,7 @@
  */
 #include "program_analysis.h"
 #include "effect_summary.h"
+#include "image_effect.h"
 
 #include <QVarLengthArray>
 
@@ -308,6 +309,7 @@ struct Statement {
     bool exactTarget = false;
     bool barrier = false;
     bool frameBarrier = false;
+    bool imageEffect = false;
 };
 
 struct Loop {
@@ -577,6 +579,7 @@ void SegmentValues::scan(int i) {
     auto& st = m_statements[size_t(i)];
     if (!st.active) return;
     st.frameBarrier = st.barrier;
+    st.imageEffect = execution::instructionImageEffect(current) != execution::ImageEffect::None;
     const auto op = current.runnerInstruction;
     if (const auto* callee = current.staticCallee();
         callee && (op == Op::CALL || op == Op::TRYCALL || op == Op::TRYCCALL)) {
@@ -652,6 +655,9 @@ void SegmentValues::scan(int i) {
                 stringExpression(node);
             } else if (node.kind() == NodeKind::Function) {
                 const auto& fn = static_cast<const FunctionNode&>(node);
+                const auto* spec = fn.builtinSpec();
+                st.imageEffect |= fn.isUserFunction() || !spec
+                    || execution::builtinImageEffect(spec->op) != execution::ImageEffect::None;
                 const auto name = fn.name().toUpper();
                 if (nameFunction(name) && !fn.isUserFunction()) {
                     const auto target = namedOperand(fn.arguments().value(0).data(), name != u"EXISTVAR");
@@ -1373,6 +1379,12 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     default:
         break;
     }
+    if (st.imageEffect) {
+        // The image state is separate from ERB variables. Reads also advance it
+        // so later writes cannot move before a read or a frame publication.
+        const int imageState = m_width + 1;
+        row.observe(row.define(ValueOp::ImageEffect, imageState, row.current(imageState)));
+    }
     bool definedCounter = false;
     if (!st.barrier) {
         if (!current.assignOperator.isEmpty() && row.attempt([&] { return lowerAssignment(i, row); })) return;
@@ -1431,15 +1443,19 @@ bool SegmentValues::canReportDeadStores() const {
 
 void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
     std::vector<Segment::Cell> cells;
-    cells.reserve(size_t(m_width) + 1);
+    cells.reserve(size_t(m_width) + 2);
     for (const int id : m_slotIds) {
         const auto& info = m_variables[size_t(id)];
         const auto& facts = info.facts;
         cells.push_back({facts.declaredType, {eravar::internName(facts.scope), eravar::internName(facts.name)},
                          info.frameLocal ? facts.defaultValue : QVariant{}});
     }
-    // The last cell is the shared state for all unpromoted storage and effects.
+    // The first implicit cell holds unpromoted storage. The optional second
+    // cell follows the image operations through the same CFG and phi builder.
     cells.push_back({OperandType::Void, {}, {}});
+    if (std::any_of(m_statements.cbegin(), m_statements.cend(),
+                    [](const Statement& statement) { return statement.imageEffect; }))
+        cells.push_back({OperandType::Void, {}, {}});
     m_segment.lowerValues(m_feasibleSuccessors, cells,
                           [this](int i, Segment::Row& row) { lowerRow(i, row); });
     if (visitSsa) visitSsa(id(0), m_segment);

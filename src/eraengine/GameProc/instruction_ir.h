@@ -49,6 +49,7 @@ struct Instruction {
     int segmentStart = -1;
     eravar::ScopeId scopeId = eravar::kGlobalScope;
     LineKind kind = LineKind::Null;
+    ImageEffect imageEffect = ImageEffect::None;
     RunnerInstruction runnerInstruction = RunnerInstruction::Other;
     InstructionToken instructionToken;
     bool isFunctionCall = false;

@@ -1219,6 +1219,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // 既触发参数数目双重告警、又丢掉对变量的赋值。
         && line.functionName != QLatin1String("POWER")
         && line.functionName != QLatin1String("ENCODETOUNI")
+        // SK has a dedicated command that leaves RESULT alone.
+        && line.functionName != QLatin1String("BITMAP_CACHE_ENABLE")
         && line.instructionToken.keyword != Key::Input
         && !line.instructionToken.has(InstructionSuffix::Size)
         // SAVENOS / PRINTCPERLINE 例外：语句形式是 SP_GETINT「<数值变量>」——

@@ -1532,9 +1532,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, 
             span.yposIsPixels = part.yposIsPixels;
             span.yposRaw = part.y;
             span.imageButton = part.imageAlt;   // <img srcb=...> 按钮选中态替换图
-            // C# ConsoleImagePart 在解析期就取到图像并持有；移植侧 QML 异步按名取图，
-            // 所以这里先把像素钉住：QUIT（closeGame -> setRoot("")+GraphicsStore 清空）
-            // 之后仍能画出最后一屏的 <img>（否则 "Failed to get image from provider"）。
+            // Publish references now so QML can resolve both images on demand.
             reportMissingImage(part.text);
             if (!span.imageButton.isEmpty()) reportMissingImage(span.imageButton);
             span.altText = QStringLiteral("<img src='%1'>").arg(part.text);
@@ -2000,7 +1998,7 @@ void ConsoleBackend::printButtonCell(const QString& text, const QVariant& value,
 // 不是资源问题）。
 void ConsoleBackend::reportMissingImage(const QString& resourceName) {
     if (resourceName.isEmpty()) return;
-    if (!ResourceImageProvider::pinImage(resourceName))
+    if (!ResourceImageProvider::pinImage(resourceName, m_bitmapCacheEnabled))
         emit imageResolutionFailed(resourceName);
 }
 
@@ -2408,9 +2406,9 @@ void ConsoleBackend::relayoutHistory() {
 }
 
 void ConsoleBackend::setBitmapCacheEnabled(bool enabled) {
+    if (m_commandSink) { m_commandSink([enabled](ConsoleBackend& t) { t.setBitmapCacheEnabled(enabled); }); return; }
     if (m_bitmapCacheEnabled == enabled) return;
     m_bitmapCacheEnabled = enabled;
-    if (!enabled) invalidateLineCache();
     emit renderingChanged();
 }
 
@@ -3319,7 +3317,7 @@ QVariantList ConsoleBackend::lineBlocks(int row) const {
     if (m_publicationConsumer) return m_documentSnapshot.data(m_documentSnapshot.index(row), BlocksRole).toList();
     const bool isTail = m_tailRow && row == m_buffer.count();
     const bool temporaryTail = row == m_buffer.count() - 1 && lastLineIsTemporary();
-    const bool cacheable = m_bitmapCacheEnabled && !isTail && !temporaryTail;
+    const bool cacheable = !isTail && !temporaryTail;
     if (cacheable) {
         pruneHeadCacheIfNeeded();
         auto it = m_lineCache.find(m_buffer.at(row).serial);

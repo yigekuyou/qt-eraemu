@@ -359,6 +359,15 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
     const ExtensionContext& ctx = context;
 
+    // SK registers the command spelling separately. EM expressions return zero.
+    ext.regExpr(QStringLiteral("BITMAP_CACHE_ENABLE"), OperandType::Int, 1, 1,
+        [&ctx](const QList<QVariant>& args, const QList<const execution::Expr*>&, QVariant& out) {
+            if (ctx.rendering.setBitmapCacheEnabled)
+                ctx.rendering.setBitmapCacheEnabled(args.at(0).toLongLong() != 0);
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }, {"i", {}}, false, /*alongsideStatement=*/true);
+
     ext.regCompoundExpr({"VAR", "EXIST", ""}, OperandType::Int, 1, 2,
         [&ctx](const QList<QVariant>& args, const QList<const execution::Expr*>&, QVariant& out) {
             const QString text = stringText(args.at(0));

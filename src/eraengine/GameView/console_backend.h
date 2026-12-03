@@ -978,7 +978,7 @@ private:
     QString m_lastValueInputLine;
 
     // ---- SK 渲染状态 ------------------------------------------------------
-    bool m_bitmapCacheEnabled = true;
+    bool m_bitmapCacheEnabled = false;
     QColor m_textBackground;
     int m_textDrawingMode = 3;
     int m_skiaImageQuality = 3;

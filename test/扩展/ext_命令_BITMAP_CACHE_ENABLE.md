@@ -7,7 +7,8 @@
 - **形态**：命令
 - **归属**：第三方贡献（类 A'：文档图标 `Iconetc`，既不是蛇版也不是 dotnet）
 - **签名**：
-  - `BITMAP_CACHE_ENABLE <0|1>`（命令，无返回值）
+  - `BITMAP_CACHE_ENABLE n`（SK 命令，无返回值）
+  - `BITMAP_CACHE_ENABLE(n)`（EM 表达式，返回 `0`）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/BITMAP_CACHE_ENABLE.md`（第三方贡献（Iconetc））—— 签名/参数/返回/形态以它为准。
 - **登记**：kind=cmd hits=0 first_site=doc:Reference/BITMAP_CACHE_ENABLE.md in_scene=0 status=ok
 - **测试**：**不在场景里调用** —— 文档记载（BITMAP_CACHE_ENABLE.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
@@ -37,7 +38,7 @@
 
 ## 用法
 
-`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。
+`fork_sk.cpp` 注册命令 `BITMAP_CACHE_ENABLE n`，保留 `RESULT`。`fork_em.cpp` 注册表达式 `BITMAP_CACHE_ENABLE(n)`，返回 `0`。两者都用非零值为后续 `PRINT_IMG`、`<img>` 和 `srcb` 开启优先留存，缓存仍受字节上限约束。
 
 ### 最小调用（场景里的那一行）
 
@@ -77,12 +78,12 @@ BITMAP_CACHE_ENABLE 0
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。
+- 本移植（`src/eraengine`）：`fork_sk.cpp` 注册命令 `BITMAP_CACHE_ENABLE n`，保留 `RESULT`。`fork_em.cpp` 注册表达式 `BITMAP_CACHE_ENABLE(n)`，返回 `0`。两者都用非零值为后续 `PRINT_IMG`、`<img>` 和 `srcb` 开启优先留存，缓存仍受字节上限约束。
 
 ```text
 状态：已实现（ok）
 ```
 
 ## 备注
-- Skia 变更说明与实际注册均为仅命令。Reference 页上写「两种形态」的 hint 与之冲突。
+- 上游 Skia 变更说明记载为仅命令。本移植同时兼容 EM 表达式。
 - 文档图标 `Iconetc`：**不是蛇版私有**，别按「作者自己加的」处理。

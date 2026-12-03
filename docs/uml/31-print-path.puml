@@ -136,7 +136,11 @@ opt 委托请求可见图片
     像素由 provider 按请求解码并缓存。原文件仍可访问时，
     卸载后也可绘制旧控制台引用。
     生成精灵由解释器为已引用的名称发布像素。整张画布共享
-    QImage 缓冲，修改画布时分离。provider 按像素成本淘汰快照。
+    QImage 缓冲，修改画布时分离。
+    EM 表达式 BITMAP_CACHE_ENABLE(n) 和 SK 命令 BITMAP_CACHE_ENABLE n
+    都在打印 IMG / srcb 时给资源名标记优先留存。默认关闭。
+    普通条目和优先条目共用原有字节预算，各自按 LRU 淘汰。
+    关闭开关停止添加标记，CLEAR 释放标记和对应的优先像素。
   end note
   Provider --> QML : 当前帧像素
 end

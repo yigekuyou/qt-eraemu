@@ -182,6 +182,7 @@ void EraEngine::clearLoadedGame() {
         m_console.resetQueuedInput();
         m_console.setInputMacroEnabled(true);
         m_console.setAnimeTimer(0);
+        m_console.setBitmapCacheEnabled(false);
         setDefaultTitleVisible(false);
         m_console.clearAll();
         m_audio.stopBgm();

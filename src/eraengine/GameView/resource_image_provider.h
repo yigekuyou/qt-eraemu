@@ -85,7 +85,8 @@ public:
     // Runtime sprites publish pixels through a byte-bounded cache. Call these
     // functions on the interpreter thread when using threaded rendering.
     // A false result reports an unresolved image at the script's execution site.
-    [[nodiscard]] static bool pinImage(const QString& id);
+    // Long retention is sticky for this name until its console reference is cleared.
+    [[nodiscard]] static bool pinImage(const QString& id, bool retain = false);
     // Return whether the name has a console reference that can be invalidated.
     static bool refreshPinnedImage(const QString& id);
     [[nodiscard]] static QRectF spritePaintRect(const QString& id, qreal width, qreal height);
@@ -151,12 +152,14 @@ private:
         QPoint offset;
         QSize baseSize;
         QSize pixelSize;
+        bool retain = false;
     };
 
     [[nodiscard]] static StaticImage staticImage(const QString& name);
-    [[nodiscard]] static QImage loadStaticImage(const QString& key, const StaticImage& image);
+    [[nodiscard]] static QImage loadStaticImage(const QString& key, const StaticImage& image,
+                                                quint64 retentionEpoch = 0);
     [[nodiscard]] static qint64 animationElapsed(const QString& key, const StaticImage& image);
-    static bool pinImageLocked(const QString& name, const QString& key);
+    static bool pinImageLocked(const QString& name, const QString& key, bool retain);
 
     static QString s_root;
     static QHash<QString, Sprite> s_atlas;

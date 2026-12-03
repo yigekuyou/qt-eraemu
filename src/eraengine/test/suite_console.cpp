@@ -4369,6 +4369,7 @@ int run_resource_image(int argc, char* argv[]) {
         ResourceImageProvider::setRoot(assets.path());
         ResourceImageProvider::setThreadedRendering(true);
         ConsoleBackend console;
+        console.setBitmapCacheEnabled(true);
         console.printImage("pinned", 0, 100);
         console.printImage("pinned_crop", 0, 100);
         console.printImage("pinned_animation", 0, 100);
@@ -4418,6 +4419,52 @@ int run_resource_image(int argc, char* argv[]) {
         check(!after.isNull() && after.pixel(0, 0) == qRgb(0, 128, 255),
               "RESETDATA 后：钉住的精灵像素正确");
         GraphicsStore::clearAll();
+    }
+
+    {
+        ResourceImageProvider::clearPinnedImages();
+        ResourceImageProvider::setThreadedRendering(true);
+        ConsoleBackend console;
+        ResourceImageProvider provider;
+        const QString ordinary = QStringLiteral("bitmap_ordinary");
+        const QString retained = QStringLiteral("bitmap_retained");
+        check(GraphicsStore::gCreate(9003, 1, 1)
+                  && GraphicsStore::gCreate(9004, 4096, 4096),
+              "create small sprite and shared 64 MiB canvas for cache pressure");
+        GraphicsStore::gClear(9003, Qt::red);
+        GraphicsStore::spriteCreate(ordinary, 9003);
+        GraphicsStore::spriteCreate(retained, 9003);
+        console.printImage(ordinary, 100, 100);
+        console.printImage(retained, 100, 100);
+        console.setBitmapCacheEnabled(true);
+        console.printImage(retained, 100, 100); // Promote an existing pixel entry.
+        console.setBitmapCacheEnabled(false);
+        GraphicsStore::gClear(9003, Qt::blue);
+        check(ResourceImageProvider::refreshPinnedImage(retained), "refresh retained sprite pixels");
+        const auto fillCache = [&](const QString& prefix) {
+            for (int i = 0; i < 4; ++i) {
+                const QString name = prefix + QString::number(i);
+                GraphicsStore::spriteCreate(name, 9004);
+                console.printImage(name, 100, 100);
+            }
+        };
+        fillCache(QStringLiteral("bitmap_ordinary_"));
+        check(provider.requestImage(ordinary, nullptr, {}).isNull()
+                  && provider.requestImage("bitmap_ordinary_3", nullptr, {}).size() == QSize(4096, 4096),
+              "ordinary IMG entries are evicted by ordinary cache pressure");
+        const QImage recent = provider.requestImage(retained, nullptr, {});
+        check(!recent.isNull() && recent.pixelColor(0, 0) == QColor(Qt::blue),
+              "retained IMG survives pressure and receives refreshed pixels after disabling retention");
+        console.setBitmapCacheEnabled(true);
+        fillCache(QStringLiteral("bitmap_retained_"));
+        check(provider.requestImage(retained, nullptr, {}).isNull()
+                  && provider.requestImage("bitmap_retained_3", nullptr, {}).size() == QSize(4096, 4096),
+              "retained IMG entries remain subject to the same byte limit");
+        console.clearAll();
+        check(provider.requestImage("bitmap_retained_3", nullptr, {}).isNull(),
+              "CLEAR releases retained IMG references and generated pixels");
+        GraphicsStore::clearAll();
+        ResourceImageProvider::setThreadedRendering(false);
     }
 
     {

@@ -91,9 +91,10 @@ note bottom of ConsoleBackend
   runs on the script output call stack. Explicit flush barriers are test/diagnostic
   only; headless immediate publication is not part of the GUI model.
   stageModel is a separate tail snapshot, not the scrolling document.
-  ConsoleBackend defaults bitmapCacheEnabled to true. QML Image keeps cache disabled
-  for mutable runtime sprites and ResourceImageProvider owns decoded/sprite/pinned
-  pixel caches, so animation refreshes do not reuse stale image:// URLs.
+  ConsoleBackend defaults bitmapCacheEnabled to false. A nonzero
+  BITMAP_CACHE_ENABLE marks subsequent IMG and srcb references for longer
+  retention in ResourceImageProvider's byte-bounded caches.
+  QML Image keeps cache disabled so refreshes fetch the current sprite pixels.
   SETANIMETIMER returns 1 after accepting the interval. EraEngine forwards it
   to ConsoleBackend, which publishes sprite refreshes during untimed input waits.
   The threaded producer pins the current frame before publication. QML reloads

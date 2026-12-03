@@ -95,8 +95,70 @@ constexpr int kDecodedCacheBytes = 256 * 1024 * 1024;   // 解码后的文件缓
 constexpr int kAnimationCacheBytes = 128 * 1024 * 1024;
 constexpr int kSpriteCacheBytes  = 128 * 1024 * 1024;   // 裁切后的精灵缓存上限
 
-QCache<QString, QImage>& decodedCache() {
-    static QCache<QString, QImage> cache(kDecodedCacheBytes);
+// Ordinary and retained entries share one byte budget. Each tier is LRU;
+// ordinary insertions can only displace ordinary entries.
+template<class Key, class Value>
+class ImageCache {
+    struct Entry {
+        Value value;
+        qsizetype cost;
+    };
+    QCache<Key, Entry> m_ordinary;
+    QCache<Key, Entry> m_retained;
+
+    void rebalance() {
+        m_ordinary.setMaxCost(m_retained.maxCost() - m_retained.totalCost());
+    }
+
+public:
+    explicit ImageCache(qsizetype capacity) : m_ordinary(capacity), m_retained(capacity) {}
+
+    const Value* object(const Key& key, bool retain = false) {
+        if (const auto* entry = m_retained.object(key)) return &entry->value;
+        if (!retain) {
+            const auto* entry = m_ordinary.object(key);
+            return entry ? &entry->value : nullptr;
+        }
+        if (auto* entry = m_ordinary.take(key)) {
+            m_retained.insert(key, entry, entry->cost);
+            rebalance();
+            return &entry->value;
+        }
+        return nullptr;
+    }
+
+    void remove(const Key& key) {
+        m_ordinary.remove(key);
+        if (m_retained.remove(key)) rebalance();
+    }
+
+    void insert(const Key& key, Value value, qsizetype cost, bool retain = false) {
+        remove(key);
+        if (retain) {
+            m_retained.insert(key, new Entry{std::move(value), cost}, cost);
+            rebalance();
+        } else {
+            m_ordinary.insert(key, new Entry{std::move(value), cost}, cost);
+        }
+    }
+
+    void clearRetained() {
+        m_retained.clear();
+        rebalance();
+    }
+
+    void clear() {
+        m_ordinary.clear();
+        clearRetained();
+    }
+};
+
+// Captured under resourceMutex, then checked under decodeMutex. Clear takes
+// both locks so an in-flight QML request cannot restore cleared retention.
+quint64 staticRetentionEpoch = 1;
+
+ImageCache<QString, QImage>& decodedCache() {
+    static ImageCache<QString, QImage> cache(kDecodedCacheBytes);
     return cache;
 }
 struct CropKey {
@@ -107,14 +169,14 @@ struct CropKey {
         return qHashMulti(seed, key.path, key.rect.x(), key.rect.y(), key.rect.width(), key.rect.height());
     }
 };
-QCache<CropKey, QImage>& spriteCache() {
-    static QCache<CropKey, QImage> cache(kSpriteCacheBytes);
+ImageCache<CropKey, QImage>& spriteCache() {
+    static ImageCache<CropKey, QImage> cache(kSpriteCacheBytes);
     return cache;
 }
 
 using FileAnimationPtr = std::shared_ptr<const FileSpriteAnimation>;
-QCache<QString, FileAnimationPtr>& fileAnimations() {
-    static QCache<QString, FileAnimationPtr> cache(kAnimationCacheBytes);
+ImageCache<QString, FileAnimationPtr>& fileAnimations() {
+    static ImageCache<QString, FileAnimationPtr> cache(kAnimationCacheBytes);
     return cache;
 }
 QHash<QString, QElapsedTimer>& animationClocks() {
@@ -129,8 +191,8 @@ QSet<QString>& activeAnimations() {
 // Account for up to one maximum-sized G canvas (8192² ARGB32) or multiple
 // smaller sprites. Full-canvas QImages share their buffer with GraphicsStore.
 constexpr qsizetype kRuntimeCacheBytes = 256 * 1024 * 1024;
-QCache<QString, QImage>& runtimePixels() {
-    static QCache<QString, QImage> cache(kRuntimeCacheBytes);
+ImageCache<QString, QImage>& runtimePixels() {
+    static ImageCache<QString, QImage> cache(kRuntimeCacheBytes);
     return cache;
 }
 QCache<QString, QSize>& imageSizes() {
@@ -174,6 +236,7 @@ void ResourceImageProvider::clearAtlas() {
     imageSizes().clear();
     s_atlas.clear();
     QMutexLocker decodeLock(&decodeMutex());
+    ++staticRetentionEpoch;
     decodedCache().clear();
     spriteCache().clear();
     fileAnimations().clear();
@@ -479,13 +542,13 @@ QSize fileImageSize(const QString& path) {
     return size;
 }
 
-QImage loadResolvedImageFile(const QString& path) {
+QImage loadResolvedImageFile(const QString& path, bool retain = false) {
     if (path.isEmpty()) return {};
     QMutexLocker lock(&decodeMutex());
     QImage image;
-    if (const QImage* hit = decodedCache().object(path)) return *hit;   // 命中：免解码
+    if (const QImage* hit = decodedCache().object(path, retain)) return *hit;   // 命中：免解码
     if (image.load(path) && !image.isNull()) {
-        decodedCache().insert(path, new QImage(image), image.sizeInBytes());
+        decodedCache().insert(path, image, image.sizeInBytes(), retain);
         return image;
     }
 
@@ -497,7 +560,7 @@ QImage loadResolvedImageFile(const QString& path) {
         if (webpFile.open(QIODevice::ReadOnly)) {
             const QImage webp = decodeWebpViaLibwebp(webpFile.readAll());
             if (!webp.isNull()) {
-                decodedCache().insert(path, new QImage(webp), webp.sizeInBytes());
+                decodedCache().insert(path, webp, webp.sizeInBytes(), retain);
                 return webp;
             }
         }
@@ -517,7 +580,7 @@ QImage loadResolvedImageFile(const QString& path) {
         "[load] 图片解码失败，按文件头尺寸回退为全透明图: %1 (%2x%3)").arg(path).arg(w).arg(h);
     image = QImage(w, h, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
-    decodedCache().insert(path, new QImage(image), image.sizeInBytes());
+    decodedCache().insert(path, image, image.sizeInBytes(), retain);
     return image;
 }
 
@@ -589,11 +652,15 @@ QImage FileSpriteAnimation::frameAt(qint64 elapsed) const {
     return frames.at(end - frameEnds.cbegin());
 }
 
-std::shared_ptr<const FileSpriteAnimation> ResourceImageProvider::loadFileAnimation(const QString& path, bool useCache) {
+namespace {
+FileAnimationPtr loadFileAnimationCached(const QString& path, bool useCache, bool retain = false) {
     QMutexLocker lock(&decodeMutex());
     if (path.isEmpty()) return {};
     if (useCache) {
-        if (const auto* hit = fileAnimations().object(path)) return *hit;
+        if (const auto* hit = fileAnimations().object(path)) {
+            if (retain && *hit) hit = fileAnimations().object(path, true);
+            return *hit;
+        }
     }
 
     QImageReader reader(path);
@@ -616,8 +683,13 @@ std::shared_ptr<const FileSpriteAnimation> ResourceImageProvider::loadFileAnimat
         if (animation->frames.size() == count) result = std::move(animation);
     }
     // Cache negative probes too. Atlas aliases share their decoded source frames.
-    if (useCache) fileAnimations().insert(path, new FileAnimationPtr(result), result ? bytes : 1);
+    if (useCache) fileAnimations().insert(path, result, result ? bytes : 1, retain && result);
     return result;
+}
+} // namespace
+
+std::shared_ptr<const FileSpriteAnimation> ResourceImageProvider::loadFileAnimation(const QString& path, bool useCache) {
+    return loadFileAnimationCached(path, useCache);
 }
 
 QStringList ResourceImageProvider::animatedResourceNames() {
@@ -668,7 +740,8 @@ qint64 ResourceImageProvider::animationElapsed(const QString& key, const StaticI
     return clock.elapsed();
 }
 
-QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticImage& image) {
+QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticImage& image,
+                                             quint64 retentionEpoch) {
     const auto& sprite = image.sprite;
     if (sprite.isAnime) {
         if (sprite.frames.isEmpty()) return GraphicsStore::composeAnimeFrame(sprite.destSize, {}, {}, {});
@@ -676,8 +749,12 @@ QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticIm
             ? animationElapsed(key, image) % sprite.frames.constLast().endTime : 0;
         const auto frame = std::upper_bound(sprite.frames.cbegin(), sprite.frames.cend(), elapsed,
             [](qint64 time, const Frame& f) { return time < f.endTime; });
-        return GraphicsStore::composeAnimeFrame(sprite.destSize, loadResolvedImageFile(frame->sourceFile),
-                                               frame->crop, frame->offset);
+        QImage source;
+        {
+            QMutexLocker lock(&decodeMutex());
+            source = loadResolvedImageFile(frame->sourceFile, retentionEpoch == staticRetentionEpoch);
+        }
+        return GraphicsStore::composeAnimeFrame(sprite.destSize, source, frame->crop, frame->offset);
     }
     const auto& path = sprite.image.sourceFile;
     const auto& crop = sprite.image.crop;
@@ -690,16 +767,19 @@ QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticIm
     FileAnimationPtr animation;
     {
         QMutexLocker lock(&decodeMutex());
+        const bool retain = retentionEpoch == staticRetentionEpoch;
         const CropKey cacheKey{path, crop};
         if (crop.isValid()) {
-            if (const auto* hit = spriteCache().object(cacheKey)) return *hit;
+            if (const auto* hit = spriteCache().object(cacheKey, retain)) return *hit;
         }
-        animation = loadFileAnimation(path);
+        animation = loadFileAnimationCached(path, true, retain);
         if (!animation) {
-            const QImage source = loadResolvedImageFile(path);
+            const QImage source = loadResolvedImageFile(path, retain && !crop.isValid());
             const QImage result = clip(source);
             if (!result.isNull() && result.cacheKey() != source.cacheKey())
-                spriteCache().insert(cacheKey, new QImage(result), result.sizeInBytes());
+                spriteCache().insert(cacheKey, result, result.sizeInBytes(), retain);
+            else if (retain && !result.isNull() && crop.isValid())
+                (void)decodedCache().object(path, true); // The crop covers the full source.
             return result;
         }
     }
@@ -716,8 +796,10 @@ QImage ResourceImageProvider::loadResourceImage(const QString& id) {
     return loadStaticImage(name.toUpper(), image);
 }
 
-bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& key) {
+bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& key, bool retain) {
+    const auto existing = s_pinnedImages.constFind(key);
     PinnedImage snapshot;
+    snapshot.retain = retain || (existing != s_pinnedImages.cend() && existing->retain);
     int x = 0, y = 0;
     GraphicsStore::spriteBasePos(name, x, y);
     snapshot.offset = QPoint(x, y);
@@ -731,10 +813,10 @@ bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& k
             if (!snapshot.offset.isNull()) snapshot.baseSize = GraphicsStore::spriteSize(name);
             const auto* previous = runtimePixels().object(key);
             if (!previous || previous->cacheKey() != pixels.cacheKey()) {
-                // Remove first so replacing a large image does not evict unrelated entries.
-                runtimePixels().remove(key);
                 const auto bytes = pixels.sizeInBytes();
-                runtimePixels().insert(key, new QImage(std::move(pixels)), bytes);
+                runtimePixels().insert(key, std::move(pixels), bytes, snapshot.retain);
+            } else if (snapshot.retain) {
+                (void)runtimePixels().object(key, true);
             }
         } else {
             runtimePixels().remove(key);
@@ -763,11 +845,11 @@ bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& k
     return true;
 }
 
-bool ResourceImageProvider::pinImage(const QString& id) {
+bool ResourceImageProvider::pinImage(const QString& id, bool retain) {
     const QString name = normalizeId(id);
     if (name.isEmpty()) return false;
     QMutexLocker lock(&resourceMutex());
-    return pinImageLocked(name, name.toUpper());
+    return pinImageLocked(name, name.toUpper(), retain);
 }
 
 bool ResourceImageProvider::refreshPinnedImage(const QString& id) {
@@ -787,7 +869,7 @@ bool ResourceImageProvider::refreshPinnedImage(const QString& id) {
         it->baseSize = !sprite.destSize.isEmpty() ? sprite.destSize
             : sprite.image.crop.isValid() ? sprite.image.crop.size() : it->pixelSize;
     } else if (runtime || (!it->file.isValid() && !s_root.isEmpty())) {
-        (void)pinImageLocked(name, key);
+        (void)pinImageLocked(name, key, it->retain);
     }
     return true;
 }
@@ -806,6 +888,11 @@ void ResourceImageProvider::clearPinnedImages() {
     QMutexLocker lock(&resourceMutex());
     s_pinnedImages.clear();
     runtimePixels().clear();
+    QMutexLocker decodeLock(&decodeMutex());
+    ++staticRetentionEpoch;
+    decodedCache().clearRetained();
+    spriteCache().clearRetained();
+    fileAnimations().clearRetained();
 }
 
 QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const QSize& requestedSize) {
@@ -843,16 +930,18 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
 
     QImage pixels;
     StaticImage file;
+    quint64 retentionEpoch = 0;
     {
         QMutexLocker lock(&resourceMutex());
+        const auto it = s_pinnedImages.constFind(key);
+        if (it != s_pinnedImages.cend() && it->retain) retentionEpoch = staticRetentionEpoch;
         if (!threaded) file = staticImage(normalizedId);
         if (!file.isValid()) {
-            const auto it = s_pinnedImages.constFind(key);
             if (it != s_pinnedImages.cend()) file = it->file;
             if (const auto* pinned = runtimePixels().object(key)) pixels = *pinned;
         }
     }
-    if (pixels.isNull() && file.isValid()) pixels = loadStaticImage(key, file);
+    if (pixels.isNull() && file.isValid()) pixels = loadStaticImage(key, file, retentionEpoch);
     qCDebug(eraTrace) << "[render] 图片" << normalizedId << pixels.size();
     return finish(std::move(pixels));
 }

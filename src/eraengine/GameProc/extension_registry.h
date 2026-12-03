@@ -118,8 +118,9 @@ public:
     //    同时登记为扩展语句名：裸写（覆盖组把 EE 名单当命令逐条跑）不报警告，
     //    运行期按桩静默跳过（式中函数本就应带参数，裸写无意义）。
     void regExpr(const QString& name, OperandType ret, int minArgs, int maxArgs, ExprFn fn,
-                 ExtensionArgPatterns patterns = {}, bool numericPromotion = false) {
-        const QString upper = failFastChecked(name);
+                 ExtensionArgPatterns patterns = {}, bool numericPromotion = false,
+                 bool alongsideStatement = false) {
+        const QString upper = failFastChecked(name, alongsideStatement);
         if (upper.isEmpty()) return;
         storeExpression(upper, ret, minArgs, maxArgs, std::move(fn), patterns, numericPromotion);
         m_ast.declareStatement(upper);
@@ -168,14 +169,14 @@ private:
 
     // fail-fast + first-wins（Xorg：核心段保留 / opcode 已被占用 -> AddExtension 失败）。
     // 返回规范化大写名；被拒绝返回空串 —— 复杂度由本类承担，扩展侧无感知。
-    [[nodiscard]] QString failFastChecked(const QString& name) const {
+    [[nodiscard]] QString failFastChecked(const QString& name, bool alongsideStatement = false) const {
         const QString upper = name.toUpper();
         if (isBuiltinFunction(upper.toStdString())) {
             qWarning() << "[ext] 拒绝注册：" << name
                        << "属核心函数（kBuiltinFunctions），扩展不得覆盖";
             return {};
         }
-        if (m_functions.contains(upper) || m_stubs.contains(upper)
+        if ((!alongsideStatement && m_functions.contains(upper)) || m_stubs.contains(upper)
             || m_exprFunctions.contains(upper)) {
             qWarning() << "[ext] 拒绝注册：" << name << "已被其他扩展注册（first-wins）";
             return {};

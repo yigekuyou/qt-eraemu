@@ -580,7 +580,7 @@ void registerRendering(emuera::extension::Registrar& registrar)
         [](const Call& call, Runtime& runtime) {
             if (argumentCount(call) != 1) throw std::runtime_error("BITMAP_CACHE_ENABLE requires one integer");
             if (runtime.rendering.setBitmapCacheEnabled)
-                runtime.rendering.setBitmapCacheEnabled(call.arguments.first().value.toLongLong() != 0);
+                runtime.rendering.setBitmapCacheEnabled(intArgument(call, 0) != 0);
             return true;
         });
 

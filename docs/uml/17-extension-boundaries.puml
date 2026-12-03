@@ -30,7 +30,7 @@ package "装配" {
       AudioPipelinePool -> QML callbacks
     + requestUpdateCheck(url, versionName)
     + rendering
-      bitmapCacheEnabled : bool = true
+      bitmapCacheEnabled : bool = false
       textBackground
       textDrawingMode
       skiaQuality
@@ -79,7 +79,7 @@ package "运行期" {
     + AUDIO v1 instances and bus mixer
   }
   class ConsoleBackend {
-    + bitmapCacheEnabled : bool = true
+    + bitmapCacheEnabled : bool = false
     + textBackground
     + textDrawingMode
     + skiaQuality
@@ -136,7 +136,7 @@ ExtensionContext --> ConstantTable : GETCSVNOBY queries
 ExtensionContext --> AudioPipelinePool : audio callbacks
 EraEngine *-- AudioPipelinePool : owns audio state
 AudioPipelinePool --> QMLConsole : QML AudioPlayers / MediaPlayer
-ConsoleBackend --> ResourceImageProvider : image cache policy
+ConsoleBackend --> ResourceImageProvider : IMG retention flag
 ConsoleBackend --> QMLConsole : line roles / rendering state / image layers
 ResourceImageProvider --> QMLConsole : image:// provider
 ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions

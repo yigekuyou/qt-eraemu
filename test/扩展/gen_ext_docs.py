@@ -231,13 +231,14 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
     ),
     dict(
         name="BITMAP_CACHE_ENABLE", form="cmd", klass="etc",
-        sig=["`BITMAP_CACHE_ENABLE <0|1>`（命令，无返回值）"],
+        sig=["`BITMAP_CACHE_ENABLE n`（SK 命令，无返回值）",
+             "`BITMAP_CACHE_ENABLE(n)`（EM 表达式，返回 `0`）"],
         usage=("""BITMAP_CACHE_ENABLE 1
 ; …一段地图绘制…
 BITMAP_CACHE_ENABLE 0""",
                "ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36,156；同形见 ERB/fromEN/NEW_UPDATE/MISC/●KOJO_COLOR.ERB:148,157"),
-        notes=["Skia 变更说明与实际注册均为仅命令。Reference 页上写「两种形态」的 hint 与之冲突。"],
-        port="`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。",
+        notes=["上游 Skia 变更说明记载为仅命令。本移植同时兼容 EM 表达式。"],
+        port="`fork_sk.cpp` 注册命令 `BITMAP_CACHE_ENABLE n`，保留 `RESULT`。`fork_em.cpp` 注册表达式 `BITMAP_CACHE_ENABLE(n)`，返回 `0`。两者都用非零值为后续 `PRINT_IMG`、`<img>` 和 `srcb` 开启优先留存，缓存仍受字节上限约束。",
     ),
     dict(
         name="TEXT_BGC_ON", form="cmd", klass="A",

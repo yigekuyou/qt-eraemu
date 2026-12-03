@@ -520,7 +520,7 @@ int run_extension_registry(int argc, char* argv[]) {
                   && !validateExpression(*parseExpr("ARGLEN(0)")).isEmpty(),
               "zero-argument extension rejects an omitted slot and an explicit zero");
 
-        for (const QString& name : QStringList{"BINPUT", "BINPUTS", "BITMAP_CACHE_ENABLE",
+        for (const QString& name : QStringList{"BINPUT", "BINPUTS",
                  "BREAKBUTTON", "CALLSHARP", "INPUTANY", "QUIT_AND_RESTART", "UPDATECHECK"}) {
             check(AstBuilder::isKnownInstructionName(name)
                       && !validateExpression(*parseExpr(name + "()")).isEmpty(),
@@ -533,13 +533,25 @@ int run_extension_registry(int argc, char* argv[]) {
         }
         for (const QString& name : QStringList{"INPUTANY", "QUIT_AND_RESTART", "UPDATECHECK"})
             check(!load(name + " 1").argument.typeOk, name + " rejects an extra argument");
-        bool bitmapCache = true;
-        engine.extensionContext().rendering.setBitmapCacheEnabled = [&](bool value) { bitmapCache = value; };
+        ConsoleBackend bitmapConsole;
+        check(!bitmapConsole.bitmapCacheEnabled(), "IMG retention is opt-in");
+        engine.extensionContext().rendering.setBitmapCacheEnabled = [&](bool on) {
+            bitmapConsole.setBitmapCacheEnabled(on);
+        };
         storage.setResult(0, 51);
-        check(execute("BITMAP_CACHE_ENABLE 0") && !bitmapCache && storage.getResult(0) == 51
+        const auto command = load("BITMAP_CACHE_ENABLE 2 - 1");
+        check(!command.isFunctionCall && engine.executeInstruction(command)
+                  && bitmapConsole.bitmapCacheEnabled() && storage.getResult(0) == 51
                   && !load("BITMAP_CACHE_ENABLE").argument.typeOk
                   && !load("BITMAP_CACHE_ENABLE \"off\"").argument.typeOk,
-              "bitmap cache command requires one integer and leaves RESULT alone");
+              "SK bitmap cache command requires one integer and leaves RESULT alone");
+        const QVariant emResult = evaluate("BITMAP_CACHE_ENABLE(0)");
+        check(emResult.isValid() && emResult.toLongLong() == 0 && !bitmapConsole.bitmapCacheEnabled(),
+              "EM bitmap cache expression toggles the same setting and returns zero");
+        check(!validateExpression(*parseExpr("BITMAP_CACHE_ENABLE()")).isEmpty()
+                  && !validateExpression(*parseExpr("BITMAP_CACHE_ENABLE(\"on\")")).isEmpty()
+                  && !validateExpression(*parseExpr("BITMAP_CACHE_ENABLE(0, 1)")).isEmpty(),
+              "EM bitmap cache expression requires exactly one integer");
         {
             const QString configKey = QStringLiteral("UPDATECHECKを許可しない");
             const QString urlKey = QStringLiteral("バージョン情報URL");

@@ -1,7 +1,7 @@
 @startuml 10-static-checks
 !pragma layout smetana
 ' 静态检查的责任目录；数据流与诊断所有权见 09-diagnostics。
-' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h, program_values.cpp
+' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h, program_values.cpp, effect_summary.h
 
 title GameProc：静态检查目录
 
@@ -15,6 +15,9 @@ rectangle "findLoopCandidates" as Candidates
 rectangle "execution::SsaIr" as IR
 rectangle "execution::SsaIr::Segment" as Segment
 rectangle "astanalysis::analyzeProgram" as Analysis
+rectangle "astanalysis::expressionEffects" as ExpressionEffects
+rectangle "astanalysis::instructionEffects" as InstructionEffects
+rectangle "EffectSummary" as Effects
 rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
 note top
@@ -35,6 +38,10 @@ IR --> Segment : build CFG from sparse terminators
 Analysis --> LoopFacts : detailed dependence / owned facts
 Analysis --> Segment : lower values from AST operands and feasible edges
 Segment --> Analysis : control-flow and definition-use edges
+ExpressionEffects --> Effects : classify function expression purity
+InstructionEffects --> Effects : implicit slots / unknown effects
+Effects --> Segment : loop barriers and function read/write summaries
+Effects --> Analysis : function global-effect summary
 
 note bottom of Targets
   CALL / GOTO / TRY* targets, undefined function warnings,
@@ -78,5 +85,11 @@ note bottom of LoopFacts
   并记录阻塞原因及位置。WHILE / DO 可报告其条件引入的依赖。
   计数循环的 BREAK 会先推进计数器。值分析在该边上保守丢弃旧值。
   依赖事实由装载分析发布。显式异步入口另做计划与运行期校验，见 [[02-runtime-step.puml]]。
+end note
+note bottom of Effects
+  EffectSummary 集中记录 AST 显式访问之外的隐式读写、未知存储效果和宿主副作用。
+  expressionEffects 仅将审阅过的无副作用标量内建函数判为纯；用户函数、扩展或未登记内建函数保守判为未知。
+  instructionEffects 登记 COUNT、RESULT、RESULTS 的隐式访问；未建模指令标记为未知存储和宿主效果。
+  静态调用由调用图传播被调函数效果；动态调用保持未知。循环分析只接受纯指令效果，未知效果阻止依赖结论。
 end note
 @enduml

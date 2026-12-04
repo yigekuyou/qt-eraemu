@@ -262,6 +262,8 @@ private:
         QStringList unreadableFiles;
     };
     LoadPrep prepareLoad(const QString& dirPath, int depth) const;
+    static QString scriptNameFor(const QString& root, const QString& filePath);
+    static void mergeVarTypes(LoadTimeVarTypes& dest, const LoadTimeVarTypes& src);
     // 主线程合并「一小批」（见 kMergeBatch）：把一整块解析结果拆成多次
     // 事件循环往返，单次阻塞从 ~80ms 降到 ~10ms（UI 抖动更平）。
     void mergeStep();
@@ -308,6 +310,8 @@ private slots:
 
 private:
     void scheduleNextChunk();
+    static void applyThreadLimit();
+    static void reportReadFailures(const QStringList& files);
 
     // ---- 装载心跳（主线程定时器；后台线程只写下面这批原子量）----
     void onHeartbeat();

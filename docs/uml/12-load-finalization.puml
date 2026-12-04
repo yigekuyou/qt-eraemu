@@ -1,0 +1,128 @@
+@startuml 12-load-finalization
+!pragma layout smetana
+' 装载流水线：Content 输入 -> AST -> GameProc 收尾 -> 诊断
+' 来源：Content/erb_loader.h, GameData/ast, GameProc/ast_analysis.cpp, load_passes.h, parse_checks.h
+
+title 定型、分析与可执行 IR
+
+participant "EraEngine / caller" as User
+participant "Content::ErbLoader" as Loader
+participant "declaration scan" as Scan
+participant "Content::ConstantTable" as Constants
+participant "GameData/ast::AstBuilder" as Builder
+participant "GameProc::EraParseTable" as Table
+participant "astanalysis::Pipeline" as Analysis
+participant "execution::SsaIr" as IR
+participant "Executable IR workers" as Workers
+participant "ScriptRunner" as Runner
+participant "loadpass" as LoadPass
+participant "parsecheck" as Check
+participant "ParseDiagnostics" as Diagnostics
+User -> Table : markLoadComplete()
+Table -> Analysis : runLoad(table)
+Analysis -> Analysis : run custom pre-binding passes in registration order
+loop passes 1–3 in order
+  Analysis -> LoadPass : finalize declarations / bindings / validation
+  LoadPass --> Analysis : pass-owned diagnostic sink
+  opt pass 3 complete
+    Analysis -> Table : enter Bound
+  end
+  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink)
+end
+loop passes 4–7 in order
+  Analysis -> Check : static targets / structures / static values (passes 4–6)
+  Analysis -> Analysis : check uncalled functions (pass 7, if enabled)
+  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
+end
+Analysis -> Analysis : optimizeAst / findLoopCandidates
+note right of Analysis
+  Fold validated scalar expressions and simplify constant conditions.
+  Record lexically paired loops as candidates at their original line IDs.
+end note
+Analysis -> IR : lower optimized terminators
+Analysis -> Analysis : optional global localization
+Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
+note right of Analysis
+  Build each SSA segment CFG from the sparse terminators. Use it for loop
+  analysis and HTML tracing. Resolve SSA state on demand over feasible edges
+  for dead-store analysis. Publish owned ProgramFacts.
+  See [[10-static-checks.puml]].
+end note
+Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
+Analysis -> LoadPass : initialize declared storage and apply defaults
+Analysis -> Analysis : propagate fixed strings / classify bound function segments
+alt Eager mode (CLI / synchronous load)
+  Analysis -> IR : lower all executable IR and attach loop policies
+else Background mode (asynchronous game load)
+  Analysis -> IR : publish immediate executable fragments
+  Analysis ->> Workers : queue remaining function/preamble fragments\n(from immutable AST and binding snapshots)
+  Workers -> Workers : lower instructions, expressions and loop policies
+end
+note right of IR
+  预扫描仍按文件读取并保留声明顺序。全局绑定后再按函数段分类，
+  同一文件可同时包含立即段和后台段。立即组由标题、初始事件
+  和显式入口出发，沿各段首次输入等待前的静态调用边扩展。
+  当前冷段全部入后台队列。仅首次命中才生成的独立队列留待后续。
+  动态调用仍走全局标签索引。片段独立持有操作数，PC 仍为文件逻辑行号。
+end note
+Analysis --> Table : return with typed facts published
+Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
+Diagnostics --> User : load diagnostics
+opt Background mode
+  Table --> User : startup IR and diagnostics ready
+  User -> Runner : run startup and display frame
+  opt execution reaches a background fragment
+    Runner -> Table : resolve fragment from (script, original PC)
+    note right of Table
+      executableIrReady(script, PC) 查询完成状态，不等待也不消费结果。
+      执行首次命中时只取对应片段，后续直接复用已发布结果。
+    end note
+    Table -> Workers : await selected future only if pending
+    Workers --> Table : complete fragment IR
+    Table --> Runner : publish on engine thread and execute
+  end
+end
+
+note over Table,Analysis
+  The custom pre-binding list is empty by default. Binding fields may be
+  unset or from the previous load on unchanged scripts. The default
+  AST optimization and candidate screening run after the diagnostic passes.
+  IR lowering precedes detailed analysis of the candidates. ProgramFacts exposes segment reachability, call graph and depth,
+  scope and write types, scalar ranges, dead stores, index bounds,
+  and loop access dependence ([[10-static-checks.puml]]).
+  Dynamic dispatch expands the set of possible targets. Unknown effects
+  and unresolved control flow limit the data-flow conclusions.
+  Both analysis stages publish owned facts by type into the same Results.
+  Read a fact before publishing another one, which may invalidate its pointer.
+  Results and IR are cleared when incremental loading starts. Changed rows
+  restore their original expressions before rebinding and reoptimization.
+  Clearing the table discards both versions.
+end note
+
+note over Table,Analysis
+  The table owns the load phase:
+  Empty -> Loading -> Bound -> Finalized.
+  It stays Bound through the post-binding analysis. In background mode,
+  Finalized means bindings, diagnostics and startup IR are published.
+  Standalone AST queries never wait for executable IR. Reload and clear
+  cancel queued IR work and join running jobs before retiring the generation.
+  The declarations-ready callback retains its storage snapshot before AST construction.
+  Finalization applies the declared defaults after analysis.
+  Passes receive typed views and own diagnostic origins;
+  Finalized -> markLoadComplete is a no-op. Re-running the full pipeline
+  requires beginIncrementalLoad first; each pass then replaces its origin.
+  Replacement prepares declarations before AST branch selection, then installs
+  ScriptData from that version; no table rebuild or cache invalidation substitute.
+  Build/load reuse the version prepared by ErbLoader until installation consumes it.
+  Old Load diagnostics are withdrawn at preparation, before any new declaration
+  errors are emitted or applied to AST lines. Installation never deletes new errors.
+  Global/constants removal is by successful registering source only; other
+  scripts retain first-wins + Conflict, and builtin/host classifications remain.
+  C# ErbLoader.cs:343 clears labels by filename before reading content.
+  Here the source must be read successfully before replacement may begin.
+  A successful zero-byte read installs an empty version and withdraws old contributions.
+  Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
+  uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
+  Replacement regressions: [[../../src/eraengine/test/suite_loader.cpp]].
+end note
+@enduml

@@ -53,6 +53,7 @@ Content/csv_loader.cpp
 Content/csv_loader_chara.cpp
 Content/csv_loader.h
 Content/erb_loader.cpp
+Content/erb_loader_async.cpp
 Content/erb_loader.h
 Content/encoding/text_encoding.cpp
 Content/encoding/encoding_probe.cpp

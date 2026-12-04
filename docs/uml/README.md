@@ -16,7 +16,8 @@
 | [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
 | [10-static-checks](10-static-checks.puml) | 静态检查边界、效果摘要与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
-| [12-load-pipeline](12-load-pipeline.puml) | 预扫描、声明就绪/ERD装载、AST构建与定型流水线 |
+| [12-load-pipeline](12-load-pipeline.puml) | 文件读取、声明就绪/ERD装载与 AST 安装 |
+| [12-load-finalization](12-load-finalization.puml) | 装载定型、静态分析与可执行 IR 发布 |
 | [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与三种挂起 |
 | [14-system-host-capabilities](14-system-host-capabilities.puml) | SystemHost能力边界 |
 | [15-console-qml-handshake](15-console-qml-handshake.puml) | 呈现确认、pending计时、fallback与detach |
@@ -38,7 +39,8 @@
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 | [30-post-processing](30-post-processing.puml) | 全局舞台设置、局部目标解析、裁剪与效果合成顺序 |
-| [31-print-path](31-print-path.puml) | PRINT 和 HTML 排版操作的编译与执行、行布局、区块投影及 UI 模型发布 |
+| [31-print-path](31-print-path.puml) | PRINT/HTML 模板编译、指令执行与 ConsoleBackend 行提交 |
+| [31b-print-publication](31b-print-publication.puml) | 帧发布、模型投影、QML 委托与图片请求 |
 | [32-audio-pipeline](32-audio-pipeline.puml) | SK/EE 音频扩展、AudioPipelinePool、QML MediaPlayer 与生命周期 |
 
 ## 共享契约入口与唯一责任
@@ -54,7 +56,8 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
 | `markLoadComplete`、`loadpass::finalizeBindings` / `finalizeValidation` | [12-load-pipeline](12-load-pipeline.puml)：装载阶段与共享入口的调用时序 |
 | `ExtensionRegistry` / `ExtensionDispatcher` / `ExtensionContext` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明、实现及实例装配 |
-| `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments`、`flattenLine` / `lineBlocks` | [31-print-path](31-print-path.puml)：排版串编译、缓冲成行与模型投影 |
+| `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments` | [31-print-path](31-print-path.puml)：排版串编译、指令执行与行提交 |
+| `flattenLine` / `lineBlocks`、帧发布与图片请求 | [31b-print-publication](31b-print-publication.puml)：模型投影与 QML 发布 |
 
 ## 回归验证入口
 

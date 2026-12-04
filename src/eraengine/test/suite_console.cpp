@@ -3088,6 +3088,113 @@ int run_console_backend(int argc, char* argv[]) {
               "later buffered HTML shares the row and starts at pixel zero beside a positioned div");
     }
 
+    // ---- 5c. TITLE.ERB:61 标题图 + :62 的 34 个换行 ----
+    // eraTW 标题屏（eratw-sub-modding/ERB/TITLE.ERB:61-64）：
+    //     HTML_PRINT "<p align='center'><img src='TW_title' height='3500'></p>"
+    //     PRINTFORML %"\n" * 34%
+    //     ALIGNMENT CENTER / CUSTOMDRAWLINE ━ ……（版本号、菜单按钮）
+    // 口径全部来自 C# 参考实现：
+    //   * ConsoleImagePart.cs:13-82 —— `<img height=N>` 的 N 是**字号百分比**（无 px 后缀，
+    //     HtmlManager.cs:755-763 只 int.TryParse），未给 width 时按固有纵横比补宽；
+    //     top = ypos*FontSize/100 = 0，bottom = top + height。
+    //   * 控制台是**行网格**：一行恒 LineHeight 像素，图片只画进它自己那一行的
+    //     DrawTo(pointY)（ConsoleImagePart.cs:129-152），向下溢出盖住后续行，
+    //     **不**推进行号。
+    //   * EmueraConsole.Print.cs:311-330 —— `Print(str)` 遇到字符串里的 '\n' 就地
+    //     拆行、逐个 NewLine()。
+    // 于是字号 18 / 行高 18（emuera.config）下：图高 18*3500/100 = **630px = 35 行**，
+    // 那 34 个 '\n' 加上 PRINTFORML 自己的换行**再吃掉 35 行**，分隔线因此落在
+    // 图的正下方（行 36 = 648px，与图底 630px 之间只留一行）。
+    // 换行没被拆开的后果：整屏正文从 37 行塌成 3 行，底部对齐的控制台把标题图
+    // 推到屏幕下缘、菜单文字压在图上 —— 即实测看到的「图跑到下面去了」。
+    qDebug() << "\n5c) TITLE.ERB:61 标题图与 34 个换行的落位";
+    {
+        // 夹具：TW_title = 整张 title.webp（list.csv 第 39 行），固有尺寸 1041x557。
+        QTemporaryDir dir;
+        const QString root = dir.path();
+        QDir().mkpath(QDir(root).filePath(QStringLiteral("resources")));
+        {
+            QImage img(1041, 557, QImage::Format_ARGB32);
+            img.fill(Qt::blue);
+            img.save(QDir(root).filePath(QStringLiteral("resources/title.webp")));
+        }
+        {
+            QFile atlas(QDir(root).filePath(QStringLiteral("resources/list.csv")));
+            if (atlas.open(QIODevice::WriteOnly)) {
+                atlas.write("TW_title,title.webp\n");
+                atlas.close();
+            }
+        }
+        ResourceImageProvider::setRoot(root);
+
+        auto titleSequence = [](ConsoleBackend& c) {
+            c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                "<p align='center'><img src='TW_title' height='3500'></p>")));   // :61
+            c.print(QString(34, QLatin1Char('\n')));                            // :62 的字符串
+            c.newline();                                                        // :62 FORML 自带换行
+            c.print(QStringLiteral("━"));                                       // :64 CUSTOMDRAWLINE
+            c.newline();
+            c.flush();
+        };
+
+        ConsoleBackend c;
+        c.setFontSize(18);        // emuera.config FONT SIZE:18
+        c.setLineHeight(18);      // emuera.config LINE HEIGHT:18
+        c.setGridColumns(200);    // WINDOW WIDTH:1800 / 列宽
+        c.setGridRows(54);        // WINDOW HEIGHT:973 / 行高
+        titleSequence(c);
+
+        const QVariantMap img = blockOf(c.lineBlocks(0), QStringLiteral("TW_title"));
+        check(!img.isEmpty(), "标题图落在第一行");
+        check(img.value("pxTop").toInt() == 0,
+              QString("无 ypos -> pxTop == 0（图的顶边在本行行首，实得 %1）")
+                  .arg(img.value("pxTop").toInt()));
+        check(img.value("pxHeight").toInt() == 630,
+              QString("height='3500' == 3500% 字号 -> pxHeight == 18*35 == 630（实得 %1）")
+                  .arg(img.value("pxHeight").toInt()));
+        check(img.value("pxWidth").toInt() == 1177,
+              QString("未给 width -> 按 1041x557 补宽 == 1041*630/557 == 1177（实得 %1）")
+                  .arg(img.value("pxWidth").toInt()));
+        check(img.value("rows").toInt() == 35,
+              QString("图跨 630/18 == 35 行（rows 实得 %1）").arg(img.value("rows").toInt()));
+
+        // 那 34 个 '\n' 必须真的吃掉 34 行（C# EmueraConsole.Print 的拆行）。
+        check(c.lineCount() == 37,
+              QString("图 1 行 + 34 个 '\\n' + FORML 换行 + 分隔线 == 37 行（实得 %1）")
+                  .arg(c.lineCount()));
+        int dividerRow = -1;
+        for (int r = 0; r < c.lineCount(); ++r)
+            for (const QVariant& v : c.lineBlocks(r))
+                if (v.toMap().value("text").toString() == QStringLiteral("━"))
+                    dividerRow = v.toMap().value("row").toInt();
+        check(dividerRow == 36,
+              QString("分隔线在行 36（图底 = 行 35 顶 = 630px；实得行 %1 -> y %2px）")
+                  .arg(dividerRow).arg(dividerRow * 18));
+        check(dividerRow >= 0 && dividerRow * 18 >= img.value("pxHeight").toInt(),
+              "菜单正文不在标题图之上（行的 y 起点 >= 图的底边）");
+
+        // 对照：等价的 34 次 newline() 早就落位正确 —— 差别只在字符串里的 '\n'。
+        ConsoleBackend d;
+        d.setFontSize(18);
+        d.setLineHeight(18);
+        d.setGridColumns(200);
+        d.setGridRows(54);
+        d.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<p align='center'><img src='TW_title' height='3500'></p>")));
+        for (int i = 0; i < 35; ++i) d.newline();
+        d.print(QStringLiteral("━"));
+        d.newline();
+        d.flush();
+        const int refRow = blockOf(d.lineBlocks(d.lineCount() - 1), QStringLiteral("━"))
+                               .value("row").toInt();
+        check(d.lineCount() == 37 && refRow == 36,
+              QString("同样内容用显式 newline() 得到 37 行、分隔线在行 36（实得 %1 行 / 行 %2）")
+                  .arg(d.lineCount()).arg(refRow));
+
+        ResourceImageProvider::setRoot({});
+        GraphicsStore::clearAll();
+    }
+
     qDebug() << "\n===================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] console backend tests passed";

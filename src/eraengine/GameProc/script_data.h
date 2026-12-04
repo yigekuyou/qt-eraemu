@@ -43,7 +43,27 @@
 // lines[i].jumpTo 双写；现在**只有行字段**，读侧走 jumpmark::jumpTarget。
 // ---------------------------------------------------------------------------
 struct ScriptData {
-    QList<LogicalLine>  lines;          // 完整 AST 逻辑行（对齐 C# LogicalLine 数组）
+    QList<LogicalLine> lines; // load-time AST, optionally discarded after lowering
+    // A lowering job can own just one slice while keeping script-relative PCs.
+    int sourceBegin = 0;
+    [[nodiscard]] int sourceEnd() const { return sourceBegin + int(lines.size()); }
+    [[nodiscard]] const LogicalLine& sourceLineAt(int pc) const { return lines.at(pc - sourceBegin); }
+
+    struct SourceLabel {
+        QString name;
+        bool isFunction;
+    };
+    // Position queries need these even when the owning IR fragment is pending.
+    QList<int> sourceLineNumbers;
+    QMap<int, SourceLabel> sourceLabels;
+    [[nodiscard]] int rowCount() const {
+        return int(sourceLineNumbers.isEmpty() ? lines.size() : sourceLineNumbers.size());
+    }
+    [[nodiscard]] int sourceLineNumber(int pc) const {
+        return sourceLineNumbers.isEmpty() ? lines.at(pc).position.lineNumber : sourceLineNumbers.at(pc);
+    }
+    [[nodiscard]] QString labelNameAt(int pc) const;
+    void keepSourceIndex();
     // 循环配对：开块行（REPEAT/FOR/WHILE/DO） -> 收尾行（REND/NEXT/WEND/LOOP）。
     // **唯一**的开块 -> 收尾索引（读侧 jumpmark::loopEndTarget，运行期 5 处）。
     // 反方向（收尾 -> 开块）是行字段 lines[closer].jumpTo 的回边；两个方向在

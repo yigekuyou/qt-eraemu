@@ -42,7 +42,7 @@ const LiteralNode* literal(const ExpressionNode* expr) {
 QList<IntegerCase> lowerIntegerCases(const ScriptData& script, std::span<const Arm> arms) {
     QList<IntegerCase> cases;
     for (const auto& arm : arms) {
-        const auto& line = script.lines.at(arm.source);
+        const auto& line = script.sourceLineAt(arm.source);
         if (!line.caseCacheReady || line.caseCache.isEmpty()) return {};
         for (const auto& clause : line.caseCache) {
             const auto* value = literal(clause.astA.data());
@@ -65,13 +65,13 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 } // namespace
 
 SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end) {
-    if (end < 0) end = int(script.lines.size());
-    Q_ASSERT(begin >= 0 && begin <= end && end <= script.lines.size());
+    if (end < 0) end = script.sourceEnd();
+    Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
     SsaIr ir;
     ir.m_begin = begin;
     ir.m_end = end;
     for (int pc = begin; pc < end; ++pc) {
-        const auto& line = script.lines.at(pc);
+        const auto& line = script.sourceLineAt(pc);
         if (!line.isInstruction()) continue;
         Exit exit;
         const auto op = line.runnerInstruction;
@@ -92,7 +92,7 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
             if (exit.test == Test::Always) break;
             const auto branches = jumpmark::ifBranches(&script, pc);
             for (int arm : branches) {
-                const auto& predicate = script.lines.at(arm);
+                const auto& predicate = script.sourceLineAt(arm);
                 const auto test = predicate.runnerInstruction == Op::Else
                         || predicate.runnerInstruction == Op::CaseElse
                     ? Test::Always
@@ -131,7 +131,7 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
                 QHash<QString, int> targets;
                 bool allLiteral = true;
                 for (const auto& arm : arms) {
-                    const auto& predicate = script.lines.at(arm.source);
+                    const auto& predicate = script.sourceLineAt(arm.source);
                     if (!predicate.caseCacheReady) {
                         allLiteral = false;
                         break;
@@ -222,7 +222,7 @@ void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* fina
     auto& lowering = finalized ? *finalized : defaultLowering;
     for (int pc = m_begin; pc < m_end; ++pc) {
         const auto edit = stringAssignments.constFind(pc);
-        m_instructions.append(Instruction::lower(script.lines.at(pc), lowering,
+        m_instructions.append(Instruction::lower(script.sourceLineAt(pc), lowering,
             edit == stringAssignments.cend() ? nullptr : &edit.value(), htmlVariants.value(pc)));
     }
 }
@@ -289,7 +289,7 @@ bool sameIntegerDestination(const ExprPtr& a, const ExprPtr& b) {
 // reload. Only the executable IF gains a shortcut to the common continuation.
 std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir, int pc) {
     const auto& head = *ir.instructionAt(pc);
-    const int after = script.lines.at(pc).jumpTo;
+    const int after = script.sourceLineAt(pc).jumpTo;
     if (!head.conditionValidated || !head.condition || after <= pc + 1) return {};
     const auto* tail = ir.instructionAt(after - 1);
     if (!tail) return {};
@@ -766,7 +766,7 @@ public:
 
 private:
     bool contains(int pc) const { return pc >= begin && pc < end; }
-    const LogicalLine& line(int pc) const { return script.lines.at(pc); }
+    const LogicalLine& line(int pc) const { return script.sourceLineAt(pc); }
     int context(int pc) const { return contains(pc) ? loopAt.at(pc - begin) : -1; }
     int loopEnd(int pc) const { return ir.exit(pc).secondary; }
     bool stopsOnError(int pc) const { return line(pc).isError || !line(pc).argument.typeOk; }
@@ -1126,7 +1126,7 @@ private:
 } // namespace
 
 SsaIr::Segment SsaIr::buildSegment(const ScriptData& script, int begin, int end) const {
-    Q_ASSERT(begin >= 0 && begin <= end && end <= script.lines.size());
+    Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
     Segment segment;
     segment.begin = begin;
     segment.lines.resize(end - begin);

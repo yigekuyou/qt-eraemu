@@ -69,6 +69,7 @@ int main(int argc, char* argv[]) {
     timer.start();
 
     EraEngine engine;
+    engine.setScriptAstRetention(EraParseTable::AstRetention::Keep);
     // 串行模式：装载前显式切到非默认值（验证并行拍平与串行拍平结果一致）
     if (useSerial) engine.getExecutionEngine()->getErbLoader().setParallelLoad(false);
     engine.setGameDirectory(dir);

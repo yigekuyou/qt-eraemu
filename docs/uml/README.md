@@ -17,7 +17,7 @@
 | [10-static-checks](10-static-checks.puml) | 静态检查边界、效果摘要与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
 | [12-load-pipeline](12-load-pipeline.puml) | 文件读取、声明就绪/ERD装载与 AST 安装 |
-| [12-load-finalization](12-load-finalization.puml) | 装载定型、静态分析与可执行 IR 发布 |
+| [12-load-finalization](12-load-finalization.puml) | 装载定型、静态分析、IR 发布与分段释放 AST |
 | [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与三种挂起 |
 | [14-system-host-capabilities](14-system-host-capabilities.puml) | SystemHost能力边界 |
 | [15-console-qml-handshake](15-console-qml-handshake.puml) | 呈现确认、pending计时、fallback与detach |
@@ -54,7 +54,8 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
-| `markLoadComplete`、`loadpass::finalizeBindings` / `finalizeValidation` | [12-load-pipeline](12-load-pipeline.puml)：装载阶段与共享入口的调用时序 |
+| `ErbLoader::loadDirectory` / `loadDirectoryAsync`、`buildScriptAst`、`loadScript` | [12-load-pipeline](12-load-pipeline.puml) 文件读入、声明就绪与 AST 安装 |
+| `markLoadComplete(mode, astRetention)`、`loadpass::finalizeBindings` / `finalizeValidation`、`ScriptData::executableIrAt` | [12-load-finalization](12-load-finalization.puml) 定型、IR 发布与 AST 生命周期 |
 | `ExtensionRegistry` / `ExtensionDispatcher` / `ExtensionContext` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明、实现及实例装配 |
 | `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments` | [31-print-path](31-print-path.puml)：排版串编译、指令执行与行提交 |
 | `flattenLine` / `lineBlocks`、帧发布与图片请求 | [31b-print-publication](31b-print-publication.puml)：模型投影与 QML 发布 |
@@ -70,6 +71,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 - `test_dbus_debug`：共享语义探测、inspect不执行、eval副作用、错误/预算与现场恢复、CSV快照查询。
 - `test_runtime_ref_cache`、`test_parse_table_ast`：运行期表达式编译、缓存与装载AST契约。
 - `test_ast_analysis` 验证循环范围、跨迭代访问对、判定原因、保守回退和 HTML 排版操作。
+  `releasesCompiledAst` 还验证同步和后台装载会释放已编译 AST，包括后台 IR 就绪但尚未取走的情况。
 - `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 - `suite_console` 的 `gui_manager` 和 `test_qml_console` 的 `EffectLayerInterface` 覆盖后处理设置、层描述符和目标生命周期。`EffectPixels` 在可编程图形后端验证实际合成，软件后端跳过像素用例。

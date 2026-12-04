@@ -980,7 +980,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 				[this](const QString& resourceName) {
 			// 位置取当前逻辑行自己的 position（与 D-Bus state 的取值同源：
 			// PC = currentScript()/currentLine()）。
-			const LogicalLine* line = m_parseTable.lineAt(m_parseTable.currentScript(),
+			const auto* line = m_parseTable.instructionAt(m_parseTable.currentScript(),
 			                                             m_parseTable.currentLine());
 			const QString at = line
 				? line->position.filename + QLatin1Char(':')
@@ -1242,7 +1242,7 @@ void EraEngine::reload()
                     if (generation == m_loadGeneration) emit scriptsLoaded(false);
                     return;
                 }
-                m_parseTable.markLoadComplete();   // 声明定稿 → 全体脚本就地定型/重绑 → 诊断
+                m_parseTable.markLoadComplete(EraParseTable::IrLoadMode::Eager, m_scriptAstRetention);
                 m_systemStateMachine.reloadTrainNames();
 				collectEntryPoints();
                 const auto generation = m_loadGeneration;
@@ -1950,7 +1950,7 @@ QString EraEngine::configEncodingOf(const QString& filePath) const
 
 void EraEngine::collectEntryPoints()
 {
-		// 入口点直接来自已装载的 AST（避免像以前那样把 ERB 目录再全量扫一遍）
+		// 入口点直接来自已装载的标签（避免像以前那样把 ERB 目录再全量扫一遍）
 		m_scriptProcessor.collectFromParseTable(&m_parseTable);
 }
 
@@ -2086,7 +2086,7 @@ void EraEngine::reloadAsync(bool startSystem)
 				setLoadStageText(QStringLiteral("收尾（声明定稿/定型/校验）"));
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段开始(声明定稿+定型+校验):"
 				                  << loaderPtr->loadedFileCount() << "个文件";
-				m_parseTable.markLoadComplete(EraParseTable::IrLoadMode::Background);
+				m_parseTable.markLoadComplete(EraParseTable::IrLoadMode::Background, m_scriptAstRetention);
 				const qint64 finalizeMs = chainElapsed() - finalizeStart;
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段完成:" << finalizeMs << "ms";
 				collectEntryPoints();

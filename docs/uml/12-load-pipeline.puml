@@ -11,13 +11,6 @@ participant "declaration scan" as Scan
 participant "Content::ConstantTable" as Constants
 participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
-participant "astanalysis::Pipeline" as Analysis
-participant "execution::SsaIr" as IR
-participant "Executable IR workers" as Workers
-participant "ScriptRunner" as Runner
-participant "loadpass" as LoadPass
-participant "parsecheck" as Check
-participant "ParseDiagnostics" as Diagnostics
 User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Loader : read each ERH/ERB once (reuse ERH text for macros)
 opt successful source read (includes zero bytes)
@@ -82,12 +75,14 @@ Table -> Table : recompute touched function winners; retain other files' contrib
 Table -> Table : retain declarations and Load diagnostics used to build this AST
 end
 Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
-User -> Table : markLoadComplete() (EraEngine success path)
+User -> Table : markLoadComplete(Eager / Background, Release) (EraEngine 默认)
 end
 end
 end
 
-' 文件读入、声明就绪和 AST 安装。定型与可执行 IR 见 12b。
+note over User,Table
+  源码定型、可执行 IR 与 AST 释放见 [[12-load-finalization.puml]]。
+end note
 
 note over Loader,Constants
   ERH ignores empty/comment lines. Declaration failures, unknown #DIM-family

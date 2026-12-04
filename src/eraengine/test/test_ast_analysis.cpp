@@ -116,6 +116,8 @@ private slots:
     void staticJumpAndLiteralBranches();
     void loweredBranchesPreserveTrace();
     void publishesBackgroundIr();
+    void releasesCompiledAst_data();
+    void releasesCompiledAst();
     void convertsSimpleBranches();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
@@ -427,6 +429,50 @@ void TestAstAnalysis::publishesBackgroundIr() {
     QCOMPARE(storage.getResult(0), qint64(27));
     table.clear();
     QVERIFY(!table.executableIrReady(unused, 0));
+}
+
+void TestAstAnalysis::releasesCompiledAst_data() {
+    QTest::addColumn<bool>("background");
+    QTest::newRow("eager") << false;
+    QTest::newRow("background") << true;
+}
+
+void TestAstAnalysis::releasesCompiledAst() {
+    QFETCH(bool, background);
+    using Mode = EraParseTable::IrLoadMode;
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("AST.ERB");
+    QVERIFY(loadFixture(table, script, {"@SYSTEM_TITLE", "RETURN 19", "@COLD", "RETURN 27"}));
+    QWeakPointer<ExpressionNode> title = table.lineAt(script, 1)->arguments.first().ast;
+    QWeakPointer<ExpressionNode> cold = table.lineAt(script, 3)->arguments.first().ast;
+    QVERIFY(!title.isNull());
+    QVERIFY(!cold.isNull());
+    table.setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+    table.markLoadComplete(background ? Mode::Background : Mode::Eager, EraParseTable::AstRetention::Release);
+
+    const auto* data = table.script(script);
+    QVERIFY(title.isNull());
+    QVERIFY(data->lines.isEmpty());
+    QVERIFY(data->beforeOptimization.isEmpty());
+    QVERIFY(!table.lineAt(script, 1));
+    QCOMPARE(table.scriptLineCount(script), 4);
+    QCOMPARE(table.labelNameAt(script, 2), QStringLiteral("COLD"));
+    QCOMPARE(table.instructionAt(script, 1)->position.lineNumber, 2);
+    if (background) {
+        const auto it = data->irFragments.constFind(2);
+        QVERIFY(it != data->irFragments.cend());
+        const auto& fragment = it.value();
+        QVERIFY(!fragment.executable.has_value());
+        QVERIFY(fragment.pending.isValid());
+        auto finished = fragment.pending;
+        finished.waitForFinished();
+        // The worker must drop the AST even if this function is never called.
+        QVERIFY(!fragment.executable.has_value());
+        QVERIFY(table.executableIrReady(script, 3));
+    }
+    QVERIFY(cold.isNull());
+    QVERIFY(table.instructionAt(script, 3)->is("RETURN"));
+    QCOMPARE(table.instructionAt(script, 3)->position.lineNumber, 4);
 }
 
 void TestAstAnalysis::convertsSimpleBranches() {
@@ -1969,8 +2015,6 @@ void TestAstAnalysis::htmlFiniteStringAsts() {
     const QList<QStringList> expected{{"aa", "bb"}, {"", "x"}, {"value=1", "value=2"}, {"same"}};
     QCOMPARE(facts->htmlStrings.size(), expected.size());
     const auto& lines = table.script(script)->lines;
-    VariableStorage storage;
-    ExpressionEvaluator evaluator;
     for (qsizetype i = 0; i < expected.size(); ++i) {
         const auto& fact = facts->htmlStrings.at(i);
         const auto& operand = lines.at(fact.line.line).arguments.first().ast;
@@ -1979,14 +2023,8 @@ void TestAstAnalysis::htmlFiniteStringAsts() {
         for (qsizetype j = 0; j < fact.candidates.size(); ++j) {
             const auto& candidate = fact.candidates.at(j);
             QCOMPARE(candidate.text, expected.at(i).at(j));
-            QVERIFY(candidate.ast);
-            QCOMPARE(candidate.ast->kind(), NodeKind::Literal);
-            QCOMPARE(candidate.ast->valueType(), OperandType::Str);
-            QCOMPARE(candidate.ast->span().begin, operand->span().begin);
-            QCOMPARE(candidate.ast->span().end, operand->span().end);
-            QString value;
-            QVERIFY(evaluator.evaluateStr(*candidate.ast, &storage, value));
-            QCOMPARE(value, candidate.text);
+            QCOMPARE(candidate.span.begin, operand->span().begin);
+            QCOMPARE(candidate.span.end, operand->span().end);
         }
     }
 }

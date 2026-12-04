@@ -157,7 +157,7 @@ struct HtmlStringCandidate {
     QString text;
     QStringList imageSources; // <img src> and <img srcb> in the parsed text, in first-use order
     QStringList problems;
-    QSharedPointer<const LiteralNode> ast; // the resolved string at the original operand's span
+    SourceSpan span; // original operand location
     QSharedPointer<const PrintTemplate> operations;
 };
 
@@ -212,7 +212,8 @@ void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics
 void propagateFixedStrings(const VariableTable&, const QString& script, ScriptData&,
                            QList<FiniteStringReadFact>&);
 execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable&, const ScriptData&,
-                                                              const QString& gameTitle, int begin = 0, int end = -1);
+                                                              const execution::SsaIr& cfg,
+                                                              const QString& gameTitle, int begin, int end);
 
 namespace detail {
 

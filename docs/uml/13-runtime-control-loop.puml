@@ -61,8 +61,8 @@ E -> M : invalidate queued pump / input wait
 E -> T : cancel and join old loader work
 E -> R : unwind script frames / saved contexts
 E -> M : clear system events / saved contexts
-E -> P : clear process state / AST pointers
-E -> T : clear AST and declarations
+E -> P : clear process state
+E -> T : clear parse table (cancel and join IR tasks, release IR and source data)
 E -> V : clear all runtime variables and extension stores
 E -> E : reloadAsync() from same directory
 ref over E,T : normal load pipeline (12-load-pipeline)

@@ -146,6 +146,7 @@ public:
 		InputHandler* getInputHandler() { return &m_inputHandler; }
     SystemStatusManager* getStatusManager() { return &m_statusManager; }
     EraParseTable* getParseTable() { return &m_parseTable; }
+    void setScriptAstRetention(EraParseTable::AstRetention retention) { m_scriptAstRetention = retention; }
     ScriptRunner* getScriptRunner() { return &m_scriptRunner; }
     ConsoleBackend* getConsole() { return &m_console; }
     GuiManager* getGuiManager() { return &m_guiManager; }
@@ -375,6 +376,7 @@ private:
     SystemStateMachine m_systemStateMachine;
     SystemStatusManager m_statusManager;
     EraParseTable m_parseTable;
+    EraParseTable::AstRetention m_scriptAstRetention = EraParseTable::AstRetention::Release;
     ScriptRunner m_scriptRunner;
     ConsoleBackend m_console;
     // 上一条已落到控制台的错误（连续重复不重复打印），随 setHasError(false) 复位。

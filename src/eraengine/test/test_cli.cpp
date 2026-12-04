@@ -894,8 +894,8 @@ int test_cli::run() {
                 ? engine.getParseTable()->currentScript() : QString();
             const int currentLine = engine.getParseTable()
                 ? engine.getParseTable()->currentLine() : -1;
-            const LogicalLine* sourceLine = engine.getParseTable()
-                ? engine.getParseTable()->lineAt(currentScript, currentLine) : nullptr;
+            const auto* sourceLine = engine.getParseTable()
+                ? engine.getParseTable()->instructionAt(currentScript, currentLine) : nullptr;
             std::cout << "  systemState="
                       << (state ? SystemStateMachine::stateName(state->getSystemState())
                                         : QStringLiteral("-")).toStdString()
@@ -973,10 +973,9 @@ int test_cli::run() {
                 std::cout << "  脚本不存在: " << scriptName.toStdString() << "\n";
                 return true;
             }
-            const ScriptData* sd = table->script(scriptName);
-            for (int i = 0; i < sd->lines.size(); ++i) {
-                const LogicalLine& ll = sd->lines[i];
-                if (!ll.isInstruction()) continue;
+            for (int i = 0; i < table->scriptLineCount(scriptName); ++i) {
+                const auto& ll = *table->instructionAt(scriptName, i);
+                if (ll.kind != LineKind::Instruction) continue;
                 const QString fn = ll.functionName;
                 if (fn == "CASE" || fn == "CASEELSE" || fn == "SELECTCASE" || fn == "ENDSELECT") {
                     std::cout << "  " << i << " " << fn.toStdString() << "  "

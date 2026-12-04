@@ -46,7 +46,10 @@ Value lineValue(const ScriptData* data, int pc, Read read, Value missing = {}) {
         const auto& code = data->ssaIr->instructions();
         return pc < code.size() ? read(code.at(pc)) : missing;
     }
-    return pc < data->lines.size() ? read(data->lines.at(pc)) : missing;
+    if (pc < data->lines.size()) return read(data->lines.at(pc));
+    const auto* ir = data->executableIrAt(pc);
+    const auto* row = ir ? ir->instructionAt(pc) : nullptr;
+    return row ? read(*row) : missing;
 }
 
 }  // namespace
@@ -82,10 +85,7 @@ Frame popFrame(PositionState& state, PositionEffects& fx) {
 
 int lineCount(const ScriptView& view, const QString& script) {
     const ScriptData* data = findScript(view, script);
-    if (!data) return 0;
-    if (data->ssaIr && !data->ssaIr->instructions().isEmpty())
-        return data->ssaIr->instructions().size();
-    return data->lines.size();
+    return data ? data->rowCount() : 0;
 }
 
 void switchToMemorySpace(PositionState& state, const QString& script, PositionEffects& fx) {
@@ -190,8 +190,7 @@ bool callLabelAt(PositionState& state, const ScriptView& view, const QString& sc
                  const QString& returnScript, int returnLine, PositionEffects& fx,
                  bool returnsToSystem) {
     if (line < 0 || line >= lineCount(view, script)) return false;
-    const QString label = lineValue(findScript(view, script), line,
-                                   [](const auto& row) { return row.labelName; });
+    const QString label = findScript(view, script)->labelNameAt(line);
     Frame frame(returnScript, returnLine, label, line);
     frame.returnsToSystem = returnsToSystem;
     pushFrame(state, frame, fx);

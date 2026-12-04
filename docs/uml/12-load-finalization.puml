@@ -6,20 +6,17 @@
 title 定型、分析与可执行 IR
 
 participant "EraEngine / caller" as User
-participant "Content::ErbLoader" as Loader
-participant "declaration scan" as Scan
-participant "Content::ConstantTable" as Constants
-participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
 participant "astanalysis::Pipeline" as Analysis
-participant "execution::SsaIr" as IR
+participant "ScriptData" as Script
 participant "Executable IR workers" as Workers
+participant "QFuture<SsaIr>" as Future
 participant "ScriptRunner" as Runner
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
-User -> Table : markLoadComplete()
-Table -> Analysis : runLoad(table)
+User -> Table : markLoadComplete(mode, astRetention)
+Table -> Analysis : runLoad(table, backgroundIr, releaseAst)
 Analysis -> Analysis : run custom pre-binding passes in registration order
 loop passes 1–3 in order
   Analysis -> LoadPass : finalize declarations / bindings / validation
@@ -39,7 +36,7 @@ note right of Analysis
   Fold validated scalar expressions and simplify constant conditions.
   Record lexically paired loops as candidates at their original line IDs.
 end note
-Analysis -> IR : lower optimized terminators
+Analysis -> Script : lower optimized terminators into ssaIr
 Analysis -> Analysis : optional global localization
 Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
 note right of Analysis
@@ -49,39 +46,82 @@ note right of Analysis
   See [[10-static-checks.puml]].
 end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
+Analysis -> Analysis : propagateFixedStrings
 Analysis -> LoadPass : initialize declared storage and apply defaults
-Analysis -> Analysis : propagate fixed strings / classify bound function segments
-alt Eager mode (CLI / synchronous load)
-  Analysis -> IR : lower all executable IR and attach loop policies
-else Background mode (asynchronous game load)
-  Analysis -> IR : publish immediate executable fragments
-  Analysis ->> Workers : queue remaining function/preamble fragments\n(from immutable AST and binding snapshots)
-  Workers -> Workers : lower instructions, expressions and loop policies
+alt Eager (同步装载)
+  loop 每个脚本
+    opt Release
+      Analysis -> Script : 清空 beforeOptimization
+    end
+    Analysis -> Script : 完成该脚本的指令和表达式 IR，附加循环策略
+    opt Release
+      Analysis -> Script : 保留源码索引，释放该脚本 AST
+    end
+  end
+else Background (异步装载)
+  Analysis -> Analysis : 选出启动段并快照绑定信息
+  loop 每个脚本
+    opt Release
+      Analysis -> Script : 保留源码索引，清空 beforeOptimization
+    end
+    loop 每个函数段或文件前导段
+      alt 启动段
+        Analysis -> Analysis : 生成该段可执行 IR
+        opt Release
+          Analysis -> Script : 释放该段 AST
+        end
+        Analysis -> Script : 安装立即可执行的片段
+      else 后台段
+        alt Release
+          Analysis -> Script : 移出该段 AST，交给对应的后台任务
+        else Keep
+          Analysis -> Script : 后台任务共享脚本快照
+        end
+      end
+    end
+    opt Release
+      Analysis -> Script : 释放脚本原 AST 行数组
+    end
+  end
+  Analysis ->> Workers : 提交待编译片段，优先处理较大段
 end
-note right of IR
-  预扫描仍按文件读取并保留声明顺序。全局绑定后再按函数段分类，
-  同一文件可同时包含立即段和后台段。立即组由标题、初始事件
-  和显式入口出发，沿各段首次输入等待前的静态调用边扩展。
-  当前冷段全部入后台队列。仅首次命中才生成的独立队列留待后续。
-  动态调用仍走全局标签索引。片段独立持有操作数，PC 仍为文件逻辑行号。
+note over Analysis,Script
+  同一脚本可包含启动段与后台段。启动段由标题、初始事件和显式入口出发，
+  沿各段首次输入等待前的静态调用边扩展。动态调用仍走全局标签索引。
+  可执行片段独立持有操作数，PC 使用原始逻辑行下标。
 end note
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
 Diagnostics --> User : load diagnostics
-opt Background mode
-  Table --> User : startup IR and diagnostics ready
-  User -> Runner : run startup and display frame
-  opt execution reaches a background fragment
-    Runner -> Table : resolve fragment from (script, original PC)
-    note right of Table
-      executableIrReady(script, PC) 查询完成状态，不等待也不消费结果。
-      执行首次命中时只取对应片段，后续直接复用已发布结果。
+opt Background
+  par 后台任务可在 Finalized 前开始
+    loop 每个待编译片段
+      Workers -> Workers : 生成可执行 IR，附加循环策略
+      Workers -> Workers : 释放任务持有的 AST 引用
+      Workers ->> Future : addResult(SsaIr)
+    end
+    note right of Workers
+      Release 模式下，每段的 AST 随该段的 IR 完成而释放，
+      包括从未执行的段。后台任务全部完成后，该批脚本的 AST 全部释放。
     end note
-    Table -> Workers : await selected future only if pending
-    Workers --> Table : complete fragment IR
-    Table --> Runner : publish on engine thread and execute
+  else 引擎线程按需取用片段
+    Table --> User : 启动 IR 与装载诊断就绪
+    User -> Runner : 运行启动段
+    opt 首次访问后台片段
+      Runner -> Table : instructionAt(script, original PC)
+      Table -> Script : executableIrAt(original PC)
+      Script -> Future : takeResult()，只等待命中的片段
+      Future --> Script : 可执行 IR
+      Script -> Script : 安装片段并清除 pending
+      Script --> Table : 返回片段，后续直接复用
+      Table --> Runner : 返回对应指令
+    end
   end
 end
+note over Table,Script
+  executableIrReady(script, PC) 查询完成状态，不等待也不消费结果。
+  源码索引保留物理行号与标签，入口收集可直接读索引。
+end note
 
 note over Table,Analysis
   The custom pre-binding list is empty by default. Binding fields may be
@@ -94,9 +134,9 @@ note over Table,Analysis
   and unresolved control flow limit the data-flow conclusions.
   Both analysis stages publish owned facts by type into the same Results.
   Read a fact before publishing another one, which may invalidate its pointer.
-  Results and IR are cleared when incremental loading starts. Changed rows
-  restore their original expressions before rebinding and reoptimization.
-  Clearing the table discards both versions.
+  ProgramFacts 中的 HTML 候选保存文本、源码区间和排版操作。
+  Keep 模式开启增量装载时清除 Results 和旧 IR，先从 beforeOptimization
+  恢复修改过的 AST 行，再重新绑定和优化。
 end note
 
 note over Table,Analysis
@@ -104,13 +144,14 @@ note over Table,Analysis
   Empty -> Loading -> Bound -> Finalized.
   It stays Bound through the post-binding analysis. In background mode,
   Finalized means bindings, diagnostics and startup IR are published.
-  Standalone AST queries never wait for executable IR. Reload and clear
-  cancel queued IR work and join running jobs before retiring the generation.
+  游戏装载默认使用 Release。直接调用 markLoadComplete 默认使用 Keep，
+  供 AST 查询与 beginIncrementalLoad 使用。Release 模式的重载从空表开始。
+  清表前取消后台 IR 任务并等待任务退出。
   The declarations-ready callback retains its storage snapshot before AST construction.
   Finalization applies the declared defaults after analysis.
-  Passes receive typed views and own diagnostic origins;
-  Finalized -> markLoadComplete is a no-op. Re-running the full pipeline
-  requires beginIncrementalLoad first; each pass then replaces its origin.
+  Passes receive typed views and own diagnostic origins.
+  Finalized -> markLoadComplete is a no-op. In Keep mode beginIncrementalLoad
+  reopens the table. Each pass then replaces its own diagnostic origin.
   Replacement prepares declarations before AST branch selection, then installs
   ScriptData from that version; no table rebuild or cache invalidation substitute.
   Build/load reuse the version prepared by ErbLoader until installation consumes it.

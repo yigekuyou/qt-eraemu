@@ -39,21 +39,18 @@ void ScriptProcessor::collectFromParseTable(const EraParseTable* table)
 {
     if (!table) return;
     clear();
-    // 遍历已装载的 AST：函数标签（LineKind::FunctionLabel）即入口点候选
+    // 函数标签即入口点候选。后台装载时直接读标签索引，不等待 IR。
     for (const QString& scriptName : table->scriptNames()) {
         const ScriptData* data = table->script(scriptName);
         if (!data) continue;
         const QString scriptPath = table->scriptPath(scriptName);
-        for (int i = 0; i < data->lines.size(); ++i) {
-            const LogicalLine& line = data->lines.at(i);
-            if (line.kind != LineKind::FunctionLabel) continue;
-            const QString name = line.labelName;
-            if (name.isEmpty()) continue;
+        const auto addEntry = [&](const QString& name, int sourceLine) {
+            if (name.isEmpty()) return;
 
             ScriptEntryPoint entry;
             entry.name = name;
             entry.scriptPath = scriptPath;
-            entry.lineNum = line.position.lineNumber;
+            entry.lineNum = sourceLine;
             m_entryPoints.append(entry);
 
             if (name.compare(QLatin1String("SYSTEM"), Qt::CaseInsensitive) == 0
@@ -66,6 +63,13 @@ void ScriptProcessor::collectFromParseTable(const EraParseTable* table)
             } else if (name.startsWith(QLatin1String("EVENT"), Qt::CaseInsensitive)) {
                 if (!m_eventEntries.contains(scriptPath)) m_eventEntries.append(scriptPath);
             }
+        };
+        if (data->sourceLineNumbers.isEmpty()) {
+            for (const auto& line : data->lines)
+                if (line.kind == LineKind::FunctionLabel) addEntry(line.labelName, line.position.lineNumber);
+        } else {
+            for (auto it = data->sourceLabels.cbegin(); it != data->sourceLabels.cend(); ++it)
+                if (it->isFunction) addEntry(it->name, data->sourceLineNumber(it.key()));
         }
     }
 }
@@ -118,7 +122,7 @@ void ScriptProcessor::registerEventsWithManager(EventManager* manager)
     if (!manager) {
         return;
     }
-    // 事件名已在 collectFromParseTable 阶段从 AST 收集，无需再扫盘/重解析
+    // 事件名已在 collectFromParseTable 阶段从函数标签收集，无需再扫盘/重解析
     for (const ScriptEntryPoint& entry : m_entryPoints) {
         if (entry.name.startsWith(QLatin1String("EVENT"), Qt::CaseInsensitive)) {
             manager->registerEvent(entry.name, entry.scriptPath, entry.lineNum);

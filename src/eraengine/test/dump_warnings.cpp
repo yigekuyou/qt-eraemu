@@ -143,6 +143,8 @@ int main(int argc, char* argv[]) {
     timer.start();
 
     EraEngine engine;
+    if (opt.jumpcheck || !opt.lines.isEmpty())
+        engine.setScriptAstRetention(EraParseTable::AstRetention::Keep);
     if (opt.async) {
         QEventLoop loop;
         bool ok = false;

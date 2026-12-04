@@ -4824,12 +4824,14 @@ int run_async_lifecycle(int argc, char** argv) {
         check(waitLoaded(engine), "replacement load succeeds");
         check(completions == 1, "old preparation completion is not published");
         check(!engine.isLoadingScripts(), "published load is no longer loading");
-        check(engine.getParseTable()->scriptNames() == QStringList{"SECOND.ERB"}, "only replacement AST remains");
-        QWeakPointer<ExpressionNode> oldNode;
-        if (const auto* script = engine.getParseTable()->script("SECOND.ERB")) {
-            for (const auto& line : script->lines) if (line.condition) oldNode = line.condition;
+        check(engine.getParseTable()->scriptNames() == QStringList{"SECOND.ERB"}, "only replacement script remains");
+        QWeakPointer<execution::Expr> oldNode;
+        const auto* parseTable = engine.getParseTable();
+        for (int pc = 0; pc < parseTable->scriptLineCount("SECOND.ERB"); ++pc) {
+            const auto* line = parseTable->instructionAt("SECOND.ERB", pc);
+            if (line && line->condition) oldNode = line->condition;
         }
-        check(!oldNode.isNull(), "fixture holds a finalized AST node");
+        check(!oldNode.isNull(), "fixture holds an executable expression");
         auto* vars = engine.getVariableStorage();
         vars->setGlobalInt1DInCurrentFrame("OLDVALUE", 0, 77);
         vars->setGlobalStr1DInCurrentFrame("OLDTEXT", 0, "old");
@@ -4867,12 +4869,12 @@ int run_async_lifecycle(int argc, char** argv) {
         for (const auto& callback : timerCallbacks) callback();
         check(engine.getProcessState()->getExecState() == ExecState::Halt,
               "old timed input cannot resume execution during reload");
-        check(oldNode.isNull(), "reload destroys old AST nodes");
+        check(oldNode.isNull(), "reload destroys old executable expressions");
         check(vars->getGlobalInt1DInCurrentFrame("OLDVALUE", 0) == 0, "reload releases numeric variables");
         check(vars->getGlobalStr1DInCurrentFrame("OLDTEXT", 0).isEmpty(), "reload releases flat strings");
         check(vars->charaNum() == 0 && !vars->existCsv(3), "reload releases characters and CSV templates");
         check(engine.getConsole()->rowCount() == 0, "reload releases console rows");
-        check(engine.getParseTable()->scriptNames().isEmpty(), "reload releases old AST before preparation");
+        check(engine.getParseTable()->scriptNames().isEmpty(), "reload releases old scripts before preparation");
         check(waitLoaded(engine), "same directory reload succeeds");
         check(completions == 2, "one completion per accepted load");
     }
@@ -4937,8 +4939,8 @@ int run_async_lifecycle(int argc, char** argv) {
         EraEngine engine;
         engine.loadAsync(scopedRoot);
         check(waitLoaded(engine), "private FORM async load succeeds");
-        const auto* line = engine.getParseTable()->lineAt("SCOPED.ERB", 2);
-        check(line && line->arguments.first().ast && !line->isError && line->argument.typeOk,
+        const auto* line = engine.getParseTable()->instructionAt("SCOPED.ERB", 2);
+        check(line && line->arguments.first().value && !line->isError && line->argument.typeOk,
               "worker FORM receives owner private type before publication");
         check(engine.parseWarnings().isEmpty(), "valid private FORM emits no load diagnostics");
     }

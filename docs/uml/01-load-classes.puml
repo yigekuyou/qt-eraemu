@@ -1,6 +1,6 @@
 @startuml 01-load-classes
 !pragma layout smetana
-' 装载期类型边界。具体步骤见 12-load-pipeline。
+' 装载期类型边界。输入见 12-load-pipeline，定型与 AST 生命周期见 12-load-finalization。
 ' 来源：Content/erb_loader.h, GameData/ast, GameProc/era_parse_table.h
 
 title 装载期类型边界
@@ -32,15 +32,24 @@ package "GameData/ast" {
 }
 
 package "GameProc" {
-  class EraEngine
+  class EraEngine {
+    + setScriptAstRetention(retention)
+  }
   class EraParseTable {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
-    + beginIncrementalLoad()
-    + markLoadComplete(mode)
-    + executableIrReady(script) : bool
-    + lineAt(script, line) : LogicalLine*
-    - m_loadPasses : std::array<LoadPass, 7>
+    + beginIncrementalLoad() : bool
+    + markLoadComplete(mode, astRetention)
+    + executableIrReady(script, pc) : bool
+    + lineAt(script, pc) : const LogicalLine*
+    + instructionAt(script, pc) : const Instruction*
+  }
+  class ScriptData {
+    + lines / beforeOptimization : QList<LogicalLine>
+    + sourceLineNumbers : QList<int>
+    + sourceLabels : QMap<int, SourceLabel>
+    + ssaIr : optional<SsaIr>
+    + irFragments : QMap<int, IrFragment>
   }
   class LoadPass
   class ParseChecks
@@ -96,7 +105,8 @@ EraParseTable --> VariableTable : declaration view / finalized facts
 EraParseTable --> ParseDiagnostics : owns diagnostic store
 EraParseTable --> LoadPass : invokes ordered passes
 EraParseTable --> ParseChecks : read-only checks
-EraParseTable --> LogicalLine : owns script lines
+EraParseTable *-- ScriptData : per script
+ScriptData *-- LogicalLine : source AST while retained
 ErbLoader --> EraParseTable : merge loaded scripts
 AstBuilder --> VariableTable : resolve declarations
 LoadPass --> VariableTable : finalize types and scopes
@@ -124,7 +134,9 @@ note right of EraParseTable
   This is the load orchestration boundary. It owns the script table,
   phase transitions and pass ordering; pass implementations live in
   GameProc/load_passes and parse_checks. loadScript(name, lines, isHeader)
-  is the sole ingestion API; buildScriptAst(name, lines) is its AST stage.
+  is the sole ingestion API. buildScriptAst(name, lines) builds its AST.
+  lineAt exposes retained AST rows. instructionAt resolves executable IR.
+  AST 生命周期见 [[12-load-finalization.puml]]。
 end note
 
 legend bottom

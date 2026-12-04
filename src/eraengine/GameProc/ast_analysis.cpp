@@ -196,11 +196,11 @@ QHash<QString, QSet<int>> startupFragments(const ProgramFacts& facts) {
     return fragments;
 }
 
-void lowerExecutable(execution::SsaIr& ir, const ScriptData& script,
+void lowerExecutable(execution::SsaIr& ir, const ScriptData& script, const execution::SsaIr& cfg,
                      execution::ExpressionLowering& expressions, const VariableTable& variables,
                      const QString& title, const execution::SsaIr::HtmlVariants& variants,
                      const QHash<int, LoopFact>& loops, int begin, int end) {
-    const auto assignments = optimizeStringAssignments(variables, script, title, begin, end);
+    const auto assignments = optimizeStringAssignments(variables, script, cfg, title, begin, end);
     ir.lowerInstructions(script, &expressions, assignments, variants);
     ir.lowerExecutableValues(script);
     const auto apply = [&](int pc, const LoopFact& fact) {
@@ -264,7 +264,7 @@ Results Pipeline::run(const Input& input) const {
     return results;
 }
 
-void Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const {
+void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst) const {
     const Input input{table.m_scripts, table.m_variables, table.m_functions,
                       table.m_variableStorage ? &table.m_variableStorage->variableConfig() : nullptr,
                       table.m_entryPoint, table.m_variableStorage};
@@ -384,73 +384,94 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const {
     const auto& variantsByScript = std::as_const(htmlVariants);
     const auto& loopFacts = std::as_const(facts.loops);
     const QString title = table.m_gameBaseData ? table.m_gameBaseData->title() : QString{};
-    // Runtime can observe these on the first instruction, regardless of IR progress.
     if (!backgroundIr) {
         runScripts([&](ScriptWork& job) {
+            auto& script = *job.script;
+            if (releaseAst) script.beforeOptimization = QList<LogicalLine>();
             execution::ExpressionLowering expressions(table.m_variableStorage);
-            lowerExecutable(*job.script->ssaIr, *job.script, expressions, input.variables, title,
-                            variantsByScript.value(job.name), loopFacts.value(job.name),
-                            0, int(job.script->lines.size()));
+            lowerExecutable(*script.ssaIr, script, *script.ssaIr, expressions, input.variables, title,
+                            variantsByScript.value(job.name), loopFacts.value(job.name), 0, script.sourceEnd());
+            if (releaseAst) {
+                script.keepSourceIndex();
+                script.lines = QList<LogicalLine>();
+            }
         });
     } else {
-        struct FragmentWork {
-            int begin;
-            int end;
-            bool immediate;
-        };
         const auto immediate = startupFragments(facts);
         const auto bindings = std::make_shared<const execution::CellBindingSnapshot>(table.m_variableStorage
             ? table.m_variableStorage->snapshotIrBindings() : execution::CellBindingSnapshot{});
         const auto variables = std::make_shared<const VariableTable>(input.variables);
         const auto names = eravar::currentNamePool();
-        struct BackgroundSource {
-            ScriptData script;
+        struct BackgroundFacts {
+            execution::SsaIr cfg;
             execution::SsaIr::HtmlVariants variants;
             QHash<int, LoopFact> loops;
         };
         struct DeferredFragment {
-            std::shared_ptr<const BackgroundSource> source;
+            std::shared_ptr<const ScriptData> source;
+            std::shared_ptr<const BackgroundFacts> facts;
             const ScriptData* destination;
             int begin;
             int end;
         };
-        QList<DeferredFragment> deferred;
+        std::vector<DeferredFragment> deferred;
         qsizetype immediateCount = 0;
         for (const auto& job : scripts) {
             auto& script = *job.script;
-            const int size = int(script.lines.size());
+            const int size = script.sourceEnd();
             if (size == 0) continue;
             const auto hot = immediate.value(job.name);
-            QList<FragmentWork> fragments;
+            const auto compileFacts = std::make_shared<const BackgroundFacts>(BackgroundFacts{
+                std::move(*script.ssaIr), htmlVariants.take(job.name), loopFacts.value(job.name)});
+            script.ssaIr.reset();
+            script.irSourceRows = size;
+            if (releaseAst) {
+                script.beforeOptimization = QList<LogicalLine>();
+                script.keepSourceIndex();
+            }
+            std::shared_ptr<const ScriptData> retainedSource;
+            execution::ExpressionLowering expressions(*bindings);
             for (int begin = 0, end; begin < size; begin = end) {
                 for (end = begin + 1; end < size && script.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
-                fragments.append({begin, end, hot.contains(begin)});
-            }
-            auto variants = htmlVariants.take(job.name);
-            auto loops = loopFacts.value(job.name);
-            std::shared_ptr<const BackgroundSource> source;
-            if (std::ranges::any_of(fragments, [](const FragmentWork& fragment) { return !fragment.immediate; })) {
-                auto snapshot = script;
-                snapshot.beforeOptimization.clear();
-                source = std::make_shared<const BackgroundSource>(BackgroundSource{std::move(snapshot), variants, loops});
-            }
-            script.irSourceRows = size;
-            execution::ExpressionLowering expressions(*bindings);
-            for (const auto& fragment : fragments) {
-                auto& destination = script.irFragments[fragment.begin];
-                if (fragment.immediate) {
+                auto& destination = script.irFragments[begin];
+                if (hot.contains(begin)) {
                     ++immediateCount;
-                    auto ir = execution::SsaIr::lower(script, true, fragment.begin, fragment.end);
-                    lowerExecutable(ir, script, expressions, *variables, title, variants, loops,
-                                    fragment.begin, fragment.end);
+                    auto ir = execution::SsaIr::lower(script, true, begin, end);
+                    lowerExecutable(ir, script, compileFacts->cfg, expressions, *variables, title,
+                                    compileFacts->variants, compileFacts->loops, begin, end);
+                    if (releaseAst)
+                        for (int pc = begin; pc < end; ++pc) script.lines[pc] = LogicalLine{};
                     destination.executable = std::move(ir);
                 } else {
-                    deferred.append({source, &script, fragment.begin, fragment.end});
+                    if (!releaseAst) {
+                        if (!retainedSource) {
+                            auto snapshot = script;
+                            snapshot.beforeOptimization.clear();
+                            snapshot.irFragments.clear();
+                            retainedSource = std::make_shared<const ScriptData>(std::move(snapshot));
+                        }
+                        deferred.push_back({retainedSource, compileFacts, &script, begin, end});
+                        continue;
+                    }
+                    // Blocks are paired within a function by buildJumpMarkings.
+                    // Share its immutable indexes and move only this job's AST rows.
+                    auto source = std::make_shared<ScriptData>();
+                    source->sourceBegin = begin;
+                    source->loopEndLines = script.loopEndLines;
+                    source->ifBranches = script.ifBranches;
+                    source->catchLines = script.catchLines;
+                    source->endCatchLines = script.endCatchLines;
+                    source->endFuncLines = script.endFuncLines;
+                    source->funcEntries = script.funcEntries;
+                    source->lines.reserve(end - begin);
+                    for (int pc = begin; pc < end; ++pc)
+                        source->lines.append(std::move(script.lines[pc]));
+                    deferred.push_back({std::move(source), compileFacts, &script, begin, end});
                 }
             }
-            script.ssaIr.reset();
+            if (releaseAst) script.lines = QList<LogicalLine>();
         }
-        if (!deferred.isEmpty()) {
+        if (!deferred.empty()) {
             table.m_irWorkers = std::make_unique<QThreadPool>();
             table.m_irWorkers->setMaxThreadCount(qBound(1, QThread::idealThreadCount() / 2, 2));
             // Prefer large fragments so they overlap more of the runtime work.
@@ -459,14 +480,15 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const {
             });
             for (auto& job : deferred) {
                 job.destination->irFragments.constFind(job.begin)->pending = QtConcurrent::run(table.m_irWorkers.get(),
-                    [source = std::move(job.source), begin = job.begin, end = job.end,
-                     title, bindings, variables, names](QPromise<execution::SsaIr>& promise) {
+                    [source = std::move(job.source), facts = std::move(job.facts),
+                     begin = job.begin, end = job.end, title, bindings, variables, names](QPromise<execution::SsaIr>& promise) mutable {
                         if (promise.isCanceled()) return;
                         eravar::NamePoolScope scope(names);
                         execution::ExpressionLowering expressions(*bindings);
-                        auto ir = execution::SsaIr::lower(source->script, true, begin, end);
-                        lowerExecutable(ir, source->script, expressions, *variables, title,
-                                        source->variants, source->loops, begin, end);
+                        auto ir = execution::SsaIr::lower(*source, true, begin, end);
+                        lowerExecutable(ir, *source, facts->cfg, expressions, *variables, title,
+                                        facts->variants, facts->loops, begin, end);
+                        source.reset();
                         promise.addResult(std::move(ir));
                     });
             }
@@ -475,6 +497,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const {
             qInfo() << "[parse] immediate IR fragments" << immediateCount
                     << "background IR fragments" << deferred.size();
     }
+    table.m_astReleased = releaseAst;
     results.set(std::move(facts));
     mark(backgroundIr ? "startup-ir-ready" : "ir-ready");
 }

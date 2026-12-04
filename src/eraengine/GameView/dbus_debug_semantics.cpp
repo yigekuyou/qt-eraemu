@@ -148,12 +148,13 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
     if (!data || table->depth() == 0 || (active != script && data->path != script))
         return failure("inactive_frame", "The requested script must own the active frame");
 
-    const LogicalLine* target = nullptr;
-    for (const auto& line : data->lines) {
-        if (line.position.lineNumber != sourceLine) continue;
-        if (target) return failure("ambiguous_line", "Multiple loaded lines have this source location");
-        target = &line;
+    int targetPc = -1;
+    for (int pc = 0; pc < data->rowCount(); ++pc) {
+        if (data->sourceLineNumber(pc) != sourceLine) continue;
+        if (targetPc >= 0) return failure("ambiguous_line", "Multiple loaded lines have this source location");
+        targetPc = pc;
     }
+    const auto* target = table->instructionAt(active, targetPc);
     if (!target) return failure("line_not_found", "No loaded line at this source location");
     if (!target->is("HTML_PRINT") && !target->is("HTML_PRINT_ISLAND"))
         return failure("not_html", "Expected HTML_PRINT or HTML_PRINT_ISLAND");
@@ -161,7 +162,7 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
     if (target->segmentStart < 0 || target->segmentStart != table->currentFunctionSegment()
         || target->scopeId != table->executionScopeId() || target->scopeId != storage->privateScopeId())
         return failure("inactive_frame", "The HTML instruction must belong to the active function scope");
-    if (target->isError || !target->argument.typeOk || target->arguments.isEmpty() || !target->arguments.first().ast)
+    if (target->isError || !target->argument.typeOk || target->arguments.isEmpty() || !target->arguments.first().value)
         return failure("invalid_operand", "The loaded instruction has no valid HTML operand");
 
     const QJsonObject location{{"script", active}, {"file", target->position.filename}, {"line", sourceLine},
@@ -171,7 +172,7 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
     result.insert("sideEffects", "retained");
     QStringList errors;
     const QVariant value = m_engine->getScriptRunner()->runDiagnostic([&] {
-        return m_engine->getExpressionEvaluator()->evaluate(*target->arguments.first().ast, storage,
+        return m_engine->getExpressionEvaluator()->evaluate(*target->arguments.first().value, storage,
                                                             m_engine->gameBaseData(), target->scopeId);
     }, errors);
     if (errors.isEmpty() && !isStringValue(value)) errors.append(QStringLiteral("Expected a string value"));

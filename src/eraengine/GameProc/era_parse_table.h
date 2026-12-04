@@ -460,7 +460,10 @@ public:
     // + loadScript。增量重收尾是**幂等**的：每个 pass 的诊断切片原位替换，
     // 反复「装载 → 收尾」后的诊断集合等于「同样输入一次性装载」。
     enum class IrLoadMode { Eager, Background };
-    void markLoadComplete(IrLoadMode mode = IrLoadMode::Eager);
+    enum class AstRetention { Keep, Release };
+    // Incremental reload and source inspection require Keep. Release is for
+    // runtime-only loads, which start from an empty table on reload.
+    void markLoadComplete(IrLoadMode mode = IrLoadMode::Eager, AstRetention ast = AstRetention::Keep);
     [[nodiscard]] bool executableIrReady(const QString& scriptName, int pc) const {
         const auto* data = script(scriptName);
         return data && data->executableIrReady(pc);
@@ -685,7 +688,7 @@ private:
     static void prepareScriptStructure(ScriptData& data);
     bool installScript(const QString& scriptName, ScriptData&& data, bool isHeaderFile,
                        const QString& path, const declscan::Scan* declScan, qint64 loadIndex);
-    friend void astanalysis::Pipeline::runLoad(EraParseTable& table, bool backgroundIr) const;
+    friend void astanalysis::Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst) const;
     void stopBackgroundIr();
 
     // 只读步骤的统一守卫：阶段不符 -> qWarning + false（调用方 no-op）；
@@ -773,6 +776,7 @@ private:
     astanalysis::Results m_astAnalysisResults;
     bool m_globalLocalizationEnabled;
     bool m_hasLocalizedGlobals = false;
+    bool m_astReleased = false;
 
     QString m_entryPoint;
     ProcessState* m_state;

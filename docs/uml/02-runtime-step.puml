@@ -84,7 +84,7 @@ class GraphicsStore
 class "只读 WorkerPlan" as WorkerPlan
 class "每个任务的写入日志" as WriteLog
 
-ParallelLoopExecution --> EraParseTable : 读取 LoopFact 与定型 AST
+ParallelLoopExecution --> EraParseTable : 读取 LoopFact 与可执行 IR
 ParallelLoopExecution --> VariableStorage : 运行线程采样与提交
 ParallelLoopExecution --> WorkerPlan : 冻结后分派连续迭代区间
 WorkerPlan --> WriteLog : 任务内求值
@@ -97,7 +97,7 @@ ScriptRunner --> ExecutionEngine : execute instruction
 ScriptRunner --> ImageQueue : 执行切片与提交边界
 ExecutionEngine --> ImageQueue : 图像副作用依赖
 ImageQueue --> GraphicsStore : FIFO 执行画布操作
-ScriptRunner --> EraParseTable : current logical line
+ScriptRunner --> EraParseTable : 当前 PC 对应的可执行 IR
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
 ScriptRunner *-- LoopFrame
@@ -113,7 +113,7 @@ note right of ScriptRunner
   PC 保留源逻辑行号，供调用帧、等待恢复和调试定位使用。
   整数 SSA 和通用表达式 IR 从当前存储读取数据，
   命令与扩展处理器消费 IR 操作数。
-  循环策略来自装载分析，见 [[12-load-pipeline.puml]]。
+  循环策略、IR 发布与 AST 生命周期见 [[12-load-finalization.puml]]。
   CALL / CALLFORM 压入帧，RETURN 弹出帧；
   JUMP 改变当前位置但不新建返回帧。
   runSlice() 在 Continue 之外立即交还控制权，

@@ -79,6 +79,24 @@ void EraParseTable::stopBackgroundIr() {
     m_irWorkers.reset();
 }
 
+QString ScriptData::labelNameAt(int pc) const {
+    if (!sourceLineNumbers.isEmpty()) {
+        const auto label = sourceLabels.constFind(pc);
+        return label == sourceLabels.cend() ? QString{} : label->name;
+    }
+    return pc >= 0 && pc < lines.size() ? lines.at(pc).labelName : QString{};
+}
+
+void ScriptData::keepSourceIndex() {
+    sourceLineNumbers.reserve(lines.size());
+    for (int pc = 0; pc < lines.size(); ++pc) {
+        const auto& line = lines.at(pc);
+        sourceLineNumbers.append(line.position.lineNumber);
+        if (line.isLabel())
+            sourceLabels.insert(pc, {line.labelName, line.kind == LineKind::FunctionLabel});
+    }
+}
+
 ScriptData::FragmentIterator ScriptData::irFragmentAt(int pc) const {
     if (pc < 0 || pc >= irSourceRows) return irFragments.cend();
     const auto next = irFragments.upperBound(pc);
@@ -476,13 +494,12 @@ QList<LabelRef> EraParseTable::labels(const QString& name) const {
 
 int EraParseTable::scriptLineCount(const QString& scriptName) const {
     const ScriptData* data = script(scriptName);
-    return data ? data->lines.size() : 0;
+    return data ? data->rowCount() : 0;
 }
 
 QString EraParseTable::labelNameAt(const QString& scriptName, int line) const {
     const ScriptData* data = script(scriptName);
-    if (!data || line < 0 || line >= data->lines.size()) return QString();
-    return data->lines.at(line).labelName;
+    return data ? data->labelNameAt(line) : QString{};
 }
 
 bool EraParseTable::callLabelAt(const QString& scriptName, int line, int returnLine) {
@@ -546,6 +563,7 @@ bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool&
 
 void EraParseTable::clear() {
     stopBackgroundIr();
+    m_astReleased = false;
     // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
     invalidateRuntimeRefCache();   // 失效点①（整表作废，见 syncRuntimeRefCache）
     m_astAnalysisResults = {};
@@ -1188,6 +1206,10 @@ bool EraParseTable::beginIncrementalLoad() {
                              << loadPhaseName(m_phase) << QCoreApplication::translate("LoadWarnings", "），忽略");
         return false;
     }
+    if (m_astReleased) {
+        qWarning() << "[parse] beginIncrementalLoad requires retained source ASTs";
+        return false;
+    }
     stopBackgroundIr();
     // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
@@ -1398,7 +1420,10 @@ QString EraParseTable::executionScopeKey() const {
         const auto& code = data->ssaIr->instructions();
         return pc < code.size() ? code.at(pc).scopeKey : QString{};
     }
-    return pc < data->lines.size() ? data->lines.at(pc).scopeKey : QString{};
+    if (pc < data->lines.size()) return data->lines.at(pc).scopeKey;
+    const auto* ir = data->executableIrAt(pc);
+    const auto* row = ir ? ir->instructionAt(pc) : nullptr;
+    return row ? row->scopeKey : QString{};
 }
 
 eravar::ScopeId EraParseTable::executionScopeId() const {
@@ -1764,6 +1789,10 @@ const char* EraParseTable::loadPhaseName(LoadPhase phase) {
 }
 
 bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
+    if (m_astReleased) {
+        qWarning() << "[parse]" << entryName << "requires retained source ASTs";
+        return false;
+    }
     if (!isBoundOrLater()) {
         qWarning().noquote() << "[parse]" << entryName
                              << QCoreApplication::translate("LoadWarnings", "在装载完成绑定之前调用，忽略（当前阶段")
@@ -1773,7 +1802,7 @@ bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
     return true;
 }
 
-void EraParseTable::markLoadComplete(IrLoadMode mode) {
+void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
     // 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断。
     // 必须在**全部**声明就绪后进行：跨文件前向引用（先装载的文件调用后装载文件的
     // 函数）此刻才可解析；诊断随后统一产生，不重复。各步串行（eraTW 桌面 13s+，
@@ -1786,7 +1815,7 @@ void EraParseTable::markLoadComplete(IrLoadMode mode) {
     QElapsedTimer completeTimer;
     completeTimer.start();
     m_currentScriptData = nullptr;
-    m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background);
+    m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
     m_currentScriptData = nullptr;
     // 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
     // 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。

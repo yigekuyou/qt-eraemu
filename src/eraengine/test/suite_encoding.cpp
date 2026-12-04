@@ -519,16 +519,9 @@ int run_sjis_game(int argc, char* argv[]) {
         }
         check(!mainName.isEmpty(),
               QStringLiteral("脚本名是相对路径且含扩展名（实得 %1）").arg(mainName));
-        const ScriptData* sd = engine.getParseTable()->script(mainName);
-        bool found = false;
-        if (sd) {
-            for (const LogicalLine& l : sd->lines) {
-                if (l.kind == LineKind::FunctionLabel && l.labelName == QStringLiteral("SYSTEM_TITLE")) {
-                    found = true;
-                }
-            }
-        }
-        check(found, "@SYSTEM_TITLE 标签存在");
+        const auto labels = engine.getParseTable()->labels(QStringLiteral("SYSTEM_TITLE"));
+        check(std::ranges::any_of(labels, [&](const auto& label) { return label.script == mainName; }),
+              "@SYSTEM_TITLE 标签存在");
     }
     check(engine.constantTable().indexOf(QStringLiteral("FLAG.csv"),
                                             QString::fromUtf8("現在位置")) == 1,

@@ -152,8 +152,9 @@ note right of EraDBusDebug
   inspectHtml 检查当前帧所在段内的 HTML_PRINT / HTML_PRINT_ISLAND：
   busctl --user call io.yigekuyou.emuera /debug io.yigekuyou.emuera.Debug inspectHtml si MAIN.ERB 42
   参数是精确的装载脚本名（含子目录）或装载路径，以及从 1 起的 ERB 源码行号（不是 PC）。
-  在目标段暂停（如 INPUT）后调用；不创建或切换帧。只求值第一个已装载实参一次，
-  不执行打印指令或缓冲参数；用户函数自身的副作用仍保留。对最终文本调用 parseRuntimeMarkup。
+  在目标段暂停（如 INPUT）后调用。用源码行号索引定位 PC，再由 instructionAt 取指令 IR。
+  在当前帧仅求值第一个 IR 实参一次。用户函数自身的副作用仍保留。
+  对最终文本调用 parseRuntimeMarkup。
   成功时 ok=true；warnings 为空表示此刻无结构问题。每条告警含 file、script、line、source 与 message；
   仅返回给调用者，不加入装载诊断。无活动帧、段不匹配或求值失败时 ok=false。
 

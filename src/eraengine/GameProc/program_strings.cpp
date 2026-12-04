@@ -453,10 +453,8 @@ void traceHtmlStrings(const QString& script, const ScriptData& data, const execu
                 for (const auto& name : {part.text, part.imageAlt})
                     if (!name.isEmpty() && !sources.contains(name)) sources.append(name);
             }
-            auto ast = QSharedPointer<LiteralNode>::create(text);
-            ast->setSpan(source->span());
             fact.candidates.append({std::move(text), std::move(sources), markup->problems,
-                                    std::move(ast), std::move(markup)});
+                                    source->span(), std::move(markup)});
         }
         fact.hasDynamicMarkup = options.hasDynamicMarkup;
         if (!fact.candidates.isEmpty()) output.append(std::move(fact));
@@ -580,7 +578,7 @@ bool overwrittenBeforeRead(const ScriptData& data, const execution::SsaIr::Segme
         const auto& next = segment.lines.at(row).next;
         if (next.size() != 1 || next.first() <= row) return false;
         row = next.first();
-        const auto& line = data.lines.at(segment.begin + row);
+        const auto& line = data.sourceLineAt(segment.begin + row);
         if (line.kind == LineKind::GotoLabel) return false;
         if (!line.isInstruction() || line.skipDebugExecution) continue;
         if (line.isError || !line.argument.typeOk) return false;
@@ -605,16 +603,16 @@ bool overwrittenBeforeRead(const ScriptData& data, const execution::SsaIr::Segme
 } // namespace
 
 execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTable& variables, const ScriptData& data,
-                                                              const QString& gameTitle, int begin, int endOfRange) {
+                                                              const execution::SsaIr& cfg,
+                                                              const QString& gameTitle, int begin, int lines) {
     using Assignment = execution::Instruction::StringAssignment;
     execution::SsaIr::StringAssignments result;
-    const int lines = endOfRange < 0 ? int(data.lines.size()) : endOfRange;
     for (int end; begin < lines; begin = end) {
-        for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
+        for (end = begin + 1; end < lines && data.sourceLineAt(end).kind != LineKind::FunctionLabel; ++end) {}
         std::optional<execution::SsaIr::Segment> segment;
         int budget = maxSegmentSteps;
         for (int pc = begin; pc < end; ++pc) {
-            const auto& line = data.lines.at(pc);
+            const auto& line = data.sourceLineAt(pc);
             const auto* rhs = singleStringRhs(line);
             if (!rhs) continue;
             const auto* target = variable(line.arguments.first().ast.data());
@@ -628,7 +626,7 @@ execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTabl
             // observable via VARSIZE. Require a fixed declared destination.
             if (!cell || cell->key.isNull() || budget == 0
                 || !fixedAssignmentText(*rhs, variables, line.scopeKey)) continue;
-            if (!segment) segment = data.ir().buildSegment(data, begin, end);
+            if (!segment) segment = cfg.buildSegment(data, begin, end);
             if (!segment->uncertain && segment->lines.at(pc - begin).reachable
                 && overwrittenBeforeRead(data, *segment, pc, *cell, variables, budget))
                 result.insert(pc, {Assignment::Kind::Elide, {}});

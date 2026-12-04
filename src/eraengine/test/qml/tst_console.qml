@@ -92,8 +92,8 @@ TestCase {
     function test_inputOverlayTracksLogicalClientAndIgnoresScroll() {
         const field = findChild(inputBar, "consoleInputField");
         const list = findChild(view, "consoleListView");
-        compare(inputBar.parent, list.parent, "overlay and document are viewport siblings");
-        verify(inputBar.z > list.z);
+        compare(inputBar.parent, list.parent.parent, "input overlay is outside the clipped canvas");
+        verify(list.parent.clip && inputBar.z > list.parent.z);
         compare(backend.textboxRect, Qt.rect(0, 180, 320, 20));
         printLines(40);
         wait(1);
@@ -305,6 +305,30 @@ TestCase {
                 "图片使用内容坐标，不补偿 contentY");
         compare(img.mapToItem(view, 0, 0).y, rowY + img.blockData.pxTop,
                 "渲染后的图片随首行一起上移同一像素");
+    }
+
+    function test_shortStagePaintsImageAboveFirstRow() {
+        backend.stageMode = true;
+        consoleFixture.makePointerImage();
+        consoleFixture.printHtml(backend, "<button value='7'><img src='pointer_blue'"
+            + " width='20px' height='20px' ypos='-30px'></button>");
+        view.syncView();
+        compare(view.rowCount, 1);
+        const row = view.lineItem(0);
+        const block = view.stageImageAt(0);
+        verify(row !== null && block !== null);
+        tryCompare(findChild(block, "blockImage"), "status", Image.Ready);
+        const rowTop = row.mapToItem(view, 0, 0).y;
+        const top = block.mapToItem(view, 0, 0).y;
+        compare(top, rowTop - 30);
+        verify(top >= 0 && top + 20 < rowTop);
+        tryVerify(() => {
+            const painted = grabImage(view);
+            return painted.blue(10, top + 10) === 255 && painted.red(10, top + 10) === 0;
+        }, 1000, "negative ypos must paint in the canvas area above the first row");
+        mouseMove(view, 10, top + 10);
+        tryVerify(() => backend.pointingButton() === "7", 1000,
+                  "C++ must hit the same image in canvas coordinates");
     }
 
     function test_timedRedrawKeepsInputGeometryAndFocus() {

@@ -4,11 +4,13 @@
 '       src/eraengine/GameView/console_backend.*
 title 版面：滚动文档、图片内容层与视口覆盖层
 component "Console viewport" as VP {
-  component "ListView\nmodel: stageMode ? documentModel : lineModel" as LV {
-    component "contentItem (scroll coordinates)" as CI {
-      component "stageBackImageLayer\nz=-0.5" as Back
-      component "正文行 delegates" as Rows
-      component "stageImageLayer\nz=5" as Front
+  component "documentCanvas\nclip to stageCanvasHeight" as Canvas {
+    component "ListView\nmodel: documentModel" as LV {
+      component "contentItem (scroll coordinates)" as CI {
+        component "stageBackImageLayer\nz=-0.5" as Back
+        component "正文行 delegates" as Rows
+        component "stageImageLayer\nz=5" as Front
+      }
     }
   }
   component "HTML_PRINT_ISLAND\ny=0, z=10" as Island
@@ -24,11 +26,16 @@ B --> Input : textboxRect / textbox text / input state
 SB --> LV : scrolling
 
 note bottom of CI
-  Both image layers parent to view.contentItem; layer.y = view.originY.
+  Both image layers normally parent to view.contentItem; layer.y = view.originY.
   Image child y = sourceRow * unitRow + pxTop
   (fallback: offsetRows * unitRow); unitRow = max(1,lineHeight).
   layer.scale = cellHeight / unitRow; unitCol = max(1,cellWidth/scale).
-  Image dimensions use pxWidth / pxHeight; scrolling comes from contentItem.
+  With SK image layers, both layers parent to documentCanvas and printed images
+  subtract documentScrollOrigin explicitly.
+  The canvas clips the document, including the image layers. ListView topInset
+  positions short documents but leaves room above row 0 for negative ypos.
+  Image lookup and pointer hit testing both use
+  documentScrollOrigin = contentY - originY - view.y.
   stageModel is a separate tail snapshot; ListView uses the full document.
   Source model signals record the earliest changed row. At queued publication, only
   that suffix is projected into documentModel and an ordered image-row index.

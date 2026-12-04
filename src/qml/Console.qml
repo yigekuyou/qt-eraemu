@@ -238,7 +238,7 @@ FocusScope {
     // One scroll document. atYEnd is also the input-box placement state.
     function syncPointerViewport(): void {
         if (!backend) return;
-        backend.setPointerViewport((view.contentY - view.originY - view.y) / cellHeight);
+        backend.setPointerViewport(documentScrollOrigin / cellHeight);
         backend.atDisplayEnd = view.atYEnd;
     }
     function showCurrent(): void { view.scrollToTail(); }
@@ -299,13 +299,9 @@ FocusScope {
         // 内容整体下移量（舞台模式：正文贴画布底，见 root.stageTopInset）。
         // 历史视图贴顶（0）——回看时的滚动位置就是内容位置。
         property real topInset: 0
-        // 视口下边界：舞台正文只画到画布底（C# MainPicBox），舞台最底那一条带子
-        // 是输入框的位置，正文不许压上去。
-        property real bottomInset: 0
         anchors.fill: parent
         anchors.topMargin: topInset
-        anchors.bottomMargin: bottomInset
-        clip: true
+        // The canvas clips the document. The ListView's top inset only positions rows.
         reuseItems: true
         delegateModelAccess: DelegateModel.ReadOnly
         // cacheBuffer 只保留实例；displayMargin 才允许离屏锚点绘制。
@@ -470,6 +466,14 @@ FocusScope {
             height: root.backend ? root.backend.textboxRect.height : root.lineHeight
         }
 
+        // The canvas includes the space above a short document and excludes the input row.
+        Item {
+            id: documentCanvas
+            width: viewport.width
+            height: root.stageCanvasHeight
+            clip: true
+        }
+
         // ---- HTML_PRINT_ISLAND：完全独立的 HTML 层（C# _htmlElementList）----
         // 不随正文滚动：从渲染区顶端 y=0 起按行高排列；C# 在普通文本/CBG 之后
         // 绘制（盖在文字上）、工具提示之前。岛层按钮已由 C++ 禁用（enabled=false），
@@ -527,20 +531,18 @@ FocusScope {
             // Share depth order with SK sprites when present. In that case
             // apply the document scroll yourself in a viewport-clipped plane.
             readonly property bool composite: root.skImageLayers.length > 0
-            parent: composite ? viewport : view.contentItem
+            parent: composite ? documentCanvas : view.contentItem
             x: 0
             y: composite ? 0 : view.originY
             width: view.width
-            height: composite ? root.stageCanvasHeight : view.contentHeight
-            clip: true
+            height: composite ? documentCanvas.height : view.contentHeight
             property var images: []
             property bool behind: false
             // A small prefetch margin avoids delegate churn on tiny scrolls.
             // Query includes offscreen anchors with overlapping image rectangles.
-            readonly property int firstRow: Math.floor((view.contentY - view.originY)
-                                                       / root.cellHeight) - 4
-            readonly property int lastRow: Math.ceil((view.contentY - view.originY + view.height)
-                                                     / root.cellHeight) + 4
+            readonly property int firstRow: Math.floor(root.documentScrollOrigin / root.cellHeight) - 4
+            readonly property int lastRow: Math.ceil((root.documentScrollOrigin + documentCanvas.height)
+                                                      / root.cellHeight) + 4
             function refreshImages(): void {
                 const next = root.backend && root.backend.stageMode && visible
                     ? root.backend.imageBlocksInRange(firstRow, lastRow, behind) : [];
@@ -672,6 +674,7 @@ FocusScope {
         ConsoleView {
             id: view
             objectName: "consoleListView"
+            parent: documentCanvas
             model: root.lineModel
             interactive: !root.primitiveInput
             boundsBehavior: Flickable.StopAtBounds
@@ -694,13 +697,6 @@ FocusScope {
                 scrollGestureEnabled: false
                 onClicked: event => root.backend.queueBlankClick(event.button, event.modifiers)
             }
-            // 历史日志也画在同一块画布上（C# 的 backlog 走 OnPaint，MainPicBox
-            // 高 = 舞台高 - 一行），底部输入条带不属于它。
-            // 注：历史是**可滚动**视图，末尾由 positionViewAtEnd 贴底；不满一屏时
-            // 不做贴底内缩 —— 跨行图（div/<img> 占多行）会让「行数×行高」低估
-            // 内容高度，内缩会把整块内容推出视口。
-            bottomInset: Math.max(0, root.stageHeight - root.stageCanvasHeight)
-
             // 普通日志模式跟随新增输出；舞台模式下历史回看位置独立保存。
             // Qt ListView 删除头部行后 originY 可以改变，末尾判断必须减去它。
             readonly property bool atTail: atYEnd

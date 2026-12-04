@@ -170,8 +170,24 @@ private:
             const auto& binary = static_cast<const BinaryOpNode&>(*expr);
             const auto* left = literal(binary.left());
             const auto* right = literal(binary.right());
-            if (binary.op().type() == TokenType::PLUS && left && left->isString() && right && right->isString())
-                return atSource(QSharedPointer<LiteralNode>::create(left->strValue() + right->strValue()), *expr);
+            const auto op = binary.op().type();
+            if (left && left->isString() && right && right->isString()) {
+                if (op == TokenType::PLUS)
+                    return atSource(QSharedPointer<LiteralNode>::create(left->strValue() + right->strValue()), *expr);
+
+                if (op == TokenType::EQUALS || op == TokenType::NOT_EQUALS
+                    || op == TokenType::LESS_THAN || op == TokenType::LESS_EQUAL
+                    || op == TokenType::GREATER_THAN || op == TokenType::GREATER_EQUAL) {
+                    const int comparison = QString::compare(left->strValue(), right->strValue(), Qt::CaseSensitive);
+                    const bool result = op == TokenType::EQUALS ? comparison == 0
+                        : op == TokenType::NOT_EQUALS ? comparison != 0
+                        : op == TokenType::LESS_THAN ? comparison < 0
+                        : op == TokenType::LESS_EQUAL ? comparison <= 0
+                        : op == TokenType::GREATER_THAN ? comparison > 0
+                        : comparison >= 0;
+                    return atSource(QSharedPointer<LiteralNode>::create(qint64(result)), *expr);
+                }
+            }
         }
         if (!m_evaluator) m_evaluator.emplace();
         const auto value = m_evaluator->tryFoldLiteralOperator(*expr);

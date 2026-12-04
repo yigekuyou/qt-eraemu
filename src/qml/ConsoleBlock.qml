@@ -133,7 +133,8 @@ Item {
         ? (blockData.imageButton || "") !== "" : false
     // 按钮替换图的绘制时机：C# ConsoleImagePart.cImageB 在 isSelecting||isFocus
     // （本组件对应 hovered）时改画 srcb，否则画 src。
-    readonly property bool showImageButton: block.spanKind === ConsoleBackend.ImageSpan && hasImageButton && hovered
+    readonly property bool showImageButton: block.spanKind === ConsoleBackend.ImageSpan
+        && hasImageButton && hovered && imageAvailable(blockData.imageButton, spriteRevision)
 
     // 图片的 `<img ypos=N>`：C++ 折算成「行数」的纵向偏移（负 = 往上盖）。
     // eraTW 的画像枠/時間停止/特效各自在被打印的那一行，靠它拉回来盖在立絵边缘。
@@ -360,6 +361,10 @@ Item {
     // 被当作「改了 URL」→ 重新加载；配 cache:false 必然真正回调 provider。
     property bool imagesUnloaded: false
     property int spriteRevision: 0
+    // Read published metadata again when a runtime sprite changes.
+    function imageAvailable(name: string, revision: int): bool {
+        return name !== "" && (!backend || backend.hasPinnedImage(name));
+    }
     function spritePaintRect(name: string, w: real, h: real, revision: int): rect {
         return name && backend ? backend.spritePaintRect(name, w, h) : Qt.rect(0, 0, w, h);
     }
@@ -369,8 +374,8 @@ Item {
             const n1 = String(block.blockData.text || "").toUpperCase()
             const n2 = String(block.blockData.imageButton || "").toUpperCase()
             if (names.length > 0 && names.indexOf(n1) < 0 && names.indexOf(n2) < 0) return
-            ++block.spriteRevision;
             block.imagesUnloaded = true
+            ++block.spriteRevision;
             block.imagesUnloaded = false
         }
     }
@@ -432,7 +437,7 @@ Item {
         // provider 名不区分大小写，id 其余部分保留大小写 —— 非 ASCII 资源名必须
         // 先 encodeURIComponent（C++ 侧 normalizeId 再 QUrl::fromPercentEncoding 还原）。
         readonly property string imageUrl: (block.spanKind === ConsoleBackend.ImageSpan && visible
-                                            && block.blockData && block.blockData.text)
+                                            && block.imageAvailable(resourceName, block.spriteRevision))
                                            ? ("image://emuera/" + encodeURIComponent(block.blockData.text)) : ""
         source: block.imagesUnloaded ? "" : imageUrl
         cache: false
@@ -463,7 +468,7 @@ Item {
 
         // 资源取不到时按文本回退（对齐 C#：把 <img src='…'> 当文字画）
         Text {
-            visible: imageItem.status === Image.Error
+            visible: imageItem.imageUrl === "" || imageItem.status === Image.Error
             textFormat: Text.PlainText
             text: block.blockData ? (block.blockData.altText || "") : ""
             color: block.effectiveTextColor

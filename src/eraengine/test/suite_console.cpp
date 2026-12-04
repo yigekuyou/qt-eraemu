@@ -4127,7 +4127,12 @@ int run_resource_image(int argc, char* argv[]) {
         QFile atlas(QDir(root).filePath(QStringLiteral("resources/missing.csv")));
         if (atlas.open(QIODevice::WriteOnly | QIODevice::Text)) {
             atlas.write("gone,no_such_source.webp,0,0,6,5,1,2\n");
-            atlas.write("present_sibling,title.webp,0,0,2,2,4,5\n");
+            atlas.write("present_sibling,title.webp,0,0,2,2,4,5\n"
+                        "missing_animation,ANIME,2,2\n"
+                        "missing_animation,absent.webp,0,0,2,2\n"
+                        "partial_animation,ANIME,2,2\n"
+                        "partial_animation,absent.webp,0,0,2,2\n"
+                        "partial_animation,title.webp,0,0,2,2\n");
         }
     }
     // Shift-JIS 的图集清单（日文游戏/补丁里很常见）。图集清单必须和 CSV 装载
@@ -4171,11 +4176,16 @@ int run_resource_image(int argc, char* argv[]) {
     check(ResourceImageProvider::resolvePath(QStringLiteral("face_01"), QString()).isEmpty(),
           "根目录为空 -> 空");
 
-    // ---- 源文件缺失的条目：Warn + 不登记（对齐 C# CreateFromCsv）----
+    // ---- 源文件缺失的条目：Info + 不登记（对齐 C# CreateFromCsv）----
     {
-        g_resourceWarnings.clear();
+        static QStringList messages;
+        static QStringList warnings;
+        messages.clear();
+        warnings.clear();
         const auto capture = [](QtMsgType type, const QMessageLogContext&, const QString& message) {
-            if (type == QtWarningMsg) g_resourceWarnings.append(message);
+            if (!message.contains(QStringLiteral("图片资源文件缺失"))) return;
+            if (type == QtInfoMsg) messages.append(message);
+            if (type == QtWarningMsg) warnings.append(message);
         };
         const QtMessageHandler previous = qInstallMessageHandler(capture);
         ResourceImageProvider::setRoot(root);
@@ -4194,14 +4204,15 @@ int run_resource_image(int argc, char* argv[]) {
               "缺失条目没有尺寸（以前是 0x0 的假精灵）");
         check(ResourceImageProvider::hasResource(QStringLiteral("present_sibling")),
               "同一份清单里源文件存在的条目照常登记");
-        bool warned = false;
-        for (const QString& message : g_resourceWarnings) {
-            if (message.contains(QStringLiteral("图片资源文件缺失"))
-                && message.contains(QStringLiteral("GONE"))
-                && message.contains(QStringLiteral("no_such_source.webp")))
-                warned = true;
-        }
-        check(warned, "装载期留一条可定位的缺失告警（精灵名 + 源文件）");
+        check(!ResourceImageProvider::hasStaticSprite(QStringLiteral("missing_animation")),
+              "动画所有源帧缺失时不登记");
+        check(ResourceImageProvider::hasStaticSprite(QStringLiteral("partial_animation")),
+              "只有部分源帧缺失时仍登记有效动画");
+        check(warnings.isEmpty() && messages.size() == 1
+                  && messages.constFirst().contains(QStringLiteral("missing.csv:1"))
+                  && messages.constFirst().contains(QStringLiteral("GONE"))
+                  && messages.constFirst().contains(QStringLiteral("no_such_source.webp")),
+              "装载期以 info 汇总缺图并给出首个位置、精灵名和源文件");
     }
 
     ResourceImageProvider::setRoot(root);

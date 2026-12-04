@@ -195,7 +195,7 @@ public:
     // 反向：把资源根装回去（卸载用例之后必须复原，否则同一进程里后续用例
     // 取图全部失败 —— image://emuera/… 会返回空图）。
     Q_INVOKABLE void loadResources() {
-        ResourceImageProvider::setRoot(QStringLiteral(EXAMPLE_RESOURCES_DIR));
+        ResourceImageProvider::setRoot(QFileInfo(QStringLiteral(EXAMPLE_RESOURCES_DIR)).absolutePath());
     }
     Q_INVOKABLE bool hasImage(const QString& id) {
         ResourceImageProvider provider;
@@ -424,8 +424,8 @@ public slots:
 #endif
         // 图片 provider：让 ConsoleBlock 的 `Image { source: "image://emuera/…" }`
         // 真的走一遍解码并画出像素（否则只有 AltText 回退，测不到“渲染”）。
-        // 根目录指向 test/example/resources（里面有 offset_atlas.png 等夹具）。
-        ResourceImageProvider::setRoot(QStringLiteral(EXAMPLE_RESOURCES_DIR));
+        // 根目录指向 test/example，从 resources 目录装载图集和图片。
+        ResourceImageProvider::setRoot(QFileInfo(QStringLiteral(EXAMPLE_RESOURCES_DIR)).absolutePath());
         engine->addImageProvider(QStringLiteral("emuera"), new ResourceImageProvider);
     }
 };

@@ -1604,7 +1604,7 @@ TestCase {
     function test_imageLayer() {
         backend.clearAll();
         backend.print("A");
-        backend.printImage("face_01", 40, 40);
+        backend.printImage("off_base", 40, 40);
         backend.newline();
         backend.flush(); view.syncView();
 
@@ -1613,10 +1613,10 @@ TestCase {
         const block = view.blockAt(1, 0);
         verify(block !== null, "图片另起一行");
         compare(block.x, 0);
-        compare(block.blockData.text, "face_01");
+        compare(block.blockData.text, "off_base");
         const image = findChild(block, "blockImage");
         verify(image !== null, "图片区块里有 Image 元素");
-        compare(image.source, "image://emuera/face_01");
+        compare(image.source, "image://emuera/off_base");
         // C# ConsoleImagePart.DrawTo 是 `Graphics.DrawImage(bmp, destRect, …)`：
         // 目标矩形由引擎算好（只写一边时另一边按固有纵横比补），绘制时**拉伸填满**
         // 这个矩形 —— 不是「按比例塞进去」。用 PreserveAspectFit 会让
@@ -1645,6 +1645,30 @@ TestCase {
         tryCompare(real, "status", Image.Ready);
         verify(real.paintedWidth > 0 && real.paintedHeight > 0,
                "真实图片被解码并绘制（paintedWidth/Height > 0）");
+    }
+
+    function test_missingImageSkipsProvider() {
+        failOnWarning(/Failed to get image from provider.*off_missing/);
+        consoleFixture.printHtml(backend, "<img src='off_missing' width='40px' height='24px'>");
+        backend.newline(); backend.flush(); view.syncView();
+        const missing = findChild(view.blockAt(0, 0), "blockImage");
+        compare(String(missing.source), "");
+        compare(missing.status, Image.Null);
+
+        backend.clearAll();
+        backend.printImage("off_missing", 100, 100);
+        backend.newline(); backend.flush(); view.syncView();
+        compare(String(findChild(view.blockAt(0, 0), "blockImage").source), "");
+
+        backend.clearAll();
+        consoleFixture.printHtml(backend, "<button value='7'><img src='offset_atlas' srcb='off_missing' width='40px' height='24px'></button>");
+        backend.newline(); backend.flush(); view.syncView();
+        consoleFixture.request(backend, "INPUT");
+        const button = view.blockAt(0, 0);
+        mouseMove(button, button.width / 2, button.height / 2);
+        tryCompare(button, "hovered", true);
+        compare(String(findChild(button, "blockImageButton").source), "");
+        tryCompare(findChild(button, "blockImage"), "status", Image.Ready);
     }
 
     // QUIT -> closeGame() 会 setRoot("") 卸载资源根，而最后一屏的 <img> 区块
@@ -2235,7 +2259,7 @@ TestCase {
     function test_stageImageSnapshotHonorsRedrawAndButtons() {
         backend.stageMode = true;
         consoleFixture.printHtml(backend,
-            "<button value='7' title='portrait'><img src='offset_atlas' srcb='face_01_sel' height='200'></button>");
+            "<button value='7' title='portrait'><img src='offset_atlas' srcb='transparent' height='200'></button>");
         consoleFixture.request(backend, "INPUT");
         view.syncView();
         tryCompare(view, "showingStage", true);
@@ -2245,7 +2269,7 @@ TestCase {
         const swap = findChild(face, "blockImageButton");
         mouseMove(face, face.width / 2, face.height / 2);
         tryVerify(function() { return face.hovered; });
-        compare("" + swap.source, "image://emuera/face_01_sel");
+        compare("" + swap.source, "image://emuera/transparent");
         const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
         submitted.target = backend;
         submitted.signalName = "inputSubmitted";
@@ -2641,18 +2665,13 @@ TestCase {
     function test_imageButtonSwapsOnHoverWithoutBindingLoop() {
         consoleFixture.clearBindingLoopWarnings();
         backend.clearAll();
-        backend.print("A");
+        const sel = "transparent";
+        consoleFixture.printHtml(backend, "<button value='7'><img src='offset_atlas' srcb='" + sel + "' width='32px' height='30px'></button>");
         backend.newline(); backend.flush(); view.syncView();
 
         consoleFixture.request(backend, "INPUT");
         const block = view.blockAt(0, 0);
         verify(block !== null, "第 0 行有区块对象");
-        const sel = "face_01_sel";
-        block.blockData = {
-            spanKind: ConsoleBackend.ImageSpan, text: "face_01", imageButton: sel, isInteger: true,
-            clickable: true, generation: backend.clickableGeneration,
-            col: 0, row: 0, cols: 4, rows: 2
-        };
 
         const plain = findChild(block, "blockImage");
         const swap = findChild(block, "blockImageButton");
@@ -2661,7 +2680,7 @@ TestCase {
         compare(block.showImageButton, false, "未悬停：画 src");
         compare(plain.visible, true);
         compare(swap.visible, false, "未悬停：srcb 不可见");
-        compare("" + plain.source, "image://emuera/face_01");
+        compare("" + plain.source, "image://emuera/offset_atlas");
         compare("" + swap.source, "", "不可见的那张不加载 source");
 
         // 悬停 -> 改画 srcb
@@ -2680,7 +2699,7 @@ TestCase {
         compare(swap.visible, false);
 
         // 没有 srcb 的图片区块退化成单张：B 永远不参与
-        block.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "face_01", col: 0, row: 0, cols: 1, rows: 1 };
+        block.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "offset_atlas", col: 0, row: 0, cols: 1, rows: 1 };
         compare(block.hasImageButton, false);
         compare(block.showImageButton, false);
         compare(swap.visible, false);
@@ -3399,7 +3418,8 @@ TestCase {
             backend.queueAnyKey();
             tryVerify(function() { return backend.lineCount >= 2; });
             compare(backend.lineText(1), "disposed");
-            tryCompare(image, "status", Image.Error);
+            tryCompare(image, "status", Image.Null);
+            compare(String(image.source), "");
         } finally {
             backend = previous;
             view.backend = previous;
@@ -4040,8 +4060,8 @@ TestCase {
             consoleFixture.redraw(backend, 2);
             tryCompare(changed, "count", 1);
             verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
-            tryCompare(image, "status", Image.Error);
-            compare(String(image.source), source, "failed reload preserves the source binding");
+            tryCompare(image, "status", Image.Null);
+            compare(String(image.source), "", "disposed source is not requested");
             changed.clear();
 
             // Publish GCREATE alone before painting, so GCLEAR cannot mask a
@@ -4090,7 +4110,7 @@ TestCase {
             "file://" + consoleQmlPath.replace("Console.qml", "ConsoleBlock.qml"));
         verify(blockComp.status === Component.Ready, blockComp.errorString());
         const blk = blockComp.createObject(host, {
-            "blockData": ({ spanKind: ConsoleBackend.ImageSpan, text: "FACE_0", col: 0, row: 0,
+            "blockData": ({ spanKind: ConsoleBackend.ImageSpan, text: "offset_atlas", col: 0, row: 0,
                             cols: 1, rows: 1, pxLeft: 0, pxTop: 0,
                             pxWidth: 200, pxHeight: 200 }),
             "cellWidth": 7, "columnWidthPx": 7, "cellHeight": 20, "fontSize": 14
@@ -4103,20 +4123,20 @@ TestCase {
                 img = blk.children[i];
         }
         verify(img !== null, "找到 blockImage");
-        compare(String(img.source), "image://emuera/FACE_0", "初次绑定到资源名");
+        compare(String(img.source), "image://emuera/offset_atlas", "初次绑定到资源名");
         verify(img.cache === false, "cache:false —— 重取才会真的回调 provider");
 
         blk.imagesUnloaded = true;
         compare(String(img.source), "", "卸载态：source 为空（一次真正的免缓存重取）");
         blk.imagesUnloaded = false;
-        compare(String(img.source), "image://emuera/FACE_0",
+        compare(String(img.source), "image://emuera/offset_atlas",
                 "翻回来即恢复：绑定没被打断，不依赖任何回调再赋值");
 
         // 资源名换了也要跟着变（绑定没被 source="" 打断的反证）
-        blk.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "FACE_1", col: 0, row: 0,
+        blk.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "transparent", col: 0, row: 0,
                           cols: 1, rows: 1, pxLeft: 0, pxTop: 0,
                           pxWidth: 200, pxHeight: 200 };
-        compare(String(img.source), "image://emuera/FACE_1", "换名跟随");
+        compare(String(img.source), "image://emuera/transparent", "换名跟随");
         blk.destroy();
     }
 

@@ -2007,6 +2007,10 @@ void ConsoleBackend::reportMissingImage(const QString& resourceName) {
         emit imageResolutionFailed(resourceName);
 }
 
+bool ConsoleBackend::hasPinnedImage(const QString& resourceName) const {
+    return ResourceImageProvider::hasPinnedImage(resourceName);
+}
+
 QRectF ConsoleBackend::spritePaintRect(const QString& resourceName, qreal width, qreal height) const {
     return ResourceImageProvider::spritePaintRect(resourceName, width, height);
 }

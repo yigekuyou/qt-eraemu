@@ -990,7 +990,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			if (m_reportedMissingImages.contains(key)) return;
 			m_reportedMissingImages.insert(key);
 			// 单词 .arg(name, at)：位置里出现 %2/%3 也只会被当成字面量。
-			qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[img] 未找到资源 \"%1\" 位置 %2")
+			qInfo().noquote() << QCoreApplication::translate("LoadWarnings", "[img] 未找到资源 \"%1\" 位置 %2")
 			                            .arg(resourceName, at);
 		});
 

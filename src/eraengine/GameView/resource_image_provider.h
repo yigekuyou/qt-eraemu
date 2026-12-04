@@ -87,6 +87,7 @@ public:
     // A false result reports an unresolved image at the script's execution site.
     // Long retention is sticky for this name until its console reference is cleared.
     [[nodiscard]] static bool pinImage(const QString& id, bool retain = false);
+    [[nodiscard]] static bool hasPinnedImage(const QString& id);
     // Return whether the name has a console reference that can be invalidated.
     static bool refreshPinnedImage(const QString& id);
     [[nodiscard]] static QRectF spritePaintRect(const QString& id, qreal width, qreal height);

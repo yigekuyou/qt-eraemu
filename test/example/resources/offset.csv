@@ -27,3 +27,6 @@ off_dummy,transparent.webp
 ;C# AppContents.CreateFromCsv 在 File.Exists 失败时 Warn + return null：
 ;精灵不进资源表 -> SPRITECREATED/SPRITEWIDTH/SPRITEPOS 都按「未创建」返回。
 off_missing,no_such_source.webp,0,0,6,5,1,2
+
+;非 ASCII 精灵名用于验证 QML 图片 URL。
+立絵_服_通常_55,offset_atlas.png

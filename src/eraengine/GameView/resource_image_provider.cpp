@@ -279,10 +279,10 @@ void ResourceImageProvider::reloadAtlas() {
         }
     };
     collect(*resourceTree);
-    // 缺失源文件的条目按 C# 口径跳过；逐条告警在大型游戏里会是万行级噪音
+    // 缺失源文件的条目按 C# 口径跳过；逐条日志在大型游戏里会是万行级噪音
     // （eraTW 的清单引用了一万多个未随包发布的 webp），所以逐条走 era.trace，
     // 默认可见的只留一条带「首个」定位的汇总。
-    int missingSourceSprites = 0;
+    int missingSourceEntries = 0;
     QString firstMissingSource;
     for (const auto& csv : csvFiles) {
         // 与引擎的 CSV 装载**同一套处理**（CsvTextTable → TextCodecUtil::readFile）：
@@ -297,6 +297,7 @@ void ResourceImageProvider::reloadAtlas() {
             continue;
         }
         QSet<QString> animeInThisFile;
+        QSet<QString> animeWithMissingFrames;
         const QStringList lines = text.split(QLatin1Char('\n'));
         for (int index = 0; index < lines.size(); ++index) {
             const int lineNumber = index + 1;
@@ -336,22 +337,14 @@ void ResourceImageProvider::reloadAtlas() {
             }
             Frame frame;
             frame.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
-            // 对齐 C# AppContents.CreateFromCsv：父图像 File.Exists 失败时
-            // Warn + return null —— 精灵**不进资源表**。
-            // 以前无论文件在不在都登记名字：SPRITECREATED 返回 1，SPRITEWIDTH
-            // 却是 0，直到运行期每打一次 <img>/PRINTIMG 才报「未找到资源」。
-            // eraTW 的立绘清单大量引用未随包发布的 webp（实测 305 个名字），
-            // 这种「登记成功、取图像才失败」的口径会让缺图晚一个阶段才暴露。
-            if (frame.sourceFile.isEmpty()) {
-                // 帧行与父行同源（同一张 webp）；父行已经计过，这里不再逐个表情重复。
-                if (!isFrame) {
-                    ++missingSourceSprites;
-                    if (firstMissingSource.isEmpty())
-                        firstMissingSource = QStringLiteral("%1:%2 精灵 \"%3\" 源 \"%4\"")
-                            .arg(csv.first).arg(lineNumber).arg(spriteKey, source);
-                    qCDebug(eraTrace) << "[load] 图片资源文件缺失:"
-                                      << csv.first << lineNumber << spriteKey << source;
-                }
+            if (frame.sourceFile.isEmpty() || fileSystem.treeDirectory(frame.sourceFile)) {
+                if (isFrame) animeWithMissingFrames.insert(spriteKey);
+                ++missingSourceEntries;
+                if (firstMissingSource.isEmpty())
+                    firstMissingSource = QStringLiteral("%1:%2 精灵 \"%3\" 源 \"%4\"")
+                        .arg(csv.first).arg(lineNumber).arg(spriteKey, source);
+                qCDebug(eraTrace) << "[load] 图片资源文件缺失:"
+                                  << csv.first << lineNumber << spriteKey << source;
                 continue;
             }
             if (fields.size() >= 6) {
@@ -372,11 +365,16 @@ void ResourceImageProvider::reloadAtlas() {
                 s_atlas.insert(spriteKey, std::move(sprite));
             }
         }
+        // An animation with only missing source frames must not register a blank sprite.
+        for (const auto& name : animeWithMissingFrames) {
+            auto sprite = s_atlas.find(name);
+            if (sprite->frames.isEmpty()) s_atlas.erase(sprite);
+        }
     }
-    if (missingSourceSprites > 0)
-        qWarning().noquote() << QCoreApplication::translate("ViewWarnings",
-            "[load] 图片资源文件缺失: 跳过 %1 个精灵（首个 %2；逐条见 era.trace）")
-            .arg(missingSourceSprites).arg(firstMissingSource);
+    if (missingSourceEntries > 0)
+        qInfo().noquote() << QCoreApplication::translate("ViewWarnings",
+            "[load] 图片资源文件缺失: 跳过 %1 个条目（首个 %2；逐条见 era.trace）")
+            .arg(missingSourceEntries).arg(firstMissingSource);
     qDebug() << "[load] 图集清单" << resDir << "->" << s_atlas.size() << "项";
 }
 
@@ -827,8 +825,13 @@ bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& k
         return valid;
     }
 
+    // Keep unresolved references so runtime sprite creation can wake their delegates.
+    const auto unresolved = [&]() {
+        if (existing == s_pinnedImages.cend()) s_pinnedImages.insert(key, std::move(snapshot));
+        return false;
+    };
     snapshot.file = staticImage(name);
-    if (!snapshot.file.isValid()) return false;
+    if (!snapshot.file.isValid()) return unresolved();
     const auto& sprite = snapshot.file.sprite;
     if (sprite.isAnime) {
         snapshot.pixelSize = sprite.destSize;
@@ -837,7 +840,10 @@ bool ResourceImageProvider::pinImageLocked(const QString& name, const QString& k
         snapshot.pixelSize = sprite.image.crop.isValid()
             ? sprite.image.crop.intersected(QRect(QPoint(), sourceSize)).size() : sourceSize;
     }
-    if (snapshot.pixelSize.isEmpty()) return false;
+    if (snapshot.pixelSize.isEmpty()) {
+        snapshot.file = {};
+        return unresolved();
+    }
     if (!snapshot.offset.isNull()) {
         snapshot.baseSize = !sprite.destSize.isEmpty() ? sprite.destSize
             : sprite.image.crop.isValid() ? sprite.image.crop.size() : snapshot.pixelSize;
@@ -853,6 +859,12 @@ bool ResourceImageProvider::pinImage(const QString& id, bool retain) {
     if (name.isEmpty()) return false;
     QMutexLocker lock(&resourceMutex());
     return pinImageLocked(name, name.toUpper(), retain);
+}
+
+bool ResourceImageProvider::hasPinnedImage(const QString& id) {
+    QMutexLocker lock(&resourceMutex());
+    const auto it = s_pinnedImages.constFind(normalizeId(id).toUpper());
+    return it != s_pinnedImages.cend() && !it->pixelSize.isEmpty();
 }
 
 bool ResourceImageProvider::refreshPinnedImage(const QString& id) {

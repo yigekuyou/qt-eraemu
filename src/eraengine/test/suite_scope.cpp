@@ -3026,6 +3026,9 @@ int run_runtime_ref_cache(int argc, char* argv[]) {
         // 空白差异 = 同一个输入（解析入口自己也只 trim）→ 不应产生第二条。
         check(rig.getvar(QStringLiteral("  TESTARR:1 ")) == 7 && rig.table.runtimeRefCacheSize() == 1,
               QStringLiteral("1.4 前后空白不制造第二条缓存"));
+        const auto lowered = rig.table.runtimeVariableValue(QStringLiteral("TESTARR:1"));
+        check(lowered && lowered == rig.table.runtimeVariableValue(QStringLiteral("  TESTARR:1 ")),
+              QStringLiteral("1.4b 同一缓存条目复用已生成的 IR"));
         // 失败解析（空文本 -> 空 AST）不写缓存，也不影响既有条目。
         QString err;
         rig.getvar(QStringLiteral(""), &err);

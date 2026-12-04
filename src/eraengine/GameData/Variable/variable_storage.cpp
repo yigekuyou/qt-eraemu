@@ -1469,12 +1469,20 @@ QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const exe
 
 execution::CellBindingSnapshot VariableStorage::snapshotIrBindings() const
 {
-    execution::CellBindingSnapshot snapshot{{}, m_geometryRevision};
+    execution::CellBindingSnapshot snapshot;
+    snapshot.geometryRevision = m_geometryRevision;
     snapshot.cells.reserve(m_compiledSlots.size());
     for (auto it = m_compiledSlots.cbegin(); it != m_compiledSlots.cend(); ++it) {
         const auto type = asNumeric(it->elementType);
-        auto cell = bindStorageKey(it.key(), it->access, it->access.key, type);
-        if (cell) snapshot.cells.insert(it.key(), std::move(cell));
+        const auto identity = it->access.key;
+        auto cell = bindStorageKey(it.key(), it->access, identity, type);
+        if (!cell) continue;
+        if (identity.name) {
+            // The compiled slot must correspond to the canonical storage key.
+            if (it.key() == eravar::storageKeyOf(identity)) snapshot.cells.insert(identity.packed(), std::move(cell));
+        } else if (it->access.kind == VariableNode::AccessKind::System) {
+            snapshot.systemCells.insert(it.key(), std::move(cell));
+        }
     }
     return snapshot;
 }

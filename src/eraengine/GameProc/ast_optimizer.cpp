@@ -3,6 +3,7 @@
 
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
+#include "ast/string_compare.h"
 #include "script_data.h"
 
 #include <QVarLengthArray>
@@ -175,18 +176,8 @@ private:
                 if (op == TokenType::PLUS)
                     return atSource(QSharedPointer<LiteralNode>::create(left->strValue() + right->strValue()), *expr);
 
-                if (op == TokenType::EQUALS || op == TokenType::NOT_EQUALS
-                    || op == TokenType::LESS_THAN || op == TokenType::LESS_EQUAL
-                    || op == TokenType::GREATER_THAN || op == TokenType::GREATER_EQUAL) {
-                    const int comparison = QString::compare(left->strValue(), right->strValue(), Qt::CaseSensitive);
-                    const bool result = op == TokenType::EQUALS ? comparison == 0
-                        : op == TokenType::NOT_EQUALS ? comparison != 0
-                        : op == TokenType::LESS_THAN ? comparison < 0
-                        : op == TokenType::LESS_EQUAL ? comparison <= 0
-                        : op == TokenType::GREATER_THAN ? comparison > 0
-                        : comparison >= 0;
-                    return atSource(QSharedPointer<LiteralNode>::create(qint64(result)), *expr);
-                }
+                if (const auto result = erastring::test(op, left->strValue(), right->strValue()))
+                    return atSource(QSharedPointer<LiteralNode>::create(qint64(*result)), *expr);
             }
         }
         if (!m_evaluator) m_evaluator.emplace();

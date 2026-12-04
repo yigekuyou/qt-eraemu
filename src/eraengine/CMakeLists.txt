@@ -99,6 +99,7 @@ GameData/ast/expression_parser.cpp
 GameData/ast/expression_parser.h
 GameData/ast/operand_type.h
 GameData/ast/operator_table.h
+GameData/ast/string_compare.h
 GameData/ast/function_types.h
 GameData/ast/parse_diagnostic.cpp
 GameData/ast/parse_diagnostic.h

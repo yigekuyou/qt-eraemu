@@ -148,8 +148,10 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
             const auto key = std::pair{identity.packed(), asNumeric(source.valueType())};
             auto it = m_bindings.constFind(key);
             if (it == m_bindings.cend()) {
-                auto cell = m_snapshot ? m_snapshot->cells.value(eravar::storageKeyOf(identity))
-                                       : m_storage->bindCell(*variable);
+                auto cell = m_snapshot
+                    ? (source.accessKey.name ? m_snapshot->cells.value(identity.packed())
+                                             : m_snapshot->systemCells.value(eravar::nameOf(identity.name)))
+                    : m_storage->bindCell(*variable);
                 if (cell && cell->elementType != key.second) cell.reset();
                 it = m_bindings.insert(key, std::move(cell));
             }

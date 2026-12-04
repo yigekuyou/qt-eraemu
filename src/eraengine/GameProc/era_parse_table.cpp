@@ -212,7 +212,8 @@ QSharedPointer<ExpressionNode> EraParseTable::expressionAstInScope(const QString
                                  /*allowAfterFinalize=*/false);
 }
 
-QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QString& text) {
+EraParseTable::RuntimeRefEntry& EraParseTable::lookupRuntimeReference(
+    const QString& text, RuntimeRefEntry& uncached) {
     // 唯一实现：查缓存 → 未命中才走 parseScopedExpression。
     //
     // 缓存键的**决定输入**清单（parseScopedExpression 读到的每一样东西）：
@@ -232,8 +233,9 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
     static const bool cacheDisabled = qEnvironmentVariableIsSet("EMUERA_NO_RUNTIME_REF_CACHE");
     const QString scope = executionScopeKey();
     if (cacheDisabled) {
-        return parseScopedExpression(text, scope, /*quiet=*/true,
-                                     /*foldConstants=*/false, /*allowAfterFinalize=*/true);
+        uncached.ast = parseScopedExpression(text, scope, /*quiet=*/true,
+                                             /*foldConstants=*/false, /*allowAfterFinalize=*/true);
+        return uncached;
     }
 
     syncRuntimeRefCache();
@@ -241,26 +243,28 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
     ++m_runtimeRefStamp;
     if (auto it = m_runtimeRefCache.find(key); it != m_runtimeRefCache.end()) {
         it->stamp = m_runtimeRefStamp;
-        // AST 在 prepare 之后只被读（求值器全 const 路径），constCast 只是把
-        // 缓存的 const 视图换回既有签名要的非 const 指针 —— 不拷贝。
-        return it->ast.constCast<ExpressionNode>();
+        return it.value();
     }
 
-    QSharedPointer<ExpressionNode> ast = parseScopedExpression(
-        text, scope, /*quiet=*/true, /*foldConstants=*/false, /*allowAfterFinalize=*/true);
-    if (!ast) return ast;   // 空文本/空 token：失败是冷路径，缓存它只会挤掉命中
+    auto ast = parseScopedExpression(
+        key.first, scope, /*quiet=*/true, /*foldConstants=*/false, /*allowAfterFinalize=*/true);
+    if (!ast) return uncached;   // 空文本/空 token 不占缓存
     if (m_runtimeRefCache.size() >= kRuntimeRefCacheCapacity) evictRuntimeRefCache();
-    m_runtimeRefCache.insert(key, RuntimeRefEntry{ast, {}, m_runtimeRefStamp});
-    return ast;
+    return m_runtimeRefCache.insert(key, RuntimeRefEntry{std::move(ast), {}, m_runtimeRefStamp}).value();
+}
+
+QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QString& text) {
+    RuntimeRefEntry uncached;
+    // 保留原有 AST 接口，缓存内的 AST 在 prepare 后只读。
+    return lookupRuntimeReference(text, uncached).ast.constCast<ExpressionNode>();
 }
 
 execution::ExprPtr EraParseTable::runtimeVariableValue(const QString& text) {
-    const auto ast = runtimeVariableReference(text);
-    if (!ast) return {};
-    auto it = m_runtimeRefCache.find(qMakePair(text.trimmed(), executionScopeKey()));
-    if (it == m_runtimeRefCache.end()) return execution::ExpressionLowering{}.lower(ast);
-    if (!it->value) it->value = execution::ExpressionLowering{}.lower(ast);
-    return it->value;
+    RuntimeRefEntry uncached;
+    auto& entry = lookupRuntimeReference(text, uncached);
+    if (!entry.ast) return {};
+    if (!entry.value) entry.value = execution::ExpressionLowering{}.lower(*entry.ast);
+    return entry.value;
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& text,

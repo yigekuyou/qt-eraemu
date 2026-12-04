@@ -18,6 +18,7 @@
 #include "ssa_ir.h"
 
 #include "ast/expression_evaluator.h"
+#include "ast/string_compare.h"
 
 #include "jump_markings.h"
 #include "position_state.h"
@@ -687,7 +688,7 @@ std::optional<bool> literalForEntry(const LogicalLine& line) {
 std::optional<int> compareLiteral(const LiteralNode& selector, const ExpressionNode* expr) {
     if (selector.isString()) {
         if (const auto value = stringLiteral(expr))
-            return QString::compare(selector.strValue(), *value, Qt::CaseSensitive);
+            return erastring::compare(selector.strValue(), *value);
     } else if (selector.isInteger()) {
         if (const auto value = intLiteral(expr)) {
             const qint64 lhs = selector.intValue();
@@ -699,7 +700,7 @@ std::optional<int> compareLiteral(const LiteralNode& selector, const ExpressionN
 
 std::optional<bool> literalClause(const LiteralNode& selector, const CaseClause& clause) {
     if (selector.isString() && clause.kind == CaseClause::Kind::Equal && clause.isSimpleStr)
-        return selector.strValue() == clause.strLiteral;
+        return erastring::equal(selector.strValue(), clause.strLiteral);
     const auto cmp = compareLiteral(selector, clause.astA.data());
     if (!cmp) return std::nullopt;
     switch (clause.kind) {

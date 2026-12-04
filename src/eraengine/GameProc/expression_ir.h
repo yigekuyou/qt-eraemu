@@ -28,7 +28,8 @@ struct CellBinding {
 // Only load-time binding metadata is read by the compiler. The live cell
 // cache inside each binding is used exclusively by the interpreter.
 struct CellBindingSnapshot {
-    QHash<QString, QSharedPointer<const CellBinding>> cells;
+    QHash<quint64, QSharedPointer<const CellBinding>> cells;
+    QHash<QString, QSharedPointer<const CellBinding>> systemCells;
     quint64 geometryRevision = 0;
 };
 

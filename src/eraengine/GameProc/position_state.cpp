@@ -26,6 +26,7 @@
 #include "position_state.h"
 
 #include "ast/name_interner.h"   // eravar::internName / kGlobalScope
+#include "ast/string_compare.h"
 
 namespace position {
 
@@ -258,7 +259,7 @@ const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool cal
     if (it == view.labelIndex->constEnd()) return nullptr;
     for (const LabelRef& ref : it.value()) {
         if (callableOnly && !ref.isFunction) continue;
-        if (!onlyScript.isEmpty() && ref.script != onlyScript) continue;
+        if (!onlyScript.isEmpty() && !erastring::equal(ref.script, onlyScript)) continue;
         return &ref;   // 索引已按全序固化 —— 第一条就是答案（唯一择一规则）
     }
     return nullptr;
@@ -277,7 +278,7 @@ const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
     if (it == view.labelIndex->constEnd()) return nullptr;
     for (const LabelRef& ref : it.value()) {
         if (ref.isFunction) continue;                       // GOTO 只认 $标签
-        if (ref.script != script) continue;                  // 段身份是脚本内行号
+        if (!erastring::equal(ref.script, script)) continue;                  // 段身份是脚本内行号
         if (ref.functionLine != functionSegmentLine) continue;   // 本函数段之外不算
         return &ref;   // 全序第一条 = 同脚本内行号最小的一条
     }
@@ -297,10 +298,19 @@ bool resolveCallableLabel(const PositionState&, const ScriptView& view, const QS
 
 bool resolveJumpTarget(PositionState& state, const ScriptView& view, const QString& label,
                        int& position, PositionEffects& fx) {
-    // 先本脚本（GOTO 的「当前脚本优先」），未命中则跨脚本 —— 两跳同一份索引。
-    const LabelRef* ref = firstLabel(view, label, /*callableOnly=*/false, state.script);
-    if (!ref) ref = firstLabel(view, label, /*callableOnly=*/false);
-    if (!ref) return false;
+    if (!view.labelIndex) return false;
+    const auto it = view.labelIndex->constFind(label.toUpper());
+    if (it == view.labelIndex->constEnd() || it->isEmpty()) return false;
+    // 优先本脚本，否则取全局索引中的第一条。
+    const LabelRef* ref = &it->first();
+    if (!state.script.isEmpty()) {
+        for (const auto& candidate : *it) {
+            if (erastring::equal(candidate.script, state.script)) {
+                ref = &candidate;
+                break;
+            }
+        }
+    }
     position = ref->line;
     switchToMemorySpace(state, ref->script, fx);   // 同脚本 = no-op，不亮位
     return true;
@@ -308,8 +318,7 @@ bool resolveJumpTarget(PositionState& state, const ScriptView& view, const QStri
 
 bool resolveJumpToScript(PositionState& state, const ScriptView& view, const QString& script,
                          const QString& label, int& position, PositionEffects& fx) {
-    // 指定脚本内的解析：同一个 firstLabel + onlyScript 过滤 —— 与
-    // resolveJumpTarget 的「本脚本优先」那一跳是同一条规则。
+    // 仅在指定脚本里解析。
     const LabelRef* ref = firstLabel(view, label, /*callableOnly=*/false, script);
     if (!ref) return false;
     position = ref->line;

@@ -317,7 +317,7 @@ namespace {
 // 唯一的所有者 —— 返回裸指针会在函数返回时把节点释放掉，随后求值就是对已析构
 // 对象做虚调用（实测 "pure virtual method called" 崩溃，见 FL3.8 的 GETVAR）。
 QSharedPointer<execution::Expr> resolveVariableReference(const ExtensionContext& sv,
-                                                        const QString& name) {
+                                                        const QString& name, int* resolvedFlags = nullptr) {
     if (!sv.parseVariableReference) {
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETVAR/SETVAR 缺少变量名解析服务").toStdString());
     }
@@ -326,11 +326,13 @@ QSharedPointer<execution::Expr> resolveVariableReference(const ExtensionContext&
         // C# CodeEE(trerror.IsNotVar)：`"{0}"が変数ではありません`
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
     }
-    const QString variableName = static_cast<const execution::Variable&>(*node).name();
-    if (sv.variableFlags && sv.variableFlags(variableName) == 0) {
+    const QString& variableName = static_cast<const execution::Variable&>(*node).name();
+    const int flags = sv.variableFlags ? sv.variableFlags(variableName) : -1;
+    if (flags == 0) {
         throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "未声明的变量名\"%1\"")
                                      .arg(variableName).toStdString());
     }
+    if (resolvedFlags) *resolvedFlags = flags;
     return node;
 }
 
@@ -391,8 +393,8 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
+            int flags;
+            const auto ref = resolveVariableReference(sv, name, &flags);
             if (flags >= 0 && (flags & 1) == 0) {
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是整数型变量").arg(name).toStdString());
             }
@@ -405,8 +407,8 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
+            int flags;
+            const auto ref = resolveVariableReference(sv, name, &flags);
             if (flags >= 0 && (flags & 2) == 0) {
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是字符串型变量").arg(name).toStdString());
             }
@@ -424,8 +426,8 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
-            const QSharedPointer<execution::Expr> ref = resolveVariableReference(sv, name);
-            const int flags = variableFlagsOf(sv, static_cast<const execution::Variable*>(ref.data())->name());
+            int flags;
+            const auto ref = resolveVariableReference(sv, name, &flags);
             if (flags >= 0 && (flags == 0 || (flags & 4) != 0)) {
                 // 不存在 / 常量：C# 对两者都走 IsNotVar（`Identifier == null || IsConst`）
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
@@ -451,7 +453,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         [&ctx](const QList<QVariant>& a, const QList<const execution::Expr*>&, QVariant& out) {
             const auto ref = resolveVariableReference(ctx, stringText(a[0]));
             const auto var = shapedArray(ctx, static_cast<const execution::Variable&>(*ref));
-            if (var.readOnly || variableFlagsOf(ctx, var.name()) == 0)
+            if (var.readOnly)
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 目标不是可写变量").toStdString());
             if (var.isString() != isStringValue(a[1]))
                 throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 赋值类型不一致").toStdString());

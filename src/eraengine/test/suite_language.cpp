@@ -2468,6 +2468,20 @@ int run_expression_types(int argc, char* argv[]) {
         const auto ast = expressionTable.expressionAst(text);
         return ast ? evaluator.evaluate(*ast, &storage) : QVariant();
     };
+    // Exercise the comparison fast path on storage-backed strings with
+    // embedded NULs and distinct UTF-16 code units after the NUL.
+    storage.setLocalStr(0, QStringLiteral("猫\0A"));
+    storage.setLocalStr(1, QStringLiteral("猫\0a"));
+    storage.setLocalStr(2, QStringLiteral("猫\0A"));
+    for (const auto& [source, expected] : std::initializer_list<std::pair<const char*, qint64>>{
+             {"LOCALS:0 == LOCALS:2", 1}, {"LOCALS:0 != LOCALS:1", 1},
+             {"LOCALS:0 < LOCALS:1", 1}, {"LOCALS:0 <= LOCALS:2", 1},
+             {"LOCALS:1 > LOCALS:0", 1}, {"LOCALS:0 >= LOCALS:1", 0}}) {
+        const auto value = evalSource(QString::fromLatin1(source));
+        check(value.typeId() == QMetaType::LongLong && value.toLongLong() == expected,
+              QString::fromLatin1(source));
+    }
+
     auto sfEval = StrFormParser::parse("HP={VA}/{VB}", resolve);
     const QString rendered = evaluator.evaluate(*sfEval, &storage).toString();
     check(rendered == "HP=30/7", QString("StrForm 求值 == HP=30/7（得到 %1）").arg(rendered));

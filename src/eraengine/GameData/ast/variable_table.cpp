@@ -354,24 +354,25 @@ bool VariableTable::add(const VariableDecl& decl) {
 }
 
 const VariableDecl* VariableTable::find(const QString& name, const QString& scopeKey) const {
+    const QString normalized = nk(name);
     if (!scopeKey.isEmpty()) {
         const auto scopeOf = [this](const QString& key) -> const QHash<QString, VariableDecl>* {
             const auto fit = m_locals.constFind(key);
             return fit == m_locals.constEnd() ? nullptr : &fit.value();
         };
         if (const auto* fmap = scopeOf(scopeKey)) {
-            const auto it = fmap->constFind(nk(name));
+            const auto it = fmap->constFind(normalized);
             if (it != fmap->constEnd()) return &it.value();
         } else if (const auto upper = m_localScopeByUpper.constFind(scopeKey);
                    upper != m_localScopeByUpper.constEnd()) {
             // 存储键的段身份部分是大写形态（makePrivateStorageKey）：按原文再查一次
             if (const auto* fmap = scopeOf(upper.value())) {
-                const auto it = fmap->constFind(nk(name));
+                const auto it = fmap->constFind(normalized);
                 if (it != fmap->constEnd()) return &it.value();
             }
         }
     }
-    const auto it = m_globals.constFind(nk(name));
+    const auto it = m_globals.constFind(normalized);
     return it == m_globals.constEnd() ? nullptr : &it.value();
 }
 

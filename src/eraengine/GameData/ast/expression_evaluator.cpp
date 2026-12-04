@@ -28,6 +28,7 @@
 #include "expression_ast.h"
 #include "text_path.h"
 #include "operator_table.h"
+#include "string_compare.h"
 #include "variable_storage.h"
 #include "variable_table.h"
 #include "variable_config.h"
@@ -585,16 +586,10 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& le
         }
         return QVariant(stringText(strSide).repeated(static_cast<int>(count)));
     }
-    const QString ls = stringText(left), rs = stringText(right);
-    switch (op) {
-    case TokenType::EQUALS:        return QVariant::fromValue<qint64>(ls == rs ? 1 : 0);
-    case TokenType::NOT_EQUALS:    return QVariant::fromValue<qint64>(ls != rs ? 1 : 0);
-    case TokenType::LESS_THAN:     return QVariant::fromValue<qint64>(ls <  rs ? 1 : 0);
-    case TokenType::LESS_EQUAL:    return QVariant::fromValue<qint64>(ls <= rs ? 1 : 0);
-    case TokenType::GREATER_THAN:  return QVariant::fromValue<qint64>(ls >  rs ? 1 : 0);
-    case TokenType::GREATER_EQUAL: return QVariant::fromValue<qint64>(ls >= rs ? 1 : 0);
-    default: break;
-    }
+    QString leftScratch, rightScratch;
+    const auto result = erastring::test(op, stringTextView(left, leftScratch),
+                                       stringTextView(right, rightScratch));
+    if (result) return QVariant::fromValue<qint64>(*result);
     return QVariant();
 }
 
@@ -2324,8 +2319,14 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
         const bool asStr = hasArg(node, 0) && node.arguments().at(0)->valueType() == OperandType::Str;
         int same = 0;
         if (asStr) {
-            const QString base = S(0);
-            for (int i = 1; i < n; ++i) if (S(i) == base) ++same;
+            const auto baseValue = evaluateNode(*node.arguments().at(0), storage, gameBaseData, scope);
+            QString baseScratch, argumentScratch;
+            const auto base = stringTextView(baseValue, baseScratch);
+            for (int i = 1; i < n; ++i) {
+                const auto value = hasArg(node, i)
+                    ? evaluateNode(*node.arguments().at(i), storage, gameBaseData, scope) : QVariant{};
+                if (erastring::equal(base, stringTextView(value, argumentScratch))) ++same;
+            }
         } else {
             const qint64 base = I(0);
             for (int i = 1; i < n; ++i) if (I(i) == base) ++same;

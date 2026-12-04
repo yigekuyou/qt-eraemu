@@ -641,6 +641,8 @@ private:
         quint64 stamp = 0;                          // 近似 LRU 的时间戳
     };
 
+    RuntimeRefEntry& lookupRuntimeReference(const QString& text, RuntimeRefEntry& uncached);
+
     // 变量声明解析（#DIM/#DIMS/#GLOBAL/#GLOBALS/#PRIVATE）与类型回填
     //（唯一实现在 declaration_scan.cpp —— 预登记 / loadScript / 构建期视图共用）
     // 文本版（预扫描「先登记 #DIM/#DIMS 再构造 AST」用）：直接按声明文本登记。

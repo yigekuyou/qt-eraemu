@@ -56,13 +56,25 @@ inline bool isFlatStringValue(const QVariant& value) {
     return value.metaType() == QMetaType::fromType<FlatStringValue>();
 }
 
+inline const QString* storedStringText(const QVariant& value) {
+    if (value.typeId() == QMetaType::QString)
+        return static_cast<const QString*>(value.constData());
+    if (isFlatStringValue(value))
+        return &static_cast<const FlatStringValue*>(value.constData())->text;
+    return nullptr;
+}
+
 // Explicit conversions. There is intentionally no QMetaType converter.
 inline QString stringText(const QVariant& value) {
-    if (value.typeId() == QMetaType::QString)
-        return *static_cast<const QString*>(value.constData());
-    if (isFlatStringValue(value))
-        return static_cast<const FlatStringValue*>(value.constData())->text;
+    if (const auto* text = storedStringText(value)) return *text;
     return value.toString();
+}
+
+// The view borrows either value's text or scratch's converted text.
+inline QStringView stringTextView(const QVariant& value, QString& scratch) {
+    if (const auto* text = storedStringText(value)) return *text;
+    scratch = value.toString();
+    return scratch;
 }
 inline FlatStringValue flatString(const QVariant& value) {
     if (isFlatStringValue(value)) return value.value<FlatStringValue>();

@@ -31,6 +31,7 @@
 #include "variable_storage.h"
 #include "system_state_machine.h"
 #include "ast/expression_evaluator.h"
+#include "ast/string_compare.h"
 #include "ast/ast_builder.h"
 #include "ast/strform_parser.h"
 #include <QDebug>
@@ -3086,7 +3087,10 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valu
     };
 
     const auto compare = [&](const QVariant& rhs) {
-        if (valueIsStr) return QString::compare(valueStr, stringText(rhs), Qt::CaseSensitive);
+        if (valueIsStr) {
+            QString scratch;
+            return erastring::compare(valueStr, stringTextView(rhs, scratch));
+        }
         const qint64 number = rhs.toLongLong();
         return valueInt < number ? -1 : valueInt > number ? 1 : 0;
     };
@@ -3113,9 +3117,11 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valu
             if (valueIsStr) {
                 // 纯字符串字面量臂：不经 AST/ QVariant，直接比较（eraTW 地图热点）
                 if (clause.isSimpleStr) {
-                    if (valueStr == clause.strLiteral) return true;
-                } else if (valueStr == stringText(evalClause(clause, false))) {
-                    return true;
+                    if (erastring::equal(valueStr, clause.strLiteral)) return true;
+                } else {
+                    const QVariant rhs = evalClause(clause, false);
+                    QString scratch;
+                    if (erastring::equal(valueStr, stringTextView(rhs, scratch))) return true;
                 }
             } else if (compare(evalClause(clause, false)) == 0) {
                 return true;

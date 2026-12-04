@@ -1090,15 +1090,15 @@ int test_cli::run() {
             // ——eraTW 的立绘 CSV 就大量引用未随包发布的 webp。
             const QString name = cmd.mid(5).trimmed();
             const bool defined = ResourceImageProvider::hasStaticSprite(name);
-            const QString path = ResourceImageProvider::resolvePath(name);
+            const auto resolved = ResourceImageProvider::resolveFile(name);
             int w = 0, h = 0;
             const bool sized = ResourceImageProvider::intrinsicSize(name, w, h);
             const QImage pixels = ResourceImageProvider::loadResourceImage(name);
             std::cout << "  img name=\"" << name.toStdString() << "\""
                       << " defined=" << (defined ? 1 : 0)
                       << " has=" << (ResourceImageProvider::hasResource(name) ? 1 : 0)
-                      << " path=\"" << path.toStdString() << "\""
-                      << " file=" << (!path.isEmpty() && QFile::exists(path) ? 1 : 0)
+                      << " path=\"" << resolved.displayPath().toStdString() << "\""
+                      << " file=" << (!resolved.isEmpty() && (resolved.pack || QFile::exists(resolved.path)) ? 1 : 0)
                       << " size=" << (sized ? QStringLiteral("%1x%2").arg(w).arg(h)
                                             : QStringLiteral("?")).toStdString()
                       << " pixels=" << (pixels.isNull()
@@ -1135,8 +1135,8 @@ int test_cli::run() {
                 if (name.isEmpty() || seen.contains(name)) continue;
                 seen.insert(name);
                 const bool defined = ResourceImageProvider::hasStaticSprite(name);
-                const QString path = ResourceImageProvider::resolvePath(name);
-                const bool file = !path.isEmpty() && QFile::exists(path);
+                const auto resolved = ResourceImageProvider::resolveFile(name);
+                const bool file = !resolved.isEmpty() && (resolved.pack || QFile::exists(resolved.path));
                 const QImage pixels = ResourceImageProvider::loadResourceImage(name);
                 ++total;
                 if (!defined) ++undefinedNames;

@@ -24,7 +24,9 @@
 
 #include "graphics_store.h"
 #include "eraengine_log.h"
+#include "../GameData/resource_pack.h"
 #include "../Content/encoding/text_encoding.h"
+#include <QBuffer>
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
@@ -65,6 +67,20 @@ QString ResourceImageProvider::s_resourcesDir;
 namespace {
 std::atomic<bool> threadedRendering = false;
 QPointer<FileSystem> sharedFileSystem;
+std::shared_ptr<const ResourcePack> currentPack;
+bool forcePack = false;
+
+std::shared_ptr<const ResourcePack> openResourcePack(FileSystem& fileSystem, const QString& root) {
+    const QString path = fileSystem.resolveRelativePath(root, QStringLiteral("resources.pak"));
+    return fileSystem.treeDirectory(path) ? nullptr : ResourcePack::open(path);
+}
+
+ResourceImageFile packedFile(const std::shared_ptr<const ResourcePack>& pack, const QString& name) {
+    if (pack) {
+        if (const QString path = pack->find(name); !path.isEmpty()) return {path, pack};
+    }
+    return {};
+}
 
 // QML samples published metadata while the interpreter updates resources.
 QRecursiveMutex& resourceMutex() {
@@ -202,6 +218,14 @@ QCache<QString, QSize>& imageSizes() {
 }
 } // namespace
 
+QString ResourceImageFile::displayPath() const {
+    return pack ? pack->path() + QStringLiteral("!/") + path : path;
+}
+
+QString ResourceImageFile::cacheKey() const {
+    return pack ? pack->cachePrefix() + path : path;
+}
+
 ResourceImageProvider::ResourceImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
@@ -255,30 +279,51 @@ void ResourceImageProvider::reloadAtlas() {
     clearAtlas();
     s_atlasRoot = base;
     s_resourcesDir.clear();
+    currentPack.reset();
+    forcePack = qEnvironmentVariableIntValue("ERATW_FORCE_PAK") == 1;
     if (base.isEmpty()) return;
     FileSystem& fileSystem = resourceFileSystem(base);
     // Explicit reload refreshes the standalone snapshot. A supplied engine tree
     // remains authoritative and is never rescanned by the image provider.
     if (&fileSystem != sharedFileSystem.data()) fileSystem.setRootDir(base);
+    currentPack = openResourcePack(fileSystem, base);
     const QString resources = fileSystem.resolveRelativePath(base, QStringLiteral("resources"));
-    const DirNode* resourceTree = resources.isEmpty() ? nullptr : fileSystem.treeDirectory(resources);
-    if (!resourceTree) return;
-    s_resourcesDir = resourceTree->path;
-    const QString resDir = s_resourcesDir;
-    QList<QPair<QString, QString>> csvFiles; // original file URI and containing directory
-    const std::function<void(const DirNode&)> collect = [&](const DirNode& dir) {
-        struct Entry { QString name; const DirEntry* file; const DirNode* child; };
-        QList<Entry> entries;
-        for (const auto& file : dir.files) entries.append({file.name, &file, nullptr});
-        for (const auto& child : dir.subdirs) entries.append({child.name, nullptr, &child});
-        std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-        for (const auto& entry : entries) {
-            if (entry.child) collect(*entry.child);
-            else if (entry.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive))
-                csvFiles.append({entry.file->path, dir.path});
+    const DirNode* resourceTree = fileSystem.treeDirectory(resources);
+    if (!resourceTree && !currentPack) return;
+    if (resourceTree) s_resourcesDir = resourceTree->path;
+    struct CsvFile {
+        ResourceImageFile file;
+        QString relativePath;
+        QString diskDirectory;
+    };
+    QList<CsvFile> csvFiles;
+    QSet<QString> looseCsvPaths;
+    const auto collect = [&](const auto& self, const DirNode& dir, const QString& prefix) -> void {
+        for (const auto& child : dir.subdirs) self(self, child, prefix + child.name + u'/');
+        for (const auto& file : dir.files) {
+            if (!file.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
+            const QString relative = prefix + file.name;
+            if (forcePack && currentPack && !currentPack->find(relative).isEmpty()) continue;
+            looseCsvPaths.insert(relative.toCaseFolded());
+            csvFiles.append({{file.path, {}}, relative, dir.path});
         }
     };
-    collect(*resourceTree);
+    if (resourceTree) collect(collect, *resourceTree, {});
+    if (currentPack) {
+        for (const QString& relative : currentPack->csvPaths()) {
+            if (!looseCsvPaths.contains(relative.toCaseFolded()))
+                csvFiles.append({{relative, currentPack}, relative, {}});
+        }
+    }
+    // Match the loose tree's lexical depth-first order, even when CSVs from
+    // both sources are present. Each '/' terminates a directory name.
+    std::sort(csvFiles.begin(), csvFiles.end(), [](const CsvFile& a, const CsvFile& b) {
+        return std::lexicographical_compare(a.relativePath.cbegin(), a.relativePath.cend(),
+            b.relativePath.cbegin(), b.relativePath.cend(), [](QChar lhs, QChar rhs) {
+                if (lhs == u'/' || rhs == u'/') return lhs == u'/' && rhs != u'/';
+                return lhs < rhs;
+            });
+    });
     // 缺失源文件的条目按 C# 口径跳过；逐条日志在大型游戏里会是万行级噪音
     // （eraTW 的清单引用了一万多个未随包发布的 webp），所以逐条走 era.trace，
     // 默认可见的只留一条带「首个」定位的汇总。
@@ -290,14 +335,24 @@ void ResourceImageProvider::reloadAtlas() {
         // 以前这里是 QString::fromUtf8(file.readLine())：日文游戏里 Shift-JIS 的
         // 资源清单（例：eraTW/パッチ/eraTW用クラピ裸絵/resources/顔.csv）会把精灵名
         // 读成乱码 → 名字查不到 → 立绘"读不到"，而且只在查表失败时才间接暴露。
+        const QString displayPath = csv.file.displayPath();
         bool csvOk = false;
-        const QString text = TextCodecUtil::readFile(csv.first, TextEncoding::Auto, nullptr, &csvOk);
+        QString text;
+        if (csv.file.pack) {
+            if (const auto bytes = csv.file.pack->read(csv.file.path)) {
+                text = TextCodecUtil::decode(*bytes);
+                csvOk = true;
+            }
+        } else {
+            text = TextCodecUtil::readFile(csv.file.path, TextEncoding::Auto, nullptr, &csvOk);
+        }
         if (!csvOk) {
-            qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] 图片清单读取失败: %1").arg(csv.first);
+            qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] 图片清单读取失败: %1").arg(displayPath);
             continue;
         }
         QSet<QString> animeInThisFile;
         QSet<QString> animeWithMissingFrames;
+        const QString relativeDirectory = csv.relativePath.left(csv.relativePath.lastIndexOf(u'/') + 1);
         const QStringList lines = text.split(QLatin1Char('\n'));
         for (int index = 0; index < lines.size(); ++index) {
             const int lineNumber = index + 1;
@@ -321,7 +376,7 @@ void ResourceImageProvider::reloadAtlas() {
             const bool isFrame = !isHeader && animeInThisFile.contains(spriteKey);
             if (s_atlas.contains(spriteKey) && !isFrame) {
                 qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] %1:%2: 重复的图片资源名 \"%3\"，保留首次定义，跳过此项")
-                    .arg(csv.first).arg(lineNumber).arg(spriteKey);
+                    .arg(displayPath).arg(lineNumber).arg(spriteKey);
                 continue;
             }
             if (isHeader) {
@@ -336,15 +391,30 @@ void ResourceImageProvider::reloadAtlas() {
                 continue;
             }
             Frame frame;
-            frame.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
-            if (frame.sourceFile.isEmpty() || fileSystem.treeDirectory(frame.sourceFile)) {
+            QString relativeSource = source;
+            relativeSource.replace(u'\\', u'/');
+            const QString packedSource = QDir::isAbsolutePath(relativeSource) || relativeSource.contains(u':')
+                ? QString() : relativeDirectory + relativeSource;
+            if (forcePack) frame.sourceFile = packedFile(currentPack, packedSource);
+            if (frame.sourceFile.isEmpty()) {
+                QString diskPath;
+                if (!csv.diskDirectory.isEmpty()) {
+                    diskPath = fileSystem.resolveRelativePath(csv.diskDirectory, source);
+                } else if (!packedSource.isEmpty() && !s_resourcesDir.isEmpty()) {
+                    const QString relative = ResourcePack::normalizePath(packedSource);
+                    if (!relative.isEmpty()) diskPath = fileSystem.resolveRelativePath(s_resourcesDir, relative);
+                }
+                if (!fileSystem.treeDirectory(diskPath)) frame.sourceFile.path = diskPath;
+            }
+            if (frame.sourceFile.isEmpty() && !forcePack) frame.sourceFile = packedFile(currentPack, packedSource);
+            if (frame.sourceFile.isEmpty()) {
                 if (isFrame) animeWithMissingFrames.insert(spriteKey);
                 ++missingSourceEntries;
                 if (firstMissingSource.isEmpty())
                     firstMissingSource = QStringLiteral("%1:%2 精灵 \"%3\" 源 \"%4\"")
-                        .arg(csv.first).arg(lineNumber).arg(spriteKey, source);
+                        .arg(displayPath).arg(lineNumber).arg(spriteKey, source);
                 qCDebug(eraTrace) << "[load] 图片资源文件缺失:"
-                                  << csv.first << lineNumber << spriteKey << source;
+                                  << displayPath << lineNumber << spriteKey << source;
                 continue;
             }
             if (fields.size() >= 6) {
@@ -375,7 +445,7 @@ void ResourceImageProvider::reloadAtlas() {
         qInfo().noquote() << QCoreApplication::translate("ViewWarnings",
             "[load] 图片资源文件缺失: 跳过 %1 个条目（首个 %2；逐条见 era.trace）")
             .arg(missingSourceEntries).arg(firstMissingSource);
-    qDebug() << "[load] 图集清单" << resDir << "->" << s_atlas.size() << "项";
+    qDebug() << "[load] 图集清单" << (s_resourcesDir.isEmpty() ? currentPack->path() : s_resourcesDir) << "->" << s_atlas.size() << "项";
 }
 
 QString ResourceImageProvider::root() {
@@ -522,33 +592,58 @@ QImage decodeWebpViaLibwebp(const QByteArray& data) {
 }
 
 // Size queries are metadata-only, including Qt's failing small lossless WebP case.
-QSize fileImageSize(const QString& path) {
-    if (path.isEmpty()) return {};
-    if (const auto* cached = imageSizes().object(path)) return *cached;
-    QSize size;
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly)) {
+QSize fileImageSize(const ResourceImageFile& source) {
+    if (source.isEmpty()) return {};
+    const QString key = source.cacheKey();
+    if (const auto* cached = imageSizes().object(key)) return *cached;
+    const auto probe = [&](QIODevice& file) {
+        QSize size;
         // Some WebP plugins read the entire stream even for a size probe.
         // A header probe is enough for the supported WebP variants.
-        if (!path.endsWith(QLatin1String(".webp"), Qt::CaseInsensitive))
+        if (!source.path.endsWith(QLatin1String(".webp"), Qt::CaseInsensitive))
             size = QImageReader(&file).size();
         if (size.isEmpty() && file.seek(0)) {
             int w = 0, h = 0;
             if (parseImageSizeFromHeader(file.read(64), w, h) && w > 0 && h > 0)
                 size = QSize(w, h);
         }
+        return size;
+    };
+    QSize size;
+    if (source.pack) {
+        if (const auto bytes = source.pack->read(source.path)) {
+            QBuffer file;
+            file.setData(*bytes);
+            if (file.open(QIODevice::ReadOnly)) size = probe(file);
+        }
+    } else {
+        QFile file(source.path);
+        if (file.open(QIODevice::ReadOnly)) size = probe(file);
     }
-    if (!size.isEmpty()) imageSizes().insert(path, new QSize(size));
+    if (!size.isEmpty()) imageSizes().insert(key, new QSize(size));
     return size;
 }
 
-QImage loadResolvedImageFile(const QString& path, bool retain = false) {
-    if (path.isEmpty()) return {};
+QImage loadResolvedImageFile(const ResourceImageFile& source, bool retain = false,
+                             QByteArray packedBytes = {}) {
+    if (source.isEmpty()) return {};
     QMutexLocker lock(&decodeMutex());
+    const QString key = source.cacheKey();
+    const QString& path = source.path;
+    if (const QImage* hit = decodedCache().object(key, retain)) return *hit;
     QImage image;
-    if (const QImage* hit = decodedCache().object(path, retain)) return *hit;   // 命中：免解码
-    if (image.load(path) && !image.isNull()) {
-        decodedCache().insert(path, image, image.sizeInBytes(), retain);
+    if (source.pack) {
+        if (packedBytes.isNull()) {
+            auto bytes = source.pack->read(path);
+            if (!bytes || bytes->isEmpty()) return {};
+            packedBytes = std::move(*bytes);
+        }
+        image.loadFromData(packedBytes);
+    } else {
+        image.load(path);
+    }
+    if (!image.isNull()) {
+        decodedCache().insert(key, image, image.sizeInBytes(), retain);
         return image;
     }
 
@@ -556,11 +651,17 @@ QImage loadResolvedImageFile(const QString& path, bool retain = false) {
     // 这一步让「Qt 读不了但内容是真的」的精灵能正常参与合成，而不是被
     // 静默替换成全透明（那会让拼接出来的立绘/特效缺块）。
     if (path.endsWith(QLatin1String(".webp"), Qt::CaseInsensitive)) {
-        QFile webpFile(path);
-        if (webpFile.open(QIODevice::ReadOnly)) {
-            const QImage webp = decodeWebpViaLibwebp(webpFile.readAll());
+        QByteArray bytes;
+        if (source.pack) {
+            bytes = packedBytes;
+        } else {
+            QFile webpFile(path);
+            if (webpFile.open(QIODevice::ReadOnly)) bytes = webpFile.readAll();
+        }
+        if (!bytes.isEmpty()) {
+            const QImage webp = decodeWebpViaLibwebp(bytes);
             if (!webp.isNull()) {
-                decodedCache().insert(path, webp, webp.sizeInBytes(), retain);
+                decodedCache().insert(key, webp, webp.sizeInBytes(), retain);
                 return webp;
             }
         }
@@ -570,17 +671,22 @@ QImage loadResolvedImageFile(const QString& path, bool retain = false) {
     // 这是「排版正确、像素为空」的静默降级：QML 侧 status 是 Ready，不会报错，
     // 所以必须留一条**默认可见**的告警（qCDebug(eraTrace) 默认级别是 Warning，
     // 在 Android logcat 里根本不会出现）。同一路径每个 setRoot 周期只走一次。
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return QImage();
-    const QByteArray head = file.read(64);   // 头解析最多用到 ~30 字节
+    QByteArray head;
+    if (source.pack) {
+        head = packedBytes.left(64);
+    } else {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return {};
+        head = file.read(64);
+    }
     int w = 0, h = 0;
     if (!parseImageSizeFromHeader(head, w, h) || w <= 0 || h <= 0 || w > 8192 || h > 8192)
         return QImage();
     qWarning().noquote() << QCoreApplication::translate("ViewWarnings",
-        "[load] 图片解码失败，按文件头尺寸回退为全透明图: %1 (%2x%3)").arg(path).arg(w).arg(h);
+        "[load] 图片解码失败，按文件头尺寸回退为全透明图: %1 (%2x%3)").arg(source.displayPath()).arg(w).arg(h);
     image = QImage(w, h, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
-    decodedCache().insert(path, image, image.sizeInBytes(), retain);
+    decodedCache().insert(key, image, image.sizeInBytes(), retain);
     return image;
 }
 
@@ -593,20 +699,24 @@ QImage ResourceImageProvider::loadImageFile(const QString& requestedPath) {
         QMutexLocker lock(&resourceMutex());
         path = resourceFileSystem(s_root).resolvePath(requestedPath);
     }
-    return loadResolvedImageFile(path);
+    return loadResolvedImageFile({path, {}});
+}
+
+QImage ResourceImageProvider::loadImageFile(const ResourceImageFile& source) {
+    return loadResolvedImageFile(source);
 }
 
 QString ResourceImageProvider::resolvePath(const QString& id, const QString& root) {
+    return resolveFile(id, root).displayPath();
+}
+
+ResourceImageFile ResourceImageProvider::resolveFile(const QString& id, const QString& root) {
     QMutexLocker lock(&resourceMutex());
-    if (GamePaths::isContent(id)) return resourceFileSystem(root.isEmpty() ? s_root : root).resolvePath(id);
+    if (GamePaths::isContent(id))
+        return {resourceFileSystem(root.isEmpty() ? s_root : root).resolvePath(id), {}};
     const QString name = normalizeId(id);
-    if (name.isEmpty()) {
-        return QString();
-    }
     const QString base = root.isEmpty() ? s_root : root;
-    if (base.isEmpty()) {
-        return QString();
-    }
+    if (name.isEmpty() || base.isEmpty()) return {};
 
     const QStringList exts = hasExtension(name)
                                  ? QStringList{QString()}
@@ -616,6 +726,19 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
     FileSystem& fileSystem = resourceFileSystem(base);
     const QString resources = base == s_atlasRoot ? s_resourcesDir
         : fileSystem.resolveRelativePath(base, QStringLiteral("resources"));
+    const auto pack = base == s_atlasRoot ? currentPack : openResourcePack(fileSystem, base);
+    const bool preferPack = base == s_atlasRoot ? forcePack : qEnvironmentVariableIntValue("ERATW_FORCE_PAK") == 1;
+    const auto findPacked = [&]() -> ResourceImageFile {
+        if (!pack) return {};
+        for (const QString& ext : exts) {
+            const auto file = packedFile(pack, name + ext);
+            if (!file.isEmpty()) return file;
+        }
+        return {};
+    };
+    if (preferPack) {
+        if (const auto file = findPacked(); !file.isEmpty()) return file;
+    }
     const QStringList dirs = {resources, base};
 
     for (const QString& dir : dirs) {
@@ -627,10 +750,10 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
             // probing them again merely to confirm their type.
             if (!fileSystem.resolveFromTree(candidate).isEmpty()
                 || QFileInfo(candidate).isFile())
-                return candidate;
+                return {candidate, {}};
         }
     }
-    return QString();
+    return preferPack ? ResourceImageFile{} : findPacked();
 }
 
 bool ResourceImageProvider::hasResource(const QString& id) {
@@ -638,7 +761,7 @@ bool ResourceImageProvider::hasResource(const QString& id) {
     const QString normalized = normalizeId(id);
     if (normalized.isEmpty()) return false;
     if (s_atlas.contains(normalized.toUpper())) return true;
-    return !resolvePath(normalized).isEmpty();
+    return !resolveFile(id).isEmpty();
 }
 
 bool ResourceImageProvider::hasStaticSprite(const QString& name) {
@@ -653,17 +776,30 @@ QImage FileSpriteAnimation::frameAt(qint64 elapsed) const {
 }
 
 namespace {
-FileAnimationPtr loadFileAnimationCached(const QString& path, bool useCache, bool retain = false) {
+FileAnimationPtr loadFileAnimationCached(const ResourceImageFile& source, bool useCache,
+                                         bool retain = false, QByteArray* packedBytes = nullptr) {
     QMutexLocker lock(&decodeMutex());
-    if (path.isEmpty()) return {};
+    if (source.isEmpty()) return {};
+    const QString key = source.cacheKey();
     if (useCache) {
-        if (const auto* hit = fileAnimations().object(path)) {
-            if (retain && *hit) hit = fileAnimations().object(path, true);
+        if (const auto* hit = fileAnimations().object(key)) {
+            if (retain && *hit) hit = fileAnimations().object(key, true);
             return *hit;
         }
     }
 
-    QImageReader reader(path);
+    QBuffer buffer;
+    QImageReader reader;
+    if (source.pack) {
+        const auto bytes = source.pack->read(source.path);
+        if (!bytes) return {};
+        if (packedBytes) *packedBytes = *bytes;
+        buffer.setData(*bytes);
+        if (!buffer.open(QIODevice::ReadOnly)) return {};
+        reader.setDevice(&buffer);
+    } else {
+        reader.setFileName(source.path);
+    }
     FileAnimationPtr result;
     qsizetype bytes = 0;
     const int count = reader.supportsAnimation() ? reader.imageCount() : 0;
@@ -683,13 +819,13 @@ FileAnimationPtr loadFileAnimationCached(const QString& path, bool useCache, boo
         if (animation->frames.size() == count) result = std::move(animation);
     }
     // Cache negative probes too. Atlas aliases share their decoded source frames.
-    if (useCache) fileAnimations().insert(path, result, result ? bytes : 1, retain && result);
+    if (useCache) fileAnimations().insert(key, result, result ? bytes : 1, retain && result);
     return result;
 }
 } // namespace
 
 std::shared_ptr<const FileSpriteAnimation> ResourceImageProvider::loadFileAnimation(const QString& path, bool useCache) {
-    return loadFileAnimationCached(path, useCache);
+    return loadFileAnimationCached({path, {}}, useCache);
 }
 
 QStringList ResourceImageProvider::animatedResourceNames() {
@@ -701,7 +837,7 @@ ResourceImageProvider::StaticImage ResourceImageProvider::staticImage(const QStr
     const auto it = s_atlas.constFind(name.toUpper());
     if (it != s_atlas.cend()) return {*it, s_atlasGeneration};
     Sprite sprite;
-    sprite.image.sourceFile = resolvePath(name);
+    sprite.image.sourceFile = resolveFile(name);
     return {std::move(sprite), s_atlasGeneration};
 }
 
@@ -756,9 +892,9 @@ QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticIm
         }
         return GraphicsStore::composeAnimeFrame(sprite.destSize, source, frame->crop, frame->offset);
     }
-    const auto& path = sprite.image.sourceFile;
+    const auto& file = sprite.image.sourceFile;
     const auto& crop = sprite.image.crop;
-    if (path.isEmpty()) return {};
+    if (file.isEmpty()) return {};
     const auto clip = [&](const QImage& source) {
         if (source.isNull() || !crop.isValid() || crop == source.rect()) return source;
         const QRect clipped = crop.intersected(source.rect());
@@ -768,18 +904,19 @@ QImage ResourceImageProvider::loadStaticImage(const QString& key, const StaticIm
     {
         QMutexLocker lock(&decodeMutex());
         const bool retain = retentionEpoch == staticRetentionEpoch;
-        const CropKey cacheKey{path, crop};
+        const CropKey cacheKey{file.cacheKey(), crop};
         if (crop.isValid()) {
             if (const auto* hit = spriteCache().object(cacheKey, retain)) return *hit;
         }
-        animation = loadFileAnimationCached(path, true, retain);
+        QByteArray packedBytes;
+        animation = loadFileAnimationCached(file, true, retain, &packedBytes);
         if (!animation) {
-            const QImage source = loadResolvedImageFile(path, retain && !crop.isValid());
+            const QImage source = loadResolvedImageFile(file, retain && !crop.isValid(), std::move(packedBytes));
             const QImage result = clip(source);
             if (!result.isNull() && result.cacheKey() != source.cacheKey())
                 spriteCache().insert(cacheKey, result, result.sizeInBytes(), retain);
             else if (retain && !result.isNull() && crop.isValid())
-                (void)decodedCache().object(path, true); // The crop covers the full source.
+                (void)decodedCache().object(cacheKey.path, true); // The crop covers the full source.
             return result;
         }
     }

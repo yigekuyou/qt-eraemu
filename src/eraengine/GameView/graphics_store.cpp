@@ -136,10 +136,10 @@ bool GraphicsStore::gCreate(int id, int width, int height) {
 bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
     imageops::complete();
     if (gImages().contains(id)) return false;   // C#：已存在的 G 不重建
-    const QString path = ResourceImageProvider::resolvePath(resourceName);
-    if (path.isEmpty()) return false;
+    const auto file = ResourceImageProvider::resolveFile(resourceName);
+    if (file.isEmpty()) return false;
     // loadImageFile：Qt 解不了的图（eraTW 的 34 字节全透明 ダミー.webp）也要拿到尺寸
-    QImage image = ResourceImageProvider::loadImageFile(path);
+    QImage image = ResourceImageProvider::loadImageFile(file);
     if (image.isNull()) return false;
     gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32));
     markSpriteDirty(id);

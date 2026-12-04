@@ -4076,6 +4076,86 @@ static void testDuplicateSprites() {
     ResourceImageProvider::setRoot(QString());
 }
 
+static void testResourcePack() {
+    QTemporaryDir game;
+    const QString archive = game.filePath(QStringLiteral("resources.pak"));
+    const QString fixture = QStringLiteral(ERA_TEST_SOURCE_DIR "/fixtures/resource-pack.zip");
+    if (!game.isValid() || !QFile::copy(fixture, archive)) {
+        check(false, "copy ZIP64 resource pack fixture");
+        return;
+    }
+    const QByteArray originalForcePack = qgetenv("ERATW_FORCE_PAK");
+    qunsetenv("ERATW_FORCE_PAK");
+    ResourceImageProvider::setRoot(game.path());
+    const auto image = [](const char* name) {
+        return ResourceImageProvider::loadResourceImage(QString::fromLatin1(name));
+    };
+    const auto pixels = image("packed_only");
+    check(pixels.size() == QSize(3, 2) && pixels.pixelColor(0, 0) == QColor(Qt::blue),
+          "pack-only game reads deflated nested CSV and crops its stored source");
+    if (TextCodecUtil::canEncode(TextEncoding::ShiftJis)) {
+        check(ResourceImageProvider::loadResourceImage(QStringLiteral("文字化けなし")).size() == QSize(2, 1),
+              "packed CP932 CSV uses the engine's encoding detection");
+    }
+    const auto anime = image("packanime");
+    check(anime.size() == QSize(4, 3) && anime.pixelColor(1, 1) == QColor(Qt::blue)
+              && anime.pixelColor(0, 0).alpha() == 0,
+          "packed CSV animation composites its source frame");
+    check(image("loop").size() == QSize(3, 2)
+              && ResourceImageProvider::animatedResourceNames().contains(QStringLiteral("LOOP")),
+          "archive-root GIF uses Qt's animated image loader");
+    check(ResourceImageProvider::resourceSize(QStringLiteral("CAF%C3%89")) == QSize(4, 3)
+              && GraphicsStore::gCreateFromFile(9201, QStringLiteral("CAFÉ.PNG"))
+              && GraphicsStore::gImage(9201).pixelColor(0, 0) == QColor(Qt::green),
+          "size lookup and GCREATEFROMFILE read Unicode names from the pack");
+    check(!ResourceImageProvider::hasResource(QStringLiteral("outside.png")) && image("bad").isNull(),
+          "archive traversal entry is excluded and a bad CRC is rejected");
+    check(ResourceImageProvider::pinImage(QStringLiteral("packed_only")), "pin packed sprite for QML");
+    ResourceImageProvider::setRoot({});
+    ResourceImageProvider::setThreadedRendering(true);
+    ResourceImageProvider provider;
+    check(provider.requestImage(QStringLiteral("packed_only"), nullptr, {}) == pixels,
+          "pinned sprite still decodes after the active pack is unloaded");
+    ResourceImageProvider::setThreadedRendering(false);
+    ResourceImageProvider::clearPinnedImages();
+
+    writeImage(game.filePath(QStringLiteral("resources/sheet.png")));
+    writeImage(game.filePath(QStringLiteral("resources/disk.png")));
+    QFile csv(game.filePath(QStringLiteral("resources/override.CSV")));
+    if (csv.open(QIODevice::WriteOnly)) {
+        csv.write("FROM_DISK,disk.png\nDISK_CSV_PACKED_SOURCE,café.png\n");
+        csv.close();
+    }
+    ResourceImageProvider::setRoot(game.path());
+    check(image("packed_only").pixelColor(0, 0) == QColor(Qt::red)
+              && image("fromloose").pixelColor(0, 0) == QColor(Qt::red)
+              && image("sheet").pixelColor(0, 0) == QColor(Qt::red),
+          "loose PNGs have priority for direct and packed CSV lookups");
+    check(!ResourceImageProvider::hasStaticSprite(QStringLiteral("from_pack"))
+              && image("from_disk").pixelColor(0, 0) == QColor(Qt::red)
+              && image("disk_csv_packed_source").pixelColor(0, 0) == QColor(Qt::green),
+          "loose CSV replaces the matching packed CSV and can reference a packed image");
+    qputenv("ERATW_FORCE_PAK", "1");
+    ResourceImageProvider::reloadAtlas();
+    check(image("sheet").pixelColor(0, 0) == QColor(Qt::blue)
+              && image("from_pack").pixelColor(0, 0) == QColor(Qt::blue)
+              && image("disk").pixelColor(0, 0) == QColor(Qt::red),
+          "ERATW_FORCE_PAK gives the pack priority while keeping loose fallback");
+    ResourceImageProvider::setRoot({});
+    QFile broken(archive);
+    if (broken.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        broken.write("truncated ZIP");
+        broken.close();
+    }
+    ResourceImageProvider::setRoot(game.path());
+    check(image("from_disk").pixelColor(0, 0) == QColor(Qt::red) && image("packed_only").isNull(),
+          "damaged archive does not block the loose resource tree");
+    if (originalForcePack.isNull()) qunsetenv("ERATW_FORCE_PAK");
+    else qputenv("ERATW_FORCE_PAK", originalForcePack);
+    ResourceImageProvider::setRoot({});
+    GraphicsStore::clearAll();
+}
+
 int run_resource_image(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
@@ -4603,6 +4683,7 @@ int run_resource_image(int argc, char* argv[]) {
 
     qDebug() << "\n9) CSV 精灵名重复：保留首次定义并警告（C# 语义）";
     testDuplicateSprites();
+    testResourcePack();
 
     qDebug() << "\n==========================";
     if (g_failures == 0) {

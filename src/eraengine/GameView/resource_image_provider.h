@@ -23,6 +23,16 @@
 #include <QHash>
 #include <memory>
 class FileSystem;
+class ResourcePack;
+
+struct ResourceImageFile {
+    QString path;
+    std::shared_ptr<const ResourcePack> pack;
+
+    [[nodiscard]] bool isEmpty() const { return path.isEmpty(); }
+    [[nodiscard]] QString displayPath() const;
+    [[nodiscard]] QString cacheKey() const;
+};
 
 struct FileSpriteAnimation {
     QList<QImage> frames;
@@ -45,6 +55,7 @@ struct FileSpriteAnimation {
 // 名称解析顺序（第一个存在者胜出）：
 //     <root>/resources/<name>[.ext]（目录名大小写兼容 RESOURCES 等实际拼写）
 //     <root>/<name>[.ext]
+//     <root>/resources.pak 内的 <name>[.ext]（可用 ERATW_FORCE_PAK=1 优先查包）
 // 默认扩展名：png / jpg / jpeg / bmp / webp / gif（未写扩展名时逐个尝试）。
 //
 // requestImage 返回 QImage（不依赖 GUI 平台），因此可用 QCoreApplication 单测。
@@ -71,7 +82,9 @@ public:
     // 当前静态精灵条数（一个 CSV 动画计一个精灵）。
     [[nodiscard]] static int staticSpriteCount();
 
-    // 解析资源名到绝对文件路径（不存在返回空串）。root 为空时用已设置的根。
+    // root 为空时用已设置的根。包内条目用 ResourceImageFile 解码。
+    [[nodiscard]] static ResourceImageFile resolveFile(const QString& id, const QString& root = QString());
+    // Disk path or diagnostic archive!/entry path. Empty when missing.
     [[nodiscard]] static QString resolvePath(const QString& id, const QString& root = QString());
 
     // 资源图片的**固有像素尺寸**（对齐 C# Emuera 的 ImageResource）。
@@ -127,10 +140,11 @@ public:
     //   因此：Qt 失败时**直连 libwebp 解真像素**，实在解不出才按文件头
     //   （PNG/JPEG/BMP/GIF/WebP）解析尺寸、返回同尺寸全透明图兜底排版。
     [[nodiscard]] static QImage loadImageFile(const QString& path);
+    [[nodiscard]] static QImage loadImageFile(const ResourceImageFile& file);
 
 private:
     struct Frame {
-        QString sourceFile;
+        ResourceImageFile sourceFile;
         QRect crop;
         QPoint offset;
         qint64 endTime = 0;

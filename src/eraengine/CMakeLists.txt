@@ -71,6 +71,7 @@ GameData/era_binary_data.h
 GameData/era_save_1808.cpp
 GameData/era_save_1808.h
 GameData/game_paths.cpp
+GameData/resource_pack.cpp
 GameData/game_paths.h
 GameData/file_system_io.cpp
 GameData/file_system_io.h

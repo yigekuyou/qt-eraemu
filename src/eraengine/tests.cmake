@@ -53,6 +53,9 @@ function(eraengine_test_suite name label)
         add_dependencies(${target} dump_warnings)
         set_tests_properties(${target} PROPERTIES
             ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+    elseif(name STREQUAL "console")
+        target_compile_definitions(${target} PRIVATE
+            ERA_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test")
     elseif(name STREQUAL "parse")
         target_compile_definitions(${target} PRIVATE
             ERA_TEST_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/test/example")

@@ -24,6 +24,8 @@ note bottom of Decoder
   反斜杠 + 实际换行 -> 跳过；其余转义保留反斜杠后的字符。
   末尾孤立反斜杠返回 false，词法 / FORM 构建路径据此报告错误。
   运行期值不再作为字面量源码重新解码。
+  输出分词在消费端把值中的实际 LF / CRLF 转为换行操作。
+  见 [[31-print-path.puml]]。
 end note
 
 rectangle "PRINTL 后的整行\nLiteral print mode\n保留引号、反斜杠、尾部空白" as Raw

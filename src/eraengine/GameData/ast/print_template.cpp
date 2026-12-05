@@ -1,4 +1,5 @@
 #include "print_template.h"
+#include "print_lines.h"
 #include "GameProc/expression_ir.h"
 #include <QRegularExpression>
 
@@ -107,12 +108,8 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
     const auto text = [&](const QString& value) {
         // Split source line feeds before entity decoding. An entity remains
         // text data, and attribute fragments use their own parsing path.
-        qsizetype from = 0;
-        while (from < value.size()) {
-            const auto lf = value.indexOf(QLatin1Char('\n'), from);
-            auto end = lf < 0 ? value.size() : lf;
-            if (lf > from && value.at(lf - 1) == QLatin1Char('\r')) --end;
-            for (const auto& f : fragments(value.mid(from, end - from), expressions)) {
+        forEachPrintLine(value, [&](const QString& body, bool lineBreak) {
+            for (const auto& f : fragments(body, expressions)) {
                 MarkupPart<Expression> part;
                 part.text = f.text;
                 part.expression = f.expression;
@@ -120,12 +117,12 @@ QSharedPointer<MarkupProgram<Expression>> compileMarkup(const QString& markup, c
                 part.kind = f.expression ? PrintTemplatePart::Kind::Expression : PrintTemplatePart::Kind::Text;
                 out->parts.append(std::move(part));
             }
-            if (lf < 0) break;
-            MarkupPart<Expression> newline;
-            newline.kind = PrintTemplatePart::Kind::Break;
-            out->parts.append(std::move(newline));
-            from = lf + 1;
-        }
+            if (lineBreak) {
+                MarkupPart<Expression> newline;
+                newline.kind = PrintTemplatePart::Kind::Break;
+                out->parts.append(std::move(newline));
+            }
+        });
     };
     qsizetype pos = 0;
     while (pos < markup.size()) {
@@ -483,7 +480,29 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
         PrintTemplatePart part = compiled;
         if (compiled.expression) {
             const auto value = flatString(eval(*compiled.expression, compiled.occurrenceId));
-            out.parts.append(value.markup.parts);
+            if (value.markup.verified || !value.text.contains(QLatin1Char('\n'))) {
+                out.parts.append(value.markup.parts);
+            } else {
+                // Interpret line breaks in opaque body text without parsing its tags or entities.
+                for (const auto& fragment : value.markup.parts) {
+                    if (fragment.kind != PrintTemplatePart::Kind::Text) {
+                        out.parts.append(fragment);
+                        continue;
+                    }
+                    forEachPrintLine(fragment.text, [&](const QString& body, bool lineBreak) {
+                        if (!body.isEmpty()) {
+                            PrintTemplatePart text = fragment;
+                            text.text = body;
+                            out.parts.append(std::move(text));
+                        }
+                        if (lineBreak) {
+                            PrintTemplatePart newline;
+                            newline.kind = PrintTemplatePart::Kind::Break;
+                            out.parts.append(std::move(newline));
+                        }
+                    });
+                }
+            }
             continue;
         }
         if (compiled.attributes.isEmpty() && compiled.tagHoles.isEmpty()) {

@@ -202,6 +202,7 @@ bool instructionAccessesPrintPosition(const LogicalLine& line) {
     using Key = InstructionKeyword;
     switch (token.keyword) {
     case Key::Print:
+        // Even without an L/W suffix, a string value can commit lines at runtime.
         return token.prefix != InstructionPrefix::Debug;
     case Key::Html:
         return token.mode<HtmlKind>() != HtmlKind::TagSplit;

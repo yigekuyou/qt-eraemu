@@ -56,11 +56,17 @@ alt ERB 脚本执行普通 PRINT 族
   note right of Exec
     单片段直接取值。字面量无需表达式求值器。
     PRINTFORM 使用装载期 AST。
-    PRINTFORMS 在运行时对求得的字符串再次展开 FORM。
+    PRINTFORMS 在运行时对求得的多行字符串再次展开 FORM。
     此处展示普通输出信号。定宽、默认色、纯文本等走各自入口。
   end note
   Exec -> Host : consolePrint(text, newline)
   Host -> Backend : print(text)
+  Backend -> Backend : forEachPrintLine(完整求值文本)
+  note right of Backend
+    实际 LF / CRLF 提交逻辑行并使用当前行高推进行位置。
+    连续换行提交空行。L/W 后缀再执行自己的换行。
+    定宽输出按分词后的行独立补齐。PRINTPLAIN 的正文不生成按钮。
+  end note
 else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAND
   Runner -> Exec : executeInstruction(line, scope)
   break SKIPDISP 已开启
@@ -72,7 +78,7 @@ else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAN
     Exec -> Exec : 按源顺序求值，每个插值一次
     opt 字符串带有动态模板
       Exec -> Compiler : evaluateOccurrences()
-      Compiler --> Exec : 复用固定操作并填入动态属性
+      Compiler --> Exec : 复用固定操作并填入动态属性 / 正文 Break
     end
     Exec -> Exec : 检查求值后的操作是否覆盖文本
     opt 操作未覆盖完整文本
@@ -87,6 +93,7 @@ else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAN
   Host -> Backend : 解释操作序列并选择普通、缓冲、定宽或岛屿输出
   note right of Backend
     Break 提交正文行或推进 div 内部游标。
+    动态正文的 LF / CRLF 也是 Break。属性值保留在所属字段。
     HTML_PRINT 的非零缓冲标志允许和普通 PRINT 共用待提交行。
     定宽单元格按实际布局宽度补齐，像素和字号百分比在布局时换算。
   end note

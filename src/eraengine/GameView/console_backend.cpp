@@ -24,6 +24,7 @@
 #include "key_map.h"
 #include "GameData/ast/ast_builder.h"
 #include "GameData/ast/print_template.h"
+#include "GameData/ast/print_lines.h"
 #include "eraengine_log.h"   // eraTrace（文本框/输入裁决留痕）
 
 #include <algorithm>
@@ -914,6 +915,13 @@ bool ConsoleBackend::lastLineIsEmpty() const {
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::print(const QString& text) {
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        appendPrintText(body);
+        if (lineBreak) newline();
+    });
+}
+
+void ConsoleBackend::appendPrintText(const QString& text, bool defaultColor) {
     if (text.isEmpty()) return;
     ensureLineOpen();
     ConsoleSpan part;
@@ -921,53 +929,57 @@ void ConsoleBackend::print(const QString& text) {
     part.text = text;
     part.raw = text;
     part.style = m_style;
+    if (defaultColor) {
+        part.style.color = QColor();
+        part.style.colorChanged = false;
+    }
     appendPart(part);
     markDirty();
 }
 
 // C# PrintC uses Append(force_button: true): seal both sides of the cell.
 void ConsoleBackend::printCell(const QString& text, bool defaultColor, int columns, qsizetype padding) {
-    if (text.isEmpty()) return;
-    sealSpan();
-    // Opening a different flow may commit the previous row and clear m_sealed.
-    ensureLineOpen();
-    const qsizetype first = m_sealed.size();
-    if (defaultColor) printIgnoringSetColor(text);
-    else print(text);
-    sealSpan();
-    if (columns <= 0 || first == m_sealed.size()) return;
-    auto& edge = padding < 0 ? m_sealed[first].spans.first() : m_sealed.last().spans.last();
-    edge.fieldColumns = columns;
-    edge.fieldPadding = padding;
-    for (qsizetype i = first; i < m_sealed.size(); ++i)
-        for (const auto& span : std::as_const(m_sealed[i].spans))
-            if (&span != &edge) edge.fieldOtherRuns.append(span.text);
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        if (!body.isEmpty()) {
+            sealSpan();
+            // Opening a different flow may commit the previous row and clear m_sealed.
+            ensureLineOpen();
+            const qsizetype first = m_sealed.size();
+            appendPrintText(body, defaultColor);
+            sealSpan();
+            if (columns > 0 && first != m_sealed.size()) {
+                auto& edge = padding < 0 ? m_sealed[first].spans.first() : m_sealed.last().spans.last();
+                edge.fieldColumns = columns;
+                edge.fieldPadding = padding;
+                for (qsizetype i = first; i < m_sealed.size(); ++i)
+                    for (const auto& span : std::as_const(m_sealed[i].spans))
+                        if (&span != &edge) edge.fieldOtherRuns.append(span.text);
+            }
+        }
+        if (lineBreak) newline();
+    });
 }
 
-// C# PrintSingleLine flushes existing text normally, then commits one unwrapped line.
+// Flush existing text normally, then commit unwrapped output.
 void ConsoleBackend::printSingleLine(const QString& text, bool defaultColor, bool temporary) {
     if (text.isEmpty()) return;
     if (m_pendingOpen || !m_pendingParts.isEmpty() || !m_sealed.isEmpty()) newline();
     const bool savedWrap = m_wrapLines;
     m_wrapLines = false;
-    if (defaultColor) printIgnoringSetColor(text);
-    else print(text);
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        appendPrintText(body, defaultColor);
+        if (lineBreak) newline();
+    });
     newlineInternal(temporary);
     m_wrapLines = savedWrap;
 }
 
-// PRINTD 系：临时把「SETCOLOR 生效的颜色」摘掉再打印（span 不带 color ->
-// QML 落到 root.foreColor，即 Config.ForeColor），字体样式/字体名/背景色照旧。
-// SETCOLOR 的状态本身保留：C# 只在 Style 取值时分叉，userStyle.Color 不变。
+// PRINTD uses the default foreground for this output only.
 void ConsoleBackend::printIgnoringSetColor(const QString& text) {
-    if (text.isEmpty()) return;
-    const QColor savedColor = m_style.color;
-    const bool savedColorChanged = m_style.colorChanged;
-    m_style.color = QColor();
-    m_style.colorChanged = false;
-    print(text);
-    m_style.color = savedColor;
-    m_style.colorChanged = savedColorChanged;
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        appendPrintText(body, true);
+        if (lineBreak) newline();
+    });
 }
 
 QString ConsoleBackend::lineText(int lineNo) const {
@@ -1787,6 +1799,13 @@ void ConsoleBackend::breakButtons() {
 }
 
 void ConsoleBackend::printPlain(const QString& text) {
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        appendPlainText(body);
+        if (lineBreak) newline();
+    });
+}
+
+void ConsoleBackend::appendPlainText(const QString& text) {
     if (text.isEmpty()) return;
     ensureLineOpen();
     // 先定型当前串，再把这一整段作为「不可点击」的段（C# AppendPlainText）
@@ -1810,8 +1829,13 @@ void ConsoleBackend::newline() {
 }
 
 void ConsoleBackend::printContinuing(const QString& text) {
-    print(text);
-    newlineInternal(false, !text.isEmpty());
+    bool endedWithBreak = false;
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        appendPrintText(body);
+        if (lineBreak) newline();
+        endedWithBreak = lineBreak;
+    });
+    if (!endedWithBreak) newlineInternal(false, !text.isEmpty());
 }
 
 void ConsoleBackend::newlineInternal(bool temporary, bool continues) {

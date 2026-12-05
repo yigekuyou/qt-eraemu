@@ -114,6 +114,7 @@ GameData/ast/user_function.cpp
 GameData/ast/user_function.h
 GameData/ast/word.h
 GameData/ast/logical_line.h
+GameData/ast/print_lines.h
 GameData/ast/print_template.cpp
 GameData/ast/print_template.h
 GameData/ast/ast_builder.cpp

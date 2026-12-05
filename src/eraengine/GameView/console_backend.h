@@ -818,6 +818,8 @@ private:
                         bool alignRight = false);
     void bindPrintImage(ConsoleSpan& slot, const QString& resourceName);
     void ensureLineOpen(ConsoleFlow flow = ConsoleFlow::Grid);
+    void appendPrintText(const QString& text, bool defaultColor = false);
+    void appendPlainText(const QString& text);
     void appendPart(const ConsoleSpan& part);          // 追加到「未定型」串
     void sealSpan();                                   // 未定型 part → 段
     // C# Print(str); PrintFlush(false), before the resumed script can print.

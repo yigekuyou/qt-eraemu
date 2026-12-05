@@ -915,7 +915,7 @@ void TestAstAnalysis::ssaImageDependencies() {
     const QString script = QStringLiteral("IMAGE_FLOW.ERB");
     const QString first = QStringLiteral("GCLEAR 1, 0xFFFF0000");
     const QString second = QStringLiteral("GCLEAR 1, 0xFF00FF00");
-    const QString read = QStringLiteral("PRINTV GGETCOLOR(1, 0, 0)");
+    const QString read = QStringLiteral("PRINTV GGETCOLOR(1, 0, 0), LOCALS");
     const QString present = QStringLiteral("PRINT_IMG \"face\"");
     const QString html = QStringLiteral("HTML_PRINT \"<img src='face'>\"");
     QVERIFY(loadFixture(table, script, {"@WORK", "IF RAND:2", first, "PRINTL text",
@@ -937,6 +937,7 @@ void TestAstAnalysis::ssaImageDependencies() {
         QCOMPARE(instruction->printPosition, usesPosition ? position->accessKey : eravar::VariableKey{});
     };
     checkOperand(present, true);
+    checkOperand(read, true);
     checkOperand(html, true);
     checkOperand(u"PRINTL text", true);
     checkOperand(u"RESULT = LINECOUNT", true);

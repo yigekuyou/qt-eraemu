@@ -3127,14 +3127,27 @@ int run_console_backend(int argc, char* argv[]) {
         }
         ResourceImageProvider::setRoot(root);
 
-        auto titleSequence = [](ConsoleBackend& c) {
-            c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
-                "<p align='center'><img src='TW_title' height='3500'></p>")));   // :61
-            c.print(QString(34, QLatin1Char('\n')));                            // :62 的字符串
-            c.newline();                                                        // :62 FORML 自带换行
-            c.print(QStringLiteral("━"));                                       // :64 CUSTOMDRAWLINE
-            c.newline();
-            c.flush();
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        ExecutionEngine engine(&storage);
+        engine.setParseTable(&table);
+        const QString script = QStringLiteral("TITLE.ERB");
+        const QStringList source = {
+            "@TITLE",
+            R"ERB(HTML_PRINT "<p align='center'><img src='TW_title' height='3500'></p>")ERB",
+            R"ERB(PRINTFORML %"\n" * 34%)ERB",
+            "PRINTL ━",
+            "RESULT = LINECOUNT",
+            "PRINTV LOCALS, LOCALS:1",
+            R"ERB(HTML_PRINT @"<b>%LOCALS%</b>")ERB",
+        };
+        check(table.loadScript(script, table.buildScriptAst(script, source, script)), "load newline IR fixture");
+        table.markLoadComplete(EraParseTable::IrLoadMode::Eager, EraParseTable::AstRetention::Release);
+        const auto run = [&](int pc) {
+            const auto* ir = table.instructionAt(script, pc);
+            return ir && engine.executeInstruction(*ir);
         };
 
         ConsoleBackend c;
@@ -3142,7 +3155,17 @@ int run_console_backend(int argc, char* argv[]) {
         c.setLineHeight(18);      // emuera.config LINE HEIGHT:18
         c.setGridColumns(200);    // WINDOW WIDTH:1800 / 列宽
         c.setGridRows(54);        // WINDOW HEIGHT:973 / 行高
-        titleSequence(c);
+        ExpressionEvaluator evaluator;
+        evaluator.setLineCountProvider([&c] { return c.logicalLineCount(); });
+        engine.setExpressionEvaluator(&evaluator);
+        QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate, &c, &ConsoleBackend::printTemplate);
+        QObject::connect(&engine, &ExecutionEngine::consolePrint, &c, [&](const QString& text, bool newline) {
+            c.print(text);
+            if (newline) c.newline();
+        });
+        check(run(1) && run(2) && run(3) && run(4), "execute title and read LINECOUNT from IR");
+        c.flush();
+        check(storage.getSystemVariable("RESULT", 0) == 37, "LINECOUNT observes all 34 embedded breaks");
 
         const QVariantMap img = blockOf(c.lineBlocks(0), QStringLiteral("TW_title"));
         check(!img.isEmpty(), "标题图落在第一行");
@@ -3190,6 +3213,18 @@ int run_console_backend(int argc, char* argv[]) {
         check(d.lineCount() == 37 && refRow == 36,
               QString("同样内容用显式 newline() 得到 37 行、分隔线在行 36（实得 %1 行 / 行 %2）")
                   .arg(d.lineCount()).arg(refRow));
+
+        c.clearAll();
+        storage.setLocalStr(0, "one\r");
+        storage.setLocalStr(1, "\n\nthree\\n");
+        check(run(5) && c.logicalLineCount() == 2 && c.lineText(0) == "one"
+                  && c.lineText(1).isEmpty() && c.currentLineText() == "three\\n",
+              "PRINTV tokenizes assembled CRLF and LF, preserving a literal backslash-n");
+        c.clearAll();
+        storage.setLocalStr(0, "one\r\ntwo &amp;");
+        check(run(6) && c.logicalLineCount() == 2 && c.lineText(0) == "one"
+                  && c.lineText(1) == "two &amp;",
+              "HTML body interpolation renders a dynamic CRLF without decoding opaque entity text");
 
         ResourceImageProvider::setRoot({});
         GraphicsStore::clearAll();

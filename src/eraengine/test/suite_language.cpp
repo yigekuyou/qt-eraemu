@@ -5565,7 +5565,9 @@ int run_print_template(int argc, char** argv) {
           "runtime FORM with no false branch yields empty text and one structured warning");
     storage.setLocalStr(0, "{LOCAL}\n{LOCAL++}");
     runForms("PRINTFORMS LOCALS");
-    check(formsOutput == "11" && storage.getLocalInt(0) == 11, "runtime FORM ends at the first newline");
+    check(formsOutput == "11\n11" && storage.getLocalInt(0) == 12,
+          "runtime FORM expands the entire multiline source once");
+    storage.setLocalInt(0, 11);
     runForms(R"ERB(PRINTFORMSW "{LOCAL}")ERB");
     check(formsOutput == "11" && formsNewline && engine.consumePrintWaitKey(),
           "FORMSW expands before printing and waiting");

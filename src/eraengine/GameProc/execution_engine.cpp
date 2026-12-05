@@ -51,6 +51,7 @@
 #include "GameView/audio_pipeline_pool.h"
 #include "GameView/console_types.h"
 #include "../GameData/ast/text_path.h"
+#include "GameData/ast/print_lines.h"
 #include "text_encoding.h"
 #include <QCoreApplication>
 
@@ -72,7 +73,7 @@ QString printFormsSource(QStringView text) {
     source.reserve(text.size());
     for (qsizetype i = 0; i < text.size(); ++i) {
         const QChar ch = text.at(i);
-        if (ch.isNull() || ch == QLatin1Char('\n')) break;
+        if (ch.isNull()) break;
         source += ch;
         if (ch != QLatin1Char('\\')) continue;
 
@@ -82,7 +83,7 @@ QString printFormsSource(QStringView text) {
         }
         const QChar next = text.at(i);
         if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
-        if (next.isNull() || next == QLatin1Char('\n')) break;
+        if (next.isNull()) break;
         source += next;
     }
     return source;
@@ -2563,9 +2564,14 @@ QString ExecutionEngine::padPrintC(const QString& text, bool padLeft, qsizetype*
 }
 
 void ExecutionEngine::printFormattedCell(const QString& text, bool padLeft, bool defaultColor) {
-    qsizetype padding = 0;
-    const QString padded = padPrintC(text, padLeft, &padding);
-    emit consolePrintC(padded, defaultColor, printCLength(), padding);
+    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
+        if (!body.isEmpty()) {
+            qsizetype padding = 0;
+            const QString padded = padPrintC(body, padLeft, &padding);
+            emit consolePrintC(padded, defaultColor, printCLength(), padding);
+        }
+        if (lineBreak) emit consolePrint(QString(), true);
+    });
 }
 
 QString ExecutionEngine::makeLineString(const QString& pattern) const {

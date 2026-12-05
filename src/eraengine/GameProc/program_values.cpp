@@ -1392,8 +1392,8 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     }
     if (hasPrintPosition) {
         const Segment::Id inputs[]{printPosition, st.imageEffect ? row.current(m_imageCell) : Segment::invalid};
-        const auto updated = row.opaque(std::span{inputs}.first(st.imageEffect ? 2 : 1));
-        printPosition = row.define(ValueOp::Store, m_printPositionCell, updated);
+        printPosition = row.define(ValueOp::PrintEffect, m_printPositionCell,
+                                   std::span{inputs}.first(st.imageEffect ? 2 : 1));
         row.observe(printPosition);
     }
     bool definedCounter = false;
@@ -1462,7 +1462,7 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
         cells.push_back({facts.declaredType, {eravar::internName(facts.scope), eravar::internName(facts.name)},
                          info.frameLocal ? facts.defaultValue : QVariant{}});
     }
-    // Memory, pixels and the console cursor have separate reaching definitions.
+    // Memory, pixels and ordered console effects have separate SSA chains.
     cells.push_back({OperandType::Void, {}, {}});
     if (std::ranges::any_of(m_statements, &Statement::imageEffect)) {
         m_imageCell = int(cells.size());

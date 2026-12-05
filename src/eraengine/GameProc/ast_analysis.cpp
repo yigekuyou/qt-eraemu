@@ -209,7 +209,7 @@ bool instructionAccessesPrintPosition(const LogicalLine& line) {
     case Key::PrintGraphic: case Key::PrintButton: case Key::PrintData: case Key::PrintStatus: case Key::DrawLine:
     case Key::Line: case Key::Font: case Key::Extension:
     case Key::Call: case Key::Func: case Key::Jump: case Key::Train:
-    case Key::Wait: case Key::Input: case Key::Begin:
+    case Key::Wait: case Key::Input: case Key::Begin: case Key::Quit:
         return true;
     case Key::Column:
         return token.mode<ColumnKind>() == ColumnKind::Print;
@@ -219,14 +219,15 @@ bool instructionAccessesPrintPosition(const LogicalLine& line) {
     using Op = RunnerInstruction;
     switch (line.runnerInstruction) {
     case Op::CALLEVENT: case Op::TRYCALLEVENT: case Op::StringCall:
-    case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA:
+    case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA: case Op::THROW:
         return true;
     default:
         break;
     }
     if (line.is("CLEAR") || line.is("REDRAW") || line.is("NEWLINE") || line.is("REUSELASTLINE")
         || line.is("DOUBLEPRINT") || line.is("BAR") || line.is("BARL") || line.is("ALIGNMENT")
-        || line.is("UPCHECK") || line.is("CUPCHECK"))
+        || line.is("UPCHECK") || line.is("CUPCHECK")
+        || line.is("SKIPDISP") || line.is("NOSKIP") || line.is("ENDNOSKIP"))
         return true;
     return false;
 }

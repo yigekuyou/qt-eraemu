@@ -85,7 +85,9 @@ public:
         static constexpr Id invalid = -1;
         enum class Op : quint8 {
             Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
-            SelectInteger, BitAndImmediate, ImageEffect
+            SelectInteger, BitAndImmediate, ImageEffect,
+            // Analysis only. Inputs are [preceding console effect, optional image effect].
+            PrintEffect
         };
         struct Value {
             Op op;

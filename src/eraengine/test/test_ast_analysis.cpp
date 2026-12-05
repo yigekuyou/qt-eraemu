@@ -127,6 +127,7 @@ private slots:
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
     void ssaDefinitions();
+    void ssaPrintDependencies();
     void ssaImageDependencies();
     void executeImageDependencies();
     void ssaPrunesUntakenEdges();
@@ -908,6 +909,55 @@ void TestAstAnalysis::ssaDefinitions() {
     QVERIFY(visited);
 }
 
+void TestAstAnalysis::ssaPrintDependencies() {
+    using Graph = execution::SsaIr::Segment;
+    using Op = Graph::Op;
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("PRINT_EFFECTS.ERB");
+    QVERIFY(loadFixture(table, script, {"@WORK", "PRINT before", "INPUT", "PRINTW prompt",
+        "PRINT after", "IF RAND:2", "WAIT", "ENDIF", "SKIPDISP 0", "PRINT merged", "QUIT"}));
+    table.markLoadComplete();
+    astanalysis::Results results;
+    bool visited = false;
+    astanalysis::analyzeProgram({table.scripts(), table.variableTable(), table.userFunctions()}, {}, results,
+        [&](const auto& start, const Graph& graph) {
+            if (start != findLine(table, script, u"@WORK")) return;
+            visited = true;
+            const auto effect = [&](QStringView text) {
+                const int row = findLine(table, script, text).line - start.line;
+                for (Graph::Id id = 0; id < graph.size(); ++id)
+                    if (graph.value(id).row == row && graph.value(id).op == Op::PrintEffect) return id;
+                return Graph::invalid;
+            };
+            const auto before = effect(u"PRINT before");
+            const auto input = effect(u"INPUT");
+            const auto prompt = effect(u"PRINTW prompt");
+            const auto after = effect(u"PRINT after");
+            const auto wait = effect(u"WAIT");
+            const auto display = effect(u"SKIPDISP 0");
+            const auto merged = effect(u"PRINT merged");
+            const auto quit = effect(u"QUIT");
+            QVERIFY(before >= 0 && input >= 0 && prompt >= 0 && after >= 0);
+            QVERIFY(wait >= 0 && display >= 0 && merged >= 0 && quit >= 0);
+            const auto preceding = [&](Graph::Id id) { return graph.operands(id).front(); };
+            QCOMPARE(graph.value(preceding(before)).op, Op::Entry);
+            QCOMPARE(graph.value(before).type, OperandType::Void);
+            QCOMPARE(preceding(input), before);
+            QCOMPARE(preceding(prompt), input);
+            QCOMPARE(preceding(after), prompt);
+            QCOMPARE(preceding(wait), after);
+            QCOMPARE(preceding(merged), display);
+            QCOMPARE(preceding(quit), merged);
+            const auto join = preceding(display);
+            QCOMPARE(graph.value(join).op, Op::Phi);
+            const auto branches = graph.operands(join);
+            QCOMPARE(branches.size(), size_t(2));
+            QVERIFY(std::ranges::find(branches, after) != branches.end());
+            QVERIFY(std::ranges::find(branches, wait) != branches.end());
+        });
+    QVERIFY(visited);
+}
+
 void TestAstAnalysis::ssaImageDependencies() {
     using Graph = execution::SsaIr::Segment;
     using Op = Graph::Op;
@@ -964,7 +1014,7 @@ void TestAstAnalysis::ssaImageDependencies() {
             const int pc = row(text);
             for (Graph::Id id = 0; id < graph.size(); ++id) {
                 const auto& value = graph.value(id);
-                if (value.row == pc && value.op == Op::Store
+                if (value.row == pc && value.op == Op::PrintEffect
                     && graph.cell(value.cell).storage == position->accessKey)
                     return id;
             }
@@ -975,7 +1025,7 @@ void TestAstAnalysis::ssaImageDependencies() {
         const auto textPosition = store(u"PRINTL text");
         const auto clearedPosition = store(u"CLEARLINE 1");
         const auto htmlPosition = store(html);
-        const auto updateInputs = [&](Graph::Id id) { return graph.operands(graph.operands(id).front()); };
+        const auto updateInputs = [&](Graph::Id id) { return graph.operands(id); };
         QVERIFY(yes >= 0 && no >= 0 && query >= 0 && frame >= 0);
         QVERIFY(queryPosition >= 0 && framePosition >= 0 && textPosition >= 0 && clearedPosition >= 0 && htmlPosition >= 0);
         QCOMPARE(graph.operands(yes).size(), size_t(1)); // pixel writes are independent of the cursor

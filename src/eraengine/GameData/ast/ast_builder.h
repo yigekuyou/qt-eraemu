@@ -208,6 +208,7 @@ public:
     //   `PRINTFORML a = b`            （指令，LHS 里那个 = 只是文本）
     // 对齐 C# LogicalLineParser：先查函数名表，命中即为命令文，否则按赋值解。
     static bool isKnownInstructionName(const QString& upperName);
+    [[nodiscard]] static bool isCoreInstructionName(QStringView upperName);
 
     // ---- 扩展声明插入点（扩展适配器可以插入 AST）----
     // ExtensionAstAdapter::declareFormArg() 声明「该函数的实参是 StrForm（文本 +

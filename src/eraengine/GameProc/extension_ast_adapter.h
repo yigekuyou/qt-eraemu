@@ -44,6 +44,7 @@ class ExtensionAstAdapter {
 public:
     void setGroup(ExtensionGroup group) { m_group = group; }
     [[nodiscard]] static ExtensionGroup statementGroup(const QString& upperName);
+    [[nodiscard]] static bool isCoreStatement(const QString& upperName);
 
     // 扩展语句名：解析期不再报「未识别的指令」
     void declareStatement(const QString& name);

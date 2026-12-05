@@ -36,17 +36,18 @@ struct InstructionSpec {
     ArgKind kind;
     qint8 minArgs;
     qint8 maxArgs;   // -1 = 不限
+    bool requiresExtension = false;  // Argument grammar only. Registration enables the command.
 };
 
 // 覆盖当前已处理/常用的指令族；未列出者按 ArgKind::Raw 宽松处理。
 inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
-    {"PLAYBGM", ArgKind::StrExpression, 1, 1},
-    {"PLAYSOUND", ArgKind::Expressions, 1, 2},
-    {"SETBGMVOLUME", ArgKind::IntExpression, 1, 1},
-    {"SETSOUNDVOLUME", ArgKind::IntExpression, 1, 1},
-    {"STOPBGM", ArgKind::Void, 0, 0},
-    {"STOPSOUND", ArgKind::Void, 0, 0},
-    {"DT_COLUMN_OPTIONS", ArgKind::Expressions, 3, -1},
+    {"PLAYBGM", ArgKind::StrExpression, 1, 1, true},
+    {"PLAYSOUND", ArgKind::Expressions, 1, 2, true},
+    {"SETBGMVOLUME", ArgKind::IntExpression, 1, 1, true},
+    {"SETSOUNDVOLUME", ArgKind::IntExpression, 1, 1, true},
+    {"STOPBGM", ArgKind::Void, 0, 0, true},
+    {"STOPSOUND", ArgKind::Void, 0, 0, true},
+    {"DT_COLUMN_OPTIONS", ArgKind::Expressions, 3, -1, true},
     {"IF",           ArgKind::IntExpression, 1,  1},
     {"SIF",          ArgKind::IntExpression, 1,  1},
     {"ELSEIF",       ArgKind::IntExpression, 1,  1},
@@ -108,8 +109,8 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"RANDOMIZE",    ArgKind::IntExpression, 1,  1},
     {"QUIT",         ArgKind::Void,          0,  0},
     {"QUIT_AND_RESTART", ArgKind::Void,       0,  0},
-    {"UPDATECHECK",  ArgKind::Void,          0,  0},
-    {"BITMAP_CACHE_ENABLE", ArgKind::IntExpression, 1, 1},
+    {"UPDATECHECK",  ArgKind::Void,          0,  0, true},
+    {"BITMAP_CACHE_ENABLE", ArgKind::IntExpression, 1, 1, true},
     {"SETS",         ArgKind::VarSet,        1,  2},
     {"CVARSET",      ArgKind::VarSet,        1,  5},   // <角色变量>,<元素>[,<式>[,<初値>,<終値>]]
     {"VAR_SET",      ArgKind::VarSet,        1,  4},

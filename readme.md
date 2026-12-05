@@ -1,4 +1,4 @@
-docs/uml 是框架
+[架构图](docs/uml/README.md) · [核心与扩展命令边界](docs/command-boundaries.md)
 
 ## 图片资源包 `resources.pak`
 

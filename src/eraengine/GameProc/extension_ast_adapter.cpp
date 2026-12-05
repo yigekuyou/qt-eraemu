@@ -44,6 +44,11 @@ ExtensionGroup ExtensionAstAdapter::statementGroup(const QString& upperName)
     return AstBuilder::extensionStatementGroup(upperName).value_or(ExtensionGroup::Unspecified);
 }
 
+bool ExtensionAstAdapter::isCoreStatement(const QString& upperName)
+{
+    return AstBuilder::isCoreInstructionName(upperName);
+}
+
 bool ExtensionAstAdapter::declareCompound(emuera::extension::CompoundHead head, bool engineOwned)
 {
     return AstBuilder::registerExtensionCompound(std::move(head), engineOwned, m_group);

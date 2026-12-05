@@ -265,17 +265,25 @@ constexpr bool blockedPrint(Prefix prefix, Tail single, Tail payload, Tail align
 
 struct HeadEntry {
     InstructionToken token;
-    bool command;
+    bool coreCommand;
 };
+
+bool requiresExtension(InstructionToken token) {
+    return token.keyword == Key::Column || token.keyword == Key::DataTable
+        || (token.keyword == Key::Audio && token.prefix != Prefix::Exist)
+        || token.has(Suffix::StringTarget) || token.has(Suffix::Sharp)
+        || (token.keyword == Key::Array && token.has(Suffix::Ex));
+}
 
 // Some families also supply tokens for function statements. Those spellings
 // reserve a command name only if a statement catalog or extension owns it.
 bool reservesCommandName(InstructionToken token) {
+    if (requiresExtension(token)) return false;
     switch (token.keyword) {
     case Key::Str: case Key::Substring: case Key::StrFind: case Key::CharAt:
     case Key::Memory: case Key::Stain:
         return false;
-    case Key::Audio: return token.prefix != Prefix::Exist;
+    case Key::Audio: return false;  // EXISTSOUND is registered as a function.
     case Key::Color: return token.prefix != Prefix::Reset || token.mode<ColorKind>() != ColorKind::Background;
     case Key::Array: return token.mode<ArrayKind>() != ArrayKind::MultiSort;
     case Key::Chara:
@@ -473,9 +481,10 @@ const auto& instructionHeads() {
             InstructionToken token;
             // Operator specs also live in the catalog, but have no word head.
             if (name.front() >= u'A' && name.front() <= u'Z') token.keyword = Key::Bare;
-            map.try_emplace(std::u16string(name), HeadEntry{token, true}).first->second.command = true;
+            map.try_emplace(std::u16string(name), HeadEntry{token, true}).first->second.coreCommand = true;
         };
         for (const auto& spec : kInstructionSpecs) {
+            if (spec.requiresExtension) continue;
             const auto name = QString::fromLatin1(spec.name.data(), spec.name.size());
             addStandalone(std::u16string_view(QStringView(name).utf16(), name.size()));
         }
@@ -510,15 +519,9 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name, bool& knownCo
     const auto& heads = instructionHeads();
     const auto exact = heads.find(std::u16string_view(name.utf16(), name.size()));
     if (exact != heads.end()) {
-        const auto& [token, command] = exact->second;
-        // These families gain their statement ownership from extension registration.
-        if (token.keyword == Key::Column || token.has(Suffix::StringTarget)
-            || (token.keyword == Key::Array && token.has(Suffix::Ex))) {
-            knownCommand = s_extensionStatements.contains(name);
-            return knownCommand ? token : InstructionToken{};
-        }
-        knownCommand = command || s_extensionStatements.contains(name);
-        return token;
+        const auto& [token, coreCommand] = exact->second;
+        knownCommand = coreCommand || s_extensionStatements.contains(name);
+        return knownCommand || !requiresExtension(token) ? token : InstructionToken{};
     }
     const auto it = s_extensionStatements.constFind(name);
     if (it != s_extensionStatements.cend()) {
@@ -559,7 +562,7 @@ bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head,
     }
     if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend())
         return it->head == head && it->group == group;
-    if (!extensionAudio && (isKnownInstructionName(name) || isBuiltinFunction(name.toStdString()))) return false;
+    if (isCoreInstructionName(name) || isBuiltinFunction(name.toStdString())) return false;
     s_extensionStatements.insert(name, {std::move(head), group});
     return true;
 }
@@ -636,6 +639,12 @@ AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
     if (alignment == InstructionAlignment::Right) return {HtmlPrintMode::Right};
     if (alignment == InstructionAlignment::Left) return {HtmlPrintMode::Left};
     return {HtmlPrintMode::Default};
+}
+
+bool AstBuilder::isCoreInstructionName(QStringView upperName) {
+    const auto& heads = instructionHeads();
+    const auto it = heads.find(std::u16string_view(upperName.utf16(), upperName.size()));
+    return it != heads.end() && it->second.coreCommand;
 }
 
 bool AstBuilder::isKnownInstructionName(const QString& upperName) {

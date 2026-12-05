@@ -172,6 +172,18 @@ int run_extension_registry(int argc, char* argv[]) {
                 [](const execution::Instruction&, const QList<execution::Argument>&) { return true; });
         check(!host.dispatcher.runStatement(QStringLiteral("FIND_CHARADATA"), LogicalLine()),
               "核心名 FIND_CHARADATA 不登记（带实现同样拒）");
+
+        host.ast.setGroup(ExtensionGroup::SK);
+        ext.reg(QStringLiteral("printl"));
+        ext.reg(QStringLiteral("PRINTFORMNF"),
+                [](const execution::Instruction&, const QList<execution::Argument>&) { return true; });
+        ext.regOpaque(QStringLiteral("HTML_PRINTC"));
+        ext.regExpr(QStringLiteral("TINPUTNF"), OperandType::Int, 0, 0,
+                    [](const QList<QVariant>&, const QList<const execution::Expr*>&, QVariant&) { return true; });
+        check(ext.statementNames().isEmpty() && ext.expressionNames().isEmpty()
+                  && !AstBuilder::isExtensionStatement(QStringLiteral("PRINTL"))
+                  && !AstBuilder::isOpaqueStatement(QStringLiteral("HTML_PRINTC")),
+              "不可用桩、回调或不透明声明占用核心词头，也不可将其登记为式中函数");
     }
 
     // ---- 2) first-wins：同名重复注册拒绝 ----

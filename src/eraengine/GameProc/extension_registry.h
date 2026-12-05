@@ -194,6 +194,10 @@ private:
                        << "属核心函数（kBuiltinFunctions），扩展不得覆盖";
             return {};
         }
+        if (ExtensionAstAdapter::isCoreStatement(upper)) {
+            qWarning() << "[ext] 拒绝注册：" << name << "属核心指令，扩展不得覆盖";
+            return {};
+        }
         if ((!alongsideStatement && m_functions.contains(upper)) || m_stubs.contains(upper)
             || m_exprFunctions.contains(upper)) {
             qWarning() << "[ext] 拒绝注册：" << name << "已被其他扩展注册（first-wins）";

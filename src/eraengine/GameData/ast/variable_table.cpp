@@ -290,6 +290,9 @@ VariableTable::NameConflict VariableTable::userNameConflict(const QString& name,
         if (csharpnames::contains(csharpnames::methods, spelling)) return NameConflict::SystemMethod;
         if (csharpnames::contains(csharpnames::instructions, spelling)) return NameConflict::SystemInstrument;
     }
+    // SET has an internal argument spec, but C# permits it as a variable name.
+    if (key != QLatin1String("SET") && AstBuilder::isCoreInstructionName(key))
+        return NameConflict::SystemInstrument;
     if (includeExtensions && ((statement && m_extensions.enabled(*statement))
                               || findExtensionFunction(spelling, m_extensions)))
         return NameConflict::SystemInstrument;

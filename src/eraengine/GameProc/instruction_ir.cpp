@@ -73,6 +73,20 @@ std::optional<Instruction::IntegerCompound> lowerIntegerCompound(const Instructi
     if (indices.isEmpty()) indices.append(0);
     return Instruction::IntegerCompound{operation, rhs->intValue(), std::move(indices)};
 }
+// Plain PRINT usually has the same operand in both AST views. Reuse the
+// executable argument when it gives exactly the same text or evaluation.
+std::optional<PrintPlan::Source> singlePrintOperand(const LogicalLine& line) {
+    if (!line.printTemplate || line.printTemplate->parts.size() != 1 || line.arguments.size() != 1)
+        return {};
+    const auto& part = line.printTemplate->parts.first();
+    const auto& arg = line.arguments.first();
+    if (part.kind == PrintTemplatePart::Kind::Text
+        && part.text == arg.raw && part.text.isNull() == arg.raw.isNull())
+        return PrintPlan::Source::Literal;
+    if (part.kind == PrintTemplatePart::Kind::Expression && part.expression && part.expression == arg.ast)
+        return PrintPlan::Source::Value;
+    return {};
+}
 } // namespace
 
 QList<ExprPtr> statementArguments(const QList<Argument>& operands) {
@@ -170,14 +184,18 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
                 static_cast<const LiteralNode&>(*source).strValue()));
         }
     }
-    if (line.printTemplate && !printsHtml) result.printTemplate = expressions.lower(*line.printTemplate);
-    if (token.keyword == InstructionKeyword::Print && token.prefix != InstructionPrefix::Debug) {
+    const bool printsText = token.keyword == InstructionKeyword::Print && token.prefix != InstructionPrefix::Debug;
+    const auto singleOperand = printsText ? singlePrintOperand(line) : std::nullopt;
+    if (line.printTemplate && !printsHtml && !singleOperand)
+        result.printTemplate = expressions.lower(*line.printTemplate);
+    if (printsText) {
         const auto info = AstBuilder::printInfo(token);
         using Source = PrintPlan::Source;
         using Output = PrintPlan::Output;
         auto& print = result.print;
         const auto partCount = result.printTemplate ? result.printTemplate->parts.size() : 0;
         if (info.forms) print.source = Source::Forms;
+        else if (singleOperand) print.source = *singleOperand;
         else if (partCount == 1) print.source = Source::Fragment;
         else if (partCount > 1) print.source = Source::Template;
         else if (info.mode == AstBuilder::PrintArgMode::PrintV) print.source = Source::Values;

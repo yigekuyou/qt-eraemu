@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "console_backend.h"
 #include "era_parse_table.h"
@@ -101,15 +102,58 @@ bool run(const char* label, const QString& command, const QString& text,
                 durations[durations.size() / 2] / 1e6, lineCount);
     return true;
 }
+
+bool runLowering(int samples)
+{
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    table.setVariableStorage(&storage);
+    const AstResolver resolve = [&table](const QString& text) { return table.expressionAst(text); };
+    QList<LogicalLine> source;
+    for (const auto& command : {QStringLiteral("PRINTL Status: ready"), QStringLiteral("PRINTSL LOCALS:0"),
+                                QStringLiteral("PRINTFORML Status {COUNT}: ready")}) {
+        source.append(AstBuilder::build(command, {}, resolve));
+        if (source.last().isError || !source.last().printTemplate) return false;
+    }
+
+    std::vector<qint64> durations;
+    for (int sample = 0; sample <= samples; ++sample) {
+        execution::ExpressionLowering lowering(&storage);
+        QList<execution::Instruction> instructions;
+        instructions.reserve(lineCount);
+        QElapsedTimer timer;
+        timer.start();
+        for (int row = 0; row < lineCount; ++row)
+            instructions.append(execution::Instruction::lower(source.at(row % source.size()), lowering));
+        const qint64 elapsed = timer.nsecsElapsed();
+        if (std::ranges::any_of(std::as_const(instructions), [](const auto& line) {
+            return line.print.output != execution::PrintPlan::Output::Text || !line.print.newline;
+        })) return false;
+        if (sample > 0) durations.push_back(elapsed);
+    }
+    std::sort(durations.begin(), durations.end());
+    std::printf("%-27s %8.3f ms / %d lines\n", "Lower PRINT AST to IR",
+                durations[durations.size() / 2] / 1e6, lineCount);
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
+    auto args = app.arguments();
+    const bool lower = args.size() > 1 && args.at(1) == QStringLiteral("--lower");
+    if (lower) args.removeAt(1);
     bool ok = true;
-    const int samples = argc == 2 ? app.arguments().at(1).toInt(&ok) : 7;
-    if (argc > 2 || !ok || samples <= 0) {
-        qCritical() << "Usage: bench_print [positive samples]";
+    const int samples = args.size() == 2 ? args.at(1).toInt(&ok) : 7;
+    if (args.size() > 2 || !ok || samples <= 0) {
+        qCritical() << "Usage: bench_print [--lower] [positive samples]";
+        return 1;
+    }
+    if (lower) {
+        if (runLowering(samples)) return 0;
+        qCritical() << "Benchmark lowering verification failed";
         return 1;
     }
     const auto text = QStringLiteral("Status 123: ready");

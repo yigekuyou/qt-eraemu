@@ -4829,6 +4829,27 @@ int run_print_template(int argc, char** argv) {
     ExecutionEngine engine(&storage);
     engine.setParseTable(&table); engine.setExpressionEvaluator(&evaluator);
     {
+        using Source = execution::PrintPlan::Source;
+        const AstResolver resolve = [&table](const QString& text) { return table.expressionAst(text); };
+        // The two AST views can be shared without allocating a second IR template.
+        auto literal = AstBuilder::build("PRINTL spaces   ", {}, resolve);
+        const auto literalIr = execution::Instruction::lower(literal);
+        check(literal.printTemplate && !literalIr.printTemplate && literalIr.print.source == Source::Literal,
+              "PRINTL lowers directly to its raw operand");
+        for (const auto& command : {QStringLiteral("PRINTSL LOCALS"), QStringLiteral("PRINTFORML n={LOCAL++}")}) {
+            const auto line = AstBuilder::build(command, {}, resolve);
+            const auto ir = execution::Instruction::lower(line);
+            check(line.printTemplate && !ir.printTemplate && ir.print.source == Source::Value,
+                  "PRINTSL/PRINTFORML lower directly to the existing expression operand");
+        }
+        // If the views diverge, the compiled template remains authoritative.
+        literal.arguments.first().raw = QStringLiteral("different");
+        const auto separateIr = execution::Instruction::lower(literal);
+        check(separateIr.printTemplate && separateIr.print.source == Source::Fragment
+              && separateIr.printTemplate->parts.first().text == QStringLiteral("spaces   "),
+              "PRINTL retains a template that differs from the raw operand");
+    }
+    {
         // Two source occurrences intentionally use exactly the same AST pointer.
         const auto increment = table.expressionAst("LOCAL++");
         const auto repeated = QSharedPointer<StrFormNode>::create(QList<StrFormPart>{

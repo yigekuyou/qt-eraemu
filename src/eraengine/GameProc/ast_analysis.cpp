@@ -196,74 +196,101 @@ QHash<QString, QSet<int>> startupFragments(const ProgramFacts& facts) {
     return fragments;
 }
 
-bool instructionAccessesPrintPosition(const LogicalLine& line) {
-    if (!line.isInstruction()) return false;
+GuiAccess instructionGuiAccess(const LogicalLine& line) {
     const auto token = line.instructionToken;
     using Key = InstructionKeyword;
+    using Suffix = InstructionSuffix;
     switch (token.keyword) {
     case Key::Print:
-        // Even without an L/W suffix, a string value can commit lines at runtime.
-        return token.prefix != InstructionPrefix::Debug;
+        if (token.prefix == InstructionPrefix::Debug) return GuiAccess::None;
+        if (token.has(Suffix::WaitInput) && !token.has(Suffix::PrintSingle)) return GuiAccess::Barrier;
+        return GuiAccess::Write;
+    case Key::PrintData:
+        return token.has(Suffix::WaitInput) ? GuiAccess::Barrier : GuiAccess::Write;
     case Key::Html:
-        return token.mode<HtmlKind>() != HtmlKind::TagSplit;
-    case Key::PrintGraphic: case Key::PrintButton: case Key::PrintData: case Key::PrintStatus: case Key::DrawLine:
-    case Key::Line: case Key::Font: case Key::Extension:
-    case Key::Call: case Key::Func: case Key::Jump: case Key::Train:
+        return token.mode<HtmlKind>() == HtmlKind::TagSplit ? GuiAccess::None : GuiAccess::Write;
+    case Key::PrintGraphic: case Key::PrintButton: case Key::PrintStatus: case Key::DrawLine:
+    case Key::Line: case Key::Font: case Key::Color: case Key::BgImage: case Key::Tooltip:
+    case Key::Button: case Key::TextBox: case Key::Extension: case Key::Kana:
+    case Key::Call: case Key::Func: case Key::Jump:
+        return GuiAccess::Write;
     case Key::Wait: case Key::Input: case Key::Begin: case Key::Quit:
-        return true;
+        return GuiAccess::Barrier;
     case Key::Column:
-        return token.mode<ColumnKind>() == ColumnKind::Print;
+        return token.mode<ColumnKind>() == ColumnKind::Wait || token.has(Suffix::WaitInput)
+            ? GuiAccess::Barrier : GuiAccess::Write;
+    case Key::Data:
+        if (token.prefix == InstructionPrefix::Reset) return GuiAccess::Write;
+        break;
     default:
         break;
     }
     using Op = RunnerInstruction;
     switch (line.runnerInstruction) {
     case Op::CALLEVENT: case Op::TRYCALLEVENT: case Op::StringCall:
-    case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA: case Op::THROW:
-        return true;
+        return GuiAccess::Write;
+    case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA: case Op::THROW: case Op::DOTRAIN:
+        return GuiAccess::Barrier;
     default:
         break;
     }
     if (line.is("CLEAR") || line.is("REDRAW") || line.is("NEWLINE") || line.is("REUSELASTLINE")
         || line.is("DOUBLEPRINT") || line.is("BAR") || line.is("BARL") || line.is("ALIGNMENT")
-        || line.is("UPCHECK") || line.is("CUPCHECK")
+        || line.is("UPCHECK") || line.is("CUPCHECK") || line.is("FORCEKANA")
         || line.is("SKIPDISP") || line.is("NOSKIP") || line.is("ENDNOSKIP"))
-        return true;
-    return false;
+        return GuiAccess::Write;
+    return GuiAccess::None;
 }
 
-constexpr bool builtinAccessesPrintPosition(BuiltinOp op) {
+constexpr GuiAccess builtinGuiAccess(BuiltinOp op) {
     switch (op) {
-    case BuiltinOp::LineIsEmpty: case BuiltinOp::GetLineStr:
-    case BuiltinOp::HtmlGetPrintedStr: case BuiltinOp::HtmlPopPrintingStr:
-    case BuiltinOp::Extension:
-        return true;
+    case BuiltinOp::LineIsEmpty: case BuiltinOp::GetLineStr: case BuiltinOp::HtmlGetPrintedStr:
+    case BuiltinOp::GetColor: case BuiltinOp::GetBgColor: case BuiltinOp::GetStyle:
+    case BuiltinOp::CurrentRedraw: case BuiltinOp::CurrentAlign: case BuiltinOp::GetFont:
+    case BuiltinOp::Isskip:
+        return GuiAccess::Read;
+    case BuiltinOp::HtmlPopPrintingStr: case BuiltinOp::ResetBgColor: case BuiltinOp::Extension:
+    case BuiltinOp::MoveTextbox: case BuiltinOp::ResumeTextbox:
+    case BuiltinOp::CbgSetG: case BuiltinOp::CbgSetSprite: case BuiltinOp::CbgClear:
+    case BuiltinOp::CbgClearButton: case BuiltinOp::CbgRemoveRange: case BuiltinOp::CbgRemoveBmap:
+    case BuiltinOp::CbgSetBmapG: case BuiltinOp::CbgSetButtonSprite:
+        return GuiAccess::Write;
     default:
-        return false;
+        return GuiAccess::None;
     }
 }
 
 void insertPrintPositionVariable(ScriptData& script, const QSharedPointer<const VariableNode>& position) {
     for (auto& line : script.lines) {
         if (!line.isInstruction()) continue;
-        bool usesPosition = instructionAccessesPrintPosition(line);
-        if (!usesPosition) {
+        auto access = instructionGuiAccess(line);
+        if (access == GuiAccess::None || access == GuiAccess::Read) {
+            const auto* target = !line.assignOperator.isEmpty() && !line.arguments.isEmpty()
+                ? line.arguments.first().ast.data() : nullptr;
             detail::forEachExpression(line, [&](const ExpressionNode& root) {
-                if (usesPosition) return;
+                if (access == GuiAccess::Write) return;
                 walkExpression(root, [&](const ExpressionNode& node) {
+                    if (access == GuiAccess::Write) return;
                     if (node.kind() == NodeKind::Variable) {
                         const auto& var = static_cast<const VariableNode&>(node);
-                        usesPosition |= var.name().compare(QLatin1String("LINECOUNT"), Qt::CaseInsensitive) == 0;
+                        if (var.name().compare(QLatin1String("WINDOW_TITLE"), Qt::CaseInsensitive) == 0)
+                            access = &node == target ? GuiAccess::Write : GuiAccess::Read;
+                        else if (var.name().compare(QLatin1String("LINECOUNT"), Qt::CaseInsensitive) == 0)
+                            access = GuiAccess::Read;
                     } else if (node.kind() == NodeKind::Function) {
                         const auto& fn = static_cast<const FunctionNode&>(node);
                         const auto* spec = fn.builtinSpec();
-                        usesPosition |= fn.isUserFunction() || !spec || builtinAccessesPrintPosition(spec->op);
+                        const auto effect = fn.isUserFunction() || !spec ? GuiAccess::Write : builtinGuiAccess(spec->op);
+                        if (effect != GuiAccess::None) access = effect;
                     }
                 });
             });
         }
-        if (usesPosition || line.printPositionVariable())
-            line.ensureExtras().printPosition = usesPosition ? position : QSharedPointer<const VariableNode>{};
+        if (access != GuiAccess::None || line.printPositionVariable()) {
+            auto& extras = line.ensureExtras();
+            extras.guiAccess = access;
+            extras.printPosition = access != GuiAccess::None ? position : QSharedPointer<const VariableNode>{};
+        }
     }
 }
 

@@ -86,8 +86,10 @@ public:
         enum class Op : quint8 {
             Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
             SelectInteger, BitAndImmediate, ImageEffect,
-            // Analysis only. Inputs are [preceding console effect, optional image effect].
-            PrintEffect
+            // GUI write/handoff: [previous GUI version, optional image effect, reader order if present].
+            PrintEffect, GuiBarrier,
+            // [GUI version, preceding reader]. Defines reader order only.
+            GuiRead
         };
         struct Value {
             Op op;

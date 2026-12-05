@@ -324,6 +324,8 @@ struct TypedArgument {
 // 这与原本 QString/QList 的 COW 语义一致：拷贝后互不影响。
 struct UserFunctionDecl;
 
+enum class GuiAccess : quint8 { None, Read, Write, Barrier };
+
 struct LineExtras {
     QList<QSharedPointer<ExpressionNode>> columnDefaults; // ordered DEFAULT expressions
     QStringList labelArgs;        // 形参名 @NAME(a, b)（用户自定义函数）
@@ -337,8 +339,9 @@ struct LineExtras {
     // 但内联要付 24 B/行。写侧按「先收集到局部容器，最后只对有段的行写入」。
     QList<QList<int>> printDataGroups;
     int printDataEndLine = -1;
+    GuiAccess guiAccess = GuiAccess::None;
     const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
-    // Implicit read/write operand. Kept outside ERB arguments and name binding.
+    // Implicit GUI state operand. Kept outside ERB arguments and name binding.
     QSharedPointer<const VariableNode> printPosition;
 };
 
@@ -453,6 +456,7 @@ struct LogicalLine {
         return m_extras ? m_extras->printDataGroups : kEmpty;
     }
     int printDataEndLine() const { return m_extras ? m_extras->printDataEndLine : -1; }
+    GuiAccess guiAccess() const { return m_extras ? m_extras->guiAccess : GuiAccess::None; }
     const VariableNode* printPositionVariable() const {
         return m_extras ? m_extras->printPosition.data() : nullptr;
     }

@@ -915,29 +915,47 @@ void TestAstAnalysis::ssaPrintDependencies() {
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("PRINT_EFFECTS.ERB");
     QVERIFY(loadFixture(table, script, {"@WORK", "PRINT before", "INPUT", "PRINTW prompt",
-        "PRINT after", "IF RAND:2", "WAIT", "ENDIF", "SKIPDISP 0", "PRINT merged", "QUIT"}));
+        "PRINT after", "IF RAND:2", "WAIT", "ENDIF", "SKIPDISP 0", "PRINT merged",
+        "RESULT = LINECOUNT", "LOCAL:0 = 42", "RESULT:1 = LINEISEMPTY()", "CLEARLINE 1",
+        "SETCOLOR 0x112233", "SETBGIMAGE face, 0", "BREAKBUTTON", "QUIT"}));
     table.markLoadComplete();
+    const auto access = [&](QStringView text) {
+        const auto* line = table.instructionAt(script, findLine(table, script, text).line);
+        return line ? line->guiAccess : GuiAccess::None;
+    };
+    QCOMPARE(access(u"INPUT"), GuiAccess::Barrier);
+    QCOMPARE(access(u"PRINTW prompt"), GuiAccess::Barrier);
+    QCOMPARE(access(u"RESULT = LINECOUNT"), GuiAccess::Read);
+    QCOMPARE(access(u"SETCOLOR 0x112233"), GuiAccess::Write);
+    QCOMPARE(access(u"LOCAL:0 = 42"), GuiAccess::None);
     astanalysis::Results results;
     bool visited = false;
     astanalysis::analyzeProgram({table.scripts(), table.variableTable(), table.userFunctions()}, {}, results,
         [&](const auto& start, const Graph& graph) {
             if (start != findLine(table, script, u"@WORK")) return;
             visited = true;
-            const auto effect = [&](QStringView text) {
+            const auto effect = [&](QStringView text, Op op = Op::PrintEffect) {
                 const int row = findLine(table, script, text).line - start.line;
                 for (Graph::Id id = 0; id < graph.size(); ++id)
-                    if (graph.value(id).row == row && graph.value(id).op == Op::PrintEffect) return id;
+                    if (graph.value(id).row == row && graph.value(id).op == op) return id;
                 return Graph::invalid;
             };
             const auto before = effect(u"PRINT before");
-            const auto input = effect(u"INPUT");
-            const auto prompt = effect(u"PRINTW prompt");
+            const auto input = effect(u"INPUT", Op::GuiBarrier);
+            const auto prompt = effect(u"PRINTW prompt", Op::GuiBarrier);
             const auto after = effect(u"PRINT after");
-            const auto wait = effect(u"WAIT");
+            const auto wait = effect(u"WAIT", Op::GuiBarrier);
             const auto display = effect(u"SKIPDISP 0");
             const auto merged = effect(u"PRINT merged");
-            const auto quit = effect(u"QUIT");
+            const auto quit = effect(u"QUIT", Op::GuiBarrier);
+            const auto count = effect(u"RESULT = LINECOUNT", Op::GuiRead);
+            const auto isEmpty = effect(u"RESULT:1 = LINEISEMPTY()", Op::GuiRead);
+            const auto clear = effect(u"CLEARLINE 1");
+            const auto color = effect(u"SETCOLOR 0x112233");
+            const auto background = effect(u"SETBGIMAGE face, 0");
+            const auto button = effect(u"BREAKBUTTON");
             QVERIFY(before >= 0 && input >= 0 && prompt >= 0 && after >= 0);
+            QVERIFY(count >= 0 && isEmpty >= 0 && clear >= 0 && color >= 0 && background >= 0 && button >= 0);
             QVERIFY(wait >= 0 && display >= 0 && merged >= 0 && quit >= 0);
             const auto preceding = [&](Graph::Id id) { return graph.operands(id).front(); };
             QCOMPARE(graph.value(preceding(before)).op, Op::Entry);
@@ -947,7 +965,16 @@ void TestAstAnalysis::ssaPrintDependencies() {
             QCOMPARE(preceding(after), prompt);
             QCOMPARE(preceding(wait), after);
             QCOMPARE(preceding(merged), display);
-            QCOMPARE(preceding(quit), merged);
+            QCOMPARE(preceding(count), merged);
+            QCOMPARE(preceding(isEmpty), merged);
+            QCOMPARE(graph.operands(isEmpty).back(), count);
+            QCOMPARE(preceding(clear), merged);
+            QCOMPARE(graph.operands(clear).back(), isEmpty);
+            QCOMPARE(preceding(color), clear);
+            QCOMPARE(preceding(background), color);
+            QCOMPARE(graph.value(graph.operands(background)[1]).op, Op::ImageEffect);
+            QCOMPARE(preceding(button), background);
+            QCOMPARE(preceding(quit), button);
             const auto join = preceding(display);
             QCOMPARE(graph.value(join).op, Op::Phi);
             const auto branches = graph.operands(join);
@@ -1041,7 +1068,7 @@ void TestAstAnalysis::ssaImageDependencies() {
         QCOMPARE(graph.operands(frame).size(), size_t(2));
         QCOMPARE(graph.operands(frame)[0], query);
         QCOMPARE(graph.operands(frame)[1], queryPosition);
-        QCOMPARE(updateInputs(framePosition).size(), size_t(2));
+        QCOMPARE(updateInputs(framePosition).size(), size_t(3));
         QCOMPARE(updateInputs(framePosition)[0], queryPosition);
         QCOMPARE(updateInputs(framePosition)[1], frame);
         const auto backedge = updateInputs(htmlPosition).front();

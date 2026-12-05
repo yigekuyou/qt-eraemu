@@ -13,6 +13,9 @@ participant "Injected TimerFn" as T
 
 alt script input (timed example)
   R -> S : waitTimedInput / waitTimedAnyKey / waitMouseKey
+  note over R,S
+    装载分析为脚本输入和等待建立 GuiBarrier，排序于前序 GUI 修改和读取之后。
+  end note
   S -> S : set WaitInput and capture wait generation
   alt presenter or publication sink attached
     S -> S : keep PendingTimedWait(ms, callback)

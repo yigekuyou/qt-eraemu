@@ -416,6 +416,7 @@ private:
     int m_width = 0;
     int m_imageCell = -1;
     int m_printPositionCell = -1;
+    int m_guiReaderCell = -1;
     bool m_freshFrame = false;
     bool m_frameEscapes = false;
 };
@@ -1381,7 +1382,8 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     default:
         break;
     }
-    const bool hasPrintPosition = current.printPositionVariable();
+    const auto guiAccess = current.guiAccess();
+    const bool hasPrintPosition = guiAccess != GuiAccess::None;
     Segment::Id printPosition = hasPrintPosition ? row.current(m_printPositionCell) : Segment::invalid;
     if (st.imageEffect) {
         // A placement observes both resources. Pixel-only operations have no
@@ -1390,10 +1392,17 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
         row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
                                std::span{inputs}.first(hasPrintPosition ? 2 : 1)));
     }
-    if (hasPrintPosition) {
-        const Segment::Id inputs[]{printPosition, st.imageEffect ? row.current(m_imageCell) : Segment::invalid};
-        printPosition = row.define(ValueOp::PrintEffect, m_printPositionCell,
-                                   std::span{inputs}.first(st.imageEffect ? 2 : 1));
+    if (guiAccess == GuiAccess::Read) {
+        const Segment::Id inputs[]{printPosition, row.current(m_guiReaderCell)};
+        // The current GUI version remains available to both readers and writers.
+        printPosition = row.define(ValueOp::GuiRead, m_guiReaderCell, inputs);
+        row.observe(printPosition);
+    } else if (hasPrintPosition) {
+        QVarLengthArray<Segment::Id, 3> inputs{printPosition};
+        if (st.imageEffect) inputs.append(row.current(m_imageCell));
+        if (m_guiReaderCell >= 0) inputs.append(row.current(m_guiReaderCell));
+        const auto effect = guiAccess == GuiAccess::Barrier ? ValueOp::GuiBarrier : ValueOp::PrintEffect;
+        printPosition = row.define(effect, m_printPositionCell, {inputs.data(), size_t(inputs.size())});
         row.observe(printPosition);
     }
     bool definedCounter = false;
@@ -1455,7 +1464,7 @@ bool SegmentValues::canReportDeadStores() const {
 
 void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
     std::vector<Segment::Cell> cells;
-    cells.reserve(size_t(m_width) + 3);
+    cells.reserve(size_t(m_width) + 4);
     for (const int id : m_slotIds) {
         const auto& info = m_variables[size_t(id)];
         const auto& facts = info.facts;
@@ -1469,11 +1478,15 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
         cells.push_back({OperandType::Void, {}, {}});
     }
     for (int i = 0; i < m_lines; ++i) {
-        if (const auto* position = line(i).printPositionVariable()) {
+        if (const auto* position = line(i).printPositionVariable(); position && m_printPositionCell < 0) {
             m_printPositionCell = int(cells.size());
             cells.push_back({position->valueType(), position->accessKey, {}});
-            break;
         }
+        if (line(i).guiAccess() == GuiAccess::Read && m_guiReaderCell < 0) {
+            m_guiReaderCell = int(cells.size());
+            cells.push_back({OperandType::Void, {}, {}});
+        }
+        if (m_printPositionCell >= 0 && m_guiReaderCell >= 0) break;
     }
     m_segment.lowerValues(m_feasibleSuccessors, cells,
                           [this](int i, Segment::Row& row) { lowerRow(i, row); });

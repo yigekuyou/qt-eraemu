@@ -540,6 +540,7 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
             const auto& scan = it.value().scan;
             (scan.isHeaderFile ? headers : scripts).append(&scan);
         }
+        m_parseTable->selectExtensions(headers + scripts);
         m_parseTable->preRegisterHeaderDeclarations(headers);
         const auto& diagnostics = m_parseTable->parseDiagnostics().all();
         if (std::any_of(diagnostics.cbegin(), diagnostics.cend(), [&](const ParseDiagnostic& d) {
@@ -683,7 +684,9 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
                 line.skipDebugExecution = true;
             } else {
                 line = AstBuilder::build(text, pos, resolver, quietResolver,
-                                         &pf.diagnostics, declaredType, foldedResolver, ignoreTriples);
+                                         &pf.diagnostics, declaredType, foldedResolver, ignoreTriples,
+                                         m_parseTable ? m_parseTable->variableTable().extensionSelection()
+                                                      : ExtensionSelection{});
             }
             line.lineIndex = i;
             // 作用域切换在构建**之后**（与 loadScript 的顺序一致：行自身先按

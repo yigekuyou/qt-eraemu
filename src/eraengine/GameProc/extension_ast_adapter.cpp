@@ -36,17 +36,22 @@
 // ---------------------------------------------------------------------------
 void ExtensionAstAdapter::declareStatement(const QString& name)
 {
-    AstBuilder::registerExtensionStatement(name.toUpper());
+    AstBuilder::registerExtensionStatement(name.toUpper(), m_group);
+}
+
+ExtensionGroup ExtensionAstAdapter::statementGroup(const QString& upperName)
+{
+    return AstBuilder::extensionStatementGroup(upperName).value_or(ExtensionGroup::Unspecified);
 }
 
 bool ExtensionAstAdapter::declareCompound(emuera::extension::CompoundHead head, bool engineOwned)
 {
-    return AstBuilder::registerExtensionCompound(std::move(head), engineOwned);
+    return AstBuilder::registerExtensionCompound(std::move(head), engineOwned, m_group);
 }
 
 void ExtensionAstAdapter::declareOpaque(const QString& name)
 {
-    AstBuilder::registerOpaqueStatement(name.toUpper());
+    AstBuilder::registerOpaqueStatement(name.toUpper(), m_group);
 }
 
 void ExtensionAstAdapter::declareFormArg(const QString& name)
@@ -59,7 +64,7 @@ void ExtensionAstAdapter::declareExpression(const QString& name, OperandType ret
                                             bool numericPromotion)
 {
     AstBuilder::registerExtensionFunction(name.toUpper(), ret, minArgs, maxArgs, patterns,
-                                           numericPromotion);
+                                           numericPromotion, m_group);
 }
 
 // ---------------------------------------------------------------------------

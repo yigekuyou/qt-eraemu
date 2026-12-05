@@ -216,12 +216,12 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
         // C# 把方法名与变量名放同一标识符字典，没有同名变量时按方法调用
         // （GETCOLOR 就是这种写法）。这里对 minArgs==0 的内建名按 0 参函数
         // 归约 —— 否则裸标识符落进未知变量恒为 0。
-        if (const auto* spec = findFunctionSpec(m_tokens[m_current].value().toStdString());
+        if (const auto* spec = findFunctionSpec(m_tokens[m_current].value().toStdString(), m_extensions);
             spec != nullptr && spec->minArgs == 0) {
             const ExpressionToken token = advance();
             const QList<QSharedPointer<ExpressionNode>> noArgs;
             auto fn = QSharedPointer<FunctionNode>::create(token.value(), noArgs);
-            const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider);
+            const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider, m_extensions);
             if (res.isUserFunction) {
                 fn->setUserFunction(true);
                 fn->setValueType(res.returnType);
@@ -452,7 +452,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
 
     // 解析函数调用（对齐 C# IdentifierDictionary.GetFunctionMethod）：
     //   用户自定义函数（#FUNCTION(S)）优先 → 内置函数（内部命令）→ 未定义。
-    const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider);
+    const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider, m_extensions);
     if (res.isUserFunction) {
         fn->setUserFunction(true);
         fn->setValueType(res.returnType);

@@ -178,6 +178,9 @@ void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan);
 
 // Extract the declared identifier for diagnostics on an orphan #DIM/#DIMS line.
 [[nodiscard]] QString declarationName(const QString& rawLine);
+// Called over the batch before any declaration is registered or AST is built.
+void selectExtensions(VariableTable& variables, ParseDiagnostics& diagnostics,
+                      const QList<const Scan*>& scans);
 
 }  // namespace declscan
 

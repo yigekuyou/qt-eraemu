@@ -524,13 +524,14 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name, bool& knownCo
     if (it != s_extensionStatements.cend()) {
         knownCommand = true;
         InstructionToken token;
-        token.keyword = *it ? Key::Extension : Key::Bare;
+        token.keyword = it->head ? Key::Extension : Key::Bare;
         return token;
     }
     return {};
 }
 
-bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned) {
+bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned,
+                                           ExtensionGroup group) {
     head.base = head.base.toUpper();
     head.prefix = head.prefix.toUpper();
     head.suffix = head.suffix.toUpper();
@@ -557,14 +558,21 @@ bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head,
             return false;
     }
     if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend())
-        return *it == head;
+        return it->head == head && it->group == group;
     if (!extensionAudio && (isKnownInstructionName(name) || isBuiltinFunction(name.toStdString()))) return false;
-    s_extensionStatements.insert(name, std::move(head));
+    s_extensionStatements.insert(name, {std::move(head), group});
     return true;
 }
 
 std::optional<emuera::extension::CompoundHead> AstBuilder::extensionCompound(const QString& upperName) {
-    return s_extensionStatements.value(upperName);
+    const auto it = s_extensionStatements.constFind(upperName);
+    return it == s_extensionStatements.cend() ? std::nullopt : it->head;
+}
+
+std::optional<ExtensionGroup> AstBuilder::extensionStatementGroup(QStringView upperName) {
+    const auto it = s_extensionStatements.constFind(upperName);
+    if (it == s_extensionStatements.cend()) return std::nullopt;
+    return it->group;
 }
 
 QStringList AstBuilder::compoundInstructionNames() {
@@ -930,7 +938,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                               ParseDiagnostics* diagnostics,
                               const std::function<OperandType(const QString&)>& declaredType,
                               const AstResolver& foldedResolve,
-                              bool ignoreTripleSymbols) {
+                              bool ignoreTripleSymbols, ExtensionSelection extensions) {
     LogicalLine line;
     line.raw = rawLine;
     line.position = position;
@@ -1046,10 +1054,23 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     const QString head = wcHead.isEmpty() ? QString() : wcHead.words().first().text.toUpper();
     bool knownHead;
     const InstructionToken headToken = tokenizeInstruction(head, knownHead);
-    const bool firstIsInstruction = knownHead && wcHead.words().first().kind == WordKind::Identifier;
+    const auto group = knownHead && extensions.anyDisabled() ? extensionStatementGroup(head) : std::nullopt;
+    const bool disabledHead = group && !extensions.enabled(*group);
+    const bool firstIsInstruction = knownHead && !disabledHead
+        && wcHead.words().first().kind == WordKind::Identifier;
 
+    // A disabled command can still have an '=' in its operands. Only treat
+    // it as an assignment when the head itself is the first variable target.
+    const auto startsWithVariableTarget = [&](QStringView target) {
+        target = target.trimmed();
+        const auto headLength = wcHead.words().first().text.size();
+        if (target.size() < headLength) return false;
+        const auto rest = target.mid(headLength).trimmed();
+        return rest.isEmpty() || rest.front() == u':' || rest.front() == u',';
+    };
     QString lhs, op, rhs;
-    if (!firstIsInstruction && splitAssignment(source, lhs, op, rhs)) {
+    if (!firstIsInstruction && splitAssignment(source, lhs, op, rhs)
+        && (!disabledHead || startsWithVariableTarget(lhs))) {
         const QString rawRhs = rhs;
         rhs = rhs.trimmed();
         // Skia ReduceArguments consumes a single trailing comma without adding
@@ -1129,7 +1150,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         for (const char* opText : {"++", "--"}) {
             if (!trimmed.endsWith(QLatin1String(opText))) continue;
             const QString body = trimmed.left(trimmed.size() - 2).trimmed();
-            if (body.isEmpty()) continue;
+            if (body.isEmpty() || (disabledHead && !startsWithVariableTarget(body))) continue;
             // 只拒绝**顶层**赋值运算符：`IF A == B++` 不是自增语句，而
             // `LOCAL:(CFLAG:… == 0)++` 里的 == 在括号内，仍是合法自增。
             // 复用 splitAssignment（它按括号/引号深度扫描），语义一致。
@@ -1194,6 +1215,17 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     line.kind = LineKind::Instruction;
     const Word& first = wcHead.words().first();
     line.functionName = head;
+    if (disabledHead) {
+        line.isError = true;
+        line.mutableErrMes() = QCoreApplication::translate("ParseDiagnostics",
+            "指令 %1 不可用，%2 扩展已因变量名冲突停用")
+            .arg(head, QString::fromLatin1(extensionGroupName(*group)));
+        if (diagnostics)
+            diagnostics->addRejectLine(DiagSeverity::Error, DiagCode::kExtensionConflict,
+                position.filename, position.lineNumber, raw.indexOf(trimmed) + 1,
+                head.size(), line.errMes(), trimmed);
+        return finalized(std::move(line), diagnostics);
+    }
     line.instructionToken = headToken;
 
     // ---- 函数语句（对齐 C# LogicalLineType.Function）----
@@ -1211,7 +1243,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     //
     // 定性放在**赋值判定之后**：`RAND:3 = 5` 的 `RAND` 也是函数名，
     // 但整行是合法赋值，必须仍按赋值走（eraTW 大量使用 `RAND:n`）。
-    if (findFunctionSpec(line.functionName.toStdString())
+    if (findFunctionSpec(line.functionName.toStdString(), extensions)
         // POWER 例外：语句形式是 SP_POWER 指令「<变量>, X, Y -> 变量 = X^Y」
         // （C# BuiltInFunctionCode.POWER，注释「引数が違うのでMETHOD化できない」），
         // 与式中函数 POWER(X, Y)（2 参）不同形 —— 语句不能按函数调用归约，

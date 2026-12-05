@@ -1720,7 +1720,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         }
         const auto resolution = resolveFunctionCall(funcName, [this](const QString& name) {
             return m_table ? m_table->userCallReturnType(name) : OperandType::Unknown;
-        });
+        }, m_table ? m_table->variableTable().extensionSelection() : ExtensionSelection{});
         const auto* decl = resolution.isUserFunction ? m_table->userFunction(funcName) : nullptr;
         const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
         const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;

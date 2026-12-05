@@ -573,6 +573,62 @@ QString declarationName(const QString& rawLine) {
     }
 }
 
+void selectExtensions(VariableTable& variables, ParseDiagnostics& diagnostics,
+                      const QList<const Scan*>& scans) {
+    const auto disableFor = [&](const QString& name, const DeclarationSite& site) {
+        if (name.isEmpty()) return;
+        const QString upper = name.toUpper();
+        const auto statement = AstBuilder::extensionStatementGroup(upper);
+        if (!statement || *statement == ExtensionGroup::Unspecified
+            || variables.userNameConflict(upper, /*includeExtensions=*/false) != VariableTable::NameConflict::None)
+            return;
+        const auto disable = [&](ExtensionGroup group) {
+            if (!variables.disableExtension(group)) return;
+            const auto& pos = site.position;
+            const QString message = QCoreApplication::translate("ParseDiagnostics",
+                "变量名 %1 与 %2 扩展的命令 %3 冲突，已为本次装载停用 %2 扩展")
+                .arg(name, QString::fromLatin1(extensionGroupName(group)), upper);
+            diagnostics.addReportOnly(DiagSeverity::Info, DiagCode::kExtensionConflict,
+                pos.filename, pos.lineNumber, pos.column, 0, message, site.rawLine);
+            qInfo().noquote() << "[ext]" << pos.toString() << message;
+        };
+        disable(*statement);
+        if (const auto* spec = findExtensionFunction(upper.toStdString()))
+            disable(spec->extensionGroup);
+    };
+    for (const auto* scan : scans) {
+        for (const auto& site : scan->declarations) {
+            if (site.kind != DeclarationKind::SharpDirective) continue;
+            const QString name = declarationName(site.rawLine);
+            if (!AstBuilder::isExtensionStatement(name.toUpper())) continue;
+            const auto token = tokenizeSharp(site.rawLine);
+            const QString rest = StrFormParser::stripComment(token.arguments.toString()).trimmed();
+            try {
+                // Check the same declaration syntax as registration. Invalid
+                // directives should still get their regular declaration error.
+                const auto decl = UserDefinedVariableData::create(rest, token.type == OperandType::Str, true);
+                disableFor(decl.name, site);
+            } catch (const std::exception&) {
+                // The declaration registration pass reports this error.
+            }
+        }
+    }
+    // VARI/VARS declarations only exist when the extension providing the
+    // declaration instructions was selected by the sharp-directive scan.
+    if (!variables.extensionSelection().enabled(ExtensionGroup::EE)) return;
+    for (const auto* scan : scans) {
+        for (const auto& site : scan->declarations) {
+            if (site.kind != DeclarationKind::ScopedVariable || site.function.isEmpty()) continue;
+            const QString text = AstBuilder::codeAfterMarkers(site.rawLine).trimmed().toString();
+            const bool isStr = text.startsWith(QLatin1String("VARS"), Qt::CaseInsensitive);
+            const auto spec = loadpass::parseScopedVarArguments(StrFormParser::stripComment(text.mid(4)), isStr);
+            const auto group = AstBuilder::extensionStatementGroup(spec.name.toUpper());
+            if (spec.error.isEmpty() && group && *group != ExtensionGroup::EE)
+                disableFor(spec.name, site);
+        }
+    }
+}
+
 void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics,
                          VariableStorage* storage, const DeclarationSite& site,
                          const ConstantTable* constantTable) {
@@ -583,7 +639,7 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
     }
     // No declarations can be reserved without a parent label. Leave the
     // diagnostic (including malformed arguments) to the AST install phase.
-    if (site.function.isEmpty()) return;
+    if (site.function.isEmpty() || !variables.extensionSelection().enabled(ExtensionGroup::EE)) return;
     const QString text = AstBuilder::codeAfterMarkers(site.rawLine).trimmed().toString();
     const bool isStr = text.left(4).compare(QLatin1String("VARS"), Qt::CaseInsensitive) == 0;
     const auto spec = loadpass::parseScopedVarArguments(StrFormParser::stripComment(text.mid(4)), isStr);

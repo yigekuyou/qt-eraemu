@@ -210,6 +210,7 @@ ExecutionEngine::~ExecutionEngine() {
 
 void ExecutionEngine::setParseTable(EraParseTable* parseTable) {
     m_parseTable = parseTable;
+    m_extensions.setSelection(parseTable ? &parseTable->variableTable().extensionSelection() : nullptr);
     if (m_storage) m_storage->setSaveVariableTable(parseTable ? &parseTable->variableTable() : nullptr);
 }
 

@@ -311,7 +311,8 @@ QString FunctionNode::toString() const {
 // 内置函数调用：解析 + 校验（对齐 C# IdentifierDictionary.GetFunctionMethod）
 // ---------------------------------------------------------------------------
 FunctionResolution resolveFunctionCall(const QString& name,
-                                       const std::function<OperandType(const QString&)>& userTypeProvider) {
+                                       const std::function<OperandType(const QString&)>& userTypeProvider,
+                                       ExtensionSelection extensions) {
     FunctionResolution out;
     const QString upper = name.toUpper();
 
@@ -334,7 +335,7 @@ FunctionResolution resolveFunctionCall(const QString& name,
         return out;
     }
     // 3) 扩展式中函数（运行期注册表；实现住在扩展侧）
-    if (const BuiltinFunctionSpec* ext = findExtensionFunction(upper.toStdString())) {
+    if (const BuiltinFunctionSpec* ext = findExtensionFunction(upper.toStdString(), extensions)) {
         out.isBuiltin = true;
         out.extensionSpec = ext;
         out.returnType = ext->ret;

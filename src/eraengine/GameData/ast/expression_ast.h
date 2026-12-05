@@ -330,7 +330,8 @@ struct FunctionResolution {
 };
 [[nodiscard]] FunctionResolution resolveFunctionCall(
     const QString& name,
-    const std::function<OperandType(const QString&)>& userTypeProvider);
+    const std::function<OperandType(const QString&)>& userTypeProvider,
+    ExtensionSelection extensions = {});
 
 // 扩展注册的数值函数可根据已定型实参选择 Int 或 Float 返回类型。
 [[nodiscard]] OperandType resolvedFunctionReturnType(

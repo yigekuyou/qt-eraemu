@@ -68,6 +68,7 @@ public:
         m_constantValueProvider = std::move(provider);
     }
 
+    void setExtensionSelection(ExtensionSelection selection) { m_extensions = selection; }
     void setVariableTypeProvider(FunctionTypeProvider p) { m_variableTypeProvider = std::move(p); }
 
     using ConstantNameProvider = std::function<bool(const QString& variable, const QString& name, int argumentPosition, int argumentCount)>;
@@ -114,6 +115,7 @@ private:
     bool m_quiet = false;
     FunctionTypeProvider m_functionTypeProvider;
     FunctionTypeProvider m_variableTypeProvider;
+    ExtensionSelection m_extensions;
     FormProvider m_formProvider;
     ConstantNameProvider m_constantNameProvider;
     ConstantValueProvider m_constantValueProvider;

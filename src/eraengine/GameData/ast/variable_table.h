@@ -78,6 +78,7 @@ struct VariableDecl {
 };
 
 class VariableTable {
+    ExtensionSelection m_extensions;
     QSet<QString> m_macroNames;
     QSet<QString> m_refMethodNames;
 public:
@@ -85,7 +86,9 @@ public:
     enum class DeclStatus { Added, DuplicateSame, Conflict };
     enum class NameConflict { None, Reserved, SystemMethod, SystemVariable,
                               SystemInstrument, UserMacro, UserGlobalVariable, UserRefMethod };
-    [[nodiscard]] NameConflict userNameConflict(const QString& name) const;
+    [[nodiscard]] NameConflict userNameConflict(const QString& name, bool includeExtensions = true) const;
+    [[nodiscard]] const ExtensionSelection& extensionSelection() const { return m_extensions; }
+    bool disableExtension(ExtensionGroup group) { return m_extensions.disable(group); }
     void setMacroNames(const QSet<QString>& names) { m_macroNames = names; }
     // 私家 ErhLoader.cs:384-390 尚未实现 #FUNCTION 引用函数；保留分类边界，
     // 普通 ERB #FUNCTION 标签不是 UserRefMethod。

@@ -126,7 +126,7 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 
 // 用户 @label 在式子调用里的返回类型；Unknown = 交给内置函数解析。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
-                               const QString& name);
+                               const QString& name, ExtensionSelection extensions = {});
 
 // 每段的形参名集合（键 = 段身份文本）；miss 返回 nullptr。
 const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramNames,

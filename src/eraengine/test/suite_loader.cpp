@@ -3182,6 +3182,87 @@ bool loadErb(ErbLoader& loader, const QString& root, bool async)
     return completed && success;
 }
 
+void testExtensionSelection()
+{
+    QTemporaryDir sk, em, clean;
+    const QString main = QStringLiteral("MAIN.ERB");
+    check(sk.isValid() && em.isValid() && clean.isValid()
+          && writeFile(sk.filePath(main), "@ENTRY\nfloor:1 = 7\nFLOOR:1++\nPRINTVL FLOOR:1\n"
+                                          "FLOOR 3\nCEIL 5\nRESULT = SIN(0)\nEXISTVAR \"FLOOR\"\nRETURN\n")
+          && writeFile(sk.filePath("DECL.ERH"), "#DIM floor, 2\n")
+          && writeFile(em.filePath(main), "@ENTRY\n#DIM EXISTVAR\nEXISTVAR = 1\nGETVAR \"DAY\"\nFLOOR 3\nRETURN\n")
+          && writeFile(clean.filePath(main), "@ENTRY\n#DIM PRINTL\nFLOOR 3\nEXISTVAR \"DAY\"\nRETURN\n"),
+          "extension selection fixtures");
+
+    VariableStorage storage;
+    GameBaseData base;
+    ProcessState state;
+    EraParseTable table(&state);
+    table.setVariableStorage(&storage);
+    ExecutionEngine engine(&storage, &base);
+    engine.setParseTable(&table);
+    ErbLoader loader;
+    loader.setParseTable(&table);
+    const auto checkLine = [&](int index, bool error, const QString& assignment = {}) {
+        const auto* line = table.lineAt(main, index);
+        check(line && line->isError == error && line->assignOperator == assignment,
+              QStringLiteral("extension selection: line %1 has expected classification").arg(index + 1));
+    };
+    const auto checkInfo = [&](const QString& name, const QString& group) {
+        const auto& diagnostics = table.parseDiagnostics().all();
+        check(std::count_if(diagnostics.cbegin(), diagnostics.cend(), [&](const auto& d) {
+            return d.code == QLatin1String(DiagCode::kExtensionConflict)
+                && d.severity == DiagSeverity::Info && d.effect == DiagEffect::ReportOnly
+                && d.message.contains(name) && d.message.contains(group);
+        }) == 1, "extension selection reports its source group once");
+    };
+    for (const int mode : {0, 1, 2}) {
+        table.clear();
+        loader.setParallelLoad(mode != 0);
+        check(loadErb(loader, sk.path(), mode == 2), "SK collision loads in all loader modes");
+        table.markLoadComplete();
+        check(table.variableTable().find("FLOOR"), "extension collision allows the ERH variable");
+        checkInfo("FLOOR", "SK");
+        checkLine(1, false, "=");
+        checkLine(2, false, "++");
+        checkLine(3, false);
+        checkLine(4, true);
+        checkLine(5, true);
+        checkLine(6, true, "=");
+        checkLine(7, false);
+        check(!engine.extensions().findExpression("FLOOR") && !engine.extensions().findExpression("CEIL")
+              && !engine.extensions().findExpression("SQL_CONNECT")
+              && engine.extensions().findExpression("EXISTVAR"),
+              "SK functions including SQL are disabled together while EM remains available");
+        ParseDiagnostics diagnostics;
+        check(table.runtimeCommand("CEIL 5", diagnostics).isError
+              && diagnostics.count(DiagSeverity::Error) == 1,
+              "runtime command parser rejects a disabled group");
+    }
+
+    table.clear();
+    check(loadErb(loader, em.path(), false), "private EM collision loads");
+    table.markLoadComplete();
+    check(table.variableTable().find("EXISTVAR", eravar::segmentKeyText(main, 0)),
+          "extension collision allows a private variable with a fork name in the legacy catalog");
+    checkInfo("EXISTVAR", "EM");
+    checkLine(2, false, "=");
+    checkLine(3, true);
+    checkLine(4, false);
+    check(!engine.extensions().findExpression("GETVAR") && engine.extensions().findExpression("FLOOR"),
+          "the next game can use SK while EM is disabled");
+
+    table.clear();
+    check(loadErb(loader, clean.path(), false), "ordinary game reloads with all extensions enabled");
+    table.markLoadComplete();
+    check(!table.variableTable().find("PRINTL", eravar::segmentKeyText(main, 0)),
+          "a core command still reserves its name");
+    checkLine(2, false);
+    checkLine(3, false);
+    check(engine.extensions().findExpression("EXISTVAR") && engine.extensions().findExpression("FLOOR"),
+          "the next game re-enables both groups");
+}
+
 QMutex readWarningLock;
 QStringList readWarnings;
 
@@ -3669,6 +3750,7 @@ int run_directory_load_modes(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     testErbModes();
+    testExtensionSelection();
     testErbReadFailures();
     testHeaderDeclarationDependencies();
     testUnresolvedHeaderDependencies();

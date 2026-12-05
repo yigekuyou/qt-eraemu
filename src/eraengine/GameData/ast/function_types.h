@@ -30,6 +30,7 @@
 #include <QString>
 #include <QtGlobal>
 #include "operand_type.h"
+#include "extension_selection.h"
 
 // ---------------------------------------------------------------------------
 // 内置函数（内部命令）目录 —— 对齐 C# GameData/Function/FunctionMethodCreator
@@ -173,6 +174,7 @@ struct BuiltinFunctionSpec {
     BuiltinOp        op;            // 求值 opcode（None = 尚未实现求值）
     std::string_view maxArityPattern{}; // 可选：恰好 maxArgs 个实参时改用此形态
     bool              numericPromotion = false; // 按实参 Int/Float 定型
+    ExtensionGroup    extensionGroup = ExtensionGroup::Unspecified;
 
     [[nodiscard]] constexpr std::string_view patternFor(qsizetype count) const noexcept {
         return count == maxArgs && !maxArityPattern.empty() ? maxArityPattern : argPattern;
@@ -570,7 +572,8 @@ inline ExtensionFunctionStore& extensionFunctionStore() {
 // 注册（first-wins 且幂等；名字规范为大写）。
 inline void registerExtensionFunctionSpec(const std::string& upperName, OperandType ret,
                                           int minArgs, int maxArgs, ExtensionArgPatterns patterns = {},
-                                          bool numericPromotion = false) {
+                                          bool numericPromotion = false,
+                                          ExtensionGroup group = ExtensionGroup::Unspecified) {
     ExtensionFunctionStore& store = extensionFunctionStore();
     if (store.specs.contains(upperName)) return;
     store.names.push_back(upperName);
@@ -588,19 +591,23 @@ inline void registerExtensionFunctionSpec(const std::string& upperName, OperandT
     spec.canRestructure = false;
     spec.op = BuiltinOp::Extension;
     spec.numericPromotion = numericPromotion;
+    spec.extensionGroup = group;
     store.specs.insert_or_assign(upperName, spec);
 }
 
-[[nodiscard]] inline const BuiltinFunctionSpec* findExtensionFunction(std::string_view upperName) {
+[[nodiscard]] inline const BuiltinFunctionSpec* findExtensionFunction(
+    std::string_view upperName, ExtensionSelection selection = {}) {
     const auto& store = extensionFunctionStore();
     const auto it = store.specs.find(std::string(upperName));
-    return it == store.specs.end() ? nullptr : &it->second;
+    return it == store.specs.end() || !selection.enabled(it->second.extensionGroup)
+        ? nullptr : &it->second;
 }
 
 // 合并查表：原生优先，其次扩展（解析期知道「是个函数 + 返回类型 + 参数个数」）。
-[[nodiscard]] inline const BuiltinFunctionSpec* findFunctionSpec(std::string_view upperName) {
+[[nodiscard]] inline const BuiltinFunctionSpec* findFunctionSpec(
+    std::string_view upperName, ExtensionSelection selection = {}) {
     if (const BuiltinFunctionSpec* s = findBuiltinFunction(upperName)) return s;
-    return findExtensionFunction(upperName);
+    return findExtensionFunction(upperName, selection);
 }
 
 #endif // AST_FUNCTION_TYPES_H

@@ -114,6 +114,7 @@ inline constexpr auto kExprParse          = "expr-parse";          // 表达式�
 inline constexpr auto kFormMissingElse   = "form-missing-else";  // FORM conditional with implicit empty false branch
 inline constexpr auto kArgCheck           = "arg-check";           // 参数个数/类型校验
 inline constexpr auto kSharpLine          = "sharp-line";          // # 行非法位置/缺名
+inline constexpr auto kExtensionConflict  = "extension-conflict";  // 扩展组因变量名冲突停用
 inline constexpr auto kDeclError          = "decl-error";          // 变量声明错误/重复定义
 inline constexpr auto kLabelNotFound      = "label-not-found";     // 运行期跳转/调用目标静态可知但不存在
 inline constexpr auto kStructure          = "structure";           // 结构/配对错误（IF-ENDIF、REPEAT-REND、SIF 次行…）

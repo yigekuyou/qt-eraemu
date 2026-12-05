@@ -42,6 +42,9 @@ struct ExtensionArgPatterns;
 
 class ExtensionAstAdapter {
 public:
+    void setGroup(ExtensionGroup group) { m_group = group; }
+    [[nodiscard]] static ExtensionGroup statementGroup(const QString& upperName);
+
     // 扩展语句名：解析期不再报「未识别的指令」
     void declareStatement(const QString& name);
     bool declareCompound(emuera::extension::CompoundHead head, bool engineOwned = false);
@@ -68,6 +71,7 @@ public:
     void widenCoreArgs(const QString& name, int minArgs, int maxArgs);
 
 private:
+    ExtensionGroup m_group = ExtensionGroup::Unspecified;
     QSet<QString> m_variables;    // 已登记的扩展系统变量（大写，first-wins）
     QSet<QString> m_nameTables;   // 已登记的名表映射（基础变量名，大写）
     QSet<QString> m_argWidens;    // 已放宽实参个数的核心命令（first-wins）

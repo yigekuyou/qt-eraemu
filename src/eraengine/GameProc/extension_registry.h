@@ -70,6 +70,8 @@ public:
     // 声明注入通道（唯一副作用出口；Registry 自己不碰 AstBuilder）
     explicit ExtensionRegistry(ExtensionAstAdapter& ast) : m_ast(ast) {}
 
+    void setSelection(const ExtensionSelection* selection) { m_selection = selection; }
+
     // ---- 注册（复杂度由本类承担；扩展只写这几行）------------------------
 
     // ① 只登记名字：统一「留痕跳过」桩（待补全函数；运行期每名留痕一次）
@@ -139,28 +141,44 @@ public:
 
     [[nodiscard]] const StatementFn* findStatement(const QString& upperName) const {
         const auto it = m_functions.constFind(upperName);
-        return it == m_functions.constEnd() ? nullptr : &it.value();
+        return it == m_functions.constEnd() || !statementEnabled(upperName) ? nullptr : &it.value();
     }
 
     [[nodiscard]] const ExprFn* findExpression(const QString& upperName) const {
         const auto it = m_exprFunctions.constFind(upperName);
-        return it == m_exprFunctions.constEnd() ? nullptr : &it.value();
+        if (it == m_exprFunctions.constEnd()) return nullptr;
+        if (m_selection && m_selection->anyDisabled()
+            && !findExtensionFunction(upperName.toStdString(), *m_selection)) return nullptr;
+        return &it.value();
     }
 
     [[nodiscard]] bool isStub(const QString& upperName) const {
-        return m_stubs.contains(upperName);
+        return m_stubs.contains(upperName) && statementEnabled(upperName);
     }
 
     [[nodiscard]] QStringList statementNames() const {
-        QSet<QString> names = m_stubs;
-        for (auto it = m_functions.cbegin(); it != m_functions.cend(); ++it) names.insert(it.key());
-        for (auto it = m_exprFunctions.cbegin(); it != m_exprFunctions.cend(); ++it) names.insert(it.key());
+        QSet<QString> names;
+        for (const auto& name : m_stubs) if (statementEnabled(name)) names.insert(name);
+        for (auto it = m_functions.cbegin(); it != m_functions.cend(); ++it)
+            if (statementEnabled(it.key())) names.insert(it.key());
+        for (const auto& name : expressionNames())
+            if (statementEnabled(name)) names.insert(name);
         return names.values();
     }
 
-    [[nodiscard]] QStringList expressionNames() const { return m_exprFunctions.keys(); }
+    [[nodiscard]] QStringList expressionNames() const {
+        QStringList names = m_exprFunctions.keys();
+        if (m_selection && m_selection->anyDisabled())
+            names.removeIf([this](const QString& name) { return !findExpression(name); });
+        return names;
+    }
 
 private:
+    [[nodiscard]] bool statementEnabled(const QString& upperName) const {
+        return !m_selection || !m_selection->anyDisabled()
+            || m_selection->enabled(m_ast.statementGroup(upperName));
+    }
+
     void storeExpression(const QString& upperName, OperandType ret, int minArgs, int maxArgs,
                          ExprFn fn, const ExtensionArgPatterns& patterns, bool numericPromotion) {
         m_exprFunctions.insert(upperName, std::move(fn));
@@ -184,6 +202,7 @@ private:
         return upper;
     }
 
+    const ExtensionSelection* m_selection = nullptr;
     ExtensionAstAdapter& m_ast;                  // 声明注入（不持有）
     QHash<QString, StatementFn> m_functions;     // 扩展语句实现（名字 -> 执行器）
     QHash<QString, ExprFn>      m_exprFunctions; // 扩展式中函数（名字 -> 求值）

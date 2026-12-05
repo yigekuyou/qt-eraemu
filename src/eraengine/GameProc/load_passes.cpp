@@ -167,7 +167,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
     // 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
     // 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
     const auto userType = [ctx](const QString& name) -> OperandType {
-        return userCallReturnType(ctx.functions, name);
+        return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection());
     };
 
     const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
@@ -179,7 +179,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
         fn.setBuiltinIndex(-1);
         fn.setExtensionSpec(nullptr);
 
-        const FunctionResolution res = resolveFunctionCall(fn.name(), userType);
+        const FunctionResolution res = resolveFunctionCall(fn.name(), userType, ctx.variables.extensionSelection());
         if (res.isUserFunction) {
             fn.setUserFunction(true);
             fn.setValueType(res.returnType);
@@ -250,6 +250,7 @@ QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const 
     if (text.isEmpty()) return {};
     ExpressionParser parser;
     parser.setQuiet(quiet);
+    if (variables) parser.setExtensionSelection(variables->extensionSelection());
     parser.setIgnoreTripleSymbols(ignoreTriples);
     if (keepFormReferences) parser.keepFormReferences();
     parser.setFunctionTypeProvider(functionType);
@@ -275,7 +276,7 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
                                                      bool foldConstants) {
     const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
     auto ast = parseExpressionSource(expr.trimmed(), scope, &ctx.variables, ctx.constantTable,
-        [&ctx](const QString& name) { return userCallReturnType(ctx.functions, name); }, {},
+        [&ctx](const QString& name) { return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection()); }, {},
         quiet, ignoreTriples, foldConstants);
     if (ast) {
         // 立即按变量表定型（新解析的 AST 也保持强类型）。**带形参表**：
@@ -332,7 +333,7 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
-                        const QString& name) {
+                        const QString& name, ExtensionSelection extensions) {
     const UserFunctionDecl* fn = userFunction(functions, name);
     if (!fn) return OperandType::Unknown;
     if (fn->isMethod) return isKnown(fn->returnType) ? fn->returnType : OperandType::Int;
@@ -341,7 +342,7 @@ OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions
     // 时付（findExtensionFunction 的键类型是 std::string）。
     const QString upper = name.toUpper();
     if (builtinFunctionIndex(upper) >= 0) return OperandType::Unknown;
-    if (findExtensionFunction(upper.toStdString()) != nullptr) return OperandType::Unknown;
+    if (findExtensionFunction(upper.toStdString(), extensions) != nullptr) return OperandType::Unknown;
     return OperandType::Int;
 }
 
@@ -547,7 +548,8 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
             || AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
             || line.argument.kind == ArgKind::FormStr)) {
             const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve,
-                                                    nullptr, {}, {}, ignoreTriples);
+                                                    nullptr, {}, {}, ignoreTriples,
+                                                    ctx.variables.extensionSelection());
             line.arguments = compiled.arguments;
             line.condition = compiled.condition;
             line.printTemplate = compiled.printTemplate;
@@ -1166,6 +1168,10 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
     for (auto& line : lines) {
         line.conditionValidated = false;
         if (line.skipDebugExecution) continue;
+        if (line.isError && ctx.variables.extensionSelection().anyDisabled()) {
+            const auto group = AstBuilder::extensionStatementGroup(line.functionName);
+            if (group && !ctx.variables.extensionSelection().enabled(*group)) continue;
+        }
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
         const bool scopedDeclaration = isScopedVariableInstruction(line.functionName);
@@ -1458,7 +1464,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     line.position.filename, line.position.lineNumber, line.position.column, 0, error);
             }
         }
-        if (const auto* spec = findExtensionFunction(line.functionName.toStdString());
+        if (const auto* spec = findExtensionFunction(line.functionName.toStdString(), ctx.variables.extensionSelection());
             spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()
             && !line.isFunctionCall) {
             const QString error = validateBuiltinCall(*spec, extensionStatementArguments(line.arguments));

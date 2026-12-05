@@ -80,7 +80,8 @@ public:
                              ParseDiagnostics* diagnostics = nullptr,
                              const std::function<OperandType(const QString&)>& declaredType = {},
                              const AstResolver& foldedResolve = {},
-                             bool ignoreTripleSymbols = false);
+                             bool ignoreTripleSymbols = false,
+                             ExtensionSelection extensions = {});
 
     // C# SkipWhiteSpace treats leading ;!; as executable code, not a comment.
     [[nodiscard]] static QStringView codeAfterMarkers(QStringView line);
@@ -91,12 +92,14 @@ public:
     // ExtensionRegistry::reg() 登记的扩展语句名：解析期不再报「未识别的指令」
     // （扩展默认全启用，登记过的名字是已认识的扩展；只消警告，
     // 不影响命令文/赋值分类）。
-    static void registerExtensionStatement(const QString& upperName) {
+    static void registerExtensionStatement(const QString& upperName,
+                                           ExtensionGroup group = ExtensionGroup::Unspecified) {
         if (!s_extensionStatements.contains(upperName))
-            s_extensionStatements.insert(upperName, std::nullopt);
+            s_extensionStatements.insert(upperName, {std::nullopt, group});
     }
 
-    static bool registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned);
+    static bool registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned,
+                                          ExtensionGroup group = ExtensionGroup::Unspecified);
     static std::optional<emuera::extension::CompoundHead> extensionCompound(const QString& upperName);
 
     // ExtensionRegistry::regOpaque() 登记的「不解析实参」语句（VARI/VARS 这类
@@ -106,18 +109,16 @@ public:
     // EraParseTable::applyScopedVariableLine 消费该操作数；此前这类行按
     // Raw（空白+逗号都切）逐 token 归约，`VARI X = 0` 里的 `=` 会刷
     // 「表达式无法归约: =」（FL3.8 曾 70 条噪音）。
-    static void registerOpaqueStatement(const QString& upperName) {
-        registerExtensionStatement(upperName);
+    static void registerOpaqueStatement(const QString& upperName, ExtensionGroup group) {
+        registerExtensionStatement(upperName, group);
         s_opaqueStatements.insert(upperName);
     }
     [[nodiscard]] static bool isOpaqueStatement(const QString& upperName) {
         return s_opaqueStatements.contains(upperName);
     }
 
-    // Variable declarations use the same exact command identity as line
-    // classification. Extension commands are installed before scripts load,
-    // so their names must participate in the C#/EM variable-name conflict
-    // check as well.
+    [[nodiscard]] static std::optional<ExtensionGroup> extensionStatementGroup(QStringView upperName);
+
     [[nodiscard]] static bool isExtensionStatement(const QString& upperName) {
         return s_extensionStatements.contains(upperName);
     }
@@ -127,9 +128,10 @@ public:
     // BuiltinOp::Extension，实际求值住扩展侧（ExtensionDispatcher 持有的回调）。
     static void registerExtensionFunction(const QString& upperName, OperandType ret,
                                           int minArgs, int maxArgs, ExtensionArgPatterns patterns = {},
-                                          bool numericPromotion = false) {
+                                          bool numericPromotion = false,
+                                          ExtensionGroup group = ExtensionGroup::Unspecified) {
         registerExtensionFunctionSpec(upperName.toStdString(), ret, minArgs, maxArgs, patterns,
-                                      numericPromotion);
+                                      numericPromotion, group);
     }
 
     // 放宽**核心命令**的实参个数区间（EM 私家版拡張：GCLEAR 2/6 参等）——
@@ -224,8 +226,11 @@ private:
     // 实参形态 = StrForm 的**扩展**函数名（ExtensionAstAdapter::declareFormArg 注入）；
     // 核心的 PUTFORM/STRLENFORM* 不走这里，由复合 token 描述。
     inline static QSet<QString> s_formArgFunctions;
-    // 扩展语句名（ExtensionRegistry::reg 注入；解析期警告豁免用）
-    inline static QHash<QString, std::optional<emuera::extension::CompoundHead>> s_extensionStatements;
+    struct ExtensionStatement {
+        std::optional<emuera::extension::CompoundHead> head;
+        ExtensionGroup group;
+    };
+    inline static QHash<QString, ExtensionStatement> s_extensionStatements;
     // 「不解析实参」的声明型语句（ExtensionRegistry::regOpaque 注入：VARI/VARS）
     inline static QSet<QString> s_opaqueStatements;
     static InstructionToken tokenizeInstruction(QStringView upperName, bool& knownCommand);

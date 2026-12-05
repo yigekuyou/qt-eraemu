@@ -270,27 +270,28 @@ bool sameDeclaration(const VariableDecl& a, const VariableDecl& b) {
 } // namespace
 
 // C# IdentifierDictionary.cs:134-184 注册优先级；:295-323/:393-420 均 level 2。
-VariableTable::NameConflict VariableTable::userNameConflict(const QString& name) const {
+VariableTable::NameConflict VariableTable::userNameConflict(const QString& name, bool includeExtensions) const {
     const QString key = name.toUpper();
     static const QSet<QString> reserved = {"IS", "TO", "INT", "STR", "REFFUNC", "STATIC",
         "DYNAMIC", "GLOBAL", "PRIVATE", "SAVEDATA", "CHARADATA", "REF", "__DEBUG__", "__SKIP__", "_"};
     if (reserved.contains(key) || SkAudio::constant(key)) return NameConflict::Reserved;
-    if (csharpnames::contains(csharpnames::methods, key.toStdString()))
-        return NameConflict::SystemMethod;
+    const auto spelling = key.toStdString();
+    if (isBuiltinFunction(spelling)) return NameConflict::SystemMethod;
     // 私家 VariableData.cs:149-351 实际 token 注册，而非 VariableCode 枚举。
     static const QSet<QString> privateBuiltins = {"DAYNAME", "TIMENAME", "MONEYNAME",
         "GAMEBASE_URL", "GAMEBASE_VERSIONNAME"};
     if (privateBuiltins.contains(key)
         || (key != QLatin1String("NOTUSE_38") && isKnown(sysvar::systemVariableType(key.toStdString()))))
         return NameConflict::SystemVariable;
-    // FunctionIdentifier.cs:89,97,348 registers PRINTVL/PRINTFORML/TRYCCALL.
-    // The argument spec table is partial and cannot define instruction identity.
-    if (csharpnames::contains(csharpnames::instructions, key.toStdString()))
-        return NameConflict::SystemInstrument;
-    // ExtensionRegistry installs its statement names before script loading.
-    // C# and EM put all instruction identities in IdentifierDictionary, so an
-    // extension command must reject an identically named user variable too.
-    if (AstBuilder::isExtensionStatement(key))
+    const auto statement = AstBuilder::extensionStatementGroup(key);
+    // The C# mirror includes fork names. Actual registrations take precedence
+    // for those names. Core expression functions still win above.
+    if (!statement || *statement == ExtensionGroup::Unspecified) {
+        if (csharpnames::contains(csharpnames::methods, spelling)) return NameConflict::SystemMethod;
+        if (csharpnames::contains(csharpnames::instructions, spelling)) return NameConflict::SystemInstrument;
+    }
+    if (includeExtensions && ((statement && m_extensions.enabled(*statement))
+                              || findExtensionFunction(spelling, m_extensions)))
         return NameConflict::SystemInstrument;
     if (m_macroNames.contains(key)) return NameConflict::UserMacro;
     if (m_globals.contains(key)) return NameConflict::UserGlobalVariable;
@@ -560,6 +561,7 @@ VariableTable::PrivateNameTable VariableTable::buildPrivateNameTable() const {
 }
 
 void VariableTable::clear() {
+    m_extensions = {};
     m_macroNames.clear();
     m_refMethodNames.clear();
     m_constInt.clear();

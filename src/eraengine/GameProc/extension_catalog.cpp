@@ -38,14 +38,18 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     ExtensionApiRegistrar publicRegistry(registry, context);
     // EE GraphicsClearMethod also accepts a six-argument rectangular clear.
     ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
+    ast.setGroup(ExtensionGroup::EE);
     registerEeExtensions(publicRegistry, ast, runtime, context);
+    ast.setGroup(ExtensionGroup::EM);
     registerMapExtensions(publicRegistry);
     registerEnumExtensions(publicRegistry);
     forkem::registerBasicForkExtensions(publicRegistry);
     ast.declareVariable(emuera::extension::typedSpelling(QStringLiteral("RESULT"), emuera::extension::ValueType::Float),
                         OperandType::Float);
+    ast.setGroup(ExtensionGroup::SK);
     registerSkExtensions(publicRegistry);
     registerSqlExtensions(publicRegistry);
+    ast.setGroup(ExtensionGroup::EM);
     forkxml::registerBasicXmlExtensions(publicRegistry);
     forkdt::registerBasicDataTableExtensions(publicRegistry);
     registerCallSharpExtension(registry, context);
@@ -53,6 +57,8 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
 
     // The remaining fork callbacks still use engine AST/storage types.
     registerForkExtensions(registry, context);
+    ast.setGroup(ExtensionGroup::Qt);
     registerQtExtensions(publicRegistry, runtime);
+    ast.setGroup(ExtensionGroup::Unspecified);
     ExtensionSaveAdapter::installDefaultCodecs();
 }

@@ -367,7 +367,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
         resolve, resolve, &diagnostics,
         [this, scope](const QString& lhs) {
             return m_variables.typeOf(VariableTable::baseName(lhs), scope);
-        }, resolve, ignoreTripleSymbols());
+        }, resolve, ignoreTripleSymbols(), m_variables.extensionSelection());
     line.scopeKey = scope;
     line.lineIndex = 0; // A real compiled line, including strict identifier validation.
     if (const auto* current = instructionAt(currentScript(), currentLine())) {
@@ -504,7 +504,7 @@ const UserFunctionInfo* EraParseTable::userFunction(const QString& name) const {
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType EraParseTable::userCallReturnType(const QString& name) const {
-    return loadpass::userCallReturnType(m_functions, name);
+    return loadpass::userCallReturnType(m_functions, name, m_variables.extensionSelection());
 }
 
 int EraParseTable::functionExistsKind(const QString& name, bool caseInsensitive) const {
@@ -936,7 +936,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
                                       .arg(line.raw.trimmed())
                                       .arg(orphanName));
             }
-        } else if (line.kind == LineKind::Instruction
+        } else if (line.kind == LineKind::Instruction && !line.isError
                    && loadpass::isScopedVariableInstruction(line.functionName)) {
             applyScopedVariableLine(line);
         }
@@ -1196,6 +1196,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
     }
     const declscan::Scan& scan = built.scan;
     prepareScriptDeclarations(scriptName);
+    if (!m_declarationsPreRegistered && m_scripts.isEmpty()) selectExtensions({&scan});
     registerScriptDeclarations(scriptName, scan);
 
     // ② 逐行构建。作用域随段切换（与 loadScript 的 currentFunctionLine 同一事实，
@@ -1231,7 +1232,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
             line.skipDebugExecution = true;
         } else {
             line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics,
-                                     declaredType, quiet, ignoreTriples);
+                                     declaredType, quiet, ignoreTriples, m_variables.extensionSelection());
         }
         line.lineIndex = i;
         line.segmentStart = scan.segmentStartOfLine.at(i);
@@ -1587,6 +1588,10 @@ void EraParseTable::switchToMemorySpace(const QString& scriptName) {
 // 它是**唯一**的声明登记实现，「先登记再构造 AST」的预登记、未预登记路径的
 // loadScript、以及脚本级构建的前置步骤（buildScriptAst）都用它。
 // ---------------------------------------------------------------------------
+
+void EraParseTable::selectExtensions(const QList<const declscan::Scan*>& scans) {
+    declscan::selectExtensions(m_variables, m_diagnostics, scans);
+}
 
 void EraParseTable::beginDeclarationPreRegistration() {
     m_declarationsPreRegistered = true;

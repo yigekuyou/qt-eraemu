@@ -494,6 +494,7 @@ public:
     // 字符串赋值在构建期即按 StrForm 定型，收尾只需校验用户变量合法性。
     void setDeclarationMacroNames(const QSet<QString>& names) { m_variables.setMacroNames(names); }
     void beginDeclarationPreRegistration();
+    void selectExtensions(const QList<const declscan::Scan*>& scans);
     // 登记一条**已由扫描器判定**的声明（declscan::scanScript 的产物）。
     // 段身份（scriptName + segmentStart）与私有/广域判定都在站点里 —— 调用方
     // 不重算、也不决定「哪一行算声明」（唯一判据见 declaration_scan.h）。

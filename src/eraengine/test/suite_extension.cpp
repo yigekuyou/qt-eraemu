@@ -1469,11 +1469,11 @@ static bool extensionResetLists() {
     auto& engine = *game.getExecutionEngine();
     auto& table = *game.getParseTable();
     const auto* probe = table.userFunction("RESET_PROBE");
-    const auto run = [&](const QString& command) {
-        if (probe) for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
-            if (line->raw.trimmed() == command) { engine.executeLogicalLine(*line); return; }
-        check(false, "compiled command missing: " + command);
-    };
+    const auto* loadGlobal = probe ? table.instructionAt(probe->script, probe->labelLine + 1) : nullptr;
+    check(loadGlobal && loadGlobal->is("LOADGLOBAL") && !loadGlobal->isError && loadGlobal->argument.typeOk,
+          "LOADGLOBAL is present in published IR");
+    if (!passed) return false;
+    const auto runLoadGlobal = [&] { engine.executeLogicalLine(*loadGlobal); };
     QList<EraBinaryData::Extension> seed;
     for (const QString& group : {QString("S"), QString("G"), QString("T"), QString("U")}) {
         EraBinaryData::Extension map, xml, dt;
@@ -1522,7 +1522,7 @@ static bool extensionResetLists() {
             if (removed) game.getFileSystem()->removeRecordedPath(path);
         }
         engine.reloadSaveSnapshots();
-        reseed(); run("LOADGLOBAL");
+        reseed(); runLoadGlobal();
         check(owner.getSystemVariable("RESULT", 0) == 0, phase + ": RESULT=0");
         verify(exists ? "G" : "", phase);
     };
@@ -1568,7 +1568,7 @@ static bool extensionResetLists() {
     verify("S", "LOADDATA bad payload after accepted header");
     // Restore the phase expected by the remaining adapter-only checks.
     check(put("sav/global.sav", global), "restore global fixture");
-    engine.reloadSaveSnapshots(); reseed(); run("LOADGLOBAL");
+    engine.reloadSaveSnapshots(); reseed(); runLoadGlobal();
     // C# EraBinaryDataReader.cs:240 Dictionary.Add rejects duplicate map keys.
     auto duplicate = seed.first(); duplicate.pairs.append(QPair<QString, QString>{"z", "last"});
     check(!ExtensionSaveAdapter::restore(owner, {duplicate}), "duplicate MAP payload rejected");
@@ -1631,7 +1631,7 @@ static bool extensionResetLists() {
         check(false, "encode gzip corruption fixture");
     }
     // Restore the adapter-only phase after the ordinary failure probes.
-    reseed(); run("LOADGLOBAL");
+    reseed(); runLoadGlobal();
     // Raw adapter is still an overlay; list cleanup belongs to lifecycle entry points.
     check(ExtensionSaveAdapter::restore(owner, {}), "raw empty adapter succeeds");
     verify("G", "raw empty overlay");
@@ -1676,10 +1676,13 @@ static bool mapDictionarySlotOrder() {
         {"clear discards free slots", {"MAP_CLEAR(\"ORDER\")", "MAP_SET(\"ORDER\", \"n\", \"9\")",
             "MAP_SET(\"ORDER\", \"m\", \"10\")"}, {{"n", "9"}, {"m", "10"}}}
     };
+    const QString saveCommand = QStringLiteral("SAVEDATA 0, \"slot order\"");
     QStringList source{"@SYSTEM_TITLE", "QUIT", "@MAP_ORDER_PROBE"};
-    for (const auto& step : steps) for (const auto& expression : step.expressions)
-        source << "RESULT = " + expression;
-    source << "SAVEDATA 0, \"slot order\"" << "RETURN";
+    for (const auto& step : steps) {
+        for (const auto& expression : step.expressions) source << "RESULT = " + expression;
+        source << saveCommand;
+    }
+    source << "RETURN";
     const auto put = [&](const QString& name, const QByteArray& bytes) {
         QFile file(dir.filePath(name));
         return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
@@ -1699,26 +1702,27 @@ static bool mapDictionarySlotOrder() {
     auto& engine = *game.getExecutionEngine();
     auto& table = *game.getParseTable();
     const auto* probe = table.userFunction("MAP_ORDER_PROBE");
-    const auto loadedLine = [&](const QString& command) -> const LogicalLine* {
-        if (probe) for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
-            if (line->raw.trimmed() == command) return line;
-        check(false, "compiled command missing: " + command);
-        return nullptr;
-    };
+    check(probe != nullptr, "compiled MAP_ORDER_PROBE exists");
+    if (!probe) return false;
+    int pc = probe->labelLine + 1;
     QStringList errors;
     QObject::connect(&engine, &ExecutionEngine::errorOccurred, [&](const QString& error) { errors << error; });
-    const auto run = [&](const QString& command) {
+    const auto run = [&](const QString& command, const char* opcode) {
+        const auto* instruction = table.instructionAt(probe->script, pc++);
+        const bool valid = instruction && instruction->is(opcode) && !instruction->isError
+            && instruction->argument.typeOk;
+        check(valid, "valid published instruction: " + command);
+        if (!valid) return false;
         errors.clear();
-        if (const auto* line = loadedLine(command)) {
-            check(!line->isError && line->argument.typeOk, "valid compiled command: " + command);
-            engine.executeLogicalLine(*line);
-            check(errors.isEmpty(), command + ": " + errors.join(" | "));
-        }
+        const bool executed = engine.executeInstruction(*instruction, probe->scopeId);
+        check(executed && errors.isEmpty(), command + ": " + errors.join(" | "));
+        return executed && errors.isEmpty();
     };
     // G39_MAP_SLOT_ORDER asserts MAP_GETKEYS/MAP_TOXML at every stage.
     for (const auto& step : steps) {
-        for (const auto& expression : step.expressions) run("RESULT = " + expression);
-        run("SAVEDATA 0, \"slot order\"");
+        for (const auto& expression : step.expressions)
+            if (!run("RESULT = " + expression, "=")) return false;
+        if (!run(saveCommand, "SAVEDATA")) return false;
         QFile file(dir.filePath("sav/save00.sav"));
         EraBinaryData::Document document;
         const bool decoded = file.open(QIODevice::ReadOnly) && EraBinaryData::decode(file.readAll(), document);
@@ -2271,10 +2275,9 @@ int run_extension_roundtrip(int argc, char** argv) {
     EraParseTable& table = *game.getParseTable();
     const auto* probe = table.userFunction("ROUNDTRIP_PROBE");
     if (!probe) { std::fprintf(stderr, "public load did not compile ROUNDTRIP_PROBE\n"); return 27; }
-    const auto loadedLine = [&](const QString& text) -> const LogicalLine* {
-        for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
-            if (line->raw.trimmed() == text) return line;
-        return nullptr;
+    const int firstCommand = probe->labelLine + 1;
+    const auto instructionAt = [&](qsizetype index) -> const execution::Instruction* {
+        return index < 0 ? nullptr : table.instructionAt(probe->script, firstCommand + int(index));
     };
     QStringList errors;
     QObject::connect(&engine, &ExecutionEngine::errorOccurred, [&](const QString& error) { errors << error; });
@@ -2282,15 +2285,15 @@ int run_extension_roundtrip(int argc, char** argv) {
     const auto run = [&](const QString& text, qint64 expectedResult = -999) {
         errors.clear();
         storage.setSystemVariable("RESULT", 0, -999);
-        const auto* line = loadedLine(text);
+        const auto* line = instructionAt(commands.indexOf(text));
         if (!line || line->isError || !line->argument.typeOk) {
             std::fprintf(stderr, "command=%s load error=%s RESULT=%lld\n", qPrintable(text),
                 line ? qPrintable(line->errMes() + line->argument.typeError) : "missing line",
                 static_cast<long long>(storage.getSystemVariable("RESULT", 0)));
             return false;
         }
-        engine.executeLogicalLine(*line);
-        const bool ok = errors.isEmpty() && storage.getSystemVariable("RESULT", 0) == expectedResult;
+        const bool executed = engine.executeInstruction(*line, probe->scopeId);
+        const bool ok = executed && errors.isEmpty() && storage.getSystemVariable("RESULT", 0) == expectedResult;
         if (!ok) std::fprintf(stderr, "command=%s errors=[%s] RESULT=%lld expected=%lld\n",
             qPrintable(text), qPrintable(errors.join(" | ")),
             static_cast<long long>(storage.getSystemVariable("RESULT", 0)),
@@ -2335,10 +2338,12 @@ int run_extension_roundtrip(int argc, char** argv) {
     if (!checkFiles()) return 6;
     // Query restored objects through the same evaluator used by ERB commands.
     const auto valueIs = [&](const QString& expr, const QVariant& expected) {
-        const bool str = expr.startsWith("MAP_GET") || expr.startsWith("XML_TOSTR") || expr.startsWith("DT_CELL_GETS");
-        const auto* line = loadedLine((str ? "RESULTS '= " : "RESULT = ") + expr);
-        const auto ast = line && line->arguments.size() > 1 ? line->arguments[1].ast : QSharedPointer<ExpressionNode>();
-        const QVariant actual = ast ? evaluator.evaluate(*ast, &storage, nullptr) : QVariant();
+        errors.clear();
+        const auto queryIndex = queries.indexOf(expr);
+        const auto* line = queryIndex < 0 ? nullptr : instructionAt(commands.size() + queryIndex);
+        const auto value = line && !line->isError && line->argument.typeOk && line->arguments.size() > 1
+            ? line->arguments[1].value : execution::ExprPtr{};
+        const QVariant actual = value ? evaluator.evaluate(*value, &storage, nullptr, probe->scopeId) : QVariant();
         if (!errors.isEmpty() || !actual.isValid() || actual != expected) {
             std::fprintf(stderr, "query=%s actual=%s (%s) expected=%s (%s) errors=[%s]\n",
                 qPrintable(expr), qPrintable(actual.toString()), actual.typeName() ? actual.typeName() : "invalid",

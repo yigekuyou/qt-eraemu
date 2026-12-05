@@ -1385,8 +1385,6 @@ static void deferredEngineInputPreservesBusinessOrder() {
           "C6 deferred: cancellation returns to title with one unanswered request");
 }
 
-// Production pacing accepts and echoes input immediately, then lets the event
-// handler return before executing the following script lines.
 static void concurrentRuntimeDomainsAreRejected() {
     using Mode = RuntimeDomainLease::Mode;
     {
@@ -1447,6 +1445,7 @@ static void publicationMailboxBoundsAndShutdown() {
     check(!cancelled.get(), "closing the queue wakes a waiting producer during shutdown");
 }
 
+// Input echo happens before the paced continuation, which may take several slices.
 static void pacedEngineInputDefersScript() {
     EraEngine engine;
     auto* table = engine.getParseTable();
@@ -1463,9 +1462,20 @@ static void pacedEngineInputDefersScript() {
     check(engine.getVariableStorage()->getResult(0) == 37 && !console->waitingInput()
               && console->lineCount() == 1 && console->lineText(0) == QStringLiteral("37"),
           "paced input commits its value and echo before the script continuation");
-    QCoreApplication::processEvents();
-    check(console->waitingInput() && console->lineText(1) == QStringLiteral("script-echo-37"),
-          "next event-loop turn runs the queued script and publishes its next wait");
+    QEventLoop continuation;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &continuation, &QEventLoop::quit);
+    QObject::connect(console, &ConsoleBackend::waitingInputChanged, &continuation, [&] {
+        if (console->waitingInput()) continuation.quit();
+    });
+    if (!console->waitingInput()) {
+        timeout.start(2000);
+        continuation.exec();
+    }
+    check(!engine.hasError() && console->waitingInput() && console->inputKind() == "WAIT"
+              && console->lineText(0) == "37" && console->lineText(1) == "script-echo-37",
+          "queued script echoes the accepted value and reaches its next WAIT");
 }
 
 int run_input(int argc, char* argv[]) {

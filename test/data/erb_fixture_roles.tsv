@@ -1,10 +1,11 @@
-# ERB 夹具角色清单 —— 只登记「自己不写具名断言」的库文件。
+# ERB 夹具角色清单 —— 登记没有具名断言的语义测试库与性能夹具。
 #
 # 规则（由 test/check_erb_fixtures.py 强制）：
-#   · 任何 .ERB 若不含 ASSERT_EQ/SEQ/TRUE/S，必须在这里登记为 library，否则红；
+#   · 任何 .ERB 若不含 ASSERT_EQ/SEQ/TRUE/S，必须在这里登记为 library 或 benchmark，否则红；
 #   · 登记为 library 的文件必须被至少一个「带断言的文件」引用其导出函数，否则红；
-#   · library 文件一旦自己长出断言，登记就过期，必须删行，否则红。
-# 格式：<相对 test/example/ERB 的路径> \t library \t <为什么它不该自己断言>
+#   · benchmark 为可选性能工作负载，允许由性能入口或其他 benchmark 调用。
+#   · 文件新增具名断言后必须删除登记。
+# 格式：<相对 test/example/ERB 的路径> \t <library 或 benchmark> \t <为什么它不该自己断言>
 FLOW/ENTER/LIB.ERB	library	场景 25/26 的 LIST_*/DIC_* 转写；断言在 FLOW/ENTER/ENTER.ERB 与 26_LOAD_SEMANTICS.ERB 的 FL 容器段，本文件只提供容器语义
 BATTLE_TAG/LIBRARY.ERB	library	FL3.8 ERB 库的只读摘录（函数体未改）；断言在场景 21 的 BATTLE_TAG_* 文档冒烟条目与 BATTLE_TAG/PROBE.ERB
 FLOW/INPUT/ORACLE/PROBE.ERB	library	场景 14 的六个观察探针，由场景 14 的注入序列驱动并回写观察值；断言在 FLOW/INPUT/ORACLE/CHECK/ASSERT.ERB
@@ -15,3 +16,7 @@ FLOW/INPUT/TREE/COMMAND/HOUSING.ERB	library	场景 14 居住区分派，只转�
 FLOW/INPUT/TREE/COMMAND/HOUSING/PANEL.ERB	library	场景 14 居住区叶子（编号 30..53 的事实源）；断言在 FLOW/INPUT/TREE/ROOT.ERB
 A_LOAD_DEEP/DEEP_LAYER.ERB	library	场景 26 装载序里「按路径在前、按装载在后」的深层定义；断言在 26_LOAD_SEMANTICS.ERB 的 TEST_LOAD_ORDER
 Z_LOAD_LAYER.ERB	library	场景 26 装载序里「按路径在后、按装载在前」的浅层定义；断言在 26_LOAD_SEMANTICS.ERB 的 TEST_LOAD_ORDER
+PERFORMANCE.ERB	benchmark	主菜单 98/99 的可选性能工作负载
+PERF_LOAD/L1/PERF_LAYER_1.ERB	benchmark	PERF_TRANSITIVE_CALL 的第一级加载与调用负载
+PERF_LOAD/L1/L2/PERF_LAYER_2.ERB	benchmark	嵌套目录中的第二级加载与调用负载
+PERF_LOAD/L1/L2/L3/PERF_LAYER_3.ERB	benchmark	嵌套目录中的第三级加载与调用负载

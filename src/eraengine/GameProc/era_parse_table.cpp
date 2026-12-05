@@ -138,13 +138,14 @@ bool EraParseTable::ignoreTripleSymbols() const {
 }
 
 void EraParseTable::setVariableStorage(VariableStorage* storage) {
+    if (m_variableStorage != storage) invalidateRuntimeParsingCaches();
     m_variableStorage = storage;
 }
 
 void EraParseTable::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
     m_evaluator = evaluator;
     // 失效点⑤：ignoreTripleSymbols() 由求值器提供，是 StrForm 解析的输入。
-    invalidateRuntimeRefCache();
+    invalidateRuntimeParsingCaches();
     if (!evaluator) return;
     evaluator->setVariableDimProvider([this](const QString& name) {
         const auto* decl = m_variables.find(name, executionScopeKey());
@@ -278,16 +279,66 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& t
     return ast;
 }
 
+namespace {
+// C# PRINTFORMS runs CheckEscape before reading FORM text to end of line.
+// Keep FORM escapes and conditional delimiters, and protect other backslashes
+// from being decoded a second time (e.g. a literal \n or a path separator).
+QString printFormsSource(QStringView text) {
+    QString source;
+    source.reserve(text.size());
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        if (ch.isNull()) break;
+        source += ch;
+        if (ch != QLatin1Char('\\')) continue;
+
+        if (++i == text.size()) {
+            source += QLatin1Char('\\');
+            break;
+        }
+        const QChar next = text.at(i);
+        if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
+        if (next.isNull()) break;
+        source += next;
+    }
+    return source;
+}
+} // namespace
+
 QSharedPointer<ExpressionNode> EraParseTable::runtimeForm(const QString& text,
                                                          ParseDiagnostics& diagnostics,
                                                          QString* error) {
-    const QString scope = executionScopeKey();
+    return compileRuntimeForm(text, executionScopeKey(), ignoreTripleSymbols(), diagnostics, error);
+}
+
+QSharedPointer<ExpressionNode> EraParseTable::compileRuntimeForm(const QString& text, const QString& scope,
+    bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error) {
     const AstResolver resolve = [this, &scope](const QString& expression) {
         return parseScopedExpression(expression, scope, true, false, true);
     };
-    const auto ast = StrFormParser::parse(text, resolve, ignoreTripleSymbols(), error);
+    const auto ast = StrFormParser::parse(text, resolve, ignoreTriples, error);
     if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
     return ast;
+}
+
+execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDiagnostics& diagnostics,
+                                                 QString* error) {
+    const QString scope = executionScopeKey();
+    const bool ignoreTriples = ignoreTripleSymbols();
+    // The segment key includes the script and function's start PC. Keep only the
+    // last small, successful compilation and discard it when bindings change.
+    const bool cacheable = isFinalized() && !scope.isEmpty() && text.size() <= 4096;
+    if (cacheable && m_runtimePrintForm.value && m_runtimePrintForm.ignoreTriples == ignoreTriples
+        && m_runtimePrintForm.scope == scope && m_runtimePrintForm.text == text)
+        return m_runtimePrintForm.value;
+
+    const auto ast = compileRuntimeForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
+    auto value = execution::ExpressionLowering{}.lower(ast);
+    // Leave diagnostics on the compiler path so each emission has its current
+    // source location. Never cache the evaluated text or a live variable cell.
+    if (cacheable && value && diagnostics.all().isEmpty())
+        m_runtimePrintForm = {text, scope, value, ignoreTriples};
+    return value;
 }
 
 void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
@@ -569,7 +620,7 @@ void EraParseTable::clear() {
     stopBackgroundIr();
     m_astReleased = false;
     // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
-    invalidateRuntimeRefCache();   // 失效点①（整表作废，见 syncRuntimeRefCache）
+    invalidateRuntimeParsingCaches();   // 失效点①（整表作废，见 syncRuntimeRefCache）
     m_astAnalysisResults = {};
     m_currentScriptData = nullptr;
     m_scripts.clear();
@@ -764,7 +815,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
     }
     // 失效点③：本脚本声明/常数/形参表/函数表即将改变。即使调用方漏了
     // beginIncrementalLoad，这里也拦住「替换脚本后旧 AST 复用」。
-    invalidateRuntimeRefCache();
+    invalidateRuntimeParsingCaches();
     m_phase = LoadPhase::Loading;
     // 重复装载同名脚本 = 用新 AST **替换** m_scripts 里的旧条目。索引是「名字 ->
     // 行号」的唯一来源，必须同步替换：否则旧版本的声明会留在全序里，firstLabel
@@ -1217,7 +1268,7 @@ bool EraParseTable::beginIncrementalLoad() {
     stopBackgroundIr();
     // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
-    invalidateRuntimeRefCache();
+    invalidateRuntimeParsingCaches();
     m_astAnalysisResults = {};
     m_currentScriptData = nullptr;
     if (m_hasLocalizedGlobals && m_variableStorage)
@@ -1830,7 +1881,7 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
     m_phase = LoadPhase::Finalized;
     // 失效点④：收尾重绑（类型回填 / 赋值 AST 重建 / 常数定稿 / 函数类型）之后，
     // 任何在装载中途解析出的名字 AST 都可能带旧类型 —— 一律作废。
-    invalidateRuntimeRefCache();
+    invalidateRuntimeParsingCaches();
     qInfo().noquote() << "[parse] markLoadComplete：" << m_scripts.size() << "脚本"
                       << completeTimer.elapsed() << "ms";
 }

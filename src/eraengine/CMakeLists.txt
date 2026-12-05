@@ -162,6 +162,7 @@ GameProc/jump_markings.h
 GameProc/position_state.cpp
 GameProc/position_state.h
 GameProc/execution_engine.cpp
+GameProc/print_execution.cpp
 GameProc/execution_engine.h
 # 扩展体系：五个单一职责组件 + 目录装配点
 ExtensionApi/extension_api.h

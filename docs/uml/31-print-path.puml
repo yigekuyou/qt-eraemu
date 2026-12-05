@@ -1,6 +1,6 @@
 @startuml 31-print-path
 !pragma layout smetana
-' 来源：src/eraengine/GameProc/{script_runner,execution_engine}.cpp,
+' 来源：src/eraengine/GameProc/{script_runner,execution_engine,print_execution,era_parse_table}.cpp,
 '       GameData/ast/{ast_builder,print_template}.cpp, GameProc/{program_strings,instruction_ir}.cpp,
 '       GameView/{console_backend,console_layout}.cpp,
 '       GameView/console_types.h, src/eraengine/eraengine.cpp,
@@ -44,11 +44,11 @@ group 装载期编译 HTML 排版串
   end note
 end
 
+IR -> AST : 装载期 printInfo(instructionToken)
+AST --> IR : 生成 PrintPlan 所需的参数和输出形态
 alt ERB 脚本执行普通 PRINT 族
   Runner -> Exec : executeInstruction(line, scope)
-  Exec -> Exec : PRINT 前缀提前分派到 handlePrintInstruction(line)
-  Exec -> AST : printInfo(instructionToken)
-  AST --> Exec : 已分类的打印变体
+  Exec -> Exec : 按 PrintPlan 分派到 handlePrintInstruction(line)
   note right of Exec
     正常分派继续处理 PRINTBUTTON、PRINT_IMG 等独立命令。
     DEBUGPRINT 走独立日志分支。
@@ -56,9 +56,9 @@ alt ERB 脚本执行普通 PRINT 族
   end note
   Exec -> Exec : 取文本或按当前作用域求值
   note right of Exec
-    单片段直接取值。字面量无需表达式求值器。
-    PRINTFORM 使用装载期 AST。
-    PRINTFORMS 在运行时对求得的多行字符串再次展开 FORM。
+    字面量直接取值。PRINTFORM 执行装载期编译好的表达式 IR。
+    PRINTFORMS 展开求值后的字符串。编译端按源码、函数段和解析选项
+    复用最近一份无诊断的表达式 IR，每次仍求值。
     此处展示普通输出信号。定宽、默认色、纯文本等走各自入口。
   end note
   Exec -> Host : consolePrint(text, newline)

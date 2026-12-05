@@ -5541,7 +5541,7 @@ int run_print_template(int argc, char** argv) {
     storage.setLocalInt(0, 9);
     storage.setLocalStr(0, "LOCAL}; changed");
     engine.executeInstruction(forms);
-    check(formsOutput == "score=9; changed", "FORMS reparses the current string on each execution");
+    check(formsOutput == "score=9; changed", "FORMS uses the changed source string on the next execution");
     runForms(R"ERB(PRINTFORMS "{LOCAL}")ERB");
     check(formsOutput == "9" && !formsNewline, "FORMS uses quoted literals as runtime FORM source");
     const auto plainFormsText = QStringLiteral("  中文; [7] \"quoted\" A+B/C=D\r\nsecond line\t ");
@@ -5630,20 +5630,37 @@ int run_print_template(int argc, char** argv) {
         QStringList output;
         QObject::connect(&scopedEngine, &ExecutionEngine::consolePrint,
                          [&](const QString& text, bool) { output.append(text); });
+        QList<int> warningLines;
+        QObject::connect(&scopedEngine, &ExecutionEngine::diagnosticReported,
+                         [&](const ScriptDiagnostic& diagnostic) {
+            if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
+                warningLines.append(diagnostic.line);
+        });
         scopedTable.loadScript("forms_scope", statements::buildLines(scopedTable, {
             "@MAIN", "CALL FIRST(23)", "CALL SECOND", "RETURN",
             "@FIRST(FORM_ARG)", "#DIM FORM_ARG", "#DIM FORM_PRIVATE", "FORM_PRIVATE = 7",
-            R"ERB(PRINTFORMS "{FORM_PRIVATE}:{FORM_ARG}")ERB", "RETURN",
+            R"ERB(PRINTFORMS "{FORM_PRIVATE}:{FORM_ARG}")ERB",
+            "REPEAT 2", R"ERB(PRINTFORMS "{FORM_PRIVATE++}")ERB", "REND", "RETURN",
             "@SECOND", "#DIM FORM_PRIVATE", "FORM_PRIVATE = 92",
-            R"ERB(PRINTFORMS "{FORM_PRIVATE}")ERB", "RETURN",
+            R"ERB(PRINTFORMS "{FORM_PRIVATE++}")ERB", "RETURN",
+            "@WARN_FORM", R"ERB(PRINTFORMS "\\@ 1 ? yes \\@")ERB",
+            R"ERB(PRINTFORMS "\\@ 1 ? yes \\@")ERB", "RETURN",
             "@BAD_FORM", R"ERB(PRINTFORMSW "{LOCAL++}{")ERB", "PRINTL unreachable", "RETURN"
         }));
-        scopedTable.markLoadComplete();
+        scopedTable.markLoadComplete(EraParseTable::IrLoadMode::Eager, EraParseTable::AstRetention::Release);
+        check(scopedTable.script("forms_scope")->lines.isEmpty(), "FORMS regression runs with the AST released");
         scopedTable.setEntryPoint("MAIN");
-        check(runner.runToCompletion() == ExecState::Halt && output == QStringList{"7:23", "92"},
-              "FORMS runtime resolver uses the current function's private variables and parameters");
+        check(runner.runToCompletion() == ExecState::Halt && output == QStringList{"7:23", "7", "8", "92"},
+              "FORMS evaluates side effects on every execution and binds identical source in the current segment");
+        output.clear();
+        scopedTable.setEntryPoint("WARN_FORM");
+        check(runner.runToCompletion() == ExecState::Halt && output == QStringList{"yes", "yes"}
+                  && warningLines.size() == 2 && warningLines.at(0) > 0
+                  && warningLines.at(1) == warningLines.at(0) + 1,
+              "repeated runtime FORM warnings retain each PRINT instruction's source line");
+        output.clear();
         scopedTable.setEntryPoint("BAD_FORM");
-        check(runner.runToCompletion() == ExecState::Error && output == QStringList{"7:23", "92"}
+        check(runner.runToCompletion() == ExecState::Error && output.isEmpty()
                   && !scopedEngine.consumePrintWaitKey(),
               "malformed runtime FORM stops execution before printing or waiting");
     }

@@ -218,7 +218,10 @@ public:
     [[nodiscard]] bool isFinalized() const { return m_phase == LoadPhase::Finalized; }
     // Real ErbLoader input enables strict static-identifier diagnostics. Direct
     // AST fixtures retain the legacy implicit-slot compatibility mode.
-    void setStrictLoadDiagnostics(bool enabled) { m_strictLoadDiagnostics = enabled; }
+    void setStrictLoadDiagnostics(bool enabled) {
+        if (m_strictLoadDiagnostics != enabled) invalidateRuntimeParsingCaches();
+        m_strictLoadDiagnostics = enabled;
+    }
     [[nodiscard]] bool strictLoadDiagnostics() const { return m_strictLoadDiagnostics; }
     [[nodiscard]] bool isBoundOrLater() const {
         return m_phase == LoadPhase::Bound || m_phase == LoadPhase::Finalized;
@@ -332,14 +335,17 @@ public:
 
     QString getCurrentScript() const;
 
-    void setGameBaseData(GameBaseData* data) { m_gameBaseData = data; }
+    void setGameBaseData(GameBaseData* data) {
+        if (m_gameBaseData != data) invalidateRuntimeParsingCaches();
+        m_gameBaseData = data;
+    }
     void setVariableStorage(VariableStorage* storage);
     // 已接上的变量存储（只读；checkStaticValues 的尺寸来源）。未接上 = nullptr。
     [[nodiscard]] const VariableStorage* variableStorage() const { return m_variableStorage; }
     void setExpressionEvaluator(ExpressionEvaluator* evaluator);
 
     // CSV 常量名表（解析期识别「常量名下标」）
-    void setConstantTable(const ConstantTable* table) { m_constantTable = table; invalidateRuntimeRefCache(); }
+    void setConstantTable(const ConstantTable* table) { m_constantTable = table; invalidateRuntimeParsingCaches(); }
     [[nodiscard]] const ConstantTable* constantTable() const { return m_constantTable; }
 
     [[nodiscard]] bool ignoreTripleSymbols() const;
@@ -382,13 +388,16 @@ public:
                                                                  bool foldConstants = true);
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeForm(const QString& text,
         ParseDiagnostics& diagnostics, QString* error = nullptr);
+    // Compile dynamic PRINTFORMS source to executable IR in the current segment.
+    [[nodiscard]] execution::ExprPtr runtimePrintForm(const QString& text,
+        ParseDiagnostics& diagnostics, QString* error);
     // Dynamic command compilation uses the real frontend and validation in the
     // current scope, without registering declarations or appending script lines.
     [[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);
     // 上面那次「文本 -> 变量项」的**唯一**缓存（表在 private：m_runtimeRefCache）。
     // 键 = (名字文本.trimmed(), 段身份文本) —— 见 .cpp 里「决定输入」的清单；
     // 缓存内容在**解析输入世代**（装载/装配）变化时整表作废，失效点只有
-    // invalidateRuntimeRefCache() 一个（调用点在 .cpp 逐个注明）。
+    // invalidateRuntimeParsingCaches() 一个（调用点在 .cpp 逐个注明）。
     // 命中/未命中计数只服务取证与微基准（两个 quint64 自增，不参与语义）。
     [[nodiscard]] int runtimeRefCacheSize() const { return int(m_runtimeRefCache.size()); }
     // 容量上限（条）。满了淘汰最久未用的那一条（见 .cpp 的策略说明）。
@@ -624,12 +633,14 @@ private:
                                                                       bool foldConstants,
                                                                       bool allowAfterFinalize);
 
-    // ---- 运行期名字解析缓存的机制（三条，全部只在这里出现）----
-    // ① 失效：**唯一**的失效点。任何会改变「解析结果」的装载/装配动作都调它
-    //    （调用点在 .cpp 里紧贴动作写，共 6 处：clear / beginIncrementalLoad /
-    //    loadScript / markLoadComplete / setExpressionEvaluator / setConstantTable）。
-    //    实现是「世代 +1」，缓存体在下次查找时才清 —— 装载期不付代价。
-    void invalidateRuntimeRefCache() { ++m_runtimeRefEpoch; }
+    [[nodiscard]] QSharedPointer<ExpressionNode> compileRuntimeForm(const QString& text, const QString& scope,
+        bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error);
+
+    // Drop runtime compilations when the frontend's binding inputs change.
+    void invalidateRuntimeParsingCaches() {
+        ++m_runtimeRefEpoch;
+        m_runtimePrintForm = {};
+    }
     // ② 生效：查找前比对世代（一次整数比较），不符则整表清空并在**世代边界**
     //    重新快照 ignoreTripleSymbols（热路径不碰它，理由见 .cpp 的说明）。
     void syncRuntimeRefCache();
@@ -791,6 +802,14 @@ private:
     // const 方法只读它（executionScopeId 每次现算，不再有缓存要回写）。
     PositionState m_position;
     quint64 m_segmentIdentityMismatches = 0;
+
+    struct RuntimePrintFormEntry {
+        QString text;
+        QString scope;
+        execution::ExprPtr value;
+        bool ignoreTriples = false;
+    };
+    RuntimePrintFormEntry m_runtimePrintForm;
 
     // ---- 运行期名字解析缓存（GETVAR / GETVARS / SETVAR 的唯一表）----
     // 键 = (名字文本, 段身份文本)。为什么是这两个：parseScopedExpression 的全部

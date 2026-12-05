@@ -38,6 +38,18 @@ struct CaseTest {
     QString strLiteral;
 };
 
+struct PrintPlan {
+    enum class Source : quint8 { Literal, Value, Values, Fragment, Template, Forms };
+    enum class Output : quint8 { None, Text, Plain, RightCell, LeftCell, Single, Continuing };
+    Source source = Source::Literal;
+    Output output = Output::None;
+    bool newline : 1 = false;
+    bool waitInput : 1 = false;
+    bool defaultColor : 1 = false;
+    bool kana : 1 = false;
+    bool operandsValidated : 1 = false;
+};
+
 struct Instruction {
     ScriptPosition position;
     QString raw;
@@ -53,6 +65,7 @@ struct Instruction {
     GuiAccess guiAccess = GuiAccess::None;
     eravar::VariableKey printPosition; // implicit GUI state key
     RunnerInstruction runnerInstruction = RunnerInstruction::Other;
+    PrintPlan print;
     InstructionToken instructionToken;
     bool isFunctionCall = false;
     bool conditionNeedsScope = false;
@@ -61,7 +74,6 @@ struct Instruction {
     bool skipDebugExecution = false;
     bool caseCacheReady = false;
     bool staticCallBound = false;
-    bool printOperandsValidated = false;
 
     QList<Argument> arguments;
     Arguments argument;

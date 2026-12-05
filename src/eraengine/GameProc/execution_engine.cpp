@@ -37,11 +37,8 @@
 #include "extension_save_adapter.h"   // ExtensionSaveAdapter::restore（读档恢复 EM 扩展段）
 #include "ast/expression_ast.h"
 #include "ast/name_interner.h"
-#include "ast/ast_builder.h"
 #include "ast/script_time.h"
 #include "ast/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
-#include "ast/print_template.h"
-#include "ast/strform_parser.h"
 #include "era_parse_table.h"
 #include "extension_catalog.h"
 #include "extension_registry.h"
@@ -51,8 +48,6 @@
 #include "GameView/audio_pipeline_pool.h"
 #include "GameView/console_types.h"
 #include "../GameData/ast/text_path.h"
-#include "GameData/ast/print_lines.h"
-#include "text_encoding.h"
 #include <QCoreApplication>
 
 namespace {
@@ -65,29 +60,6 @@ QVariant evaluateOperand(ExpressionEvaluator& evaluator, const execution::Argume
     return value;
 }
 
-// C# PRINTFORMS runs CheckEscape before reading FORM text to end of line.
-// Keep FORM escapes and conditional delimiters, and protect other backslashes
-// from being decoded a second time (e.g. a literal \n or a path separator).
-QString printFormsSource(QStringView text) {
-    QString source;
-    source.reserve(text.size());
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        const QChar ch = text.at(i);
-        if (ch.isNull()) break;
-        source += ch;
-        if (ch != QLatin1Char('\\')) continue;
-
-        if (++i == text.size()) {
-            source += QLatin1Char('\\');
-            break;
-        }
-        const QChar next = text.at(i);
-        if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
-        if (next.isNull()) break;
-        source += next;
-    }
-    return source;
-}
 } // namespace
 
 // 求值器统一入口：注入的优先，否则惰性创建 fallback（只服务未接线的裸测环境）
@@ -727,10 +699,12 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         return true;
     }
 
-    if (token.keyword == Key::Print && token.prefix != Prefix::Debug) {
+    if (line.print.output != execution::PrintPlan::Output::None) {
         handlePrintInstruction(line);
         return true;
     }
+    if (token.keyword == Key::Html && token.mode<HtmlKind>() != HtmlKind::TagSplit)
+        return handleHtmlPrintInstruction(line);
 
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）由 ScriptRunner 根据 SSA IR 执行。
@@ -1279,61 +1253,6 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         return true;
     }
 
-    const AstBuilder::HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(token);
-    const bool htmlIsland = htmlInfo.mode == AstBuilder::HtmlPrintMode::Island;
-    const bool htmlCell = htmlInfo.isCellVariant();
-    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default || htmlCell || htmlIsland) {
-        if (m_skipDisp) return true;
-        if (line.arguments.isEmpty() || !line.arguments.first().value) return false;
-        const auto secondOperand = [&]() -> qint64 {
-            if (line.arguments.size() < 2 || !line.arguments.at(1).value) return 0;
-            return getEvaluator().evaluate(*line.arguments.at(1).value, m_storage, m_gameBaseData,
-                                           m_activeScope).toLongLong();
-        };
-        // HTML_PRINT evaluates the buffer flag first. SK evaluates the cell width after the HTML.
-        const bool toBuffer = !htmlCell && !htmlIsland && secondOperand() != 0;
-        PrintTemplate runtimeMarkup;
-        const PrintTemplate* markup = line.details ? line.details->htmlOperations.data() : nullptr;
-        if (!markup) {
-            const auto value = getEvaluator().evaluate(*line.arguments.first().value, m_storage,
-                                                       m_gameBaseData, m_activeScope);
-            if (!value.isValid() || !isStringValue(value)) return false;
-            const QString text = stringText(value);
-            runtimeMarkup = valueMarkup(value);
-            if (PrintTemplateCompiler::coversText(runtimeMarkup, text)) {
-                markup = &runtimeMarkup;
-            } else {
-                if (line.details) {
-                    for (const auto& variant : line.details->htmlVariants) {
-                        if (variant.text != text) continue;
-                        markup = variant.operations.data();
-                        break;
-                    }
-                }
-                if (!markup) {
-                    runtimeMarkup = PrintTemplateCompiler::parseRuntimeMarkup(text);
-                    markup = &runtimeMarkup;
-                }
-            }
-        }
-        reportMarkupProblems(*markup, line);
-        if (htmlCell) {
-            const qint64 widthPx = secondOperand();
-            emit consolePrintTemplateCell(*markup, htmlInfo.mode == AstBuilder::HtmlPrintMode::Right,
-                                          printCLength(), widthPx);
-        } else if (htmlIsland) {
-            emit consolePrintHtmlIsland(*markup);
-        } else if (toBuffer) {
-            emit consolePrintTemplateBuffered(*markup);
-        } else {
-            emit consolePrintTemplate(*markup);
-        }
-        return true;
-    }
-    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::IslandClear) {
-        emit consoleClearHtmlIsland();
-        return true;
-    }
     // ---- SETBGIMAGE 族（C# SETBGIMAGE_Instruction -> AddBackgroundImage）----
     if (token.keyword == Key::BgImage) {
         ExpressionEvaluator& ev = getEvaluator();
@@ -2360,221 +2279,6 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
     return true;
 }
 
-QString ExecutionEngine::expandPrintForms(const execution::Instruction& line) {
-    const auto& args = line.arguments;
-    if (args.isEmpty()) throw std::runtime_error("PRINTFORMS requires a string expression");
-    ExpressionEvaluator& evaluator = getEvaluator();
-    const QVariant value = evaluateOperand(evaluator, args.first(), m_storage, m_gameBaseData, m_activeScope);
-    if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
-
-    const QString text = stringText(value);
-    if (m_parseTable && StrFormParser::isPlainText(text))
-        return text.isEmpty() ? QString{} : text;
-
-    QString error;
-    ParseDiagnostics diagnostics;
-    auto form = m_parseTable
-        ? execution::ExpressionLowering{}.lower(m_parseTable->runtimeForm(printFormsSource(text), diagnostics, &error))
-        : nullptr;
-    for (const auto& diagnostic : diagnostics.all()) {
-        if (diagnostic.effect == DiagEffect::RejectLine) {
-            error = diagnostic.message;
-            form.clear();
-            break;
-        }
-        if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
-            reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line.position, line.raw));
-    }
-    if (!form) {
-        QString message = QStringLiteral("%1: FORM expansion failed").arg(line.functionName);
-        if (!error.isEmpty()) message += QStringLiteral(": ") + error;
-        throw std::runtime_error(message.toStdString());
-    }
-    const QVariant expanded = evaluator.evaluate(*form, m_storage, m_gameBaseData, m_activeScope);
-    if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
-    return stringText(expanded);
-}
-
-// PRINT 族统一实现（对齐 C# GameProc/Function/Instraction.Child.cs PRINT_Instruction）
-//
-//   mode == Literal        ：操作数就是「命令名之后到行尾的原文」（含尾随空白！）
-//   mode == PrintV         ：多个值直接拼接（不补分隔符）
-//   mode == StrExpression  ：求一个字符串表达式
-//   mode == FormStr        ：求一个 StrForm（文本 + {…}/%…%），装载期已建好节点
-//   forms  （FORMS 后缀）  ：将字符串表达式的求值结果再按 FORM 展开一次
-//   clearPad（C/LC 后缀）  ：按 PRINTC 的定宽列布局补齐后打印
-//   newline L/W            ：打印后换行（W 还要等一次按键）
-void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line) {
-    // SKIPDISP skips evaluation, output, and the W/N wait.
-    if (m_skipDisp) return;
-
-    const auto info = AstBuilder::printInfo(line.instructionToken);
-    const auto& args = line.arguments;
-    const auto evaluateText = [&](const execution::Expr& expr) {
-        auto& evaluator = getEvaluator();
-        return stringText(line.printOperandsValidated
-            ? evaluator.evaluateValidated(expr, m_storage, m_gameBaseData, m_activeScope)
-            : evaluator.evaluate(expr, m_storage, m_gameBaseData, m_activeScope));
-    };
-    const auto valueOf = [&](const execution::Argument& arg) {
-        return arg.value ? evaluateText(*arg.value) : arg.raw;
-    };
-
-    QString text;
-    if (info.forms) {
-        text = expandPrintForms(line);
-    } else if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
-        const auto& parts = line.printTemplate->parts;
-        const auto partText = [&](const execution::MarkupFragment& part) -> QString {
-            if (part.kind == PrintTemplatePart::Kind::Text) return part.text;
-            if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
-                return evaluateText(*part.expression);
-            return {};
-        };
-        if (parts.size() == 1) text = partText(parts.first());
-        else for (const auto& part : parts) text += partText(part);
-    } else switch (info.mode) {
-    case AstBuilder::PrintArgMode::PrintV:
-        for (const execution::Argument& a : args) text += valueOf(a);
-        break;
-    case AstBuilder::PrintArgMode::Literal:
-        if (!args.isEmpty()) text = args.first().raw;
-        break;
-    default:   // StrExpression / FormStr
-        if (!args.isEmpty()) text = valueOf(args.first());
-        break;
-    }
-
-    text = convertPrintKana(text, info.kana);
-
-    // PRINTD 系（D 后缀）：**忽略 SETCOLOR** —— 颜色取 Config.ForeColor，
-    // 其余（字体样式/字体名/定宽布局）照旧。C# PRINT_Instruction.DoInstruction
-    // 里 `UseSetColorStyle = !func.Function.IsPrintDFunction()`。
-    // eraTW/eraMegaten 里 PRINTFORMDL/DW 用了两万多次，这条不接就会让那些行
-    // 吃上前面 SETCOLOR 设的颜色。
-    const auto printText = [&](const QString& body, bool newline) {
-        if (info.debug) emit consolePrintDefaultColor(body, newline);
-        else emit consolePrint(body, newline);
-    };
-    if (info.plain) {
-        emit consolePrintPlain(text);
-    } else if (info.clearPad) {
-        if (!text.isEmpty()) printFormattedCell(text, info.padLeft, info.debug);
-    } else if (info.single) {
-        // PRINTSINGLE 系：C# EmueraConsole.PrintSingleLine —— 作为**一行**输出，
-        // 隐式换行；且不吃 L/W 的等键语义（OutputToConsole 的 SINGLE 分支直接
-        // 早退）。此前按普通 PRINT 处理（不换行），eraTW 的
-        // `PRINTSINGLEFORMS "== %MAPNAME% " + …` 信息行会与下一行粘连，
-        // PANIMATION 的滚动文本也会挤在同一行。
-        if (!text.isEmpty()) emit consolePrintSingleLine(text, info.debug);
-    } else if (info.continueLine) {
-        emit consolePrintContinuing(text);
-    } else {
-        printText(text, info.newline);
-    }
-    // N and W publish the prompt before entering the same wait as WAIT.
-    if (info.waitInput && !info.single) {
-        emit requestAnyKey();
-        m_printWaitKey = true;   // runner 在指令执行后消费并挂起（C# ReadAnyKey 阻塞）
-    }
-}
-
-// C# ExpressionMediator.ConvertStringType uses Japanese StrConv (LCID 0x0411).
-// Wide maps individual characters and composes voiced half-width kana pairs.
-// Applying NFKC to the whole string would also change unrelated characters (e.g. ①).
-namespace {
-QChar widenJapaneseChar(QChar ch) {
-    const ushort u = ch.unicode();
-    if (u >= 0x21 && u <= 0x7E && u != 0x5C) return QChar(u + 0xFEE0);
-    switch (u) {
-    case 0x0020: return QChar(0x3000);
-    case 0x00A2: return QChar(0xFFE0);
-    case 0x00A3: return QChar(0xFFE1);
-    case 0x00A5: return QChar(0xFFE5);
-    case 0x00A6: return QChar(0xFFE4);
-    case 0x00AC: return QChar(0xFFE2);
-    case 0x00AF: return QChar(0xFFE3);
-    case 0x20A9: return QChar(0xFFE6);
-    case 0x2985: return QChar(0xFF5F);
-    case 0x2986: return QChar(0xFF60);
-    case 0x309B: return QChar(0x3099);
-    case 0x309C: return QChar(0x309A);
-    default: break;
-    }
-    if (u >= 0xFF61 && u <= 0xFFDC && ch.decompositionTag() == QChar::Narrow)
-        return ch.decomposition().at(0);
-    return ch;
-}
-} // namespace
-
-QString ExecutionEngine::convertPrintKana(const QString& text, bool kana) const {
-    if (!kana || m_forceKana == 0 || text.isEmpty()) return text;
-
-    QString converted;
-    converted.reserve(text.size());
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        QChar ch = text.at(i);
-        if (m_forceKana == 3) {
-            const ushort original = ch.unicode();
-            ch = widenJapaneseChar(ch);
-            if (original >= 0xFF66 && original <= 0xFF9D && i + 1 < text.size()) {
-                const ushort mark = text.at(i + 1).unicode();
-                if (mark == 0xFF9E || mark == 0xFF9F) {
-                    const QString pair = QString(ch) + widenJapaneseChar(text.at(i + 1));
-                    const QString composed = pair.normalized(QString::NormalizationForm_C);
-                    if (composed.size() == 1) {
-                        ch = composed.at(0);
-                        ++i;
-                    }
-                }
-            }
-        }
-
-        const ushort u = ch.unicode();
-        constexpr int kanaOffset = 0x60;
-        if (m_forceKana == 1) {
-            if ((u >= 0x3041 && u <= 0x3096) || u == 0x309D || u == 0x309E)
-                ch = QChar(u + kanaOffset);
-        } else if ((u >= 0x30A1 && u <= 0x30F6) || u == 0x30FD || u == 0x30FE) {
-            ch = QChar(u - kanaOffset);
-        }
-        converted.append(ch);
-    }
-    return converted;
-}
-
-// PRINTC / PRINTLC：按 PRINTCLENGTH 定宽补齐（对齐 C# CreateTypeCString）
-//
-// EMv18 uses Shift-JIS for the initial padding and the same field width
-// for both alignments. Limit the padding using the projected display width.
-QString ExecutionEngine::padPrintC(const QString& text, bool padLeft, qsizetype* padding) const {
-    if (padding) *padding = padLeft ? -1 : 0;
-    if (text.isEmpty()) return text;
-    const int target = printCLength();
-    const int width = ConsoleText::columns(text);
-    if (width >= target) return text;
-
-    bool encoded = false;
-    const auto bytes = TextCodecUtil::encode(text, TextEncoding::ShiftJis, &encoded, /*report=*/false);
-    const int initialWidth = encoded ? int(bytes.size()) : width;
-    const int initialPadding = target + (padLeft ? 0 : 1) - initialWidth;
-    const int count = qBound(0, initialPadding, target - width);
-    if (padding) *padding = padLeft ? -qsizetype(count) - 1 : count;
-    const QString pad(count, QLatin1Char(' '));
-    return padLeft ? pad + text : text + pad;
-}
-
-void ExecutionEngine::printFormattedCell(const QString& text, bool padLeft, bool defaultColor) {
-    forEachPrintLine(text, [&](const QString& body, bool lineBreak) {
-        if (!body.isEmpty()) {
-            qsizetype padding = 0;
-            const QString padded = padPrintC(body, padLeft, &padding);
-            emit consolePrintC(padded, defaultColor, printCLength(), padding);
-        }
-        if (lineBreak) emit consolePrint(QString(), true);
-    });
-}
-
 QString ExecutionEngine::makeLineString(const QString& pattern) const {
     if (pattern.isEmpty()) return {};
     const int patternWidth = ConsoleText::columns(pattern);
@@ -2591,19 +2295,6 @@ QString ExecutionEngine::makeLineString(const QString& pattern) const {
     }
     line += QStringView(pattern).left(start);
     return line;
-}
-
-// 打印期是 HTML 结构问题的权威判定点。装载期只能证明 verified（整串一次分词）
-// 的模板；`+=` 拼接 / 函数返回 / 读档恢复的值到这里才成为最终字符串。
-// 与 C# 一致的是「报错」这件事（HtmlManager.cs:906-910 抛 UnexpectedCloseTag），
-// 不一致的是强度：这里只告警，不中断打印，也不改变渲染结果。
-void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const execution::Instruction& line) {
-    if (markup.problems.isEmpty()) return;
-    const QString position = line.position.toString();
-    if (m_markupProblemsReported.contains(position)) return;   // 同一行只报一次
-    m_markupProblemsReported.insert(position);
-    for (const QString& problem : markup.problems)
-        reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line.position, line.raw));
 }
 
 void ExecutionEngine::closeSqlConnections() {

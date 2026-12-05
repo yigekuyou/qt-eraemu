@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
+#include "GameData/ast/ast_builder.h"
 #include "GameData/ast/print_template.h"
 #include <QCoreApplication>
 #include <algorithm>
@@ -170,23 +171,42 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
         }
     }
     if (line.printTemplate && !printsHtml) result.printTemplate = expressions.lower(*line.printTemplate);
-    using Suffix = InstructionSuffix;
-    if (token.keyword == InstructionKeyword::Print && token.prefix != InstructionPrefix::Debug
-        && !line.isError && line.argument.typeOk
-        && !(token.has(Suffix::Form) && token.has(Suffix::String))) {
-        // Validate the expressions actually consumed by PRINT after lowering. A
-        // failed check stays on the regular evaluation path for its diagnostic.
-        const auto valid = [](const ExprPtr& value) {
-            return !value || validateExpression(*value).isEmpty();
-        };
-        if (result.printTemplate && !result.printTemplate->parts.isEmpty()) {
-            result.printOperandsValidated = std::ranges::all_of(result.printTemplate->parts,
-                [&](const MarkupFragment& part) {
-                    return part.kind != PrintTemplatePart::Kind::Expression || valid(part.expression);
-                });
-        } else {
-            result.printOperandsValidated = std::ranges::all_of(result.arguments,
-                [&](const Argument& arg) { return valid(arg.value); });
+    if (token.keyword == InstructionKeyword::Print && token.prefix != InstructionPrefix::Debug) {
+        const auto info = AstBuilder::printInfo(token);
+        using Source = PrintPlan::Source;
+        using Output = PrintPlan::Output;
+        auto& print = result.print;
+        const auto partCount = result.printTemplate ? result.printTemplate->parts.size() : 0;
+        if (info.forms) print.source = Source::Forms;
+        else if (partCount == 1) print.source = Source::Fragment;
+        else if (partCount > 1) print.source = Source::Template;
+        else if (info.mode == AstBuilder::PrintArgMode::PrintV) print.source = Source::Values;
+        else if (info.mode != AstBuilder::PrintArgMode::Literal) print.source = Source::Value;
+
+        if (info.plain) print.output = Output::Plain;
+        else if (info.clearPad) print.output = info.padLeft ? Output::RightCell : Output::LeftCell;
+        else if (info.single) print.output = Output::Single;
+        else if (info.continueLine) print.output = Output::Continuing;
+        else print.output = Output::Text;
+        print.newline = info.newline;
+        print.waitInput = info.waitInput && !info.single;
+        print.defaultColor = info.debug;
+        print.kana = info.kana;
+
+        // An invalid expression stays on the regular evaluation path for its diagnostic.
+        if (!info.forms && !line.isError && line.argument.typeOk) {
+            const auto valid = [](const ExprPtr& value) {
+                return !value || validateExpression(*value).isEmpty();
+            };
+            if (partCount > 0) {
+                print.operandsValidated = std::ranges::all_of(result.printTemplate->parts,
+                    [&](const MarkupFragment& part) {
+                        return part.kind != PrintTemplatePart::Kind::Expression || valid(part.expression);
+                    });
+            } else {
+                print.operandsValidated = std::ranges::all_of(result.arguments,
+                    [&](const Argument& arg) { return valid(arg.value); });
+            }
         }
     }
     result.cases.reserve(line.caseCache.size());

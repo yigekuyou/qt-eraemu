@@ -19,7 +19,7 @@
 #include "variable_storage.h"
 
 // One warmup followed by the requested number of samples; report the median.
-// AST cases include the real REPEAT/REND runner, but exclude loading and entry
+// Script cases include the real REPEAT/REND runner, but exclude loading and entry
 // selection. UI-model cases publish every 128 lines and once at the end; they
 // do not instantiate QML or measure rendering. No wall-clock threshold is used.
 namespace {
@@ -116,15 +116,15 @@ int main(int argc, char** argv)
     const auto cjk = QStringLiteral("状态 123：准备就绪");
     const auto literal = QStringLiteral("PRINTL ") + text;
     const auto form = QStringLiteral("PRINTFORML Status {123 + COUNT - COUNT}: ready");
-    if (!run("AST PRINTL, signal", literal, text, false, false, samples)
-        || !run("AST PRINTFORML, signal", form, text, false, false, samples)
+    if (!run("IR PRINTL, signal", literal, text, false, false, samples)
+        || !run("IR PRINTFORML, signal", form, text, false, false, samples)
         || !run("IR PRINTFORMSL, plain", QStringLiteral("PRINTFORMSL LOCALS:0"), text, false, false, samples)
         || !run("IR PRINTFORMSL, template", QStringLiteral("PRINTFORMSL LOCALS:1"), text, false, false, samples)
         || !run("C++ console, ASCII", {}, text, true, false, samples)
         || !run("C++ console, CJK", {}, cjk, true, false, samples)
         || !run("C++ console + UI model", {}, text, true, true, samples)
-        || !run("AST PRINTL + UI model", literal, text, true, true, samples)
-        || !run("AST PRINTFORML + UI model", form, text, true, true, samples)) {
+        || !run("IR PRINTL + UI model", literal, text, true, true, samples)
+        || !run("IR PRINTFORML + UI model", form, text, true, true, samples)) {
         qCritical() << "Benchmark output verification failed";
         return 1;
     }

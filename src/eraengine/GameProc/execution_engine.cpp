@@ -727,11 +727,8 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         return true;
     }
 
-    // PRINT is frequent and its suffix parser excludes other PRINT* commands.
-    // DEBUGPRINT has its own dispatch below and never goes to the console.
-    const auto printInfo = AstBuilder::printInfo(line.instructionToken);
-    if (!printInfo.debugPrefix && printInfo.mode != AstBuilder::PrintArgMode::NotPrint
-        && handlePrintInstruction(line)) {
+    if (token.keyword == Key::Print && token.prefix != Prefix::Debug) {
+        handlePrintInstruction(line);
         return true;
     }
 
@@ -1863,14 +1860,14 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // 跳过，调试信息完全丢失。对齐 C#：输出到调试端（不进游戏控制台），
     // 这里映射到 eraTrace 调试日志（EMUERA_QDBUG_TRACE=1 可见）。
     // 后缀语义与 PRINT 族一致：V/S=变量求值、FORM=格式串、L/W=换行。
-    if (printInfo.debugPrefix) {
+    if (token.keyword == Key::Print && token.prefix == Prefix::Debug) {
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
         for (const execution::Argument& operand : args) {
             if (operand.value) text += stringText(ev.evaluate(*operand.value, m_storage, m_gameBaseData, m_activeScope));
             else if (operand.isString) text += operand.raw;
         }
-        if (!printInfo.newline)
+        if (!token.has(Suffix::Newline))
             text += QLatin1Char('\n');
         qCDebug(eraTrace).noquote() << "[debugprint]" << text;
         return true;
@@ -2363,6 +2360,41 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
     return true;
 }
 
+QString ExecutionEngine::expandPrintForms(const execution::Instruction& line) {
+    const auto& args = line.arguments;
+    if (args.isEmpty()) throw std::runtime_error("PRINTFORMS requires a string expression");
+    ExpressionEvaluator& evaluator = getEvaluator();
+    const QVariant value = evaluateOperand(evaluator, args.first(), m_storage, m_gameBaseData, m_activeScope);
+    if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
+
+    const QString text = stringText(value);
+    if (m_parseTable && StrFormParser::isPlainText(text))
+        return text.isEmpty() ? QString{} : text;
+
+    QString error;
+    ParseDiagnostics diagnostics;
+    auto form = m_parseTable
+        ? execution::ExpressionLowering{}.lower(m_parseTable->runtimeForm(printFormsSource(text), diagnostics, &error))
+        : nullptr;
+    for (const auto& diagnostic : diagnostics.all()) {
+        if (diagnostic.effect == DiagEffect::RejectLine) {
+            error = diagnostic.message;
+            form.clear();
+            break;
+        }
+        if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
+            reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line.position, line.raw));
+    }
+    if (!form) {
+        QString message = QStringLiteral("%1: FORM expansion failed").arg(line.functionName);
+        if (!error.isEmpty()) message += QStringLiteral(": ") + error;
+        throw std::runtime_error(message.toStdString());
+    }
+    const QVariant expanded = evaluator.evaluate(*form, m_storage, m_gameBaseData, m_activeScope);
+    if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
+    return stringText(expanded);
+}
+
 // PRINT 族统一实现（对齐 C# GameProc/Function/Instraction.Child.cs PRINT_Instruction）
 //
 //   mode == Literal        ：操作数就是「命令名之后到行尾的原文」（含尾随空白！）
@@ -2372,61 +2404,31 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
 //   forms  （FORMS 后缀）  ：将字符串表达式的求值结果再按 FORM 展开一次
 //   clearPad（C/LC 后缀）  ：按 PRINTC 的定宽列布局补齐后打印
 //   newline L/W            ：打印后换行（W 还要等一次按键）
-bool ExecutionEngine::handlePrintInstruction(const execution::Instruction& line) {
-    const QString& name = line.functionName;
-    const QList<execution::Argument>& args = line.arguments;
-    const AstBuilder::PrintArgInfo info = AstBuilder::printInfo(line.instructionToken);
-    if (info.mode == AstBuilder::PrintArgMode::NotPrint) {
-        return false;
-    }
-    // SKIPDISP 1：跳过显示（C# PRINT_Instruction.DoInstruction 的 skipPrint 早退，
-    // 连 W 后缀的按键等待一并跳过）
-    if (m_skipDisp) {
-        return true;
-    }
+void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line) {
+    // SKIPDISP skips evaluation, output, and the W/N wait.
+    if (m_skipDisp) return;
 
-    const auto valueOf = [&](const execution::Argument& a) -> QString {
-        if (a.value) {
-            return stringText(getEvaluator().evaluate(*a.value, m_storage, m_gameBaseData, m_activeScope));
-        }
-        return a.raw;
+    const auto info = AstBuilder::printInfo(line.instructionToken);
+    const auto& args = line.arguments;
+    const auto evaluateText = [&](const execution::Expr& expr) {
+        auto& evaluator = getEvaluator();
+        return stringText(line.printOperandsValidated
+            ? evaluator.evaluateValidated(expr, m_storage, m_gameBaseData, m_activeScope)
+            : evaluator.evaluate(expr, m_storage, m_gameBaseData, m_activeScope));
+    };
+    const auto valueOf = [&](const execution::Argument& arg) {
+        return arg.value ? evaluateText(*arg.value) : arg.raw;
     };
 
     QString text;
     if (info.forms) {
-        if (args.isEmpty()) throw std::runtime_error("PRINTFORMS requires a string expression");
-        ExpressionEvaluator& evaluator = getEvaluator();
-        const QVariant value = evaluateOperand(evaluator, args.first(), m_storage, m_gameBaseData, m_activeScope);
-        if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
-
-        QString error;
-        ParseDiagnostics diagnostics;
-        auto form = m_parseTable
-            ? execution::ExpressionLowering{}.lower(m_parseTable->runtimeForm(printFormsSource(stringText(value)), diagnostics, &error))
-            : nullptr;
-        for (const auto& diagnostic : diagnostics.all()) {
-            if (diagnostic.effect == DiagEffect::RejectLine) {
-                error = diagnostic.message;
-                form.clear();
-                break;
-            }
-            if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
-                reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line.position, line.raw));
-        }
-        if (!form) {
-            QString message = QStringLiteral("%1: FORM expansion failed").arg(name);
-            if (!error.isEmpty()) message += QStringLiteral(": ") + error;
-            throw std::runtime_error(message.toStdString());
-        }
-        const QVariant expanded = evaluator.evaluate(*form, m_storage, m_gameBaseData, m_activeScope);
-        if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
-        text = stringText(expanded);
+        text = expandPrintForms(line);
     } else if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
         const auto& parts = line.printTemplate->parts;
         const auto partText = [&](const execution::MarkupFragment& part) -> QString {
             if (part.kind == PrintTemplatePart::Kind::Text) return part.text;
             if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
-                return stringText(getEvaluator().evaluate(*part.expression, m_storage, m_gameBaseData, m_activeScope));
+                return evaluateText(*part.expression);
             return {};
         };
         if (parts.size() == 1) text = partText(parts.first());
@@ -2475,7 +2477,6 @@ bool ExecutionEngine::handlePrintInstruction(const execution::Instruction& line)
         emit requestAnyKey();
         m_printWaitKey = true;   // runner 在指令执行后消费并挂起（C# ReadAnyKey 阻塞）
     }
-    return true;
 }
 
 // C# ExpressionMediator.ConvertStringType uses Japanese StrConv (LCID 0x0411).

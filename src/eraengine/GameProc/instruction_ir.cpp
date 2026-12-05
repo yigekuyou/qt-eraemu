@@ -170,6 +170,25 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
         }
     }
     if (line.printTemplate && !printsHtml) result.printTemplate = expressions.lower(*line.printTemplate);
+    using Suffix = InstructionSuffix;
+    if (token.keyword == InstructionKeyword::Print && token.prefix != InstructionPrefix::Debug
+        && !line.isError && line.argument.typeOk
+        && !(token.has(Suffix::Form) && token.has(Suffix::String))) {
+        // Validate the expressions actually consumed by PRINT after lowering. A
+        // failed check stays on the regular evaluation path for its diagnostic.
+        const auto valid = [](const ExprPtr& value) {
+            return !value || validateExpression(*value).isEmpty();
+        };
+        if (result.printTemplate && !result.printTemplate->parts.isEmpty()) {
+            result.printOperandsValidated = std::ranges::all_of(result.printTemplate->parts,
+                [&](const MarkupFragment& part) {
+                    return part.kind != PrintTemplatePart::Kind::Expression || valid(part.expression);
+                });
+        } else {
+            result.printOperandsValidated = std::ranges::all_of(result.arguments,
+                [&](const Argument& arg) { return valid(arg.value); });
+        }
+    }
     result.cases.reserve(line.caseCache.size());
     for (const auto& clause : line.caseCache) {
         result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,

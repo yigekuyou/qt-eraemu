@@ -2701,6 +2701,9 @@ int run_expression_types(int argc, char* argv[]) {
     check(triple && triple->parts().size() == 5, "triple symbols bind role variables");
     const auto ignoredTriple = StrFormParser::parse("***", resolve, true);
     check(ignoredTriple && ignoredTriple->parts().first().text == "***", "triple symbol disabling preserves text");
+    for (const auto symbols : {u"***", u"+++", u"===", u"///", u"$$$"}) {
+        check(!StrFormParser::isPlainText(symbols), "FORMS defers triple symbols to the parser");
+    }
     ExpressionLexer singleLexer;
     singleLexer.setAllowSingleQuotation(true);
     check(parser.parse(singleLexer.tokenize("'abc'")) != nullptr, "dedicated single quote context");
@@ -5541,6 +5544,15 @@ int run_print_template(int argc, char** argv) {
     check(formsOutput == "score=9; changed", "FORMS reparses the current string on each execution");
     runForms(R"ERB(PRINTFORMS "{LOCAL}")ERB");
     check(formsOutput == "9" && !formsNewline, "FORMS uses quoted literals as runtime FORM source");
+    const auto plainFormsText = QStringLiteral("  中文; [7] \"quoted\" A+B/C=D\r\nsecond line\t ");
+    storage.setLocalStr(0, plainFormsText);
+    runForms("PRINTFORMSL LOCALS");
+    check(formsOutput == plainFormsText && formsNewline,
+          "FORMS preserves plain multiline text including whitespace, punctuation, and quotes");
+    storage.setLocalStr(0, QStringLiteral("prefix\0{LOCAL++}"));
+    runForms("PRINTFORMS LOCALS");
+    check(formsOutput == "prefix" && storage.getLocalInt(0) == 9,
+          "FORMS truncates at embedded NUL before parsing later interpolation");
     storage.setLocalStr(0, "{LOCAL++}");
     runForms(R"ERB(PRINTFORMS @"%LOCALS%:{LOCAL++}")ERB");
     check(formsOutput == "10:9" && storage.getLocalInt(0) == 11,

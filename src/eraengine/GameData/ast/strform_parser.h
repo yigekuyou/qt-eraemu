@@ -49,6 +49,8 @@ public:
 
     // 是否含有内嵌表达式（用于判断要不要走 StrForm）
     [[nodiscard]] static bool hasForm(const QString& text);
+    // True if the text can bypass FORM parsing under either triple-symbol setting.
+    [[nodiscard]] static bool isPlainText(QStringView text);
 
     [[nodiscard]] static QString stripComment(const QString& text);
 

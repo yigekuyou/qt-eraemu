@@ -41,6 +41,8 @@ bool run(const char* label, const QString& command, const QString& text,
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     runner.setStepLimit(lineCount * 4);
+    storage.setLocalStr(0, text);
+    storage.setLocalStr(1, QStringLiteral("Status {123 + COUNT - COUNT}: ready"));
     const auto script = QStringLiteral("BENCH_PRINT.ERB");
     const auto entry = QStringLiteral("BENCH_PRINT");
     if (!command.isEmpty()) {
@@ -116,6 +118,8 @@ int main(int argc, char** argv)
     const auto form = QStringLiteral("PRINTFORML Status {123 + COUNT - COUNT}: ready");
     if (!run("AST PRINTL, signal", literal, text, false, false, samples)
         || !run("AST PRINTFORML, signal", form, text, false, false, samples)
+        || !run("IR PRINTFORMSL, plain", QStringLiteral("PRINTFORMSL LOCALS:0"), text, false, false, samples)
+        || !run("IR PRINTFORMSL, template", QStringLiteral("PRINTFORMSL LOCALS:1"), text, false, false, samples)
         || !run("C++ console, ASCII", {}, text, true, false, samples)
         || !run("C++ console, CJK", {}, cjk, true, false, samples)
         || !run("C++ console + UI model", {}, text, true, true, samples)

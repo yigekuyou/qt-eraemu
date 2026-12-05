@@ -22,6 +22,17 @@
 
 namespace {
 
+QString tripleSymbolVariable(QChar ch) {
+    switch (ch.unicode()) {
+    case '*': return QStringLiteral("NAME:TARGET");
+    case '+': return QStringLiteral("CALLNAME:MASTER");
+    case '=': return QStringLiteral("CALLNAME:PLAYER");
+    case '/': return QStringLiteral("NAME:ASSI");
+    case '$': return QStringLiteral("CALLNAME:TARGET");
+    default: return {};
+    }
+}
+
 bool isYenAt(const QString& text, int i) {
     return i + 1 < text.size() && text[i] == '\\' && text[i + 1] == '@';
 }
@@ -118,6 +129,17 @@ bool StrFormParser::hasForm(const QString& text) {
     // 引号在格式串里**不是**特殊字符（`"a%X%b"` 里的 %X% 照样展开）
     const int first = text.indexOf(QLatin1Char('%'));
     return first >= 0 && findPercentEnd(text, first + 1) > 0;
+}
+
+bool StrFormParser::isPlainText(QStringView text) {
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        if (ch.isNull() || ch == u'{' || ch == u'%' || ch == u'\\') return false;
+        if (i + 2 < text.size()
+            && text.at(i + 1) == ch && text.at(i + 2) == ch
+            && !tripleSymbolVariable(ch).isEmpty()) return false;
+    }
+    return true;
 }
 
 // `%expr%` 的右端 `%`：跳过表达式中的括号、字符串和 FORM 跨度
@@ -276,12 +298,7 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
         const QChar ch = text.at(i);
 
         if (!ignoreTripleSymbols && i+2 < n && text[i+1] == ch && text[i+2] == ch) {
-            QString expression;
-            if (ch == '*') expression = QStringLiteral("NAME:TARGET");
-            else if (ch == '+') expression = QStringLiteral("CALLNAME:MASTER");
-            else if (ch == '=') expression = QStringLiteral("CALLNAME:PLAYER");
-            else if (ch == '/') expression = QStringLiteral("NAME:ASSI");
-            else if (ch == '$') expression = QStringLiteral("CALLNAME:TARGET");
+            const QString expression = tripleSymbolVariable(ch);
             if (!expression.isEmpty()) {
                 auto node = resolve ? resolve(expression) : nullptr;
                 if (!node || node->valueType() != OperandType::Str) return nullptr;

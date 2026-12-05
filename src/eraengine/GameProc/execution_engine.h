@@ -310,7 +310,8 @@ private:
 private:
     
     // PRINT 族统一出口（对齐 C# PRINT_Instruction）：形态由指令名后缀决定
-    bool handlePrintInstruction(const execution::Instruction& line);
+    void handlePrintInstruction(const execution::Instruction& line);
+    QString expandPrintForms(const execution::Instruction& line);
     // 打印期 HTML 结构告警（`UnexpectedCloseTag` / `UnclosedTag`）。装载期只能报
     // verified 的静态模板；动态值到打印期才拿得到最终字符串。同一位置只报一次，
     // 避免每帧刷屏。

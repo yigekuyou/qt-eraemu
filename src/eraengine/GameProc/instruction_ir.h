@@ -61,6 +61,7 @@ struct Instruction {
     bool skipDebugExecution = false;
     bool caseCacheReady = false;
     bool staticCallBound = false;
+    bool printOperandsValidated = false;
 
     QList<Argument> arguments;
     Arguments argument;

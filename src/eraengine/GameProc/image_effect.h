@@ -6,10 +6,9 @@
 
 namespace execution {
 
-// One ordered resource covers G canvases, their sprite aliases and the display.
-// Ordered effects consume the incoming image state and produce its next version.
+// One ordered resource covers G canvases, their sprite aliases and image reads.
+// Placement also consumes the independently versioned console cursor.
 enum class ImageEffect : quint8 { None, Draw, Ordered };
-
 constexpr ImageEffect builtinImageEffect(BuiltinOp op) {
     switch (op) {
     case BuiltinOp::GClear: case BuiltinOp::GFillRectangle: case BuiltinOp::GSetColor:

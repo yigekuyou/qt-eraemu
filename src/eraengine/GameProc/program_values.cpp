@@ -414,6 +414,8 @@ private:
     std::vector<bool> m_seen;
     std::vector<QList<int>> m_feasibleSuccessors;
     int m_width = 0;
+    int m_imageCell = -1;
+    int m_printPositionCell = -1;
     bool m_freshFrame = false;
     bool m_frameEscapes = false;
 };
@@ -656,8 +658,8 @@ void SegmentValues::scan(int i) {
             } else if (node.kind() == NodeKind::Function) {
                 const auto& fn = static_cast<const FunctionNode&>(node);
                 const auto* spec = fn.builtinSpec();
-                st.imageEffect |= fn.isUserFunction() || !spec
-                    || execution::builtinImageEffect(spec->op) != execution::ImageEffect::None;
+                const bool unknownEffects = fn.isUserFunction() || !spec;
+                st.imageEffect |= unknownEffects || execution::builtinImageEffect(spec->op) != execution::ImageEffect::None;
                 const auto name = fn.name().toUpper();
                 if (nameFunction(name) && !fn.isUserFunction()) {
                     const auto target = namedOperand(fn.arguments().value(0).data(), name != u"EXISTVAR");
@@ -1379,11 +1381,20 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     default:
         break;
     }
+    const bool hasPrintPosition = current.printPositionVariable();
+    Segment::Id printPosition = hasPrintPosition ? row.current(m_printPositionCell) : Segment::invalid;
     if (st.imageEffect) {
-        // The image state is separate from ERB variables. Reads also advance it
-        // so later writes cannot move before a read or a frame publication.
-        const int imageState = m_width + 1;
-        row.observe(row.define(ValueOp::ImageEffect, imageState, row.current(imageState)));
+        // A placement observes both resources. Pixel-only operations have no
+        // cursor operand and can still be batched independently of text output.
+        const Segment::Id inputs[]{row.current(m_imageCell), printPosition};
+        row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
+                               std::span{inputs}.first(hasPrintPosition ? 2 : 1)));
+    }
+    if (hasPrintPosition) {
+        const Segment::Id inputs[]{printPosition, st.imageEffect ? row.current(m_imageCell) : Segment::invalid};
+        const auto updated = row.opaque(std::span{inputs}.first(st.imageEffect ? 2 : 1));
+        printPosition = row.define(ValueOp::Store, m_printPositionCell, updated);
+        row.observe(printPosition);
     }
     bool definedCounter = false;
     if (!st.barrier) {
@@ -1419,6 +1430,7 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
     // consume prior state and produce a new version. Potentially affected
     // scalar cells get separate clobber definitions.
     QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
+    if (hasPrintPosition) inputs.append(printPosition);
     quint64 reads = st.reads;
     if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
     for (int slot = 0; slot < m_width; ++slot) {
@@ -1443,19 +1455,26 @@ bool SegmentValues::canReportDeadStores() const {
 
 void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
     std::vector<Segment::Cell> cells;
-    cells.reserve(size_t(m_width) + 2);
+    cells.reserve(size_t(m_width) + 3);
     for (const int id : m_slotIds) {
         const auto& info = m_variables[size_t(id)];
         const auto& facts = info.facts;
         cells.push_back({facts.declaredType, {eravar::internName(facts.scope), eravar::internName(facts.name)},
                          info.frameLocal ? facts.defaultValue : QVariant{}});
     }
-    // The first implicit cell holds unpromoted storage. The optional second
-    // cell follows the image operations through the same CFG and phi builder.
+    // Memory, pixels and the console cursor have separate reaching definitions.
     cells.push_back({OperandType::Void, {}, {}});
-    if (std::any_of(m_statements.cbegin(), m_statements.cend(),
-                    [](const Statement& statement) { return statement.imageEffect; }))
+    if (std::ranges::any_of(m_statements, &Statement::imageEffect)) {
+        m_imageCell = int(cells.size());
         cells.push_back({OperandType::Void, {}, {}});
+    }
+    for (int i = 0; i < m_lines; ++i) {
+        if (const auto* position = line(i).printPositionVariable()) {
+            m_printPositionCell = int(cells.size());
+            cells.push_back({position->valueType(), position->accessKey, {}});
+            break;
+        }
+    }
     m_segment.lowerValues(m_feasibleSuccessors, cells,
                           [this](int i, Segment::Row& row) { lowerRow(i, row); });
     if (visitSsa) visitSsa(id(0), m_segment);
@@ -1466,7 +1485,8 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
         const auto& def = m_segment.value(value);
         if (def.op != ValueOp::Store && def.op != ValueOp::Clobber) continue;
         const auto& st = m_statements[size_t(def.row)];
-        if (m_segment.cell(def.cell).sourceSlot != st.slot || !st.overwrite || st.barrier || line(def.row).runnerInstruction == Op::FOR)
+        if (st.slot < 0 || m_segment.cell(def.cell).sourceSlot != st.slot || !st.overwrite
+            || st.barrier || line(def.row).runnerInstruction == Op::FOR)
             continue;
         if (m_variables[size_t(st.targetId)].frameLocal && !used.at(value)) dead[size_t(def.row)] = true;
     }

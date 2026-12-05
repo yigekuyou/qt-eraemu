@@ -258,6 +258,7 @@ public:
         Id load(OperandType, eravar::VariableKey, std::span<const Id> inputs);
         Id storeMemory(int cell, eravar::VariableKey, std::span<const Id> inputs);
         Id define(Op, int cell, Id input);
+        Id define(Op, int cell, std::span<const Id> inputs);
         Id opaque(std::span<const Id> inputs);
         void observe(Id);
 

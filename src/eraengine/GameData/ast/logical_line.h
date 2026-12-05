@@ -226,6 +226,8 @@ struct PrintTemplatePart {
     int depth = 0;
     int x = -1;
     int y = 0;
+    // Image row within the innermost div, independent of the console line height.
+    int divisionLine = -1;
 };
 
 struct PrintTemplate {
@@ -336,6 +338,8 @@ struct LineExtras {
     QList<QList<int>> printDataGroups;
     int printDataEndLine = -1;
     const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
+    // Implicit read/write operand. Kept outside ERB arguments and name binding.
+    QSharedPointer<const VariableNode> printPosition;
 };
 
 struct LogicalLine {
@@ -449,6 +453,9 @@ struct LogicalLine {
         return m_extras ? m_extras->printDataGroups : kEmpty;
     }
     int printDataEndLine() const { return m_extras ? m_extras->printDataEndLine : -1; }
+    const VariableNode* printPositionVariable() const {
+        return m_extras ? m_extras->printPosition.data() : nullptr;
+    }
 
     // 写访问器：懒建 extras；若 extras 被其它副本共享（拷贝后），先分离再写，
     // 保持与旧结构（QString/QList 的 COW）一致的值语义。

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "image_operation_queue.h"
+#include "resource_image_provider.h"
 
 #include <array>
 #include <cstddef>
@@ -46,6 +47,21 @@ void submit(std::function<void()> operation) {
     auto& queue = *active;
     queue.entries[(queue.head + queue.count) % Queue::capacity] = std::move(operation);
     if (++queue.count == Queue::capacity) complete();
+}
+
+PrintImageResult resolvePrintImage(const PrintImage& image) {
+    complete();
+    PrintImageResult result;
+    result.missingResource = !image.resource.isEmpty()
+        && !ResourceImageProvider::pinImage(image.resource, image.retain);
+    result.missingAlternate = !image.alternate.isEmpty()
+        && !ResourceImageProvider::pinImage(image.alternate, image.retain);
+    if (image.needsIntrinsicSize) {
+        int width = 0, height = 0;
+        if (ResourceImageProvider::intrinsicSize(image.resource, width, height))
+            result.intrinsicSize = QSize(width, height);
+    }
+    return result;
 }
 
 } // namespace imageops

@@ -196,6 +196,75 @@ QHash<QString, QSet<int>> startupFragments(const ProgramFacts& facts) {
     return fragments;
 }
 
+bool instructionAccessesPrintPosition(const LogicalLine& line) {
+    if (!line.isInstruction()) return false;
+    const auto token = line.instructionToken;
+    using Key = InstructionKeyword;
+    switch (token.keyword) {
+    case Key::Print:
+        return token.prefix != InstructionPrefix::Debug;
+    case Key::Html:
+        return token.mode<HtmlKind>() != HtmlKind::TagSplit;
+    case Key::PrintGraphic: case Key::PrintButton: case Key::PrintData: case Key::PrintStatus: case Key::DrawLine:
+    case Key::Line: case Key::Font: case Key::Extension:
+    case Key::Call: case Key::Func: case Key::Jump: case Key::Train:
+    case Key::Wait: case Key::Input: case Key::Begin:
+        return true;
+    case Key::Column:
+        return token.mode<ColumnKind>() == ColumnKind::Print;
+    default:
+        break;
+    }
+    using Op = RunnerInstruction;
+    switch (line.runnerInstruction) {
+    case Op::CALLEVENT: case Op::TRYCALLEVENT: case Op::StringCall:
+    case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA:
+        return true;
+    default:
+        break;
+    }
+    if (line.is("CLEAR") || line.is("REDRAW") || line.is("NEWLINE") || line.is("REUSELASTLINE")
+        || line.is("DOUBLEPRINT") || line.is("BAR") || line.is("BARL") || line.is("ALIGNMENT")
+        || line.is("UPCHECK") || line.is("CUPCHECK"))
+        return true;
+    return false;
+}
+
+constexpr bool builtinAccessesPrintPosition(BuiltinOp op) {
+    switch (op) {
+    case BuiltinOp::LineIsEmpty: case BuiltinOp::GetLineStr:
+    case BuiltinOp::HtmlGetPrintedStr: case BuiltinOp::HtmlPopPrintingStr:
+    case BuiltinOp::Extension:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void insertPrintPositionVariable(ScriptData& script, const QSharedPointer<const VariableNode>& position) {
+    for (auto& line : script.lines) {
+        if (!line.isInstruction()) continue;
+        bool usesPosition = instructionAccessesPrintPosition(line);
+        if (!usesPosition) {
+            detail::forEachExpression(line, [&](const ExpressionNode& root) {
+                if (usesPosition) return;
+                walkExpression(root, [&](const ExpressionNode& node) {
+                    if (node.kind() == NodeKind::Variable) {
+                        const auto& var = static_cast<const VariableNode&>(node);
+                        usesPosition |= var.name().compare(QLatin1String("LINECOUNT"), Qt::CaseInsensitive) == 0;
+                    } else if (node.kind() == NodeKind::Function) {
+                        const auto& fn = static_cast<const FunctionNode&>(node);
+                        const auto* spec = fn.builtinSpec();
+                        usesPosition |= fn.isUserFunction() || !spec || builtinAccessesPrintPosition(spec->op);
+                    }
+                });
+            });
+        }
+        if (usesPosition || line.printPositionVariable())
+            line.ensureExtras().printPosition = usesPosition ? position : QSharedPointer<const VariableNode>{};
+    }
+}
+
 void lowerExecutable(execution::SsaIr& ir, const ScriptData& script, const execution::SsaIr& cfg,
                      execution::ExpressionLowering& expressions, const VariableTable& variables,
                      const QString& title, const execution::SsaIr::HtmlVariants& variants,
@@ -333,8 +402,14 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
             });
         }
     };
-    runScripts([](ScriptWork& job) {
+    // Shared, immutable AST operand. Its name contains a character forbidden
+    // in ERB variable names and it has no VariableStorage declaration.
+    const QString positionName = QStringLiteral("<PRINT_POSITION>");
+    auto position = QSharedPointer<VariableNode>::create(positionName, OperandType::Void);
+    position->accessKey = {eravar::kGlobalScope, eravar::internName(positionName)};
+    runScripts([&position](ScriptWork& job) {
         optimizeAst(*job.script);
+        insertPrintPositionVariable(*job.script, position);
         job.loops = findLoopCandidates(*job.script);
         job.script->ssaIr = execution::SsaIr::lower(*job.script, true);
     });

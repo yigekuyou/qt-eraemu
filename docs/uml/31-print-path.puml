@@ -14,6 +14,7 @@ participant PrintTemplateCompiler as Compiler
 participant "AST 后处理 / Instruction IR" as IR
 participant EraEngine as Host
 participant ConsoleBackend as Backend
+participant "图像操作 FIFO" as ImageQueue
 participant ConsoleLayout as Layout
 participant "Qt GUI 事件 / QQuickWindow 帧" as Qt
 participant "文档 / 舞台快照" as Snapshot
@@ -35,6 +36,9 @@ group 装载期编译 HTML 排版串
   note right of IR
     装载期校验字面量操作及静态候选。候选诊断须在所有候选上成立。
     动态模板通过表达式 IR 保留，原文仍供字符串运算与存储使用。
+    模板提前确定图片在 div 内的行偏移，像素位置按运行时行高换算。
+    AST 后处理为打印插入内部位置变量，SSA 对它建立读写依赖。
+    图片打印同时依赖该变量和图像状态。
   end note
 end
 
@@ -88,6 +92,15 @@ else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAN
   end note
 else C++ 直接输出
   [-> Backend : print(text)
+end
+opt PRINT_IMG 或 HTML img
+  Backend -> ImageQueue : resolvePrintImage(本次输出的资源、替换图、尺寸请求)
+  ImageQueue -> ImageQueue : 完成前序写入并解析图片
+  ImageQueue --> Backend : 当前输出槽所需尺寸及资源解析结果
+  note right of Backend
+    绑定和布局在同一次输出调用中完成。
+    换行或清行之后的帧发布使用排版已确定的区块。
+  end note
 end
 Backend -> Backend : 追加待提交 span 或提交行，并标记帧脏
 

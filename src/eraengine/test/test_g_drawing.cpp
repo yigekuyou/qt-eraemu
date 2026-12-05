@@ -38,14 +38,17 @@
 #include <QImage>
 #include <QTemporaryDir>
 #include <QThread>
+#include <algorithm>
 #include "GameView/resource_image_provider.h"
 
+#include "GameView/console_backend.h"
 #include "GameView/graphics_store.h"
 #include "GameView/image_operation_queue.h"
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "ast/expression_lexer.h"
 #include "ast/expression_parser.h"
+#include "ast/print_template.h"
 #include "execution_engine.h"
 #include "variable_storage.h"
 
@@ -303,6 +306,56 @@ static void testImageOperationQueue() {
     GraphicsStore::clearAll();
 }
 
+static void testQueuedPrintPosition() {
+    ConsoleBackend console;
+    ResourceImageProvider provider;
+    const auto html = PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+        "<div rect='0px,3px,100px,100px'><br><img src='queued_print' srcb='missing_queued_alt'></div>"));
+    console.setLineHeight(21);
+    QStringList missing;
+    QObject::connect(&console, &ConsoleBackend::imageResolutionFailed, &console,
+                     [&](const QString& resource) { missing.append(resource); });
+    check(GraphicsStore::gCreate(82, 2, 2) && GraphicsStore::spriteCreate("queued_print", 82),
+          "create sprite for queued printing");
+    console.print(QStringLiteral("before"));
+    {
+        const imageops::Batch batch;
+        GraphicsStore::gClear(82, Qt::red);
+        // Model an earlier FIFO operation that commits the pending line while
+        // the queue is draining. HTML must select its row after that commit.
+        imageops::submit([&console] { console.newline(); });
+        console.printTemplate(html);
+        GraphicsStore::gClear(82, Qt::blue);
+        console.printImage(QStringLiteral("queued_print"), 0, 0, 0);
+        console.newline();
+        console.print(QStringLiteral("after"));
+        console.newline();
+    }
+    console.flush();
+    const auto containsText = [&](int row, const QString& text) {
+        for (const auto& block : console.lineBlocks(row))
+            if (block.toMap().value(QStringLiteral("text")).toString() == text) return true;
+        return false;
+    };
+    check(console.lineCount() == 4 && containsText(0, QStringLiteral("before"))
+              && containsText(1, QStringLiteral("queued_print")) && containsText(2, QStringLiteral("queued_print"))
+              && containsText(3, QStringLiteral("after")),
+          "HTML and PRINT_IMG bind their own rows after preceding FIFO work");
+    const auto htmlBlocks = console.lineBlocks(1);
+    check(std::ranges::any_of(htmlBlocks, [](const QVariant& block) {
+        const auto data = block.toMap();
+        return data.value(QStringLiteral("text")).toString() == QStringLiteral("queued_print")
+            && data.value(QStringLiteral("pxTop")).toInt() == 24;
+    }), "HTML uses the precomputed div line with the live line height");
+    check(missing == QStringList{QStringLiteral("missing_queued_alt")},
+          "FIFO binding reports an unresolved alternate for this output slot");
+    const auto pixels = provider.requestImage(QStringLiteral("queued_print"), nullptr, {});
+    check(!pixels.isNull() && pixels.pixelColor(0, 0) == QColor(Qt::blue),
+          "printed sprite is published with the latest completed pixels");
+    ResourceImageProvider::clearPinnedImages();
+    GraphicsStore::clearAll();
+}
+
 int main(int argc, char* argv[]) {
     // 字体度量需要 QGuiApplication（QCoreApplication 下 QFontDatabase 不可用）；
     // 离屏平台让 ctest / 无显示环境都能跑（对齐 test_qml_console 的运行方式）。
@@ -469,6 +522,7 @@ int main(int argc, char* argv[]) {
 
     testSkGraphics();
     testImageOperationQueue();
+    testQueuedPrintPosition();
     GraphicsStore::clearAll();
     qDebug() << "======================================";
     if (g_failed == 0) {

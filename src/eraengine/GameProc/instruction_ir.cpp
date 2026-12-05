@@ -119,6 +119,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     result.isError = line.isError;
     result.skipDebugExecution = line.skipDebugExecution;
     result.imageEffect = instructionImageEffect(line);
+    if (const auto* position = line.printPositionVariable()) result.printPosition = position->accessKey;
     result.caseCacheReady = line.caseCacheReady;
     result.staticCallBound = line.staticCallBound;
     if (stringAssignment) {

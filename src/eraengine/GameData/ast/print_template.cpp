@@ -518,10 +518,27 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
     // C# checks positioned segments against the final HTML line flags.
     bool hasPos = false, hasNoWrap = false;
     auto alignment = PrintTemplatePart::Align::Left;
-    for (const auto& part : out.parts) {
+    QList<int> divisionLines;
+    using Kind = PrintTemplatePart::Kind;
+    for (auto& part : out.parts) {
         hasPos |= part.lockedPosition;
-        hasNoWrap |= part.kind == PrintTemplatePart::Kind::NoWrap;
-        if (part.kind == PrintTemplatePart::Kind::Alignment) alignment = part.align;
+        hasNoWrap |= part.kind == Kind::NoWrap;
+        switch (part.kind) {
+        case Kind::Alignment: alignment = part.align; break;
+        case Kind::Division: divisionLines.append(0); break;
+        case Kind::EndDivision:
+            if (!divisionLines.isEmpty()) divisionLines.removeLast();
+            break;
+        case Kind::Break:
+            if (!divisionLines.isEmpty()) ++divisionLines.last();
+            break;
+        case Kind::Image:
+            // Interpolated templates may contain nested markup. Resolve against
+            // the assembled operations, including inserted <br> and <div> tags.
+            part.divisionLine = divisionLines.isEmpty() ? -1 : divisionLines.last();
+            break;
+        default: break;
+        }
     }
     if (hasPos && !hasNoWrap) out.problems.append(QStringLiteral("CanNotUsePosWithoutNobr"));
     if (hasPos && alignment != PrintTemplatePart::Align::Left) out.problems.append(QStringLiteral("CanOnlyUsePosAssignmentLR"));

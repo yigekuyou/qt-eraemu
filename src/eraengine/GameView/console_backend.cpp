@@ -1100,6 +1100,8 @@ void ConsoleBackend::printTemplateCell(const PrintTemplate& output, bool alignRi
 
 void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, qreal cellWidthPx,
                                     bool alignRight) {
+    // Complete preceding canvas writes before sealing or advancing any output slot.
+    imageops::complete();
     const auto flow = toBuffer ? ConsoleFlow::BufferedHtml : ConsoleFlow::Html;
     if (toBuffer) {
         if (output.parts.isEmpty()) return;
@@ -1533,16 +1535,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, 
             span.yposIsPixels = part.yposIsPixels;
             span.yposRaw = part.y;
             span.imageButton = part.imageAlt;   // <img srcb=...> 按钮选中态替换图
-            // Publish references now so QML can resolve both images on demand.
-            reportMissingImage(part.text);
-            if (!span.imageButton.isEmpty()) reportMissingImage(span.imageButton);
             span.altText = QStringLiteral("<img src='%1'>").arg(part.text);
-            // 资源固有像素尺寸（布局期算纵横比用）；取不到则为空。
-            // 只在**宽度缺省**时才查（立絵常态是「只给 height」或「都不给」）：
-            // 宽高都给了就不需要纵横比，省掉一次解码/拷贝（立絵每次刷新都打印）。
-            int iw = 0, ih = 0;
-            if (part.width <= 0 && ResourceImageProvider::intrinsicSize(part.text, iw, ih))
-                span.imageIntrinsic = QSizeF(iw, ih);
         } else if (part.kind == PrintTemplatePart::Kind::Shape) {
             span.kind = ConsoleSpanKind::Shape; span.shapeType = part.shapeType;
             span.transparentShape = part.transparentShape;
@@ -1554,16 +1547,20 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer, 
             span.tabGroup = division.tabGroup;
             span.tabOriginXpx = division.x;
             span.tabContentWidthPx = division.contentW;
-            span.positionedTopPx = division.y + division.line * qMax(1, m_layout.lineHeight());
+            const int divisionLine = output.verified && part.divisionLine >= 0
+                ? part.divisionLine : division.line;
+            const int lineTop = divisionLine * qMax(1, m_layout.lineHeight());
+            span.positionedTopPx = division.y + lineTop;
             // Horizontal clipping is resolved by the div pixel cursor.
             if (division.contentH >= 0) {
                 const int yposPx = part.yposIsPixels
                                        ? part.y
                                        : part.y * m_layout.fontSize() / 100;
-                const int relTop = division.line * qMax(1, m_layout.lineHeight()) + yposPx;
+                const int relTop = lineTop + yposPx;
                 span.clipHeightPx = qMax(0, division.contentH - relTop);
             }
         }
+        if (span.kind == ConsoleSpanKind::Image) bindPrintImage(span, part.text);
         ensureLineOpen(flow);
         if (inButton) button.spans.append(span); else appendPart(span);
         markDirty();
@@ -1732,6 +1729,7 @@ void ConsoleBackend::printHtmlIsland(const PrintTemplate& markup) {
     // 岛层借用**同一走片循环**（风格/图片/按钮/<br> 全部同一套），但正文缓冲的
     // 挂起状态必须原样保留：先存后清，走完还原（renderTemplate 会清空
     // m_pendingParts/m_sealed 并在收尾调用 newline() —— 岛模式下提交进岛层）。
+    imageops::complete();
     const QList<ConsoleSpan> savedParts = m_pendingParts;
     const QList<ConsoleSegment> savedSealed = m_sealed;
     const QList<ConsoleSegment> savedDiv = m_pendingDiv;
@@ -2015,22 +2013,24 @@ QRectF ConsoleBackend::spritePaintRect(const QString& resourceName, qreal width,
     return ResourceImageProvider::spritePaintRect(resourceName, width, height);
 }
 
+void ConsoleBackend::bindPrintImage(ConsoleSpan& slot, const QString& resourceName) {
+    const auto binding = imageops::resolvePrintImage({
+        resourceName, slot.imageButton, m_bitmapCacheEnabled, slot.imageSize.width() <= 0});
+    if (binding.intrinsicSize.isValid()) slot.imageIntrinsic = binding.intrinsicSize;
+    if (binding.missingResource) emit imageResolutionFailed(resourceName);
+    if (binding.missingAlternate) emit imageResolutionFailed(slot.imageButton);
+}
+
 void ConsoleBackend::printImage(const QString& resourceName, int width, int height, int ypos) {
-    imageops::complete();
     if (resourceName.isEmpty()) return;
-    ensureLineOpen(ConsoleFlow::Graphics);
     ConsoleSpan part;
     part.kind = ConsoleSpanKind::Image;
     part.text = resourceName;          // QML 侧拼 image://emuera/<name>
     part.altText = QStringLiteral("<img src='%1'>").arg(resourceName);   // C# AltText 回退
     part.imageSize = QSizeF(width, height);
     part.yposRaw = ypos;               // 字号百分比的纵向偏移（measurePart 折算成像素）
-    // 同 <img> 路径：区块生成时记录图像引用（C# ConsoleImagePart 的 cImage 语义）
-    reportMissingImage(resourceName);
-    // 与 `<img>` 同源：默认高度为字号，固有尺寸只用于保持纵横比。
-    int iw = 0, ih = 0;
-    if (width <= 0 && ResourceImageProvider::intrinsicSize(resourceName, iw, ih))
-        part.imageIntrinsic = QSizeF(iw, ih);
+    bindPrintImage(part, resourceName);
+    ensureLineOpen(ConsoleFlow::Graphics);
     part.style = m_style;
     appendPart(part);
     markDirty();

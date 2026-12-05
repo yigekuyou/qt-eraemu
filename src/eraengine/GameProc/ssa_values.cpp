@@ -52,7 +52,11 @@ SsaIr::Segment::Id SsaIr::Segment::Row::storeMemory(int cell, eravar::VariableKe
 }
 
 SsaIr::Segment::Id SsaIr::Segment::Row::define(Op op, int cell, Id input) {
-    return write(cell, m_segment.add({op, m_segment.m_cells.at(cell).type, TokenType::UNKNOWN, m_row, cell}, {&input, 1}));
+    return define(op, cell, {&input, 1});
+}
+
+SsaIr::Segment::Id SsaIr::Segment::Row::define(Op op, int cell, std::span<const Id> inputs) {
+    return write(cell, m_segment.add({op, m_segment.m_cells.at(cell).type, TokenType::UNKNOWN, m_row, cell}, inputs));
 }
 
 SsaIr::Segment::Id SsaIr::Segment::Row::write(int cell, Id definition) {

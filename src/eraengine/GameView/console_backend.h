@@ -816,6 +816,7 @@ private:
     // 内容挂在打开中的当前行上（C# AppendButton 进 printBuffer）。
     void renderTemplate(const PrintTemplate& output, bool toBuffer, qreal cellWidthPx = 0,
                         bool alignRight = false);
+    void bindPrintImage(ConsoleSpan& slot, const QString& resourceName);
     void ensureLineOpen(ConsoleFlow flow = ConsoleFlow::Grid);
     void appendPart(const ConsoleSpan& part);          // 追加到「未定型」串
     void sealSpan();                                   // 未定型 part → 段

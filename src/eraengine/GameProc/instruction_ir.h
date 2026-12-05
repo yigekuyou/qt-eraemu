@@ -50,6 +50,7 @@ struct Instruction {
     eravar::ScopeId scopeId = eravar::kGlobalScope;
     LineKind kind = LineKind::Null;
     ImageEffect imageEffect = ImageEffect::None;
+    eravar::VariableKey printPosition; // implicit input/output variable
     RunnerInstruction runnerInstruction = RunnerInstruction::Other;
     InstructionToken instructionToken;
     bool isFunctionCall = false;

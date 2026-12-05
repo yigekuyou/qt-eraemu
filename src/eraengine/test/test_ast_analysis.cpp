@@ -442,9 +442,9 @@ void TestAstAnalysis::releasesCompiledAst() {
     using Mode = EraParseTable::IrLoadMode;
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("AST.ERB");
-    QVERIFY(loadFixture(table, script, {"@SYSTEM_TITLE", "RETURN 19", "@COLD", "RETURN 27"}));
+    QVERIFY(loadFixture(table, script, {"@SYSTEM_TITLE", "RETURN 19", "@COLD", "PRINTL cold", "RETURN 27"}));
     QWeakPointer<ExpressionNode> title = table.lineAt(script, 1)->arguments.first().ast;
-    QWeakPointer<ExpressionNode> cold = table.lineAt(script, 3)->arguments.first().ast;
+    QWeakPointer<ExpressionNode> cold = table.lineAt(script, 4)->arguments.first().ast;
     QVERIFY(!title.isNull());
     QVERIFY(!cold.isNull());
     table.setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
@@ -455,7 +455,7 @@ void TestAstAnalysis::releasesCompiledAst() {
     QVERIFY(data->lines.isEmpty());
     QVERIFY(data->beforeOptimization.isEmpty());
     QVERIFY(!table.lineAt(script, 1));
-    QCOMPARE(table.scriptLineCount(script), 4);
+    QCOMPARE(table.scriptLineCount(script), 5);
     QCOMPARE(table.labelNameAt(script, 2), QStringLiteral("COLD"));
     QCOMPARE(table.instructionAt(script, 1)->position.lineNumber, 2);
     if (background) {
@@ -471,7 +471,10 @@ void TestAstAnalysis::releasesCompiledAst() {
         QVERIFY(table.executableIrReady(script, 3));
     }
     QVERIFY(cold.isNull());
-    QVERIFY(table.instructionAt(script, 3)->is("RETURN"));
+    const auto* print = table.instructionAt(script, 3);
+    QVERIFY(print && print->is("PRINTL"));
+    QVERIFY(!print->printPosition.isNull());
+    QVERIFY(table.instructionAt(script, 4)->is("RETURN"));
     QCOMPARE(table.instructionAt(script, 3)->position.lineNumber, 4);
 }
 
@@ -889,11 +892,13 @@ void TestAstAnalysis::ssaDefinitions() {
         QVERIFY(forStart >= 0 && forEnd >= 0);
         QCOMPARE(graph.operands(forEnd)[0], forStart);
 
-        const auto call = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Opaque);
         const auto clobber = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Clobber, cell);
         const auto load = node(u"TEMP_VALUE = CELLS:TEMP_VALUE", Op::Load);
         const auto callState = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Clobber, graph.value(write).cell);
-        QVERIFY(call >= 0 && clobber >= 0 && load >= 0 && callState >= 0);
+        QVERIFY(clobber >= 0 && load >= 0 && callState >= 0);
+        const auto call = graph.operands(callState).front();
+        QCOMPARE(graph.value(call).op, Op::Opaque);
+        QCOMPARE(graph.value(call).row, row(u"CALLFORM WORK_{TEMP_VALUE}"));
         QCOMPARE(graph.operands(clobber)[0], call);
         const auto loadInputs = graph.operands(load);
         QCOMPARE(loadInputs.size(), size_t(2)); // current memory and subscript
@@ -912,9 +917,31 @@ void TestAstAnalysis::ssaImageDependencies() {
     const QString second = QStringLiteral("GCLEAR 1, 0xFF00FF00");
     const QString read = QStringLiteral("PRINTV GGETCOLOR(1, 0, 0)");
     const QString present = QStringLiteral("PRINT_IMG \"face\"");
-    QVERIFY(loadFixture(table, script, {"@WORK", "IF RAND:2", first, "ELSE", second, "ENDIF",
-        read, present, "RETURN"}));
+    const QString html = QStringLiteral("HTML_PRINT \"<img src='face'>\"");
+    QVERIFY(loadFixture(table, script, {"@WORK", "IF RAND:2", first, "PRINTL text",
+        "ELSE", second, "CLEARLINE 1", "ENDIF", read, "DEBUGPRINTL log", present,
+        "WHILE RAND:2", html, "WEND", "RESULT = LINECOUNT", "RETURN"}));
     table.markLoadComplete();
+    const auto* ast = table.lineAt(script, findLine(table, script, present).line);
+    QVERIFY(ast && ast->printPositionVariable());
+    const auto* position = ast->printPositionVariable();
+    QCOMPARE(position->kind(), NodeKind::Variable);
+    QCOMPARE(position->name(), QStringLiteral("<PRINT_POSITION>"));
+    QVERIFY(!position->accessKey.isNull());
+    const auto checkOperand = [&](QStringView text, bool usesPosition) {
+        const int pc = findLine(table, script, text).line;
+        const auto* line = table.lineAt(script, pc);
+        const auto* instruction = table.instructionAt(script, pc);
+        QVERIFY(line && instruction);
+        QCOMPARE(line->printPositionVariable(), usesPosition ? position : nullptr);
+        QCOMPARE(instruction->printPosition, usesPosition ? position->accessKey : eravar::VariableKey{});
+    };
+    checkOperand(present, true);
+    checkOperand(html, true);
+    checkOperand(u"PRINTL text", true);
+    checkOperand(u"RESULT = LINECOUNT", true);
+    checkOperand(u"DEBUGPRINTL log", false);
+    checkOperand(first, false);
 
     astanalysis::Results results;
     const astanalysis::Input input{table.scripts(), table.variableTable(), table.userFunctions()};
@@ -922,26 +949,55 @@ void TestAstAnalysis::ssaImageDependencies() {
     astanalysis::analyzeProgram(input, {}, results, [&](const auto& start, const Graph& graph) {
         if (start != findLine(table, script, u"@WORK")) return;
         visited = true;
-        const auto effect = [&](QStringView text) {
-            const int row = findLine(table, script, text).line - start.line;
+        const auto row = [&](QStringView text) { return findLine(table, script, text).line - start.line; };
+        const auto effect = [&](QStringView text, Op op) {
             for (Graph::Id id = 0; id < graph.size(); ++id)
-                if (graph.value(id).row == row && graph.value(id).op == Op::ImageEffect) return id;
+                if (graph.value(id).row == row(text) && graph.value(id).op == op) return id;
             return Graph::invalid;
         };
-        const auto yes = effect(first);
-        const auto no = effect(second);
-        const auto query = effect(read);
-        const auto frame = effect(present);
+        const auto yes = effect(first, Op::ImageEffect);
+        const auto no = effect(second, Op::ImageEffect);
+        const auto query = effect(read, Op::ImageEffect);
+        const auto frame = effect(present, Op::ImageEffect);
+        const auto store = [&](QStringView text) {
+            const int pc = row(text);
+            for (Graph::Id id = 0; id < graph.size(); ++id) {
+                const auto& value = graph.value(id);
+                if (value.row == pc && value.op == Op::Store
+                    && graph.cell(value.cell).storage == position->accessKey)
+                    return id;
+            }
+            return Graph::invalid;
+        };
+        const auto queryPosition = store(read);
+        const auto framePosition = store(present);
+        const auto textPosition = store(u"PRINTL text");
+        const auto clearedPosition = store(u"CLEARLINE 1");
+        const auto htmlPosition = store(html);
+        const auto updateInputs = [&](Graph::Id id) { return graph.operands(graph.operands(id).front()); };
         QVERIFY(yes >= 0 && no >= 0 && query >= 0 && frame >= 0);
-        const auto join = graph.operands(query).front();
-        QCOMPARE(graph.value(join).op, Op::Phi);
-        const auto branches = graph.operands(join);
-        QCOMPARE(branches.size(), size_t(2));
-        QVERIFY(std::ranges::find(branches, yes) != branches.end());
-        QVERIFY(std::ranges::find(branches, no) != branches.end());
-        QCOMPARE(graph.operands(frame).front(), query);
+        QVERIFY(queryPosition >= 0 && framePosition >= 0 && textPosition >= 0 && clearedPosition >= 0 && htmlPosition >= 0);
+        QCOMPARE(graph.operands(yes).size(), size_t(1)); // pixel writes are independent of the cursor
+        const auto checkJoin = [&](Graph::Id join, Graph::Id a, Graph::Id b) {
+            QCOMPARE(graph.value(join).op, Op::Phi);
+            const auto branches = graph.operands(join);
+            QCOMPARE(branches.size(), size_t(2));
+            QVERIFY(std::ranges::find(branches, a) != branches.end());
+            QVERIFY(std::ranges::find(branches, b) != branches.end());
+        };
+        checkJoin(graph.operands(query).front(), yes, no);
+        checkJoin(updateInputs(queryPosition).front(), textPosition, clearedPosition);
+        QCOMPARE(graph.operands(frame).size(), size_t(2));
+        QCOMPARE(graph.operands(frame)[0], query);
+        QCOMPARE(graph.operands(frame)[1], queryPosition);
+        QCOMPARE(updateInputs(framePosition).size(), size_t(2));
+        QCOMPARE(updateInputs(framePosition)[0], queryPosition);
+        QCOMPARE(updateInputs(framePosition)[1], frame);
+        const auto backedge = updateInputs(htmlPosition).front();
+        QCOMPARE(graph.value(backedge).row, row(u"WHILE RAND:2"));
+        checkJoin(backedge, framePosition, htmlPosition);
         const auto used = graph.usedValues();
-        QVERIFY(used.at(yes) && used.at(no) && used.at(query) && used.at(frame));
+        QVERIFY(used.at(yes) && used.at(no) && used.at(query) && used.at(frame) && used.at(htmlPosition));
     });
     QVERIFY(visited);
 }
@@ -1949,6 +2005,7 @@ void TestAstAnalysis::htmlBindsLayoutAttributes() {
     QCOMPARE(image.imageAlt, QStringLiteral("hover"));
     QCOMPARE(image.width, 90);
     QCOMPARE(image.height, 16);
+    QCOMPARE(image.divisionLine, 0);
     QVERIFY(!image.widthIsPixels && image.heightIsPixels);
     QCOMPARE(operations.parts.at(10).shapeParams, (QList<int>{1, 2}));
     QVERIFY(operations.parts.at(10).transparentShape);
@@ -1978,6 +2035,15 @@ void TestAstAnalysis::htmlBindsLayoutAttributes() {
     QVERIFY(expanded.parts.at(1).heightIsPixels);
     QCOMPARE(expanded.parts.at(3).kind, Kind::Text);
     QCOMPARE(expanded.parts.at(3).text, QStringLiteral("<em>&#10;</em>"));
+    QCOMPARE(expanded.parts.at(1).divisionLine, -1);
+
+    const auto nested = PrintTemplateCompiler::compileText(QStringLiteral(
+        "<div rect='0,0,100,100'><br><div rect='5,5,50,50'><br><br><img src='inner'></div>"
+        "<img src='outer'></div><img src='body'>"));
+    QList<int> imageLines;
+    for (const auto& part : nested.parts)
+        if (part.kind == Kind::Image) imageLines.append(part.divisionLine);
+    QCOMPARE(imageLines, (QList<int>{2, 1, -1}));
 
     const auto* fixed = table.instructionAt(script, findLine(table, script, propagated).line);
     QVERIFY(fixed && fixed->details && fixed->details->htmlOperations);

@@ -1442,3 +1442,136 @@ EMUERA_LOAD_CHECKS=0 EMUERA_STARTUP_TIMING=1 QT_QPA_PLATFORM=offscreen \
 验证：`ctest --preset gcc-release` 29 项全通过（含 `test_ast_analysis` 新增的
 `commandIdDispatchTable`、`nullRowsCarryNoSourceText`）。`appemuera_qmllint` 未涉及（本轮没有改
 QML）。
+
+## AST → IR 流水线冗余步骤核查（2026-12-06）
+
+按 `docs/uml/06-expression-ast.puml`、`12-load-finalization.puml`、`12-load-pipeline.puml`、
+`02-runtime-step.puml`、`08-variable-storage.puml` 逐图对照代码，数出「装载/执行每一步被做了几遍」，
+再用探针和配对 A/B 判定哪些多余步骤真的减速。探针是临时的，全部已撤销；下表数字来自当时的
+Release 构建（同一台机器：Ryzen 5 9600X、GCC 16.2.1、Qt 6.12.1、`-O3 -DNDEBUG`、LTO 关闭）。
+
+### 装载分阶段实测（`无名深潜`：105 文件 / 35 775 行 / 7 250 个变量）
+
+```sh
+EMUERA_STARTUP_TIMING=1 EMUERA_LOAD_CHECKS=1 QT_QPA_PLATFORM=offscreen \
+  build/gcc-release/src/eraengine/dump_warnings "$PWD/无名深潜" "" --async --jumpcheck
+```
+
+| 阶段 | 实测中位（ms） | 占全链路 | 备注 |
+|---|---:|---:|---|
+| 枚举 + 读解码 + 类型预扫描 | 3 | 1% | 已并行，已复用同一份源码（不再重扫） |
+| 登记声明 | 76–83 | 34% | 主线程串行；单一最大块 |
+| AST 构建（分块解析） | 28–34 | 13% | 12 线程，含结构索引 |
+| 收尾 1/6 全局声明定稿 | 3 | 1% | |
+| 收尾 2/6 就地定型 `finalizeBindings` | 24–33 | 12% | 装载侧第二大块 |
+| 收尾 3/6 参数校验 | 11 | 5% | |
+| 收尾 4/6–6/6 | 0 / 0 / 1 | <1% | 5/6、6/6 可被 `EMUERA_LOAD_CHECKS=0` 跳过 |
+| `optimizeAst` + 位置变量 + 循环候选 + 整表 CFG | 4.0–6.1 | 2% | `ast-cfg` |
+| `analyzeProgram` | 18–23 | 9% | |
+| `propagateFixedStrings` | 2.0–2.1 | 1% | 比上一轮量到的更小 |
+| 存储初始化 + HTML 变体 + 启动段 IR | 16–21 | 8% | 90 个立即段，其余 1 154 段交后台 |
+| 全链路 | 217–241 | 100% | |
+
+### 实测否证：以下三处「重复」不是多余步骤，删不掉也不该删
+
+计数来自临时探针（调用次数 + 自身耗时），按调用点分桶：
+
+| 看着重复的地方 | 实测 | 判定 |
+|---|---|---|
+| `SsaIr::buildSegment()` 在 `analyzeProgram` / `propagateFixedStrings` / `optimizeStringAssignments` 各建一遍同一个函数段可达性 | 1 244 / 32 / 36 次，覆盖 35 775 / 1 213 / 3 279 行，合计 **2.5–3.3 ms** | 后两处是**惰性**的：只有真的出现字符串读/字符串赋值候选才建段。全语料上重复部分 < 0.3 ms，**不值得加缓存** |
+| 整表 CFG 在 `runScripts` 里先 `SsaIr::lower(script, true)` 建一遍，后台每段又 `SsaIr::lower(source, true, begin, end)` 建第二遍 | 整表 126–129 次 **0.62–0.72 ms**，分段 107–110 次 **0.16–0.24 ms** | 分段那趟要产出**段局部**的 `m_begin/m_end` 与按行索引，切片比重算更麻烦，而重算只花 0.2 ms。**保留** |
+| `loadpass::initializeDeclaredStorage()` 在 `finishDeclarationPreRegistration()` 和 `runLoad` 收尾各调一次 | 2 次合计 **3.3–4.5 ms** | 第二次基本是空转：`installMultiDimArray()` 同键同形状直接早退，`writeGlobalVariableDefaults()` 只是重放默认值。多余约 **1.5–2 ms（<1%）**。真要消掉得先回答「声明期快照与收尾之间声明会不会变」，属于装载语义问题，不是删步骤 |
+
+`docs/uml/12-load-finalization.puml` 原先没有画出后两处重复，已补上，免得下一个人重新发现一遍。
+
+### 运行期分组（`bench_script_flow`，六场景中位数合计 919–936 ms）
+
+```sh
+perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/bench_script_flow
+```
+
+| 分组 | 占采样周期 | 是不是「多余步骤」 |
+|---|---:|---|
+| `QVariant` 值通道（`operator=(&&)` 9.10 + 析构 2.50 + `fromMetaType` 2.01 + 移动构造 1.08 + …） | 18.4% | 是形态问题，不是步骤重复（见上文「已知剩余项」） |
+| QString / `FlatStringValue` 临时量（char16 数组头回收 7.62 + `QString::operator=` 5.35 + 元类型拷贝/析构 3.4 + …） | 18.6% | 与上一行同源 |
+| 按名查表 + 大小写规范化（`nk()` 7.19 + `caseConversion` 1.52 + `VariableTable::` + `internName` 1.32 + `nameOf` 0.57 + `storageName` 0.38 + …） | **12.0%** | **是**：见下 |
+| 单元格/槽位再解析（`resolveBoundCell` 5.16 + `resolveCell` 3.19 + `resolveIndices` 2.25 + `evaluateVariable` 2.15） | 12.8% | 是（`resolveBoundCell` 每次重建 `ResolvedSlot`，已记为剩余项） |
+| 步进 / 分派骨架（`stepOnce` 3.13 + `executeInstruction` 2.11 + `executeLine` 1.42 + `isSignalConnected` 0.57 + `executableIrCached` 0.85 + …） | 8.7% | 大部分是必要开销，两处小重复见下 |
+| 打印模板每行重建（`PrintTemplatePart` 移动/扩容 1.94） | 2.4% | 半多余：`evaluateParts()` 先整体拷贝再就地改，纯字面模板本可共享 |
+
+### 关键计数：热路径每次访问都按字符串回查声明表
+
+同一份 bench 里给 `VariableTable` 的读入口计数（一次 `bench_script_flow` 全程）：
+
+| 入口 | 调用次数 |
+|---|---:|
+| `VariableTable::find(name, scopeKey)` | **30 401 076** |
+| `VariableTable::findScopedConst(store, name, scope)` | **19 200 216** |
+| `VariableTable::addChecked(decl)` | 7 250 |
+| `computeVariableAccess` / `findCharaData` | 46 / 126 |
+
+语料里不同的变量名只有 **7 250** 个，也就是每个名字平均被按字符串回查 **约 4 200 次**。
+`findScopedConst()` 内部还是串联的：`shadowedByVariable()`（本身又是一次 `find()`）
+→ 再 `nk(name)` → 再 `scope.toUpper()`（**每次一个临时 QString**）→ 再 `nk(owner)` →
+两层 `QHash` 查找。一次 CONST 读要付 3 次规范化 + 1 次大写分配 + 最多 6 次哈希。
+
+### 实测否证：把 `nk()` 的临时 QString 换成 `QStringView` 反而更慢
+
+第一版把 `nk(name)`（按值返回 QString）改成返回指向原串的 `QStringView`，靠 Qt6
+`QHash<QString, T>` 的异构查找（`QHashHeterogeneousSearch<QString, QStringView>`）省掉
+每次查表的引用计数增减；需要大写化时落到暂存串。装载侧 `nk()` 调用 597 774–602 110 次
+而 `toUpper()` 只发生 **138 次（0.023%）**，所以 99.98% 的调用只是白付一次 QString 拷贝。
+语义逐字不变，`ctest --preset gcc-release` 29 项全通过。两个变体分别实测：
+
+- 暂存串放 `thread_local QString`：单看一轮像是 `BRANCHES −9.0%`、`SELECT −3.3%`，但
+  `LINEAR +9.2%`。共享库里的非平凡 `thread_local` 每次访问要走 `__tls_get_addr`，
+  这条不配对、跨轮不可复现，不能当结论。
+- 暂存串改成调用栈上的 `KeyView` 对象（彻底不碰 TLS，`__tls_get_addr` 引用数回到与基线相同的 12）：
+  12 轮严格 base/cur 相邻交替，按**配对**差分统计：
+
+| 场景 | 配对平均差（ms） | 标准差 | 标准误 | t |
+|---|---:|---:|---:|---:|
+| `IF` / `SIF` 分支 | +0.19 | 1.76 | 0.51 | +0.37 |
+| 动态选择值 | −1.69 | 3.62 | 1.05 | −1.61 |
+| 融合分支 | **+11.19** | 5.55 | 1.60 | **+6.98** |
+| `SELECTCASE` | **+4.71** | 5.19 | 1.50 | **+3.15** |
+| 直线整数复合赋值 | −0.11 | 3.22 | 0.93 | −0.12 |
+| 连续字符串拼接 | +1.97 | 5.97 | 1.72 | +1.14 |
+| 六场景合并 | **+2.71** | 6.10 | 0.72 | **+3.77** |
+
+整体**显著变慢**（t=+3.77），两个变体都已撤销，代码回到 `f032a58a` 的原状。
+
+结论不是「按名查表不贵」，而是**贵的不是单次查表的形态，是查表的次数**。
+拷贝一个引用计数已热在 L1 的 QString 只要几个周期，异构查找省下的那点原子操作抵不过
+`KeyView` 自身的构造/析构与多出来的分支。**要拿回这 12%，只有一条路：把回查本身消掉**
+——按 `eravar::VariableKey` 的两个 intern id 建一张 `NameId → const VariableDecl*`（私有域再按
+`ScopeId` 分桶）的扁平表，装载定稿后一次建好，运行期改成下标寻址。这正是
+`name_interner.h` 和 `06-expression-ast.puml` 已经写下的契约，代码只做了「身份比较」那一半
+（`accessKey` 相等判定是 quint32），**声明表查询这一半还留在字符串上**。
+
+### 文档与代码不一致的地方（已在图上标注）
+
+- `06-expression-ast.puml` / `08-variable-storage.puml` 说「运行期身份比较是 quint32 相等，
+  不再逐字符比较 QString」，读起来像迁移已经做完。实测每次变量访问仍要按名回查声明表
+  （30 401 076 次 `find()` + 19 200 216 次 `findScopedConst()`）。两图已补写「比较已 id 化，
+  查表仍按名」的边界，以及上表的计数。
+- `12-load-finalization.puml` 没有画出整表 CFG 与分段 CFG 的两趟降低，也没有画出
+  `initializeDeclaredStorage()` 在声明期与收尾各调一次。已补，并标了实测耗时，
+  免得后来人把这两处当成待优化的重复步骤。
+- `02-runtime-step.puml` 说 `instructionExecuted` 已按连接计数门控，但同一个循环里
+  `EraParseTable::hasPositionObservers()` 仍在融合 IF 快路径上调 `isSignalConnected()`
+  （0.57% 周期），而 `ScriptRunner::executeLine()` 开头仍无条件复制一次
+  `m_table->currentScript()`（每条指令两个原子操作，与刚门控掉的那次同源）。
+  两处都属于同一条契约的漏项，已在图上写明；本轮没有改代码。
+
+### 复现探针
+
+```sh
+# 阶段计时 + 分段/整表 CFG 调用次数 + buildSegment 分桶 + initializeDeclaredStorage 次数
+# 需要在 ssa_ir.cpp / load_passes.cpp 里临时加计数（本文表格数字的来源，已撤销）。
+EMUERA_STARTUP_TIMING=1 QT_QPA_PLATFORM=offscreen \
+  build/gcc-release/src/eraengine/dump_warnings "$PWD/无名深潜" "" --async --jumpcheck
+# 运行期分组
+perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/bench_script_flow
+perf report --stdio --percent-limit 0.3 -g none
+```

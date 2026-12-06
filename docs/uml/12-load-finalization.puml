@@ -44,6 +44,15 @@ note right of Analysis
   Record lexically paired loops as candidates at their original line IDs.
 end note
 Analysis -> Script : lower optimized terminators into ssaIr
+note right of Analysis
+  这一趟只建**整表** terminator（m_begin=0..sourceEnd），供 analyzeProgram 和
+  下面的 optimizeStringAssignments 复用；实测 126–129 次调用 0.62–0.72 ms。
+  下方每段还会 `SsaIr::lower(source, true, begin, end)` 再建一趟**段局部** terminator
+  （107–110 次 / 0.16–0.24 ms）。两趟是**故意重复**的：切片比重算更麻烦，而重算只花
+  0.2 ms，不值得为它加缓存。同理 buildSegment() 在三个调用点各建一遍函数段可达性
+  （1 244 / 32 / 36 次，合计 2.5–3.3 ms），后两个是惰性的，重复部分 < 0.3 ms。
+  见 [[../../docs/performance.md]] 「实测否证」。
+end note
 Analysis -> Analysis : optional global localization
 Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
 note right of Analysis
@@ -55,6 +64,13 @@ end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
 Analysis -> Analysis : propagateFixedStrings
 Analysis -> LoadPass : initialize declared storage and apply defaults
+note right of LoadPass
+  initializeDeclaredStorage() 一次装载里被调**两遍**：声明期
+  EraParseTable::finishDeclarationPreRegistration() 与这里的收尾。实测 2 次合计
+  3.3–4.5 ms，第二遍基本空转（installMultiDimArray 同键同形状早退、默认值重放），
+  多余约 1.5–2 ms（<1% 全链路）。要消掉得先回答「声明期快照与收尾之间声明会不会变」，
+  属于装载语义问题而不是删步骤，所以本轮保持现状。
+end note
 alt Eager (同步装载)
   loop 每个脚本
     opt Release

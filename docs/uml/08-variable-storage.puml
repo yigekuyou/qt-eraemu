@@ -84,6 +84,11 @@ note right of VariableStorage
   AST numeric access resolves a typed slot before reading or writing.
   系统整型槽（IntLocusKind::System）的名字在读写入口查一次 SysIntKey 表再 switch，
   键集合与原 `key == "DAY"` 链相同（大小写敏感）；未命中保持旧行为：读返回 0、写忽略。
+  边界（实测 2026-12-06）：accessForStorageKey() 与 typeForStorageKey() 都先按
+  **存储键字符串**查 m_compiledSlots，未命中再 splitPrivateStorageKey() + 按名回查
+  VariableTable —— 同一次访问把同一个键哈希两遍，并把已经 intern 的 VariableKey
+  先渲染成字符串再哈希回去。这条字符串回查占运行期采样约 12%（按名查表 + 大小写
+  规范化一组），是「id 化只做了一半」的直接后果，见 [[../../docs/performance.md]]。
   Integer and float arrays share the same address geometry.
   Declaration defaults and dynamic frame snapshots preserve the element type.
   Ordinary int/float/string slots grow via resize; character arena blocks grow

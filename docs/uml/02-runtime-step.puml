@@ -120,6 +120,12 @@ note right of ScriptRunner
   生产恢复由 SystemStateMachine::resume -> pump 重新驱动。
   continueExecution -> runner 是裸 runner 测试的可选接线，
   EraEngine 不建立这条恢复连接。详见 [[13-runtime-control-loop.puml]]。
+  同一条「每条指令不多做一次」的契约还有两处漏项（实测 2026-12-06，本轮未改）：
+  融合 IF 快路径上的 EraParseTable::hasPositionObservers() 仍调 isSignalConnected()
+  （0.57% 采样周期，可照 instructionExecuted 的连接计数写法门控）；
+  executeLine() 开头无条件 `const QString script = m_table->currentScript()`，
+  每条指令两个原子操作，而 gotoLine 只有控制流命令才用得到它。
+  见 [[../../docs/performance.md]] 「AST → IR 流水线冗余步骤核查」。
 end note
 
 note right of ImageQueue

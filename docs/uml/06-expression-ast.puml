@@ -127,6 +127,12 @@ note bottom of VariableKey
   08-variable-storage and the save map.
   The key is exactly (scope, name); privacy derives from scope,
   so global and private same-name variables have distinct keys.
+  边界（实测 2026-12-06）：id 只接管了**身份比较**。声明表查询仍按名走
+  VariableTable::find(name, scopeKey) —— 一次 bench_script_flow 里 30 401 076 次
+  find + 19 200 216 次 findScopedConst，而不同变量名只有 7 250 个。
+  把已 intern 的 name 直接做成 NameId → 声明 的扁平表是这一半没迁完的收尾；
+  只把按值 QString 换成 QStringView 实测反而更慢（+2.71 ms，t=+3.77），
+  见 [[../../docs/performance.md]] 「AST → IR 流水线冗余步骤核查」。
 end note
 
 note left of EraParseTable

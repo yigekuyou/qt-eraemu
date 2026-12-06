@@ -187,6 +187,5 @@ note over Table,Analysis
   A successful zero-byte read installs an empty version and withdraws old contributions.
   Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
   uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
-  Replacement regressions: [[../../src/eraengine/test/suite_loader.cpp]].
 end note
 @enduml

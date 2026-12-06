@@ -45,20 +45,11 @@
 文档示例是事实源：先运行 `gen_doc_sections.py` 与 `gen_doc_examples.py`，再运行 `gen_doc_smoke.py` 和 `check_doc_smoke.py`。完整约定见 [`../docs/uml/23-test-pipeline.puml`](../docs/uml/23-test-pipeline.puml)。
 
 
-### 诊断的产量与出口（`suite_parse`（原 `test_diagnostic_limits`））
+### 诊断回归
 
-C++ 侧的门（`ctest`）：`src/eraengine/test/suite_parse.cpp`
-
-- **产量**：`test/example` 自己装载后不许出现「函数声明之外使用了 # 行」与「变量未声明」
-  两类诊断 —— 出现就说明夹具里有非法 ERB（C# `ErbLoader` 同样不认），症状是断言悄悄不跑。
-  附正向对照：构造的坏脚本仍必须被报出来，防止靠关掉检查把门变绿。
-- **出口**：加载期已失效的行在运行期不许冒成「二元运算类型错误」「赋值左值必须为有效变量项」
-  这类看不出病因的报错，提示必须带 `文件:行号`。
-- **报错探针**：`05_CONTROL.ERB` 里故意留了一条 `CLEAR`（C# 只有 `CLEARLINE`，没有 `CLEAR`），
-  用来验证「未知指令会被报出来」。`suite_parse` 断言这里**恰好** 1 条
-  `unknown-instruction` 且指向该行 —— 探针被误删、或检测坏掉都会红。**别改成 `CLEARLINE`**。
-- **限流**：`TRYC`/`TRYCALLFORM` 缺目标时，同一 `(脚本, 目标)` 只报首次，总量封顶，
-  另有一行汇总（外部成品游戏实测曾刷出 79,026 行）。
+`test_unified` 执行真实 ERB，并检查诊断及脚本终态。`05_CONTROL.ERB` 有一条故意保留的
+未知指令 `CLEAR`，隔离契约允许这一条已知诊断。负向夹具核对错误级别、文案和报错阶段。
+本文的历史回归记录沿用当时的 `suite_*` 等目标名，当前入口见「运行兼容性与 QML 测试」。
 
 ## 文件路径与预扫描目录树
 
@@ -72,23 +63,12 @@ C++ 游戏文件访问统一经 `src/eraengine/GameData/file_system_io.h` 解析
 引擎成功创建文件后登记到树，删除后移除；外部新增文件在重载时进入新快照。
 SAF 使用游戏目录外的本地存档目录时，外部目录走独立适配入口。
 
-`suite_encoding`（原 `test_file_case`） 覆盖混合大小写配置、VarExt、GameBase 精确文件名、LOADTEXT、SAVETEXT、
-EXISTFILE、ENUMFILES 和重载刷新；`suite_loader`（原 `test_dir_tree`） 覆盖路径分隔符、同名大小写冲突、
-快照增删、原始 provider URI 以及 CSV 消费者共享文本。`suite_loader`（原 `test_loader_config_order`）
-继续检查文件加载顺序。资源 CSV 按文件/目录名称合并排序递归加载，精灵名转大写后
-按 C# 语义保留首次定义；每个重复项通过 `qWarning` 报告 CSV 路径、物理行号和精灵名。
-`suite_console`（原 `test_resource_image`） 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
-警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
-
 `test_game_library`（QtTest，`ctest -R test_game_library`）覆盖 Android SAF 的交接面：
 不透明 tree/document URI 上的 CSV 与资源图片解析（必须取 provider 给回的 URI，不能由根目录拼串）、
 库选定游戏根后的 `Resources/*.csv` 图集（源图相对 CSV 所在目录解析、重复名保首项、第 7/8 列偏移、
 未写扩展名时逐个探测）、`CSV/*.csv` 经树解析后只解码一次，以及 QUIT 卸载游戏根后钉住的最后一屏图片仍可取图。
 
-CSV 加载与配置开关的修复、覆盖范围和仍存差异见
-[CSV加载与开关检查](change/CSV加载与开关检查.md)。`suite_csv`（原 `test_csv_switches`） 验证 Rename、
-CALLNAME 和 CSV 子目录开关的同步/异步重载；`suite_csv`（原 `test_csv_loading`） 验证值/名称表及商品价格
-实际进入存储；`suite_csv`（原 `test_variable_csv_config`） 验证尺寸解析与主变量/名称数组联动。
+CSV 加载与配置开关的历史回归见 [CSV加载与开关检查](change/CSV加载与开关检查.md)。
 
 ## fork_qt ARGB 文字颜色扩展
 
@@ -310,8 +290,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 
 ## C++ 脚本可观察行为迁移
 
-以下行为由真实目录装载、ERB 命令和具名断言执行；原 C++ 的 AST、缓存、
-存储身份、信号、二进制格式及失败原子性断言继续保留。
+以下行为由真实目录装载、ERB 命令和具名断言执行。表中列出迁移前的 C++ 来源。
 
 | 场景 | 补充覆盖 | C++ 来源 |
 | --- | --- | --- |
@@ -338,36 +317,11 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 二进制文件，验证 MAP 内容/顺序、XML 删除/恢复、DT 行内容/ID与列类型。
 所有存档及 ID 对照文本都在临时目录，完成后删除。
 
-### C++ 用例的组织：一个子系统一个可执行
+### 运行兼容性与 QML 测试
 
-引擎侧 CTest 的注册表在 `src/eraengine/tests.cmake`（唯一事实来源），不再把
-`add_test` 散落在库/QML/安装规则之间。用例按子系统合并成 12 个组，每组一个
-可执行、一个 CTest 条目、一个标签：
-
-| 组 | 标签 | 组成（原用例） |
-| --- | --- | --- |
-| `suite_storage` | 存储 | 数组形状、存储形态、角色 arena、变量表、名字/字符串定位、`VARSIZE` 视图 |
-| `suite_scope` | 作用域 | 作用域管线、默认值绑定、私有表、段作用域、条件作用域、缓存 |
-| `suite_flow` | 控制流 | 执行链、控制流、位置状态、GOTO 标签、跳转标记、结构配对、静态目标、表情流 |
-| `suite_language` | 语言语义 | 语句、表达式类型、内置/用户函数、参数类型、PRINT 模板与标签链 |
-| `suite_parse` | 解析诊断 | 解析表、AST、检查、下标越界、预处理、诊断限流 |
-| `suite_loader` | 装载 | 快照/契约装载、目录模式、加载顺序、目录树、新游戏、二进制数据、异步 |
-| `suite_encoding` | 编码 | 文本编码、SJIS、编码探测、文件大小写 |
-| `suite_csv` | CSV | CSV 装载、名表、开关、变量尺寸 |
-| `suite_console` | 控制台视图 | 控制台后端/按钮/平面、GUI 管理、资源图、图像布局、键位、无头测宽 |
-| `suite_system` | 系统流程 | 系统流程、输入、DBus、GETCONFIG、Replace 三件套 |
-| `suite_audio` | 音频 | 音频管线 + 播放契约 |
-| `suite_extension` | 扩展 | 扩展注册表、往返、ECD 命令覆盖 |
-
-合并只做三件事：把每个用例的函数体包进自己的 namespace（同名 `check`/夹具不再
-冲突）、把 `main` 改名 `run_<用例>`、在生成的 `main` 里顺序调用并在每组之间复位
-进程级状态（日志过滤器、消息处理器、工作目录）——这些是进程全局的，逐个进程跑
-时无所谓，合并后必须显式还原。断言文本、夹具与失败信息逐字未改，所以每组输出
-与合并前逐个跑完全一致。
-
-必须在独立进程里跑的用例仍是单文件：`test_cli`（需要游戏目录参数，由场景驱动）、
-`test_qml_console`（Quick Test）、`test_ast_span`/`test_parse_diagnostic`（`QTEST_MAIN`）、
-`test_g_drawing`（要 `QGuiApplication`）、`test_save_variable_map`（含第二个 hash 种子跑法）。
+[`tests.cmake`](../src/eraengine/tests.cmake) 注册 `test_unified` 和 `test_qml_console`。
+`test_unified` 依赖 `test_cli`，脚本闸门使用 Python 3。
+`test_qml_console` 由 Qt Quick Test 执行，覆盖控制台交互、音频、特效与配置界面。
 
 脚本级检查只有**一个** CTest 条目 `test_unified`（标签 `示例脚本`）。它由
 `src/eraengine/test/test_unified.cpp` 驱动，一次跑完原先散在 ctest 之外的 python 闸门
@@ -383,25 +337,14 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 | `input_channel` | 同进程直接调 `input()`/`sendCommand()`/`screen()`/`debugInfo()` 验证统一输入通道 |
 
 ```sh
-cmake --build build --target test_unified
-ctest --test-dir build -R '^test_unified$' --output-on-failure
+cmake --build build --target test_unified test_qml_console
+ctest --test-dir build -R '^(test_unified|test_qml_console)$' --output-on-failure
 ./build/src/eraengine/test_unified --list          # 子任务清单
 ./build/src/eraengine/test_unified --only doc -j 4 # 只跑文档闸门
 ```
 
-C++ 中等价的脚本结果断言迁入 ERB，保留 AST/PC/步数限制、错误信号、缓存容量及共享
-AST 身份、显式作用域存储、角色 CSV 身份、存档格式/字节一致性、损坏载荷与失败原子性。
-`test_train_reset` 和 `test_variable_mutability` 已撤除独立目标：训练复位由场景27的
-生命周期具名断言覆盖；可变性由场景1的 `MUTABILITY.ERB/.ERH` 覆盖，存储接口交叉检查
-并入 `suite_storage`（原 `test_variable_storage_matrix`）。`test_print_whitespace` 的 AST 检查并入
-`suite_language`（原 `test_print_template`），无有效断言的 `test_execution_engine` 演示目标删除。
-`MIGRATED_CONTRACTS.ERB` 集中承接排序、配置、训练复位和画像等迁移契约，
-与 `MUTABILITY` 一样作为场景调用的 helper，失败数须累计到所属场景。
-
-原 `test_expression_system` 只打印词法/解析/求值结果，失败也返回0，已删除独立目标；
-实际语义与类型断言由场景3及 `suite_language` 承担。
-`suite_language` 保留尚需底层交叉检查的断言；`test_save_variable_map_hashseed`
-继续检查不同哈希种子下的存档稳定性。
+`MIGRATED_CONTRACTS.ERB` 与 `MUTABILITY.ERB/.ERH` 集中承接迁移的脚本契约，
+由所属场景调用并累计失败。性能场景 98、99 的运行方式见 [性能场景](example/PERFORMANCE.md)。
 
 ## 加载期诊断
 
@@ -512,7 +455,6 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 层次 | 入口 | 判据 |
 | --- | --- | --- |
 | ERB/CLI | 场景 12、19、28、29 | 文本展开、显示行回读、HTML 图层、系统菜单分组；场景 29 检查 122 列填充串、定宽文本与两行按钮值 |
-| C++ | `suite_language`、`suite_console`（原 `test_console_backend`）、`suite_console`（原 `test_image_layout`） | 逻辑行与物理行、超宽折行与 `PRINTSINGLE`、网格及命中坐标 |
 | QML | `test_qml_console` | 场景 29 在缩小后的真实舞台上验证两行四列、填充区命中、非按钮空白输入与续行点击；另用实际像素验证 HTML 图形定位不受渲染字号影响 |
 
 命令、函数与参考实现的排版规则见 [PRINT](data/commands/PRINT.md)、
@@ -598,7 +540,7 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 **新增依赖 = 0**（只用已链接的 `Qt6::Core`）。返回值/边界语义逐条对齐
 `test/data/functions/{MAP_*,ENUM*,XML_*,DT_*}.md`，由**手写场景22**按明确的语义断言验证，
 场景21负责签名冒烟；不能据名字出现就宣称所有函数的全部语义已覆盖。
-`CALLSHARP` 由 `suite_extension` 验证宿主回调契约；场景22集中验证可直接从 ERB 调用的 fork 扩展。
+场景22集中验证可直接从 ERB 调用的 fork 扩展。`CALLSHARP` 的宿主回调契约曾由 `suite_extension` 验证。
 
 场景22 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
 `XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
@@ -629,7 +571,7 @@ FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变
 `XML_GET` 的属性等值谓词已有回归，但仍不代表完整 XPath 支持。
 
 运行 `./<构建目录>/src/eraengine/test_unified --scene 22`，或
-`ctest --test-dir <构建目录> -R '^test_(example_22|extension_registry|extension_roundtrip)$' --output-on-failure`。
+`ctest --test-dir <构建目录> -R '^test_unified$' --output-on-failure`。
 场景22包含在默认完整32场景中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
 
 ### 为此改动的引擎行为（两处，都会影响所有扩展）

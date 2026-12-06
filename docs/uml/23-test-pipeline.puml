@@ -1,6 +1,6 @@
 @startuml 23-test-pipeline
 !pragma layout smetana
-' 来源：src/eraengine/tests.cmake, test/test_unified.cpp, test/example_groups.tsv, MAIN.ERB,
+' 来源：src/eraengine/tests.cmake, src/eraengine/test/test_unified.cpp, test/example_groups.tsv, MAIN.ERB,
 '       gen_doc_smoke.py, gen_doc_examples.py, gen_doc_sections.py,
 '       check_doc_smoke.py, run_example_contracts.py, run_interaction_contracts.py
  title 测试：32场景、契约生成、隔离执行与校验
@@ -108,10 +108,8 @@ note right of CTest
   场景、文档闸门与输入/屏幕/命令通道由 test_unified 调度。
   主场景在进程内执行，输入通道无需 D-Bus 中转。
   场景清单和 runner_contract 集中检查入口与终态。
-  test_train_reset / test_variable_mutability 独立目标撤除；
-  可变性存储交叉检查进入 test_variable_storage_matrix。
-  test_print_whitespace 的 AST 检查进入 test_print_template；
-  删除无有效断言的 test_execution_engine 演示目标。
+  引擎只注册脚本兼容性和 Qt Quick 两个条目。
+  菜单 98 / 99 使用 QTGETTIMEUS 测量脚本性能。
 end note
 note right of Manifest
   字段：name / kind / mode / snippet / note / input / expected / xfail。

@@ -34,7 +34,7 @@
 // 条件 AST、以及扁平行号控制流字段）。标记区在此之上补充 O(1) 跳转表。
 //
 // 曾被删掉的三张「整表副本」（endifLines / elseLines / jumpToEnd）运行期无人
-// 读，且可以从 lines[i].jumpTo / ifBranches 精确重建（口径见 test/jump_markings_rebuild.h）：
+// 读，且可以从 lines[i].jumpTo / ifBranches 精确重建：
 //   endifLines  <- 该行（IF 或它的分支）的 jumpTo（= ENDIF+1）
 //   elseLines   <- SIF 的 jumpTo；IF 族的分支链来自 ifBranches
 //   jumpToEnd   <- 收尾行的回边（lines[closer].jumpTo = opener）+ SELECTCASE 的 jumpTo-1

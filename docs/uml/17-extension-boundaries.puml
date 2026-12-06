@@ -206,7 +206,6 @@ legend bottom
   Runtime callbacks and MAP/XML/DT mutable objects share ExtensionContext.storage.
   Each VariableStorage owns isolated typed stores; clearForReload clears only
   that owner. restore(owner, {}) preserves its existing objects (overlay).
-  Lifecycle regressions: [[../../src/eraengine/test/suite_extension.cpp]].
   ExtensionDispatcher performs execution only.
   ExtensionSaveAdapter validates and dispatches restore and list cleanup.
   RESETDATA/LOADDATA clear SAVE; RESETGLOBAL clears GLOBAL + STATIC;

@@ -187,12 +187,6 @@ note bottom of ScriptRunner
   共享求值与执行入口见 [[02-runtime-step.puml]]。
 end note
 
-note bottom of EraDBusDebug
-  回归入口：[[../../src/eraengine/test/suite_system.cpp test_dbus_debug.cpp]]、
-  [[../../src/eraengine/test/suite_scope.cpp test_runtime_ref_cache.cpp]]、
-  [[../../src/eraengine/test/suite_parse.cpp test_parse_table_ast.cpp]]。
-end note
-
 legend bottom
   This diagram describes ownership, ordered pass execution and replacement
   boundaries. The content of each check is 10-static-checks.

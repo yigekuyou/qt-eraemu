@@ -126,7 +126,6 @@ note right of VariableStorage
   REF aliases validate the resolved target before writing RESULT or querying lengths.
   Token identity includes private/global declarations, user CHARADATA and builtins;
   cells, runtime geometry and VariableConfig alone cannot establish identity.
-  Shape and identity regressions: [[../../src/eraengine/test/suite_storage.cpp]].
 
   Named 1D array commands dispatch through get/set*Element1D(). RESULT,
   LOCAL and ARG use integer system slots; RESULTS is a flat global string

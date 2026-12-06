@@ -9,7 +9,7 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
   "$PWD/test/example" --script 99 --seed 1 --no-stderr-debug --frames 12
 ```
 
-每项输出毫秒数和 checksum。负载包括：
+每项输出微秒数和 checksum。负载包括：
 
 - 算术与局部变量槽读写、纯内置函数 `ABS`、分支和槽写入。
 - 直接用户函数调用、跨三级目录 ERB 文件的调用链、深度为 8 的递归函数调用。
@@ -18,7 +18,15 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
 - 真实 448×280 PNG 的 24 次 `GCREATEFROMFILE` / `GDISPOSE`，计入文件读取、图像解码与画布创建/释放。
 - 100,000 次 `GETVAR("PERF_CACHE_SLOT")`，重复使用同一动态变量引用。
 
-计时由 ERB 的 `GETMILLISECOND()` 读取，单位为毫秒，分辨率为 1 ms；短负载可能显示为 0 ms。checksum 用于检查循环与返回值确实执行，不作为语义测试的替代。
+`QTGETTIMEUS` 是 `fork_qt` 的零参数语句。它将本进程首次调用以来的单调时钟读数以整数微秒写入 `RESULT:0`。两次读数相减得到区段耗时。读数可以相等，底层时钟的实际分辨率取决于平台。checksum 用于确认工作负载确实执行。
+
+```erb
+QTGETTIMEUS
+START_US = RESULT
+; 执行工作负载
+QTGETTIMEUS
+ELAPSED_US = RESULT - START_US
+```
 
 动态变量引用缓存通过两个新进程对照，缓存开启是默认状态；关闭时设置 `EMUERA_NO_RUNTIME_REF_CACHE=1`。两次都用种子 1 保持随机负载一致（仅运行 cache-only 路径时随机数不会参与）：
 

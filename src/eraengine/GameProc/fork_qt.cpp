@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// fork_qt —— Qt 移植专有的 ARGB 文字颜色扩展。
+// fork_qt —— Qt 移植专有的扩展。
 #include "fork_qt.h"
 
+#include <QElapsedTimer>
 #include <stdexcept>
 
 namespace {
@@ -36,6 +37,19 @@ quint32 argb(const QList<QVariant>& values) {
 
 void registerQtExtensions(emuera::extension::Registrar& registry,
                           emuera::extension::Runtime&) {
+    registry.registerStatement(QStringLiteral("QTGETTIMEUS"),
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+            if (!call.arguments.isEmpty())
+                throw std::runtime_error("QTGETTIMEUS takes no arguments");
+            static const QElapsedTimer clock = [] {
+                QElapsedTimer timer;
+                timer.start();
+                return timer;
+            }();
+            runtime.setResult(QVariant::fromValue<qint64>(clock.nsecsElapsed() / 1000), false);
+            return true;
+        });
+
     for (const bool background : {false, true}) {
         const QString setter = background ? QStringLiteral("SETBGCOLORARGB") : QStringLiteral("SETCOLORARGB");
         registry.registerStatement(setter,

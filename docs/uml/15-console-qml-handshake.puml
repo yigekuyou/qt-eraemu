@@ -114,6 +114,6 @@ note over B,C
   Timelimit>0 && OneInput snapshots last_inputed (C# :645-649);
   QML guarded assignments + textEdited preserve the corresponding baseline.
   System waits publish separately via machine -> engine. Ownership:
-  [[04-runtime-console-qml.puml]]; regression: [[../../src/eraengine/test/suite_system.cpp]].
+  [[04-runtime-console-qml.puml]].
 end note
 @enduml

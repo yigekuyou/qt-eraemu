@@ -584,6 +584,11 @@ public:
         void writeInt(const ResolvedSlot& slot, qint64 value);
         [[nodiscard]] double readFloat(const ResolvedSlot& slot) const;
         bool writeFloat(const ResolvedSlot& slot, double value);
+        // Only live, in-bounds cells with a lowered offset. On a miss, use the generic resolver.
+        [[nodiscard]] std::optional<double> tryReadFixedFloat(const execution::Variable& node,
+                                                              eravar::ScopeId scope) const;
+        [[nodiscard]] bool tryWriteFixedFloat(const execution::Variable& node,
+                                              eravar::ScopeId scope, double value);
         [[nodiscard]] double readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const;
         void writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
@@ -867,6 +872,8 @@ private:
         [[nodiscard]] std::optional<ResolvedSlot> resolveBoundCell(const execution::CellBinding&,
             std::optional<qint64>, OperandType) const;
         [[nodiscard]] const void* boundCellArray(const execution::CellBinding&) const;
+        [[nodiscard]] const QList<double>* fixedFloatCells(const execution::Variable&,
+                                                           eravar::ScopeId scope) const;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
         [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
         void writeSystemIntKey(const QString& key, int index, qint64 value);

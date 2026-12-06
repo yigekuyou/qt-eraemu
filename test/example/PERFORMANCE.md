@@ -12,11 +12,14 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
 每项输出微秒数和 checksum。负载包括：
 
 - 算术与局部变量槽读写、纯内置函数 `ABS`、分支和槽写入。
+- 100,000 轮固定下标浮点运算，每轮读取 `ARGF`，并读写 `LOCALF` 和二维 `#DIMF`。
 - 直接用户函数调用、跨三级目录 ERB 文件的调用链、深度为 8 的递归函数调用。
 - `CALL` + `RETURN` 写入 `RESULT`，以及 `RETURNF` 的表达式返回值，分别计时。
 - `RAND` 有状态副作用的内置调用。
 - 真实 448×280 PNG 的 24 次 `GCREATEFROMFILE` / `GDISPOSE`，计入文件读取、图像解码与画布创建/释放。
 - 100,000 次 `GETVAR("PERF_CACHE_SLOT")`，重复使用同一动态变量引用。
+
+固定浮点槽优化的对照使用同一份 `test/example` 副本，入口 `@EXAMPLE_PERFORMANCE` 只调用 `PERF_FLOAT_SLOTS`。Linux Release 构建固定在 CPU 7，两版各预热一次，随后交替采样 10 对。`arithmetic/float-slots` 中位数从 140.90 ms 降到 103.53 ms（−26.5%），10 对均更快，校验值均为 100000。`perf stat -e instructions:u` 统计包含装载在内的整个进程，中位数从 52.37 亿降到 48.14 亿（−8.1%）。
 
 `QTGETTIMEUS` 是 `fork_qt` 的零参数语句。它将本进程首次调用以来的单调时钟读数以整数微秒写入 `RESULT:0`。两次读数相减得到区段耗时。读数可以相等，底层时钟的实际分辨率取决于平台。checksum 用于确认工作负载确实执行。
 

@@ -2255,6 +2255,10 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
     // 会被广域的 `#DIM CONST SHADOW` 判成常量，赋值被丢弃且变量永远读不到写入）。
     const auto* decl = m_parseTable
         ? m_parseTable->variableTable().find(ref.name, scopeKey) : nullptr;
+    if (target.valueType() == OperandType::Float && values.size() == 1
+        && values.front().typeId() == QMetaType::Double && !target.readOnly && !(decl && decl->isConst)
+        && m_storage->tryWriteFixedFloat(target, m_activeScope, values.front().toDouble()))
+        return true;
     const int start = ref.indices.isEmpty() ? 0 : ref.indices.last();
     // 界限优先取「声明长度」，但长度未知时必须问运行期，不能当成标量：
     //   · REF 形参的声明长度是 0（ReferenceToken 没有自己的数组，见

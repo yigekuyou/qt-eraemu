@@ -1481,8 +1481,9 @@ execution::CellBindingSnapshot VariableStorage::snapshotIrBindings() const
         if (identity.name) {
             // The compiled slot must correspond to the canonical storage key.
             if (it.key() == eravar::storageKeyOf(identity)) snapshot.cells.insert(identity.packed(), std::move(cell));
-        } else if (it->access.kind == VariableNode::AccessKind::System) {
-            snapshot.systemCells.insert(it.key(), std::move(cell));
+        } else if (it->access.kind == VariableNode::AccessKind::System
+                   || (type == OperandType::Float && cell->memberCells)) {
+            snapshot.namedCells.insert(it.key(), std::move(cell));
         }
     }
     return snapshot;
@@ -1501,9 +1502,11 @@ QSharedPointer<const execution::CellBinding> VariableStorage::bindStorageKey(
         break;
     case Kind::LocalSlot:
     case Kind::ArgSlot:
-        if (type == OperandType::Float)
-            members = access.kind == Kind::LocalSlot ? &m_localFloatVars : &m_argFloatVars;
-        else if (type == OperandType::Int)
+        if (type == OperandType::Float) {
+            if (key == QLatin1String("LOCALF")) members = &m_localFloatVars;
+            else if (key == QLatin1String("ARGF")) members = &m_argFloatVars;
+            else return {};
+        } else if (type == OperandType::Int)
             members = access.kind == Kind::LocalSlot ? &m_localIntVars : &m_argIntVars;
         else return {};
         break;
@@ -1954,6 +1957,36 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
         return writeStrSlot(locus.key, slot.indices, value, "写");
     }
     return false;   // 编译器兜底：switch 已穷尽所有枚举值
+}
+
+const QList<double>* VariableStorage::fixedFloatCells(const execution::Variable& node,
+                                                       eravar::ScopeId scope) const
+{
+    if (!node.fixedOffset || *node.fixedOffset < 0 || *node.fixedOffset >= kMaxMultiDimElements
+        || !bindingIsLive(node, scope)) return nullptr;
+    const auto& binding = *node.binding;
+    if (binding.elementType != OperandType::Float) return nullptr;
+    if (!binding.memberCells && !(binding.geometry && binding.geometry->authoritative)
+        && binding.geometryRevision != m_geometryRevision) return nullptr;
+    const auto* cells = static_cast<const QList<double>*>(boundCellArray(binding));
+    return cells && *node.fixedOffset < cells->size() ? cells : nullptr;
+}
+
+std::optional<double> VariableStorage::tryReadFixedFloat(const execution::Variable& node,
+                                                         eravar::ScopeId scope) const
+{
+    if (const auto* cells = fixedFloatCells(node, scope)) return cells->at(*node.fixedOffset);
+    return {};
+}
+
+bool VariableStorage::tryWriteFixedFloat(const execution::Variable& node, eravar::ScopeId scope, double value)
+{
+    if (const auto* cells = fixedFloatCells(node, scope)) {
+        // Access the current list so writes retain copy-on-write frame semantics.
+        (*const_cast<QList<double>*>(cells))[*node.fixedOffset] = value;
+        return true;
+    }
+    return false;
 }
 
 double VariableStorage::readFloat(const ResolvedSlot& slot) const

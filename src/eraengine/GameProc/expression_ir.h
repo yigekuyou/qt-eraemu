@@ -33,7 +33,7 @@ struct CellBinding {
 // cache inside each binding is used exclusively by the interpreter.
 struct CellBindingSnapshot {
     QHash<quint64, QSharedPointer<const CellBinding>> cells;
-    QHash<QString, QSharedPointer<const CellBinding>> systemCells;
+    QHash<QString, QSharedPointer<const CellBinding>> namedCells; // Keyless system and floating-point frame slots
     quint64 geometryRevision = 0;
 };
 

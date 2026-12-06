@@ -760,6 +760,12 @@ ExpressionEvaluator::makeDynamicContext(const execution::Variable& node, Variabl
 
 bool ExpressionEvaluator::readStorageVariable(DynamicContext& ctx, QVariant& out)
 {
+    if (ctx.node->valueType() == OperandType::Float && ctx.kind != AK::Dynamic) {
+        if (const auto value = ctx.storage->tryReadFixedFloat(*ctx.node, ctx.scope)) {
+            out = QVariant(*value);
+            return true;
+        }
+    }
     const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
     out = ctx.storage->readValue(ctx.storage->resolveCell(
         *ctx.node, ids, ctx.scope, asNumeric(ctx.node->valueType())));

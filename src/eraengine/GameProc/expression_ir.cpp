@@ -150,7 +150,7 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
             if (it == m_bindings.cend()) {
                 auto cell = m_snapshot
                     ? (source.accessKey.name ? m_snapshot->cells.value(identity.packed())
-                                             : m_snapshot->systemCells.value(eravar::nameOf(identity.name)))
+                                             : m_snapshot->namedCells.value(eravar::nameOf(identity.name)))
                     : m_storage->bindCell(*variable);
                 if (cell && cell->elementType != key.second) cell.reset();
                 it = m_bindings.insert(key, std::move(cell));

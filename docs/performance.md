@@ -1720,7 +1720,8 @@ perf report --stdio --percent-limit 0.3 -g none
 顺序应该是：
 
 1. 先干掉 `resolveNamedArraySize()` / `constantValue()` 尾部那两次 `find()` —— 它们才是
-   `find()` 30 401 076 次的主要来源，与常量表是否为空无关。
+   `find()` 30 401 076 次的主要来源，与常量表是否为空无关。**（已完成，见下一节：
+   再拿 instructions −5.44%。）**
    （对得上：`arrayChecker` 8 000 048 次 × 1 次 `find()` + `constantValue` 6 400 000 次 × 尾部
    1 次 `find()` + 本改动消掉的 `shadowedByVariable` 12 800 000 次 ≈ **27 200 048**，
    余下 ~320 万来自装载期与别的调用点。也就是说本改动顺手把 `find()` 的量砍掉了约 42%。）
@@ -1746,6 +1747,138 @@ perf report --stdio --percent-limit 0.3 -g none
 > 键必为空」并写明 Const 的例外，`name_interner.h` 修掉「私有作用域 = 声明所在函数名」
 > 与 `debugKeyText()` 返回 `"BARE"` 两处过期描述、补上「命中路径也取锁」，
 > 存储层与解析表 8 处 `FUNC\x1fNAME` 的注释改成 `段身份\x1fNAME`（那一份键的作用域名早已不是函数名）。
-> **未编译、未跑 ctest**（机器内存不足：空闲 0.27 GiB / 交换已用 27 GiB，用户要求停测）——
-> 改动全是 `//` 行注释，已用括号平衡与注释块起始的粗查兜底。
+> 该轮改动全是 `//` 行注释（`git diff 8caf6196 510b7411 -- src/` 里非注释行只有三行纯位置
+> 移动），当时因内存不足未编译；同日 22:20 已补测：`cmake --build` 141 目标在 `-Werror`
+> 下无 error 无 warning，`ctest --preset gcc-release` 29 项全通过。生成代码与 `8caf6196`
+> 等价，故本节的 −11.38% / −11.5% 对 `510b7411` 依然成立。
+
+## 常量入口的按名 find() 也先退（2026-12-06）
+
+上一节结尾留下的顺序是「① 先消 `resolveNamedArraySize()` / `constantValue()` 尾部那两次
+`find()`，② 再谈 id 索引」。本节做 ①。
+
+`store.isEmpty()` 挡的是 `findScopedConst()` **内部**的链；两个 provider 入口各自**开头**那次
+按名 `find()` 它一点没碰——`resolveNamedArraySize()` 要先查声明才知道「是不是 const」，
+`constantValue()` 尾部要查声明才知道「是不是浮点常量」。这两次 `find()` 每次也是
+`nk()`（大写归一化，可能分配临时 `QString`）+ `m_locals` + `m_globals` 两轮哈希。
+
+### 变更
+
+三条判据都只读常量表自身的状态，不加新表、不改任何语义：
+
+- **`VariableTable::mayHaveConst()`**（`variable_table.h`）：四类常量表任一非空 **或**
+  登记过浮点常量声明。`ExpressionEvaluator::setTableConstProviders()` 的四个 provider 开头
+  各判一次，且**判在 `eravar::nameOf(scope)` 之前**——nameOf 的命中路径也要取
+  `NamePool::mutex`（见 `name_interner.cpp`），14 400 048 次取锁本身就是开销。
+- **`resolveNamedArraySize()` 开头**：`if (m_constArray.isEmpty() && m_constStrArray.isEmpty()
+  && !m_hasFloatConst) return 0;`。判据直接来自函数体——非零返回只有三个来源（`m_constArray`
+  / `m_constStrArray` / `decl->type == Float` 时的 `defaultFloat.size()`），三处全空时
+  那次 `find()` 无论查到什么声明、是不是 const，都只能回到 0。
+- **`constantValue()` 尾部**：`if (!m_hasFloatConst) return QVariant();`——整/串常量在上面
+  两张表里已经查完，尾部那次 `find()` 只为浮点常量服务。
+
+`m_hasFloatConst` 是唯一推不出来的信息：浮点常量的值只住在 `decl->defaultFloat`，四张常量表
+里都没有它（`m_constInt` 是 `qint64`）。标志置位在 `addChecked()` 的两个插入点（那时
+`isConst`/`type` 已由 `declaration_scan.cpp` 定稿，声明层不再有第二次改写），只有 `clear()`
+复位；`removeLocalScope()` / `removeGlobalDeclarationsFrom()` **故意**不复位——判据单调，
+假阳只让人退回原本就要走的查表，假阴才会算错，所以删除路径无需维护计数。
+
+### 实测（`bench_script_flow`，g0 = HEAD `510b7411`，g1 = 本改动）
+
+`perf stat -x, -e cycles:u,instructions:u`，严格相邻交替 15 轮，`taskset -c 7`：
+
+| 指标 | g0 | g1 | 配对均值 | sd | t | g1 更低 | cv |
+|---|---|---|---|---|---|---|---|
+| instructions | 92.562 G | 87.529 G | **−5.032 G（−5.44%）** | 90.6 M | **−215.1** | **15/15** | 0.06% / 0.07% |
+| cycles | 32.087 G | 29.335 G | −2.752 G（−8.58%） | 336.0 M | −31.7 | 15/15 | 0.34% / 0.97% |
+| IPC | 2.885 | 2.984 | +3.4% | — | — | — | — |
+
+两条旁证：
+
+- **基线对齐**：g0 的 instructions 均值 92.562 G 与上一轮 `guard` 侧的 92.613 G 只差 0.06%，
+  即 g0 确实是「上一节改动之后」的那份代码，本节的 −5.44% 是叠加在 −11.38% 之上的增量。
+- **指令数降幅小于周期降幅、IPC 反而上升**：被拿掉的活儿是哈希探测与取锁这类带依赖链的
+   stall，不是算术。cumulative：两轮合计相对原始基线约 −16% instructions。
+
+墙钟 14 轮严格交替（`scene median of 7 runs`，口径同上一节）：
+
+| 场景 | g0 (ms) | g1 (ms) | delta% | 配对均值 | sd | t | g1 更低 | base cv% |
+|---|---|---|---|---|---|---|---|---|
+| BRANCHES | 72.97 | 66.90 | −8.3% | −6.11 | 1.56 | −14.62 | 14/14 | 2.14 |
+| DYNAMIC | 80.24 | 66.49 | −17.1% | −13.56 | 1.67 | −30.45 | 14/14 | 1.52 |
+| MELDED | 176.18 | 159.59 | −9.4% | −18.53 | 8.16 | −8.50 | 14/14 | 4.51 |
+| SELECT | 176.86 | 159.60 | −9.8% | −17.07 | 2.97 | −21.53 | 14/14 | 1.48 |
+| LINEAR | 67.43 | 66.81 | −0.9% | −0.25 | 2.98 | −0.31 | 9/14 | 2.80 |
+| CONCAT | 239.07 | 220.78 | −7.6% | −18.46 | 6.05 | −11.41 | 14/14 | 2.22 |
+| **每轮合计** | 814.54 | 740.71 | **−9.0%** | **−73.98** | 10.26 | **−26.97** | **14/14** | 1.36 |
+
+逐轮 delta% 全为负：`[-8.1, -9.9, -9.5, -9.4, -8.8, -8.1, -11.7, -9.0, -10.4, -8.4, -6.8,
+-9.0, -9.1, -8.3]`。`LINEAR` 与上一节一样是不动的那一个（t=−0.31，14 轮里只有 9 轮更低），
+依旧**未归因**——上一节已否证过「它的读集中在槽位名/字符串」这个解释。
+
+### 符号级对账：省下的确实不是 `find()` 之外的小钱
+
+`perf record -e cycles:u` 单侧一次，按各自总周期换算成绝对值（g0 = 31.995 G，g1 = 29.378 G）：
+
+| 符号 | g0 占比 | g0 周期 | g1 占比 | g1 周期 |
+|---|---|---|---|---|
+| `(anonymous namespace)::nk(QString const&)` | 4.31% | 1.379 G | 0.41% | 0.120 G |
+| `eravar::nameOf(unsigned int)` | 0.50% | 0.160 G | **0（从表上消失）** | 0 |
+| `VariableTable::find` + `findScopedConst<QString>` | 0.07% | 0.022 G | **0** | 0 |
+
+`nk()` 是 `find()` / `findScopedConst()` 的第一步，它一个人就吃掉本次 2.617 G 周期差的
+**48%**（1.259 G）；加上 nameOf 的 6.1%（0.160 G），两条判据直接解释了 54% 的差值。
+剩下那 46% 分散在
+`QVariant` 搬移、`QHash` 探测等被内联进 caller 的部分，本节没有逐项归因。
+g1 的 profile 里只剩下 provider 自身的 `std::_Function_handler` 壳子（0.04% + 0.02%），
+也就是「空调一次 `std::function`」的固定成本——想连它也省掉就得动 `readConst` 的调用结构，
+那是上一节被否证的门控方向。
+
+### 真实语料上这三条判据各命中什么（普查，重要）
+
+本轮普查所有语料的 `#DIMF CONST`：**除 `test/example_ext`（4 条）之外全是 0**。
+于是 `m_hasFloatConst` 在真实语料上为假，`constantValue()` 尾部那 6 400 000 次 `find()`
+连 `无名深潜` 一起消掉。但另外两条不同：
+
+- `mayHaveConst()` 在 `无名深潜`（1969 条 `#DIM CONST`）上为**真**，provider 里的
+  `eravar::nameOf()` 取照旧发生。
+- **`resolveNamedArraySize()` 的三源判据在 `无名深潜` 上不成立**：标量
+  `#DIM CONST X = 1` 也会经 `setConstArray()` 落进 `m_constArray`
+  （`declaration_scan.cpp:475` 把折叠出来的初值一律走 `setConstArray`，
+  只有 size==1 时才额外补一份 `m_constInt`），所以「常量数组表」在只用标量常量的语料里
+  也是**非空**的——那 8 000 000 次量级的 `find()` 在真实语料上仍然要跑。
+  上一节说「`无名深潜` 只消掉三张空表类别」，本节把它补成「真实语料上消掉的是浮点侧，
+  数组侧消不掉」。
+- `emuera.em` / `emuera.sk` / `ecd` 三类常量都没有 → 三条判据全部命中，收益与 bench 同源。
+
+**未重测项**：`无名深潜` / `FL3.8` 上本改动的实测收益（预测为「浮点侧那一次 find() +
+数组侧不命中」，介于 0 与 −5% instructions 之间）。这一条要下一轮补。
+
+### 仍然剩下的（下一轮）
+
+1. **声明表 id 索引**（上一节的方向 2，现在成了唯一剩下的那条大路）：
+   `VariableKey(scope, name)` 的两个 intern id 直接做 `NameId → const VariableDecl*`
+   扁平表（私有域按 `ScopeId` 分桶），一次下标替掉 `nk` + 两轮哈希 + `toUpper`。
+   它同时解决真实语料上数组侧那 800 万次 `find()`——那是本节判据挡不住的。
+   前置条件不变：先把 `internName()` / `nameOf()` 的命中路径改成无锁读或
+   `shared_mutex`（两处现在都 `lock_guard`）。
+2. `m_constArray` 的形态可以顺手收窄：标量常量其实不需要在 `m_constArray` 里再存一份
+   单元素 `QList<qint64>`（`constantValue` 走 `m_constInt`，`constArrayAt` 的下标越界检查
+   也允许 0..size-1）。若标量不再登记进数组表，数组侧判据就能在纯标量语料上命中——
+   但这会改变 `FINDELEMENT(X, v)` 之类「把标量常量名当数组用」的行为，属语义变更，
+   需先按 C# 原实现对齐再动，本轮没做。
+3. 上一节的遗留项不变：`findScopedConst()` 插桩计数 19 200 216 与推得的 12 800 000 之间
+   那 640 万差额仍未归因。
+
+### 验证
+
+`cmake --build build/gcc-release` 无 error / warning（`-Werror`）；
+`ctest --preset gcc-release` **29 项全通过**。新增
+`test_ast_analysis::constEntryGuardsSkipLookup`：钉住 `mayHaveConst()` 的三种打开条件、
+浮点常量标量读取（`constantValue → 2.5`）、浮点常量数组尺寸（`resolveNamedArraySize → 1`）、
+私有段浮点常量、以及「只有标量整数常量时数组探查直接返回 0」。
+运行期侧的既有覆盖是 `test/example_ext/ERB/07_MATH_BIT.ERB:439`
+（`MATH_SCALAR == 0.25 && MATH_CONSTANTS:1 == 2.75`）与
+`15_LOAD_DIAGNOSTICS.ERB:198`（`E15_HDR_FLOAT == 1.5625`）——若 `m_hasFloatConst` 漏置位，
+这三条断言会直接失败，这正是本判据唯一有假阴风险的地方。
 

@@ -327,6 +327,7 @@ VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
                                                            : DeclStatus::Conflict;
         }
         fmap.insert(nameKey, decl);
+        if (decl.isConst && decl.type == OperandType::Float) m_hasFloatConst = true;
         if (decl.isCharaData && !m_charaData.contains(nameKey))
             m_charaData.insert(nameKey, decl);
         // 段身份键的大写索引（first-wins：同一段的多条声明共用同一个原文键）
@@ -345,6 +346,7 @@ VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
                                                        : DeclStatus::Conflict;
     }
     m_globals.insert(nameKey, decl);
+    if (decl.isConst && decl.type == OperandType::Float) m_hasFloatConst = true;
     if (decl.isCharaData && !m_charaData.contains(nameKey))
         m_charaData.insert(nameKey, decl);
     if (!decl.sourceScript.isEmpty())
@@ -573,6 +575,7 @@ void VariableTable::clear() {
     m_constStr.clear();
     m_dimEvaluator = {};
     m_dimensionsResolved = false;
+    m_hasFloatConst = false;   // 表已空，浮点常量的唯一来源（decl）也随之消失
     m_globals.clear();
     m_globalNamesBySource.clear();
     m_locals.clear();
@@ -632,7 +635,9 @@ const T* VariableTable::findScopedConst(const QHash<QString, QHash<QString, T>>&
     // 各自独立按 #DIM CONST 的**类型**登记）：表为空时这条链无论怎么走都只能返回 nullptr。
     // 未用 `#DIM CONST` 的语料（以及只用了其中某一类的语料）因此一次哈希都不付。
     // 另注：arrayChecker 那 8 000 048 次走 resolveNamedArraySize()，它**先 find()**、
-    // 不是 const 声明就返回 0，根本不进本函数 —— 那部分空转要靠声明表 id 索引消，不是这里。
+    // 不是 const 声明就返回 0，根本不进本函数 —— 那部分空转由 resolveNamedArraySize
+    // 自己的三源判据（m_constArray / m_constStrArray 皆空且无浮点常量声明）挡在门口，
+    // 不在这里；真实语料上标量常量也会进 m_constArray，那一档要靠声明表 id 索引。
     if (store.isEmpty()) return nullptr;
     if (shadowedByVariable(name, scope)) return nullptr;
     const QString n = nk(name);
@@ -678,6 +683,10 @@ QVariant VariableTable::constantValue(const QString& name, const QString& scope)
     if (constInt(name, iv, scope)) return QVariant::fromValue<qint64>(iv);
     QString sv;
     if (constStr(name, sv, scope)) return QVariant(sv);
+    // 尾部这次按名 find() 只为浮点常量服务（整/串常量在上面两张表里已经查完）：
+    // 没登记过浮点常量声明时它注定返回无效值，跳过。实测一次 bench_script_flow
+    // 里本函数被调 6 400 000 次，尾部 find() 每次都落空。
+    if (!m_hasFloatConst) return QVariant();
     if (const auto* d = find(name, scope); d && d->isConst && d->type == OperandType::Float
         && d->defaultFloat.size() == 1) return QVariant(d->defaultFloat.first());
     return QVariant();
@@ -840,6 +849,19 @@ bool VariableTable::resolveNamedElement(const QString& name, int index, OperandT
 
 int VariableTable::resolveNamedArraySize(const QString& name, const QString& scope) const
 {
+    // 空表先退，判据见头文件 mayHaveConst()：本函数的返回值只可能来自三处
+    //   ① m_constArray 里的整数常量数组（constArraySize）
+    //   ② m_constStrArray 里的字符串常量数组（constStrArraySize）
+    //   ③ decl->type == Float 时的 decl->defaultFloat.size()
+    // 三处全空时，开头那次按名 find() 无论查到什么声明、是不是 const，结果都
+    // 只能回到 0 —— 于是整趟查表（nk + m_locals + m_globals 两次哈希）跳过。
+    // 实测一次 bench_script_flow 里本函数被 arrayChecker 调 8 000 048 次，全部只为拿到 0。
+    // **注意判据在真实语料上通常不成立**：标量 `#DIM CONST X = 1` 也会经 setConstArray()
+    // 落进 m_constArray（declaration_scan.cpp:460/477 把折叠出的初值一律走 setConstArray，
+    // 只有 size==1 时才额外补一份 m_constInt），所以 `无名深潜` 那 1969 条标量常量让
+    // m_constArray 非空 —— 那条语料上被本判据消掉的只有 ③（浮点侧，无人使用
+    // `#DIMF CONST`）。真正把数组侧空转消干净要靠声明表的 id 索引。
+    if (m_constArray.isEmpty() && m_constStrArray.isEmpty() && !m_hasFloatConst) return 0;
     const VariableDecl* decl = find(name, scope);
     if (!decl || !decl->isConst) return 0;
     if (decl->type == OperandType::Float) return int(decl->defaultFloat.size());

@@ -178,7 +178,17 @@ note left of ExecutionEngine
   声明就返回 0，不进常量表。该语料没有任何 `#DIM CONST`，所以标量侧那 1280 万条全是空转 ——
   已由 VariableTable::findScopedConst 的「该类别常量表为空即早退」消除：
   运行期 instructions −11.38%（t=−386，15/15 更低），墙钟两轮 −11.5% / −8.9%。
-  剩下那 800 万次 arrayChecker 的开销是 find()，要靠声明表 id 索引消。
+  剩下那 800 万次 arrayChecker 的开销是 find()，同一天已继续消掉（见下）：
+  provider 入口加 VariableTable::mayHaveConst()（判在 eravar::nameOf 之前，于是
+  连 NamePool::mutex 的取锁一起省）、resolveNamedArraySize() 开头加三源判据
+  （m_constArray / m_constStrArray 皆空且无浮点常量声明 -> 直接 0）、
+  constantValue() 尾部加 m_hasFloatConst 判据。再拿 instructions −5.44%
+  （t=−215，15/15）、墙钟 −9.0%（t=−26.97，14/14），相对最初基线累计约 −16%。
+  符号对账：nk() 4.31% -> 0.41%（占本次周期差的 48%）、nameOf 0.50% -> 从 profile 消失（6.1%）。
+  **真实语料注意**：标量 `#DIM CONST X = 1` 也会经 setConstArray() 落进 m_constArray
+  （declaration_scan.cpp:460/477），所以数组侧判据在 `无名深潜` 上不成立、
+  mayHaveConst() 也是真；那边只消掉浮点侧（除 test/example_ext 外无人用 `#DIMF CONST`）。
+  数组侧剩下的要靠声明表 id 索引。
   **不能改成按 accessKind 跳过**：VariableStorage::resolveVariableAccess 把
   tokenizeSlot / 伪变量 / CHARADATA / 系统槽排在 `if (d) return declaredAccess()` 之前，
   放宽后 suite_flow::testIfLookahead 立刻失败（实测 instructions 反而 +0.22%）。

@@ -94,11 +94,18 @@ note right of VariableStorage
   一条 `#DIM CONST` 都没有。已在 VariableTable::findScopedConst 加「该类别常量表为空
   即早退」，拿回 instructions −11.38%（t=−386；墙钟两轮 −11.5% / −8.9%）。
   数组侧 arrayChecker 那 8 000 048 次走 resolveNamedArraySize()，先 find()、非 const 声明
-  即返回 —— 不在本函数，是 id 索引要处理的对象。
+  即返回 —— 不在本函数。同日已按判据消掉这两次 find()：provider 入口加
+  VariableTable::mayHaveConst()（判在 eravar::nameOf **之前**，14 400 048 次
+  NamePool::mutex 取锁一起省掉）、resolveNamedArraySize() 开头加三源判据
+  （m_constArray / m_constStrArray 皆空且无浮点常量声明 -> 0）、constantValue() 尾部
+  加 m_hasFloatConst 判据。再拿 instructions −5.44%（t=−215，15/15）、墙钟 −9.0%
+  （t=−26.97，14/14），nk() 4.31% -> 0.41%、nameOf 从 profile 消失，累计约 −16%。
   反证：把 QString 换成 QStringView 更慢（+2.71 ms，t=+3.77），按 kind 门控这次探查也更慢
-  （instructions +0.22%）。**id 索引在真实语料上才有下一步收益**（`无名深潜` 有 1969 条
-  标量 `#DIM CONST`，m_constInt 非空，空表早退管不到它），
-  且要先让 eravar 的 internName/nameOf 读路径摆脱 NamePool::mutex（两个函数命中也取锁）。
+  （instructions +0.22%）。**id 索引在真实语料上才有下一步收益**，理由现在有两层：
+  `无名深潜` 那 1969 条标量 `#DIM CONST` 既让 m_constInt 非空（mayHaveConst 为真、
+  nameOf 照旧取锁），又经 setConstArray() 让 m_constArray 非空（数组侧判据不成立），
+  空表早退与本节的入口判据都管不到它；而且 internName/nameOf 命中路径也各取一次
+  NamePool::mutex，按 id 建索引前得先把读路径改成无锁读或 shared_mutex。
   见 [[../../docs/performance.md]]。
   Integer and float arrays share the same address geometry.
   Declaration defaults and dynamic frame snapshots preserve the element type.

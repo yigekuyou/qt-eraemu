@@ -976,17 +976,27 @@ bool ExpressionEvaluator::readRandData(DynamicContext& ctx, QVariant& out)
 
 void ExpressionEvaluator::setTableConstProviders(const VariableTable& variables)
 {
+    // 每个 provider 开头先过 VariableTable::mayHaveConst()：一次 `#DIM CONST`
+    // 都没有的语料里，readConst 在**每次变量读**上都要探一遍常量（实测一次
+    // bench_script_flow 标量侧 6 400 000 次、数组侧 8 000 048 次），而这些探查
+    // 无论名字是什么都拿不到值。判据放在这里而不是放进 constantValue 内部，
+    // 是因为早退要抢在 eravar::nameOf(scope) 之前——nameOf 命中路径也要取
+    // NamePool 的 mutex，14 400 048 次取锁本身就是开销。
     m_constProvider = [&variables](const QString& name, eravar::ScopeId scope, QVariant& out) {
+        if (!variables.mayHaveConst()) return false;
         out = variables.constantValue(name, eravar::nameOf(scope));
         return out.isValid();
     };
     m_constArraySizeProvider = [&variables](const QString& name, eravar::ScopeId scope) {
+        if (!variables.mayHaveConst()) return 0;
         return variables.resolveNamedArraySize(name, eravar::nameOf(scope));
     };
     m_constArrayChecker = [&variables](const QString& name, eravar::ScopeId scope) {
+        if (!variables.mayHaveConst()) return false;
         return variables.resolveNamedArraySize(name, eravar::nameOf(scope)) > 0;
     };
     m_constArrayProvider = [&variables](const QString& name, int index, eravar::ScopeId scope, QVariant& out) {
+        if (!variables.mayHaveConst()) return false;
         const QString& owner = eravar::nameOf(scope);
         return variables.resolveNamedElement(name, index, variables.typeOf(name, owner), out, owner);
     };

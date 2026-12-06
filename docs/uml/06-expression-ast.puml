@@ -134,7 +134,12 @@ note bottom of VariableKey
   × m_constInt + m_constStr 两张表 ≈ 12 800 000 条链，而该语料没有任何 `#DIM CONST`。
   已由 VariableTable::findScopedConst 的「该类别常量表为空即早退」消除，
   运行期 instructions −11.38%（t=−386，15/15）。剩下的 arrayChecker 8 000 048 次贵在
-  resolveNamedArraySize() 入口的那次 find()，与常量表无关。
+  resolveNamedArraySize() 入口的那次 find()，与常量表无关 —— 同日已继续消掉：
+  provider 入口的 VariableTable::mayHaveConst()（抢在 eravar::nameOf 取锁之前）、
+  resolveNamedArraySize() 的三源判据、constantValue() 尾部的 m_hasFloatConst 判据，
+  再拿 instructions −5.44%（t=−215，15/15）、墙钟 −9.0%（t=−26.97，14/14）；
+  nk() 从 4.31% 掉到 0.41%、nameOf 从 profile 上消失，两轮累计约 −16% instructions。
+  真实语料上数组侧判据不成立（标量 `#DIM CONST` 也进 m_constArray），那部分仍是 id 索引的活。
   剩下的才是 id 索引的活，且**别先动字符串形态**：把 nk() 的按值 QString 换成
   QStringView 实测更慢（+2.71 ms，t=+3.77），按 kind 门控 CONST 探查也更慢
   （instructions +0.22%）。见 [[../../docs/performance.md]]。

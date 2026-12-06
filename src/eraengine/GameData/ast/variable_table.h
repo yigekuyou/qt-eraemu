@@ -89,6 +89,24 @@ public:
     [[nodiscard]] NameConflict userNameConflict(const QString& name, bool includeExtensions = true) const;
     [[nodiscard]] const ExtensionSelection& extensionSelection() const { return m_extensions; }
     bool disableExtension(ExtensionGroup group) { return m_extensions.disable(group); }
+
+    // ---- 常量查询的统一空判据（O(1)，运行期热路径用）----
+    // 一次 `#DIM CONST` 都没有的语料里，表达式求值仍然会在**每次变量读**上探一遍
+    // 常量（标量探查 constantValue + 数组探查 resolveNamedArraySize，实测一次
+    // bench_script_flow 各 6 400 000 / 8 000 048 次）。本判据把这些探查整体挡在
+    // provider 之外，连 eravar::nameOf() 的取锁一起省掉。
+    //
+    // 判据覆盖常量的**全部**三种存放处：
+    //   · 整数标量/数组 -> m_constInt / m_constArray
+    //   · 字符串标量/数组 -> m_constStr / m_constStrArray
+    //   · **浮点常量不在这四张表里**：值住在 decl->defaultFloat，只有按名 find()
+    //     才拿得到（见 constantValue 尾部），所以必须有 m_hasFloatConst 这个标志。
+    // 只会假阳（标志单调、删除声明不复位），绝不会假阴 —— 假阴才是正确性问题。
+    [[nodiscard]] bool mayHaveConst() const {
+        return m_hasFloatConst
+            || !m_constInt.isEmpty() || !m_constStr.isEmpty()
+            || !m_constArray.isEmpty() || !m_constStrArray.isEmpty();
+    }
     void setMacroNames(const QSet<QString>& names) { m_macroNames = names; }
     // 私家 ErhLoader.cs:384-390 尚未实现 #FUNCTION 引用函数；保留分类边界，
     // 普通 ERB #FUNCTION 标签不是 UserRefMethod。
@@ -310,6 +328,12 @@ private:
     mutable QList<VariableDecl> m_declarationsCache;
     // 维数定稿标志：新增声明会把它复位（新增的声明还没求值过维数）。
     bool m_dimensionsResolved = false;
+    // 是否登记过**浮点常量**声明（isConst && type == Float）：mayHaveConst 与
+    // constantValue 尾部的浮点分支都靠它。置位在 addChecked 的两个插入点上
+    // （那里 isConst/type 已由声明层定稿，见 declaration_scan.cpp），只有 clear()
+    // 复位；removeLocalScope / removeGlobalDeclarationsFrom 故意不复位 —— 判据
+    // 单调，最坏是多走一次查表，绝不会误退。
+    bool m_hasFloatConst = false;
 };
 
 #endif // AST_VARIABLE_TABLE_H

@@ -126,6 +126,8 @@ private slots:
     void nullRowsCarryNoSourceText();
     // 常量查表的空表先退：四类常量表各自独立，捷径必须与完整遍历同答案。
     void constLookupEmptyTableGuard();
+    // 常量入口的 find() 判据：mayHaveConst / 浮点常量标志 / 数组探查的三源判据。
+    void constEntryGuardsSkipLookup();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
     void keepsGlobalsWithUnmodeledAccess();
@@ -658,8 +660,10 @@ void TestAstAnalysis::constLookupEmptyTableGuard() {
     // m_constArray / m_constStrArray）。VariableTable::findScopedConst 在**该类别
     // 的表为空**时直接返回 nullptr（空表先退）—— 这条捷径不是微优化：每次变量读
     // 都要走完整条回查（shadowedByVariable 即又一次 find、nk(name)、
-    // scope.toUpper() 的临时串、m_localScopeByUpper、nk(owner)、外层+内层哈希），
-    // 而实测一次 bench_script_flow 跑 14 400 048 次，全部落在空表上。
+    // scope.toUpper() 的临时串、m_localScopeByUpper、nk(owner)、外层+内层哈希）。
+    // 实测一次 bench_script_flow：标量侧 constantValue 调 6 400 000 次 × 两张表
+    // ≈ 12 800 000 条链，全部落在空表上（数组侧那 8 000 048 次**不进**本函数，
+    // 它在 resolveNamedArraySize 开头先 find()，见下面的 constEntryGuardsSkipLookup）。
     // 捷径必须与完整遍历给出**同一个答案**，两个方向都在这里钉住。
     VariableTable empty;
     qint64 iv = 12345;
@@ -694,6 +698,52 @@ void TestAstAnalysis::constLookupEmptyTableGuard() {
     QVERIFY(empty.constStrArrayAt(QStringLiteral("HAS_STRS"), 1, sv));
     QVERIFY(sv == QStringLiteral("b"));
     QVERIFY(!empty.constArrayAt(QStringLiteral("HAS_STRS"), 1, iv));
+}
+
+void TestAstAnalysis::constEntryGuardsSkipLookup() {
+    // 常量入口的按名 find() 判据。两个 provider 入口在 readConst 里对**每次变量读**
+    // 都跑（实测一次 bench_script_flow：constantValue 6 400 000 次、
+    // resolveNamedArraySize 8 000 048 次），且各自开头都要一次按名 find()：
+    //   · resolveNamedArraySize 先查「这条声明是不是 const」；
+    //   · constantValue 的尾部只为**浮点**常量查声明。
+    // 判据必须覆盖常量的全部三种存放处，否则浮点常量会被静默查没——这里逐个钉住。
+    VariableTable bare;
+    QVERIFY(!bare.mayHaveConst());
+    bare.setConstInt(QStringLiteral("K"), 9);
+    QVERIFY(bare.mayHaveConst());
+    QCOMPARE(bare.constantValue(QStringLiteral("K")).toLongLong(), 9LL);
+    // 只有标量整数常量时数组探查的三源判据仍成立（m_constArray / m_constStrArray
+    // 皆空、无浮点声明）-> 直接返回 0，不去查声明表。`无名深潜` 那 1969 条
+    // `#DIM CONST X = 1` 全是这种形状。
+    QVERIFY(bare.resolveNamedArraySize(QStringLiteral("K")) == 0);
+
+    // 浮点常量是第四种存放处：值只在 decl->defaultFloat，四张常量表里没有它。
+    VariableDecl f;
+    f.name = QStringLiteral("FCONST");
+    f.type = OperandType::Float;
+    f.isConst = true;
+    f.defaultFloat = {2.5};
+    VariableTable floats;
+    QVERIFY(floats.add(f));
+    QVERIFY(floats.mayHaveConst());
+    QCOMPARE(floats.constantValue(QStringLiteral("FCONST")).toDouble(), 2.5);
+    QCOMPARE(floats.resolveNamedArraySize(QStringLiteral("FCONST")), 1);
+
+    // 私有段的浮点常量按段身份同样查得到（判据是表级的，不区分作用域）。
+    VariableDecl pf = f;
+    pf.name = QStringLiteral("PFCONST");
+    pf.scope = VarScope::Local;
+    pf.scopeKey = QStringLiteral("12:test.ERB:40");
+    VariableTable pfloats;
+    QVERIFY(pfloats.add(pf));
+    QVERIFY(pfloats.mayHaveConst());
+    QCOMPARE(pfloats.constantValue(QStringLiteral("PFCONST"), pf.scopeKey).toDouble(), 2.5);
+
+    // 什么都不登记时两个入口都给出「无值」，与完整遍历同答案。
+    VariableTable none;
+    QVERIFY(!none.mayHaveConst());
+    QVERIFY(!none.constantValue(QStringLiteral("ANY"), QStringLiteral("SEG")).isValid());
+    QVERIFY(none.resolveNamedArraySize(QStringLiteral("ANY"), QStringLiteral("SEG")) == 0);
 }
 
 void TestAstAnalysis::optimizesValidatedExpressions() {

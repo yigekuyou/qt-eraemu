@@ -66,7 +66,8 @@ enum class InstructionKeyword : InstructionTokenWord {
     PrintData, StrData, PrintButton, Html, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
     PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
     Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable,
-    Bare, // Exact standalone command. LogicalLine::functionName identifies it.
+    Bare, // Exact standalone command. LogicalLine::functionName identifies it;
+          // 降低成 IR 后由 Instruction::command 承载同一判定（GameProc/command_id.h）。
     Game, Array,
     Count,
 };

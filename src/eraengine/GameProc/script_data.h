@@ -102,6 +102,9 @@ struct ScriptData {
     // The map is fixed before runtime. Only the engine thread publishes results.
     QMap<int, IrFragment> irFragments;
     int irSourceRows = 0;
+    // perf：区间查询入口。顺序推进时同一函数段连续命中，省掉 irFragmentAt 的
+    // QMap 上界查找。缓存本身由 EraParseTable 持有并随当前脚本指针一起失效
+    // （见 era_parse_table.h 的 m_irCache*），ScriptData 不参与拷贝语义。
     using FragmentIterator = QMap<int, IrFragment>::const_iterator;
     [[nodiscard]] FragmentIterator irFragmentAt(int pc) const;
     [[nodiscard]] bool executableIrReady(int pc) const;

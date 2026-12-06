@@ -354,6 +354,10 @@ public:
     // 未被调用函数告警（对齐 C# FunctionNotCalledWarning；默认 IGNORE）。
     [[nodiscard]] bool functionNotCalledWarning() const { return m_functionNotCalledWarning; }
     void setFunctionNotCalledWarning(bool on) { m_functionNotCalledWarning = on; }
+    // 纯报告型静态检查（5/6 结构配对、6/6 静态值）总开关，默认开。
+    // 关闭只影响装载告警输出，不改变行数据、跳转目标或 IR。
+    [[nodiscard]] bool staticLoadChecks() const { return m_staticLoadChecks; }
+    void setStaticLoadChecks(bool on) { m_staticLoadChecks = on; }
 
     // ---- 只读区查询 ----
     [[nodiscard]] const ScriptData* script(const QString& scriptName) const;
@@ -523,12 +527,20 @@ public:
     [[nodiscard]] const QString& currentScript() const;
     [[nodiscard]] const execution::SsaIr* currentIr() const {
         const auto* data = currentScriptData();
-        return data ? data->executableIrAt(m_position.line) : nullptr;
+        return data ? executableIrCached(data, m_position.line) : nullptr;
     }
     [[nodiscard]] const ScriptData* currentScriptData() const {
-        if (!m_currentScriptData) m_currentScriptData = script(m_position.script);
+        if (!m_currentScriptData) {
+            m_currentScriptData = script(m_position.script);
+            // 重新解析当前脚本指针 = 表被清过或脚本被替换过：片段区间缓存一并作废。
+            m_irCacheData = nullptr;
+            m_irCache = nullptr;
+            m_irCacheBegin = m_irCacheEnd = 0;
+        }
         return m_currentScriptData;
     }
+    // perf：顺序推进时同一段连续命中，省掉 ScriptData::irFragmentAt 的 QMap 上界查找。
+    [[nodiscard]] const execution::SsaIr* executableIrCached(const ScriptData* data, int pc) const;
     [[nodiscard]] int currentLine() const;
     [[nodiscard]] int depth() const;
     [[nodiscard]] const QList<Frame>& callStack() const;
@@ -745,6 +757,9 @@ private:
     LoadPhase m_phase = LoadPhase::Empty;
     // 未被调用的函数告警开关（对齐 C# Config.FunctionNotCalledWarning；默认 IGNORE）
     bool m_functionNotCalledWarning = false;
+    // 静态装载检查开关（EMUERA_LOAD_CHECKS=0 关闭）。只门控**纯报告** pass
+    // （5/6 结构配对、6/6 静态值）；1/6–4/6 会写行数据或解析跳转目标，不受影响。
+    bool m_staticLoadChecks = true;
     bool m_strictLoadDiagnostics = false;
     bool m_constProvidersReady = false;   // 常量/维数求值器是否已设置
     bool m_declarationsPreRegistered = false;   // 声明已由装载器预登记（loadScript 不再重复登记）
@@ -765,6 +780,11 @@ private:
     std::unique_ptr<QThreadPool> m_irWorkers;
     // Cached only until a script switch or a load operation that can move QHash values.
     mutable const ScriptData* m_currentScriptData = nullptr;
+    // executableIrCached 的一格缓存（随 m_currentScriptData 重解析一并失效）。
+    mutable const ScriptData* m_irCacheData = nullptr;
+    mutable const execution::SsaIr* m_irCache = nullptr;
+    mutable int m_irCacheBegin = 0;
+    mutable int m_irCacheEnd = 0;
     // 用户函数的**当前投影**（大写函数名 -> 获胜声明）：查询端唯一读的口径。
     // 内容完全由 m_functionDeclsByScript 派生，见 refreshUserFunction()。
     QHash<QString, UserFunctionInfo> m_functions;

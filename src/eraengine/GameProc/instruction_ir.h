@@ -3,6 +3,7 @@
 #define ERAENGINE_GAMEPROC_INSTRUCTION_IR_H
 
 #include "expression_ir.h"
+#include "command_id.h"
 
 namespace execution {
 
@@ -65,6 +66,8 @@ struct Instruction {
     GuiAccess guiAccess = GuiAccess::None;
     eravar::VariableKey printPosition; // implicit GUI state key
     RunnerInstruction runnerInstruction = RunnerInstruction::Other;
+    // 语句命令/运算符的分派 id（装载期由 functionName 查表一次，见 command_id.h）。
+    BareCommand command = BareCommand::Other;
     PrintPlan print;
     InstructionToken instructionToken;
     bool isFunctionCall = false;
@@ -114,6 +117,8 @@ struct Instruction {
     static Instruction lower(const LogicalLine&);
     static Instruction lower(const LogicalLine&, ExpressionLowering&, const StringAssignment* = nullptr,
                              const QList<HtmlVariant>& = {});
+    // 空行/注释行的最小 IR：只带位置、行类别与段身份，不复制原文/名字/作用域文本。
+    static Instruction lowerShell(const LogicalLine&);
     bool isInstruction() const { return kind == LineKind::Instruction; }
     bool is(const char* upperName) const {
         return isInstruction() && functionName == QLatin1String(upperName);

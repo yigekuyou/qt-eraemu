@@ -670,6 +670,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
     QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
     const QString& name = line.functionName;
+    const auto cmd = line.command;   // perf：整数分派（command_id.h），name 仍用于错误文本
     const auto token = line.instructionToken;
     using Key = InstructionKeyword;
     using Prefix = InstructionPrefix;
@@ -709,7 +710,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）由 ScriptRunner 根据 SSA IR 执行。
-    if (name == QLatin1String("REF") || name == QLatin1String("REFBYNAME")) {
+    if (cmd == execution::BareCommand::REF || cmd == execution::BareCommand::REFBYNAME) {
         QList<const execution::Argument*> operands;
         for (const execution::Argument& operand : args) {
             if (!operand.isString && operand.raw == QLatin1String(",")) continue;
@@ -756,7 +757,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 
     // C# INT_ANY: additions evaluate each argument as they append. Deletions
     // resolve all original indices first, then remove those characters together.
-    if (name == "ADDCHARA" || name == "ADDSPCHARA" || name == "DELCHARA") {
+    if (cmd == execution::BareCommand::ADDCHARA || cmd == execution::BareCommand::ADDSPCHARA || cmd == execution::BareCommand::DELCHARA) {
         if (!m_storage) return true;
         ExpressionEvaluator& ev = getEvaluator();
         QList<int> deletions;
@@ -765,18 +766,18 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
             const qint64 value = evaluateOperand(ev, operand, m_storage,
                                                 m_gameBaseData, m_activeScope).toLongLong();
             if (value < 0 || value > std::numeric_limits<int>::max()
-                || (name == "DELCHARA" && value >= m_storage->charaNum())) {
+                || (cmd == execution::BareCommand::DELCHARA && value >= m_storage->charaNum())) {
                 reportError(QCoreApplication::translate("ExecutionWarnings", "%1 的角色番号无效: %2").arg(name).arg(value));
                 return true;
             }
-            if (name == "DELCHARA") {
+            if (cmd == execution::BareCommand::DELCHARA) {
                 const int index = static_cast<int>(value);
                 if (deletions.contains(index)) {
                     reportError(QCoreApplication::translate("ExecutionWarnings", "DELCHARA 的角色番号重复: %1").arg(value));
                     return true;
                 }
                 deletions.append(index);
-            } else if (name == "ADDSPCHARA") {
+            } else if (cmd == execution::BareCommand::ADDSPCHARA) {
                 m_storage->addSpChara(static_cast<int>(value));
             } else {
                 m_storage->addChara(static_cast<int>(value));
@@ -789,14 +790,14 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     // ---- 角色列表扩展（对齐 C# ADDVOIDCHARA / ADDDEFCHARA / DELALLCHARA）----
-    if (name == "ADDVOIDCHARA" || name == "ADDDEFCHARA"
-        || name == "DELALLCHARA") {
+    if (cmd == execution::BareCommand::ADDVOIDCHARA || cmd == execution::BareCommand::ADDDEFCHARA
+        || cmd == execution::BareCommand::DELALLCHARA) {
         if (!m_storage) return true;
-        if (name == "ADDVOIDCHARA") {
+        if (cmd == execution::BareCommand::ADDVOIDCHARA) {
             m_storage->addVoidChara();          // 无任何设置的空角色（NO = 0）
-        } else if (name == "DELALLCHARA") {
+        } else if (cmd == execution::BareCommand::DELALLCHARA) {
             m_storage->delAllChara();
-        } else if (name == "ADDDEFCHARA") {
+        } else if (cmd == execution::BareCommand::ADDDEFCHARA) {
             // C#：只允许在 @SYSTEM_TITLE 里用；添加 0 号角色，
             // 且 GameBase.csv「最初からいるキャラ」> 0 时再添加它
             m_storage->addChara(0);
@@ -808,7 +809,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     // TIMES：装载期 double 常量，写回 qint64 时应用配置中的取整方式。
-    if (name == "TIMES") {
+    if (cmd == execution::BareCommand::TIMES) {
         if (!m_storage) return true;
         const auto& ops = line.argument.params;
         if (!line.argument.typeOk || ops.size() != 2 || !ops.at(1).realValue) {
@@ -835,7 +836,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // ---- POWER <变量>, <X>, <Y>（对齐 C# SP_POWER_Instruction：变量 = X^Y）----
     // 语句形式（3 参、首参变量），与式中函数 POWER(X, Y)（2 参）并存；
     // ast_builder 已把语句形式按指令解析（不走 isFunctionCall）。
-    if (name == "POWER") {
+    if (cmd == execution::BareCommand::POWER) {
         if (!m_storage) return true;
         QList<const execution::Argument*> ops;
         for (const execution::Argument& a : args) {
@@ -875,7 +876,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     //   Process.ScriptProc.cs:554  case PRINTCPERLINE: 同上，写 Config.PrintCPerLine
     // 与 0 参式中函数 SAVENOS() / PRINTCPERLINE() 同名不同形：ast_builder 已把语句
     // 形式按指令解析，argument_parser.h 用 ArgKind::GetInt 保证首参是可赋值变量。
-    if (name == "SAVENOS" || name == "PRINTCPERLINE") {
+    if (cmd == execution::BareCommand::SAVENOS || cmd == execution::BareCommand::PRINTCPERLINE) {
         if (!m_storage) return true;
         QList<const execution::Argument*> ops;
         for (const execution::Argument& a : args) {
@@ -885,7 +886,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         const LhsRef ref = resolveLhsRef(ops.first()->value.data());
         if (ref.valid) {
             ExpressionEvaluator& ev = getEvaluator();
-            writeLhs(ref, name == QLatin1String("SAVENOS")
+            writeLhs(ref, cmd == execution::BareCommand::SAVENOS
                               ? ev.saveDataNos()          // Config.SaveDataNos（默认 20）
                               : ev.printCLayout().second); // Config.PrintCPerLine（默认 3）
         }
@@ -894,7 +895,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 
     // ---- CUPCHECK <角色编号>（对齐 C# CUpdateInUpcheck）----
     //   把 CUP/CDOWN 累计值应用到 PALAM 并打印「名 值+上-下=新值」，然后清零。
-    if (name == "CUPCHECK") {
+    if (cmd == execution::BareCommand::CUPCHECK) {
         if (!m_storage) return true;
         ExpressionEvaluator& ev = getEvaluator();
         const qint64 target = args.isEmpty() ? -1
@@ -928,7 +929,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     // ---- SKIPDISP <n>（对齐 C#：skipPrint = (iValue != 0)，并写 RESULT）----
-    if (name == "SKIPDISP") {
+    if (cmd == execution::BareCommand::SKIPDISP) {
         ExpressionEvaluator& ev = getEvaluator();
         const qint64 value = args.isEmpty() ? 0
             : evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong();
@@ -948,19 +949,19 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // 也就是「这段内容即使在跳过中也必须显示」（SKIPDISP 1 之后的 MODE 设定画面等）。
     // 此前这两条被当成纯显示状态忽略 —— eraMegaten 的 STRIP_THEATER.ERB 就靠
     // NOSKIP…ENDNOSKIP 在跳过中显示内容。
-    if (name == QLatin1String("NOSKIP")) {
+    if (cmd == execution::BareCommand::NOSKIP) {
         m_savedSkip = m_skipDisp;
         m_skipDisp = false;
         return true;
     }
-    if (name == QLatin1String("ENDNOSKIP")) {
+    if (cmd == execution::BareCommand::ENDNOSKIP) {
         if (m_savedSkip) m_skipDisp = true;
         m_savedSkip = false;
         return true;
     }
     // FORCEKANA <n>（C# ExpressionMediator.ForceKana）：0 关闭 / 1 片假名 /
     // 2 平假名 / 3 平假名 + 半角转全角；PRINT…K 后缀对它生效。
-    if (name == QLatin1String("FORCEKANA")) {
+    if (cmd == execution::BareCommand::FORCEKANA) {
         qint64 flag = 0;
         if (!args.isEmpty()) {
             ExpressionEvaluator& ev = getEvaluator();
@@ -976,7 +977,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     // ---- OUTPUTLOG（对齐 C#：显示行日志写进 emuera.log）----
-    if (name == "OUTPUTLOG") {
+    if (cmd == execution::BareCommand::OUTPUTLOG) {
         emit consoleOutputLog();
         return true;
     }
@@ -1090,7 +1091,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 
     // ENCODETOUNI command: expand FORM and fill RESULT:0..N. The expression
     // function remains a separate scalar operation in ExpressionEvaluator.
-    if (name == "ENCODETOUNI") {
+    if (cmd == execution::BareCommand::ENCODETOUNI) {
         if (!m_storage) return true;
         QString text;
         if (!args.isEmpty()) {
@@ -1135,7 +1136,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     //   整个实参是**格式串**（文本 + {…}/%…% 展开）：`REUSELASTLINE %RESULTS:0%`
     //   （DQPRINT 逐字动画）此前按表达式归约失败 -> 文本完全丢失、只打印空行。
     //   对齐 C#：实参按 FORM 语义展开后单行输出（PrintTemporaryLine）。
-    if (name == "REUSELASTLINE") {
+    if (cmd == execution::BareCommand::REUSELASTLINE) {
         if (m_skipDisp) return true;
         QString text;
         ExpressionEvaluator& ev = getEvaluator();
@@ -1365,7 +1366,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         }
         return true;
     }
-    if (name == "CLEARLINE") {
+    if (cmd == execution::BareCommand::CLEARLINE) {
         // 参数是**表达式**（如 `CLEARLINE LINECOUNT - FIRSTLINE`），不能按字面量解析
         int n = 1;
         if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
@@ -1377,18 +1378,18 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         }
         return true;
     }
-    if (name == "REDRAW") {
+    if (cmd == execution::BareCommand::REDRAW) {
         emit consoleRedraw(args.isEmpty() ? 1 : evaluateOperand(getEvaluator(), args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong());
         return true;
     }
     // 后缀自增/自减语句：`I++` / `BAG:COUNT--`
-    if (name == "++" || name == "--") {
+    if (cmd == execution::BareCommand::Inc || cmd == execution::BareCommand::Dec) {
         if (args.isEmpty()) return true;
         const auto one = QSharedPointer<execution::Literal>::create(qint64{1});
-        return handleCompoundAssignment(args.first().value.data(), name == "++" ? "+=" : "-=", {}, one);
+        return handleCompoundAssignment(args.first().value.data(), cmd == execution::BareCommand::Inc ? "+=" : "-=", {}, one);
     }
 
-    if (name == "RANDOMIZE") {
+    if (cmd == execution::BareCommand::RANDOMIZE) {
         // 对齐 C# RANDOMIZE_Instruction：Randomize(seed) —— 之后随机序列可复现
         qint64 seed = 0;
         if (!args.isEmpty() && m_expressionEvaluator) {
@@ -1431,7 +1432,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // ---- BAR / BARL <值>, <最大值>, <长度>（对齐 C# BAR_Instruction）----
     // C#：`exm.Console.Print(exm.CreateBar(var, max, length))`，BARL 再换行。
     // 三个实参都是**表达式**（`BAR 体力, MAXBASE:0, 10`），必须求值。
-    if (name == QLatin1String("BAR") || name == QLatin1String("BARL")) {
+    if (cmd == execution::BareCommand::BAR || cmd == execution::BareCommand::BARL) {
         if (m_skipDisp) return true;
         const QList<execution::Argument>& ops = line.argument.params;
         qint64 v[3] = {0, 0, 0};
@@ -1439,7 +1440,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         for (int i = 0; i < 3 && i < ops.size(); ++i) {
             v[i] = evaluateOperand(ev, ops.at(i), m_storage, m_gameBaseData, m_activeScope).toLongLong();
         }
-        emit consolePrint(ev.createBar(v[0], v[1], v[2]), name == QLatin1String("BARL"));
+        emit consolePrint(ev.createBar(v[0], v[1], v[2]), cmd == execution::BareCommand::BARL);
         return true;
     }
 
@@ -1559,7 +1560,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         emit consoleFontStyle(m_styleBits & 1, m_styleBits & 2, m_styleBits & 8, m_styleBits & 4);
         return true;
     }
-    if (name == "ALIGNMENT") {
+    if (cmd == execution::BareCommand::ALIGNMENT) {
         const QString a = args.size() >= 1 ? args[0].raw.toUpper() : QStringLiteral("LEFT");
         m_currentAlign = (a == QLatin1String("CENTER")) ? 1 : (a == QLatin1String("RIGHT")) ? 2 : 0;
         emit consoleAlign(a);
@@ -1619,7 +1620,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         reportError(line.argument.typeError);
         return false;
     }
-    if (name == "=") {
+    if (cmd == execution::BareCommand::Assign) {
         if (args.size() >= 2) {
             // 目的变量是字符串 -> 字符串赋值（此前只有整数路径）。
             // 目的类型优先读取已定型左值节点。
@@ -1647,16 +1648,16 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     //   因此走不到 executeFunctionCall 的专用分支 —— 必须在指令分发处处理。
     //   此前落到「其它指令」被静默忽略 -> STR_ARRAY 永不填充 ->
     //   eraTW 的 @TEXTR（COMMON.ERB:229）返回空串，随机抽选全链失效。
-    if (name == QLatin1String("SPLIT")) {
+    if (cmd == execution::BareCommand::SPLIT) {
         if (handleSplit(line)) return true;
         reportUnfinished(QStringLiteral("SPLIT（参数不足）"), name, line);
         return true;
     }
-    if (name == QLatin1String("VARSET") || name == QLatin1String("SETS")
-        || name == QLatin1String("VAR_SET") || name == QLatin1String("SET")) {
+    if (cmd == execution::BareCommand::VARSET || cmd == execution::BareCommand::SETS
+        || cmd == execution::BareCommand::VAR_SET || cmd == execution::BareCommand::SET) {
         return handleVarSet(line, false);
     }
-    if (name == QLatin1String("CVARSET")) {
+    if (cmd == execution::BareCommand::CVARSET) {
         return handleVarSet(line, true);
     }
 
@@ -1666,7 +1667,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // 以前这里没有分支：`X '= Y` 会落到「未知指令静默跳过」，于是
     //   * eraTW 的改名（NAME:ARG '= RESULTS / CALLNAME:ARG '= RESULTS）点了不生效；
     //   * 函数内静态字符串（#DIMS html）不再被重置，重绘时越接越长。
-    if (name == QLatin1String("'=")) {
+    if (cmd == execution::BareCommand::FormAssign) {
         if (args.size() >= 2) {
             const OperandType destType =
                 args[0].value ? args[0].value->valueType() : OperandType::Unknown;
@@ -1701,7 +1702,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         }
         return true;
     }
-    if ((name == "+=" || name == "*=") && args.size() >= 2
+    if ((cmd == execution::BareCommand::PlusAssign || cmd == execution::BareCommand::MulAssign) && args.size() >= 2
         && args[0].value && args[0].value->valueType() == OperandType::Str) {
         if (!args[1].value || args[0].value->kind() != NodeKind::Variable || !m_storage) return false;
         const auto& target = static_cast<const execution::Variable&>(*args[0].value);
@@ -1723,7 +1724,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         const QVariant current = m_storage->readValue(resolve());
         const QVariant rhs = evaluator.evaluate(*args[1].value, m_storage, m_gameBaseData, m_activeScope);
         if (!current.isValid() || !rhs.isValid()) return false;
-        if (name == "+=") {
+        if (cmd == execution::BareCommand::PlusAssign) {
             if (!isStringValue(rhs)) return false;
             const QVariant result = concatenateStrings(current, rhs);
             if (!m_storage->writeValue(resolve(), result)) throw std::runtime_error("Cannot write string variable");
@@ -1738,14 +1739,14 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         if (!m_storage->writeValue(resolve(), result)) throw std::runtime_error("Cannot write string variable");
         return true;
     }
-    if (name == "+=" || name == "-=" || name == "*=" || name == "/=" || name == "%="
-        || name == "&=" || name == "|=" || name == "^=" || name == "<<=" || name == ">>=") {
+    if (cmd == execution::BareCommand::PlusAssign || cmd == execution::BareCommand::MinusAssign || cmd == execution::BareCommand::MulAssign || cmd == execution::BareCommand::DivAssign || cmd == execution::BareCommand::ModAssign
+        || cmd == execution::BareCommand::BitAndAssign || cmd == execution::BareCommand::BitOrAssign || cmd == execution::BareCommand::BitXorAssign || cmd == execution::BareCommand::ShlAssign || cmd == execution::BareCommand::ShrAssign) {
         if (args.size() >= 2) {
             return handleCompoundAssignment(args[0].value.data(), name, args[1].raw, args[1].value);
         }
         return true;
     }
-    if (name == "+" || name == "-" || name == "*" || name == "/" || name == "%") {
+    if (cmd == execution::BareCommand::Plus || cmd == execution::BareCommand::Minus || cmd == execution::BareCommand::Mul || cmd == execution::BareCommand::Div || cmd == execution::BareCommand::Mod) {
         // A + 1 等价 A = A + 1
         if (args.size() >= 2) {
             const auto* lhs = args[0].value.data();
@@ -1755,7 +1756,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
 
     // C# Process.ScriptProc GETTIME writes both results from the same local time.
-    if (name == QLatin1String("GETTIME")) {
+    if (cmd == execution::BareCommand::GETTIME) {
         const QDateTime now = QDateTime::currentDateTime();
         m_storage->setSystemVariable("RESULT", 0, ScriptTime::number(now));
         m_storage->setGlobalStr1DInCurrentFrame("RESULTS", 0, ScriptTime::text(now));
@@ -1798,16 +1799,16 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     // 执行；只有「宿主没被识别」时才会落到这里。此时按 C# 的段语义**静默跳过** ——
     // 它们是段的组成部分而不是独立指令，此前会误报 [未完成]（02_PRINT 的
     // `DATA 随机串1` / `ENDDATA` 就是这么冒出来的）。
-    if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")
-        || name == QLatin1String("DATALIST") || name == QLatin1String("ENDLIST")
-        || name == QLatin1String("ENDDATA")) {
+    if (cmd == execution::BareCommand::DATA || cmd == execution::BareCommand::DATAFORM
+        || cmd == execution::BareCommand::DATALIST || cmd == execution::BareCommand::ENDLIST
+        || cmd == execution::BareCommand::ENDDATA) {
         return true;
     }
 
     // ---- CLEARTEXTBOX（对齐 C# CLEARTEXTBOX：清空最下方输入栏）----
     // 输入栏在 QML 侧（Console.inputField），C++ 只负责发出清空请求，
     // 由 ConsoleBackend 转发给 QML（不要在这里假装清空）。
-    if (name == QLatin1String("CLEARTEXTBOX")) {
+    if (cmd == execution::BareCommand::CLEARTEXTBOX) {
         emit clearTextBox();
         return true;
     }
@@ -1819,13 +1820,13 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     }
     if (token.keyword == Key::Var && (token.prefix == Prefix::Save || token.prefix == Prefix::Load))
         return handleSaveVarCommand(line);
-    if (name == QLatin1String("DELDATA"))   { handleDelData(line); return true; }
-    if (name == QLatin1String("CHKDATA"))   { handleChkData(line); return true; }
+    if (cmd == execution::BareCommand::DELDATA)   { handleDelData(line); return true; }
+    if (cmd == execution::BareCommand::CHKDATA)   { handleChkData(line); return true; }
 
     // ---- 状态打印 / 角色整理 / 变量存档族（此前未实现、运行期被忽略）----
     // UPCHECK / PRINT_ABL / PRINT_TALENT / PRINT_MARK / PRINT_EXP / PRINT_PALAM /
     // PRINT_ITEM / PRINT_SHOPITEM / HTML_TAGSPLIT / SORTCHARA / SAVEVAR / LOADVAR
-    if (name == QLatin1String("UPCHECK")
+    if (cmd == execution::BareCommand::UPCHECK
         || token.keyword == Key::PrintStatus
         || (token.keyword == Key::Html && token.mode<HtmlKind>() == HtmlKind::TagSplit)
         || (token.keyword == Key::Chara && token.prefix == Prefix::Sort)) {
@@ -1839,11 +1840,11 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
     //（数组声明不赋初值，与 VARSET 不同）。
     // 操作数由 EraParseTable::applyScopedVariableLine 接好：
     //   [0] = VariableNode（目标变量）；无 [1] 表示「无初值」。
-    if (name == QLatin1String("VARI") || name == QLatin1String("VARS")) {
+    if (cmd == execution::BareCommand::VARI || cmd == execution::BareCommand::VARS) {
         if (args.size() < 2 || !args.at(1).value) return true;
         const execution::Expr* target = args.at(0).value.data();
         if (!target || target->kind() != NodeKind::Variable) return true;
-        return name == QLatin1String("VARS")
+        return cmd == execution::BareCommand::VARS
             ? handleStringAssignment(target, args.at(1).raw, args.at(1).value, line.scopeKey)
             : handleAssignment(target, args.at(1).raw, args.at(1).value, {}, line.scopeKey);
     }
@@ -1947,11 +1948,12 @@ bool ExecutionEngine::executeFunctionCall(const execution::Instruction& line)
 {
     if (!m_storage) return true;
     const QString& name = line.functionName;
+    const auto cmd = line.command;   // perf：整数分派（command_id.h），name 仍用于错误文本
     const QString upper = name.toUpper();
 
     // ---- C# 原版全量补全（BuiltInFunctionCode.cs 枚举内、此前未实现的分支）----
     // ASSERT <expr>：运行期断言（C# FunctionCode.ASSERT）—— 为假则报错
-    if (name == QLatin1String("ASSERT")) {
+    if (cmd == execution::BareCommand::ASSERT) {
         ExpressionEvaluator& ev = getEvaluator();
         qint64 v = 0;
         if (!line.arguments.isEmpty()) {
@@ -2740,6 +2742,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
 {
     if (!m_storage) return true;
     const QString& name = line.functionName;
+    const auto cmd = line.command;   // perf：整数分派（command_id.h），name 仍用于错误文本
     ExpressionEvaluator& ev = getEvaluator();
     const QList<const execution::Argument*> ops = statusOperands(line);
     const auto evalOp = [&](const execution::Argument* op) -> QVariant {
@@ -2752,7 +2755,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     const int perLine = ev.printCLayout().second;
 
     // ---- UPCHECK：全局 UP/DOWN -> TARGET 的 PALAM（C# UpdateInUpcheck）----
-    if (name == QLatin1String("UPCHECK")) {
+    if (cmd == execution::BareCommand::UPCHECK) {
         const qint64 target = m_storage->getTarget(0);
         const int length = std::min({variableLength1D("PALAM", QString()),
                                      variableLength1D("UP", QString()),
@@ -2786,8 +2789,8 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
 
     // ---- PRINT_ABL / PRINT_TALENT / PRINT_MARK / PRINT_EXP <角色编号> ----
     //   （C# GetCharacterDataString：非 0 项按 CSV 名表拼串）
-    if (name == QLatin1String("PRINT_ABL") || name == QLatin1String("PRINT_TALENT")
-        || name == QLatin1String("PRINT_MARK") || name == QLatin1String("PRINT_EXP")) {
+    if (cmd == execution::BareCommand::PRINT_ABL || cmd == execution::BareCommand::PRINT_TALENT
+        || cmd == execution::BareCommand::PRINT_MARK || cmd == execution::BareCommand::PRINT_EXP) {
         if (ops.isEmpty()) return true;   // 无实参（冒烟脚本）：静默
         const qint64 target = evalOp(ops.first()).toLongLong();
         if (target < 0 || target >= m_storage->charaNum()) {
@@ -2796,8 +2799,8 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
                                    .arg(name).arg(target));
             return true;
         }
-        const bool isTalent = name == QLatin1String("PRINT_TALENT");
-        const bool withLv = name != QLatin1String("PRINT_EXP");
+        const bool isTalent = cmd == execution::BareCommand::PRINT_TALENT;
+        const bool withLv = cmd != execution::BareCommand::PRINT_EXP;
         const QString varName = name.mid(6);              // ABL / TALENT / MARK / EXP
         const QString nameVar = varName + QLatin1String("NAME");
         const int count = std::min(variableLength1D(varName, QString()),
@@ -2816,7 +2819,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     }
 
     // ---- PRINT_PALAM <角色编号>（C# GetCharacterParamString：PALAMLV 条形图）----
-    if (name == QLatin1String("PRINT_PALAM")) {
+    if (cmd == execution::BareCommand::PRINT_PALAM) {
         if (ops.isEmpty()) return true;
         const qint64 target = evalOp(ops.first()).toLongLong();
         if (target < 0 || target >= m_storage->charaNum()) {
@@ -2856,7 +2859,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     }
 
     // ---- PRINT_ITEM（C# GetHavingItemsString：ITEM × ITEMNAME）----
-    if (name == QLatin1String("PRINT_ITEM")) {
+    if (cmd == execution::BareCommand::PRINT_ITEM) {
         const int count = std::min(variableLength1D("ITEM", QString()),
                                    m_storage->arraySize("ITEMNAME", eravar::kGlobalScope));
         QString text = QStringLiteral("所持アイテム：");
@@ -2875,7 +2878,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     }
 
     // ---- PRINT_SHOPITEM（C# ScriptProc：ITEMSALES × ITEMNAME/ITEMPRICE）----
-    if (name == QLatin1String("PRINT_SHOPITEM")) {
+    if (cmd == execution::BareCommand::PRINT_SHOPITEM) {
         const int count = std::min({variableLength1D("ITEMSALES", QString()),
                                     variableLength1D("ITEMNAME", QString()),
                                     variableLength1D("ITEMPRICE", QString())});
@@ -2903,7 +2906,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     // ---- HTML_TAGSPLIT <字符串>[, <数组变量>, <个数变量>] ----
     //   （C# HtmlManager.HtmlTagSplit：按标签切成 [文本, <tag>, …]；
     //     未闭合 '<' -> 个数变量写 -1）
-    if (name == QLatin1String("HTML_TAGSPLIT")) {
+    if (cmd == execution::BareCommand::HTML_TAGSPLIT) {
         if (ops.isEmpty()) return true;
         const execution::Argument* first = ops.first();
         // 实参可以是引号字面量 / 表达式；裸 HTML 文本（<b>～</b>）不是合法
@@ -2977,7 +2980,7 @@ bool ExecutionEngine::handleStatusCommand(const execution::Instruction& line)
     //   （C# SP_SORTCHARA_ArgumentBuilder + VariableEvaluator.SortChara：
     //     默认按 NO:0 升序；FORWARD=升序 / BACK=降序；MASTER 位置固定，
     //     排序后重映射 TARGET / ASSI）
-    if (name == QLatin1String("SORTCHARA")) {
+    if (cmd == execution::BareCommand::SORTCHARA) {
         const int n = m_storage->charaNum();
         if (n <= 1) return true;
         QString keyName = QStringLiteral("NO");

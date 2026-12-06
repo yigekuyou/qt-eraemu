@@ -23,6 +23,7 @@
 #include "script_runner.h"
 #include "program_analysis.h"
 #include "ssa_ir.h"
+#include "command_id.h"
 #include "parallel_loop_execution.h"
 #include "variable_storage.h"
 #include "game_base_data.h"
@@ -119,6 +120,10 @@ private slots:
     void releasesCompiledAst_data();
     void releasesCompiledAst();
     void convertsSimpleBranches();
+    // 语句命令分派表的双向一致性（command_id.h / instruction_ir.cpp）。
+    void commandIdDispatchTable();
+    // 空行/注释行的最小 IR：不再复制原文与作用域文本。
+    void nullRowsCarryNoSourceText();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
     void keepsGlobalsWithUnmodeledAccess();
@@ -587,6 +592,62 @@ void TestAstAnalysis::convertsSimpleBranches() {
     QVERIFY(!plan(u"IF ++LOCAL:0"));
     table.markLoadComplete();
     QVERIFY(plan(u"IF ++LOCAL:0"));
+}
+
+void TestAstAnalysis::commandIdDispatchTable() {
+    // 反向表（id -> 原文）与分派用的前向哈希必须互逆：
+    //   * 加了 id 忘了名字 / 两个 id 抢同一个名字 → 这里失败
+    //   （-Wswitch 只保证前者编译期不漏，重名与顺序漂移要靠运行期核对）；
+    //   * ExecutionEngine 的每条指令分派都用这个 id，见 command_id.h 的契约说明。
+    QVERIFY(execution::bareCommandName(execution::BareCommand::Other) == nullptr);
+    QVERIFY(execution::bareCommandName(execution::BareCommand::Count) == nullptr);
+    QSet<QString> seen;
+    for (int i = 1; i < static_cast<int>(execution::BareCommand::Count); ++i) {
+        const auto id = static_cast<execution::BareCommand>(i);
+        const char* raw = execution::bareCommandName(id);
+        QVERIFY2(raw != nullptr, QByteArray::number(i));
+        const QString name = QString::fromUtf8(raw);
+        QVERIFY2(!seen.contains(name), qPrintable(name));
+        seen.insert(name);
+        QCOMPARE(execution::bareCommandOf(name), id);
+    }
+    // 未登记的名字（用户函数、扩展命令、空名）一律 Other，不会误命中内部分派。
+    QCOMPARE(execution::bareCommandOf(QStringLiteral("GET_WEAPON_MATERIAL_NEEDS")),
+             execution::BareCommand::Other);
+    QCOMPARE(execution::bareCommandOf(QString()), execution::BareCommand::Other);
+    // 与原 `name == "字面量"` 一致：大小写敏感。
+    QCOMPARE(execution::bareCommandOf(QStringLiteral("addchara")), execution::BareCommand::Other);
+}
+
+void TestAstAnalysis::nullRowsCarryNoSourceText() {
+    // 空行/注释行的最小 IR 只保留位置与行类别：原文、命令名、作用域文本都不再复制，
+    // 否则「释放 AST」之后每个注释行仍占着一份文本。
+    LogicalLine blank;
+    blank.kind = LineKind::Null;
+    blank.position = ScriptPosition(QStringLiteral("NULLROW.ERB"), 7, 3);
+    blank.raw = QStringLiteral("   // 这是注释");
+    blank.functionName = QStringLiteral("SHOULD_NOT_APPEAR");
+    blank.ownerFunction = QStringLiteral("@SHOULD_NOT_APPEAR");
+    blank.scopeKey = QStringLiteral("SHOULD_NOT_APPEAR");
+    blank.labelName = QStringLiteral("SHOULD_NOT_APPEAR");
+    const auto shell = execution::Instruction::lowerShell(blank);
+    QVERIFY(!shell.isInstruction());
+    QCOMPARE(shell.kind, LineKind::Null);
+    QCOMPARE(shell.position.filename, QStringLiteral("NULLROW.ERB"));
+    QCOMPARE(shell.position.lineNumber, 7);
+    QVERIFY(shell.raw.isEmpty());
+    QVERIFY(shell.functionName.isEmpty());
+    QVERIFY(shell.ownerFunction.isEmpty());
+    QVERIFY(shell.scopeKey.isEmpty());
+    QVERIFY(shell.labelName.isEmpty());
+    // 标签行仍要留下名字：stepOnce 按 labelName 取函数声明做自然返回。
+    LogicalLine label;
+    label.kind = LineKind::FunctionLabel;
+    label.labelName = QStringLiteral("@MAIN");
+    label.raw = QStringLiteral("@MAIN");
+    const auto lowered = execution::Instruction::lower(label);
+    QCOMPARE(lowered.labelName, QStringLiteral("@MAIN"));
+    QCOMPARE(lowered.kind, LineKind::FunctionLabel);
 }
 
 void TestAstAnalysis::optimizesValidatedExpressions() {

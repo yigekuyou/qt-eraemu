@@ -147,6 +147,8 @@ public:
 
     static SsaIr lower(const ScriptData& script, bool specialize, int begin = 0, int end = -1);
     // PCs remain stable across lowering, including non-executable source rows.
+    [[nodiscard]] int begin() const { return m_begin; }
+    [[nodiscard]] int end() const { return m_end; }
     const QList<Instruction>& instructions() const { return m_instructions; }
     const Instruction* instructionAt(int pc) const {
         const auto index = qsizetype(pc) - m_begin;

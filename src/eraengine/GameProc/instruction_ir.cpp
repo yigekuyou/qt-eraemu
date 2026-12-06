@@ -2,6 +2,7 @@
 #include "instruction_ir.h"
 #include "GameData/ast/ast_builder.h"
 #include "GameData/ast/print_template.h"
+#include "command_id.h"
 #include <QCoreApplication>
 #include <algorithm>
 #include <stdexcept>
@@ -107,6 +108,133 @@ QList<ExprPtr> statementArguments(const QList<Argument>& operands) {
     return args;
 }
 
+// 反向表（id -> 原文）是**唯一**一份名单。-Wall -Wextra -Werror 的 -Wswitch 要求
+// 每个枚举值都在这里出现，所以「加了 id 忘了名字」编译不过；前向哈希由这张表构建，
+// 两张表不可能彼此漂移（见 test_command_id 的双向对照）。
+const char* bareCommandName(BareCommand cmd)
+{
+    switch (cmd) {
+    case BareCommand::Other: case BareCommand::Count: return nullptr;
+    case BareCommand::Assign: return "=";
+    case BareCommand::FormAssign: return "'=";
+    case BareCommand::PlusAssign: return "+=";
+    case BareCommand::MinusAssign: return "-=";
+    case BareCommand::MulAssign: return "*=";
+    case BareCommand::DivAssign: return "/=";
+    case BareCommand::ModAssign: return "%=";
+    case BareCommand::BitAndAssign: return "&=";
+    case BareCommand::BitOrAssign: return "|=";
+    case BareCommand::BitXorAssign: return "^=";
+    case BareCommand::ShlAssign: return "<<=";
+    case BareCommand::ShrAssign: return ">>=";
+    case BareCommand::Inc: return "++";
+    case BareCommand::Dec: return "--";
+    case BareCommand::Plus: return "+";
+    case BareCommand::Minus: return "-";
+    case BareCommand::Mul: return "*";
+    case BareCommand::Div: return "/";
+    case BareCommand::Mod: return "%";
+    case BareCommand::ADDCHARA: return "ADDCHARA";
+    case BareCommand::ADDSPCHARA: return "ADDSPCHARA";
+    case BareCommand::ADDVOIDCHARA: return "ADDVOIDCHARA";
+    case BareCommand::ADDDEFCHARA: return "ADDDEFCHARA";
+    case BareCommand::DELCHARA: return "DELCHARA";
+    case BareCommand::DELALLCHARA: return "DELALLCHARA";
+    case BareCommand::ALIGNMENT: return "ALIGNMENT";
+    case BareCommand::ARGS: return "ARGS";
+    case BareCommand::ASSERT: return "ASSERT";
+    case BareCommand::BAR: return "BAR";
+    case BareCommand::BARL: return "BARL";
+    case BareCommand::CHKDATA: return "CHKDATA";
+    case BareCommand::CLEARLINE: return "CLEARLINE";
+    case BareCommand::CLEARTEXTBOX: return "CLEARTEXTBOX";
+    case BareCommand::CUPCHECK: return "CUPCHECK";
+    case BareCommand::CVARSET: return "CVARSET";
+    case BareCommand::DATA: return "DATA";
+    case BareCommand::DATAFORM: return "DATAFORM";
+    case BareCommand::DATALIST: return "DATALIST";
+    case BareCommand::DELDATA: return "DELDATA";
+    case BareCommand::ENCODETOUNI: return "ENCODETOUNI";
+    case BareCommand::ENDDATA: return "ENDDATA";
+    case BareCommand::ENDLIST: return "ENDLIST";
+    case BareCommand::ENDNOSKIP: return "ENDNOSKIP";
+    case BareCommand::FORCEKANA: return "FORCEKANA";
+    case BareCommand::GETTIME: return "GETTIME";
+    case BareCommand::HTML_TAGSPLIT: return "HTML_TAGSPLIT";
+    case BareCommand::LOCALS: return "LOCALS";
+    case BareCommand::NOSKIP: return "NOSKIP";
+    case BareCommand::OUTPUTLOG: return "OUTPUTLOG";
+    case BareCommand::POWER: return "POWER";
+    case BareCommand::PRINT_ABL: return "PRINT_ABL";
+    case BareCommand::PRINT_EXP: return "PRINT_EXP";
+    case BareCommand::PRINT_ITEM: return "PRINT_ITEM";
+    case BareCommand::PRINT_MARK: return "PRINT_MARK";
+    case BareCommand::PRINT_PALAM: return "PRINT_PALAM";
+    case BareCommand::PRINT_SHOPITEM: return "PRINT_SHOPITEM";
+    case BareCommand::PRINT_TALENT: return "PRINT_TALENT";
+    case BareCommand::PRINTCPERLINE: return "PRINTCPERLINE";
+    case BareCommand::RANDOMIZE: return "RANDOMIZE";
+    case BareCommand::REDRAW: return "REDRAW";
+    case BareCommand::REF: return "REF";
+    case BareCommand::REFBYNAME: return "REFBYNAME";
+    case BareCommand::REUSELASTLINE: return "REUSELASTLINE";
+    case BareCommand::SAVENOS: return "SAVENOS";
+    case BareCommand::SET: return "SET";
+    case BareCommand::SETS: return "SETS";
+    case BareCommand::SKIPDISP: return "SKIPDISP";
+    case BareCommand::SORTCHARA: return "SORTCHARA";
+    case BareCommand::SPLIT: return "SPLIT";
+    case BareCommand::TIMES: return "TIMES";
+    case BareCommand::UPCHECK: return "UPCHECK";
+    case BareCommand::VARI: return "VARI";
+    case BareCommand::VARS: return "VARS";
+    case BareCommand::VARSET: return "VARSET";
+    case BareCommand::VAR_SET: return "VAR_SET";
+    }
+    return nullptr;
+}
+
+namespace {
+const QHash<QString, BareCommand>& bareCommandTable()
+{
+    static const QHash<QString, BareCommand> table = [] {
+        QHash<QString, BareCommand> map;
+        for (int i = 1; i < static_cast<int>(BareCommand::Count); ++i) {
+            const auto cmd = static_cast<BareCommand>(i);
+            const char* name = bareCommandName(cmd);
+            // Count 是哨兵，不参与建表；其余 id 必有名字（switch 已穷尽）。
+            if (name) map.insert(QString::fromUtf8(name), cmd);
+        }
+        return map;
+    }();
+    return table;
+}
+} // namespace
+
+BareCommand bareCommandOf(const QString& name)
+{
+    const auto& table = bareCommandTable();
+    const auto it = table.constFind(name);
+    return it == table.constEnd() ? BareCommand::Other : it.value();
+}
+
+Instruction Instruction::lowerShell(const LogicalLine& line) {
+    // 只复制运行期真会用到的事实：
+    //   position —— 诊断/追踪的行号；kind —— executeLine 的非命令文分支；
+    //   scopeId/segmentStart —— 换段时同步私有作用域；runnerInstruction/instructionToken
+    //   —— 结构行（IF/ENDIF 等）的分派与配对查询。
+    // 原文 raw、functionName/labelName/ownerFunction/assignOperator/scopeKey 留空：
+    // 空行与注释没有任何按名分派，文本只会让 IR 永久持有整个源文件。
+    Instruction result;
+    result.position = line.position;
+    result.kind = line.kind;
+    result.scopeId = line.scopeId;
+    result.segmentStart = line.segmentStart;
+    result.runnerInstruction = line.runnerInstruction;
+    result.instructionToken = line.instructionToken;
+    return result;
+}
+
 Instruction Instruction::lower(const LogicalLine& line) {
     ExpressionLowering expressions;
     return lower(line, expressions);
@@ -127,6 +255,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     result.scopeId = line.scopeId;
     result.kind = line.kind;
     result.runnerInstruction = line.runnerInstruction;
+    result.command = bareCommandOf(line.functionName);
     result.instructionToken = line.instructionToken;
     result.isFunctionCall = line.isFunctionCall;
     result.conditionNeedsScope = line.conditionNeedsScope;

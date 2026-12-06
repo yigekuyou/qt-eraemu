@@ -158,6 +158,13 @@ public slots:
     void onHaltRequested();
     void clearForReload();
 
+protected:
+    // perf：stepOnce 每条指令都可能发 instructionExecuted。这里用 Qt 的
+    // connectNotify/disconnectNotify 维护「是否有人订阅」缓存位，热路径上不再
+    // 调 isSignalConnected，且没有订阅者时整条 emit（参数封送 + activate）跳过。
+    void connectNotify(const QMetaMethod& signal) override;
+    void disconnectNotify(const QMetaMethod& signal) override;
+
 private:
     friend struct ScriptRunnerIfLookaheadTest;
 
@@ -302,6 +309,10 @@ private:
     std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;
     // perf：stepOnce 只在**段身份**变化时重算私有作用域（见 stepOnce）。
     eravar::ScopeId m_lastScopeId = eravar::kInvalidScope;
+    // instructionExecuted 的连接计数（connectNotify/disconnectNotify 维护）：
+    // 0 = 没人订阅，热路径可以整条 emit 都不做。
+    int m_instructionConnections = 0;
+    [[nodiscard]] bool instructionObserved() const { return m_instructionConnections > 0; }
     // 求值入口的显式作用域参数。
     // 只在换函数时更新 —— 绝不每步 intern。
     eravar::ScopeId m_currentScopeId = eravar::kGlobalScope;

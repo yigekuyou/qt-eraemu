@@ -222,8 +222,17 @@ void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* fina
     ExpressionLowering defaultLowering;
     auto& lowering = finalized ? *finalized : defaultLowering;
     for (int pc = m_begin; pc < m_end; ++pc) {
+        const auto& source = script.sourceLineAt(pc);
+        // 空行/注释行（LineKind::Null）运行期只需要「这不是命令文」这一事实：
+        // executeLine 走 kind 分支直接推进，不需要原文、操作数与作用域文本。
+        // 以前这些行也复制 6 个 QString，等于把整个源文件的文本永久留在 IR 里，
+        // 「装载收尾释放 AST」并没有真的把文本放掉（注释占 ERB 行数的三到四成）。
+        if (source.kind == LineKind::Null && !source.isError) {
+            m_instructions.append(Instruction::lowerShell(source));
+            continue;
+        }
         const auto edit = stringAssignments.constFind(pc);
-        m_instructions.append(Instruction::lower(script.sourceLineAt(pc), lowering,
+        m_instructions.append(Instruction::lower(source, lowering,
             edit == stringAssignments.cend() ? nullptr : &edit.value(), htmlVariants.value(pc)));
     }
 }

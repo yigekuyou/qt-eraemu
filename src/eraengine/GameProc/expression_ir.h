@@ -23,6 +23,10 @@ struct CellBinding {
     quint64 geometryRevision = 0;
     mutable const void* globalCells = nullptr;
     mutable quint64 slotRevision = 0;
+    // 「形参 / REF 别名 / 局部别名」三张按名遮蔽表的变更世代（VariableStorage 持有计数器）。
+    // 绑定创建时该键一定没有被遮蔽，所以世代没变就等于一定仍然干净：
+    // bindingIsLive 由此从每次访问 3 次哈希降到 1 次整数比较。
+    mutable quint64 nameGeneration = 0;
 };
 
 // Only load-time binding metadata is read by the compiler. The live cell

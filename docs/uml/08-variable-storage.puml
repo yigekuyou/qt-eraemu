@@ -82,6 +82,8 @@ Entry *-- VariableKey
 
 note right of VariableStorage
   AST numeric access resolves a typed slot before reading or writing.
+  系统整型槽（IntLocusKind::System）的名字在读写入口查一次 SysIntKey 表再 switch，
+  键集合与原 `key == "DAY"` 链相同（大小写敏感）；未命中保持旧行为：读返回 0、写忽略。
   Integer and float arrays share the same address geometry.
   Declaration defaults and dynamic frame snapshots preserve the element type.
   Ordinary int/float/string slots grow via resize; character arena blocks grow

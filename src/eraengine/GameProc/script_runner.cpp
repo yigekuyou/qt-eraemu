@@ -296,6 +296,22 @@ ExpressionEvaluator& ScriptRunner::getEvaluator() {
     return ev;
 }
 
+// 订阅者计数：Qt 对每条连接/断开各回调一次（含接收者析构引发的自动断开）。
+// **不要**在这里调 isSignalConnected()：disconnectNotify 是在发送者的信号连接锁
+// 内部被调用的，再取同一把锁会自死锁（实测会把 test_ast_analysis 挂住）。
+void ScriptRunner::connectNotify(const QMetaMethod& signal)
+{
+    if (signal == QMetaMethod::fromSignal(&ScriptRunner::instructionExecuted))
+        ++m_instructionConnections;
+}
+
+void ScriptRunner::disconnectNotify(const QMetaMethod& signal)
+{
+    if (signal == QMetaMethod::fromSignal(&ScriptRunner::instructionExecuted)
+        && m_instructionConnections > 0)
+        --m_instructionConnections;
+}
+
 ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     if (m_running || !m_state->isRunning()) return m_state->getExecState();
     m_running = true;
@@ -717,10 +733,13 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
         m_state->setErrorState();
         return false;
     }
-    const QString script = m_table->currentScript();
+    // perf：只有存在订阅者时才复制入口脚本名（每条指令省一次 QString 原子引用计数），
+    // 同时保持「信号报告本步入口脚本」的原有语义。
+    QString stepScript;
+    if (instructionObserved()) stepScript = m_table->currentScript();
     if (!m_table->currentScriptData()) {
         m_state->setErrorState();
-        reportError(QStringLiteral("script not found: %1").arg(script));
+        reportError(QStringLiteral("script not found: %1").arg(m_table->currentScript()));
         return false;
     }
 
@@ -827,7 +846,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
     if (m_state->getExecState() == ExecState::Error) r = ExecState::Error;
 
     if (r == ExecState::Continue) {
-        emit instructionExecuted(script, pc);
+        if (instructionObserved()) emit instructionExecuted(stepScript, pc);
         return true;
     }
 
@@ -1122,7 +1141,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
             if (m_lastScopeId == line.scopeId && (!sliceRemaining || *sliceRemaining > extraSteps)
                 && !m_stepLimit && !m_qdbugTrace && !m_diagnosticErrors && !m_eventChain.active
                 && (!m_engine || !m_engine->hasPrintWaitKey())
-                && !isSignalConnected(QMetaMethod::fromSignal(&ScriptRunner::instructionExecuted))
+                && !instructionObserved()
                 && !m_table->hasPositionObservers()) {
                 if (conversion->hasStore() && m_engine) {
                     const int source = conversion->source[condition];

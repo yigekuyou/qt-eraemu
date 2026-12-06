@@ -160,6 +160,10 @@ end note
 
 note left of ExecutionEngine
   共享求值/执行契约的唯一责任在本图：
+  指令分派读装载期写入的 execution::BareCommand id（command_id.h），
+  不再按 functionName 顺序比字符串；未登记名（用户函数、扩展、EM 命令）
+  仍是 Other，走各自的按名分派。空行与注释行只有最小 IR（lowerShell），
+  不携带原文与作用域文本。
   ExpressionEvaluator::evaluate(node, storage, baseData, scope)
   是表达式取值入口，使用引擎装配的 provider 与当前显式作用域；
   用户函数继续交给 ScriptRunner 执行，扩展分派见 [[17-extension-boundaries.puml]]。

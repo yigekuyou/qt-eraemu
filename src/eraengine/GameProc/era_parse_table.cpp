@@ -58,6 +58,10 @@ EraParseTable::EraParseTable(ProcessState* state, ExecutionEngine* execEngine, Q
     , m_state(state)
     , m_executionEngine(execEngine)
 {
+    // EMUERA_LOAD_CHECKS=0 → 跳过纯报告型静态检查 pass（5/6、6/6）。未设置或非 0 时保持开启。
+    if (qEnvironmentVariableIsSet("EMUERA_LOAD_CHECKS")
+        && qEnvironmentVariableIntValue("EMUERA_LOAD_CHECKS") == 0)
+        m_staticLoadChecks = false;
 }
 
 EraParseTable::EraParseTable(ProcessState* state, QObject* parent)
@@ -131,6 +135,20 @@ const execution::SsaIr* ScriptData::executableIrAt(int pc) const {
 const execution::SsaIr& ScriptData::ir() const {
     if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
     return *ssaIr;
+}
+
+// 顺序推进的热点：同一片段的 pc 区间命中即复用，避免每指令一次 QMap 上界查找。
+// 缓存的 SsaIr 地址在 irFragments 装载后固定，且随当前脚本指针重解析而失效。
+const execution::SsaIr* EraParseTable::executableIrCached(const ScriptData* data, int pc) const
+{
+    if (m_irCache && m_irCacheData == data && m_irCacheBegin <= pc && pc < m_irCacheEnd)
+        return m_irCache;
+    const auto* ir = data->executableIrAt(pc);
+    m_irCacheData = data;
+    m_irCache = ir;
+    m_irCacheBegin = ir ? ir->begin() : pc;
+    m_irCacheEnd = ir ? ir->end() : pc;
+    return ir;
 }
 
 bool EraParseTable::ignoreTripleSymbols() const {

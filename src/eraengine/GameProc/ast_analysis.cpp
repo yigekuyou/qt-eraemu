@@ -327,6 +327,9 @@ struct DiagnosticPass {
     DiagOrigin origin;
     Phase phaseAfter = Phase::Bound;
     bool requiresNotCalledWarning = false;
+    // 纯报告 pass：只写诊断 sink，不改脚本行、不定型任何 IR 事实，
+    // 因此 EMUERA_LOAD_CHECKS=0 时可整趟跳过（见 runLoad 的门控分支）。
+    bool reportOnly = false;
 };
 
 constexpr DiagnosticPass<loadpass::LoadContext> bindingPasses[] = {
@@ -340,8 +343,11 @@ constexpr DiagnosticPass<loadpass::LoadContext> bindingPasses[] = {
 
 constexpr DiagnosticPass<const parsecheck::ParseIrView> boundChecks[] = {
     {"4/6 跳转目标解析(resolveStaticTargets)", parsecheck::resolveStaticTargets, DiagOrigin::Pass4},
-    {"5/6 结构配对检查(checkStructures)", parsecheck::checkStructures, DiagOrigin::Pass5},
-    {"6/6 静态值检查(checkStaticValues)", parsecheck::checkStaticValues, DiagOrigin::Pass6},
+    {"5/6 结构配对检查(checkStructures)", parsecheck::checkStructures, DiagOrigin::Pass5,
+     Phase::Bound, false, true},
+    {"6/6 静态值检查(checkStaticValues)", parsecheck::checkStaticValues, DiagOrigin::Pass6,
+     Phase::Bound, false, true},
+    // pass 7 自带开关且默认关闭，不参与 reportOnly 门控（开启时仍应执行）。
     {"7(可选) 未被调用函数检查(checkNotCalledFunctions)", checkNotCalledFunctions,
      DiagOrigin::Pass7, Phase::Bound, true},
 };
@@ -372,7 +378,11 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
     const auto runPasses = [&](const auto& passes, auto makeView) {
         for (const auto& pass : passes) {
             ParseDiagnostics sink;
-            if (!pass.requiresNotCalledWarning || table.m_functionNotCalledWarning) {
+            // 门控：pass 7 走它自己的开关；纯报告 pass 在 EMUERA_LOAD_CHECKS=0 时整趟跳过。
+            const bool enabled =
+                !(pass.requiresNotCalledWarning && !table.m_functionNotCalledWarning)
+                && !(pass.reportOnly && !table.m_staticLoadChecks);
+            if (enabled) {
                 QElapsedTimer timer;
                 timer.start();
                 qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "开始";

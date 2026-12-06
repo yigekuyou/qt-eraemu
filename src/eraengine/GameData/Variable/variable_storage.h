@@ -345,7 +345,7 @@ public:
 		// 局部变量名别名：用户函数形参(@F(A,B)) -> LOCAL 槽位，供表达式解析 A/B
 		void setLocalAlias(const QString &name, int index);
 		int  localAliasIndex(const QString &name) const;
-		void clearLocalAliases() { m_localAliases.clear(); }
+		void clearLocalAliases() { m_localAliases.clear(); noteFrameNamesChanged(); }
 
         [[nodiscard]] FlatStringValue getStringSlotInCurrentFrame(const QString& name, const QList<int>& indices = {}) const;
         // 显式作用域版本：Dynamic 解析用（名字 -> 该函数的私有槽）。
@@ -391,6 +391,8 @@ public:
             m_localAliases = context.aliases;
             m_parameters = context.parameters;
             m_references = context.references;
+            // 换帧 = 三张按名遮蔽表整体替换，绑定缓存的世代必须作废。
+            noteFrameNamesChanged();
             m_privateScopeId = context.privateScopeId;
             m_localFloatVars = context.floats;
             m_argFloatVars = context.argFloats;
@@ -645,7 +647,10 @@ public:
         [[nodiscard]] bool isDeclaredVariable(const QString& name, eravar::ScopeId scope) const;
         bool hasParameter(const QString& name) const { return m_parameters.contains(eraUpperKey(name)); }
         QVariant parameter(const QString& name) const { return m_parameters.value(eraUpperKey(name)); }
-        void setParameter(const QString& name, const QVariant& value) { m_parameters.insert(eraUpperKey(name), value); }
+        void setParameter(const QString& name, const QVariant& value) {
+            m_parameters.insert(eraUpperKey(name), value);
+            noteFrameNamesChanged();
+        }
 
 		// ================= System variables (1D) =================
 		Q_INVOKABLE void setDay(int index, qint64 value);
@@ -850,6 +855,10 @@ private:
         // and shapes are retained: frame data and REF bindings remain live.
         QHash<QString, CompiledSlot> m_compiledSlots;
         quint64 m_bindingRevision = 0;
+        // m_parameters / m_references / m_localAliases 的变更世代：三张表都按名字遮蔽
+        // 已定型的存储键，任何一次增删都要 +1（唯一的写入点清单见 .cpp 的 noteFrameNamesChanged）。
+        quint64 m_nameGeneration = 0;
+        void noteFrameNamesChanged() { ++m_nameGeneration; }
         quint64 m_slotRevision = 0;
         mutable quint64 m_geometryRevision = 0;
         [[nodiscard]] std::optional<qint64> boundOffset(const execution::CellBinding&, const QList<int>&) const;

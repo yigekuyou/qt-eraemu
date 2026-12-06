@@ -1454,6 +1454,7 @@ void VariableStorage::setReference(const QString& name, const QString& targetSto
     const auto access = accessForStorageKey(targetStorage);
     m_references.insert(eraUpperKey(name), ReferenceTarget{targetStorage,
         bindStorageKey(targetStorage, access, access.key, typeForStorageKey(targetStorage))});
+    noteFrameNamesChanged();
 }
 
 QSharedPointer<const execution::CellBinding> VariableStorage::bindCell(const execution::Variable& node) const
@@ -1514,9 +1515,17 @@ QSharedPointer<const execution::CellBinding> VariableStorage::bindStorageKey(
         break;
     default: return {};
     }
+    // 按名遮蔽表里已有的键不能缓存绑定：resolveCell 会退回按名解析，
+    // 否则绑定会绕过形参值绑定 / REF 别名 / 局部别名（bindingIsLive 的旧判据）。
+    if ((!m_parameters.isEmpty() && m_parameters.contains(key))
+        || (!m_references.isEmpty() && m_references.contains(key))
+        || (access.kind == Kind::GlobalInt1 && !identity.isPrivate()
+            && !m_localAliases.isEmpty() && m_localAliases.contains(key)))
+        return {};
     auto binding = QSharedPointer<execution::CellBinding>::create(
         execution::CellBinding{key, identity, access.key, access.kind, type,
                                rank, this, m_bindingRevision, members, {}, 0});
+    binding->nameGeneration = m_nameGeneration;
     if (!members) {
         if (const auto geometry = m_geometries.constFind(key); geometry != m_geometries.cend()) {
             binding->geometry = *geometry;
@@ -1590,9 +1599,16 @@ bool VariableStorage::bindingIsLive(const execution::Variable& node, eravar::Sco
     const auto* binding = node.binding.data();
     if (!binding || binding->storage != this || binding->revision != m_bindingRevision
         || binding->kind != node.accessKind || binding->identity != node.accessKey) return false;
-    if (m_parameters.contains(binding->key) || m_references.contains(binding->key)) return false;
-    if (binding->kind == VariableNode::AccessKind::GlobalInt1 && !binding->identity.isPrivate()
-        && m_localAliases.contains(binding->key)) return false;
+    // 创建时该键一定未被遮蔽（见 createCellBinding 的守卫），所以世代未变 ⇒ 一定仍干净。
+    if (binding->nameGeneration != m_nameGeneration) {
+        const bool shadowed =
+            (!m_parameters.isEmpty() && m_parameters.contains(binding->key))
+            || (!m_references.isEmpty() && m_references.contains(binding->key))
+            || (binding->kind == VariableNode::AccessKind::GlobalInt1 && !binding->identity.isPrivate()
+                && !m_localAliases.isEmpty() && m_localAliases.contains(binding->key));
+        if (shadowed) return false;
+        binding->nameGeneration = m_nameGeneration;   // 本世代内不再重查
+    }
     if (!node.accessKey.name && !m_privateNames.isEmpty()) {
         const auto names = m_privateNames.constFind(scope);
         if (names != m_privateNames.cend() && names->contains(binding->key)) return false;
@@ -2750,6 +2766,7 @@ void VariableStorage::resetForNewGame()
 		m_argFloatVars.fill(0.0);
 		++m_floatResetGeneration;
 		m_parameters.clear();
+		noteFrameNamesChanged();
 		const auto restore = [](auto& map, const auto& saved) {
 			for (const auto& [key, values] : saved) map.insert_or_assign(key, values);
 		};
@@ -3022,6 +3039,7 @@ QString VariableStorage::getArgStr(int index) const
 void VariableStorage::setLocalAlias(const QString &name, int index){
 		if (!name.isEmpty() && index >= 0) {
 				m_localAliases.insert(eraUpperKey(name), index);
+				noteFrameNamesChanged();
 		}
 }
 
@@ -3491,46 +3509,136 @@ qint64 VariableStorage::getSystemVariable(const QString &name, int index) const
         return readSystemIntKey(systemVariableName(name), index);
 }
 
+namespace {
+// 系统整型变量名的分派 id。原先读写各挂一条 33 / 32 项的 `key == "DAY"` 顺序
+// 比较链（每项都 strlen + 逐字符比），一次系统变量访问平均要走十几项。改成
+// 建表一次哈希 + switch：键集合与两条链的并集相同，仍按 `QString == "字面量"`
+// 的大小写敏感语义匹配，未命中原样落到链尾（读返回 0、写忽略）。
+enum class SysIntKey : unsigned char {
+    Unknown = 0,
+    Day,
+    Money,
+    Time,
+    Item,
+    Itemsales,
+    Itemprice,
+    Noitem,
+    Bought,
+    Pband,
+    Flag,
+    Tflag,
+    Target,
+    Master,
+    Player,
+    Assi,
+    Assiplay,
+    Up,
+    Down,
+    Losebase,
+    Palamlv,
+    Explv,
+    Ejac,
+    Prevcom,
+    Selectcom,
+    Nextcom,
+    Result,
+    Count,
+    A,
+    B,
+    C,
+    Charanum,
+    LastloadNo,
+    LastloadVersion,
+};
+
+const QHash<QString, SysIntKey>& sysIntKeyTable()
+{
+    static const QHash<QString, SysIntKey> table = {
+    {"DAY", SysIntKey::Day},
+    {"MONEY", SysIntKey::Money},
+    {"TIME", SysIntKey::Time},
+    {"ITEM", SysIntKey::Item},
+    {"ITEMSALES", SysIntKey::Itemsales},
+    {"ITEMPRICE", SysIntKey::Itemprice},
+    {"NOITEM", SysIntKey::Noitem},
+    {"BOUGHT", SysIntKey::Bought},
+    {"PBAND", SysIntKey::Pband},
+    {"FLAG", SysIntKey::Flag},
+    {"TFLAG", SysIntKey::Tflag},
+    {"TARGET", SysIntKey::Target},
+    {"MASTER", SysIntKey::Master},
+    {"PLAYER", SysIntKey::Player},
+    {"ASSI", SysIntKey::Assi},
+    {"ASSIPLAY", SysIntKey::Assiplay},
+    {"UP", SysIntKey::Up},
+    {"DOWN", SysIntKey::Down},
+    {"LOSEBASE", SysIntKey::Losebase},
+    {"PALAMLV", SysIntKey::Palamlv},
+    {"EXPLV", SysIntKey::Explv},
+    {"EJAC", SysIntKey::Ejac},
+    {"PREVCOM", SysIntKey::Prevcom},
+    {"SELECTCOM", SysIntKey::Selectcom},
+    {"NEXTCOM", SysIntKey::Nextcom},
+    {"RESULT", SysIntKey::Result},
+    {"COUNT", SysIntKey::Count},
+    {"A", SysIntKey::A},
+    {"B", SysIntKey::B},
+    {"C", SysIntKey::C},
+    {"CHARANUM", SysIntKey::Charanum},
+    {"LASTLOAD_NO", SysIntKey::LastloadNo},
+    {"LASTLOAD_VERSION", SysIntKey::LastloadVersion},
+    };
+    return table;
+}
+
+inline SysIntKey sysIntKeyOf(const QString& key)
+{
+    const auto& table = sysIntKeyTable();
+    const auto it = table.constFind(key);
+    return it == table.constEnd() ? SysIntKey::Unknown : it.value();
+}
+} // namespace
+
 qint64 VariableStorage::readSystemIntKey(const QString& key, int index) const
 {
-		// Check for system variables and call appropriate getter
-		if (key == "DAY") return getDay(index);
-		if (key == "MONEY") return getMoney(index);
-		if (key == "TIME") return getTime(index);
-		if (key == "ITEM") return getItem(index);
-		if (key == "ITEMSALES") return getItemsales(index);
-		// 常量：Item.csv 第 3 列（C# Item1DConstantToken）
-		if (key == "ITEMPRICE") return getItemprice(index);
-		if (key == "NOITEM") return getNoitem(index);
-		if (key == "BOUGHT") return getBought(index);
-		if (key == "PBAND") return getPband(index);
-		if (key == "FLAG") return getFlag(index);
-		if (key == "TFLAG") return getTflag(index);
-		if (key == "TARGET") return getTarget(index);
-		if (key == "MASTER") return getMaster(index);
-		if (key == "PLAYER") return getPlayer(index);
-		if (key == "ASSI") return getAssi(index);
-		if (key == "ASSIPLAY") return getAssiplay(index);
-		if (key == "UP") return getUp(index);
-		if (key == "DOWN") return getDown(index);
-		if (key == "LOSEBASE") return getLosebase(index);
-		if (key == "PALAMLV") return getPalamlv(index);
-		if (key == "EXPLV") return getExplv(index);
-		if (key == "EJAC") return getEjac(index);
-		if (key == "PREVCOM") return getPrevcom(index);
-		if (key == "SELECTCOM") return getSelectcom(index);
-		if (key == "NEXTCOM") return getNextcom(index);
-		if (key == "RESULT") return getResult(index);
-		if (key == "COUNT") return getCount(index);
-		if (key == "A") return getA(index);
-		if (key == "B") return getB(index);
-		if (key == "C") return getC(index);
-		// CHARANUM：已登记角色数（对齐 C# VEvaluator.CHARANUM，由 ADDCHARA/DELCHARA 维护）
-		if (key == "CHARANUM") return m_charaList.size();
-		
-		if(key=="LASTLOAD_NO" || key=="LASTLOAD_VERSION") return m_systemIntVars.value(key);
-		// Not a system variable, return 0
-		return 0;
+    // Check for system variables and call appropriate getter
+    switch (sysIntKeyOf(key)) {
+    case SysIntKey::Day: return getDay(index);
+    case SysIntKey::Money: return getMoney(index);
+    case SysIntKey::Time: return getTime(index);
+    case SysIntKey::Item: return getItem(index);
+    case SysIntKey::Itemsales: return getItemsales(index);
+    case SysIntKey::Itemprice: return getItemprice(index);
+    case SysIntKey::Noitem: return getNoitem(index);
+    case SysIntKey::Bought: return getBought(index);
+    case SysIntKey::Pband: return getPband(index);
+    case SysIntKey::Flag: return getFlag(index);
+    case SysIntKey::Tflag: return getTflag(index);
+    case SysIntKey::Target: return getTarget(index);
+    case SysIntKey::Master: return getMaster(index);
+    case SysIntKey::Player: return getPlayer(index);
+    case SysIntKey::Assi: return getAssi(index);
+    case SysIntKey::Assiplay: return getAssiplay(index);
+    case SysIntKey::Up: return getUp(index);
+    case SysIntKey::Down: return getDown(index);
+    case SysIntKey::Losebase: return getLosebase(index);
+    case SysIntKey::Palamlv: return getPalamlv(index);
+    case SysIntKey::Explv: return getExplv(index);
+    case SysIntKey::Ejac: return getEjac(index);
+    case SysIntKey::Prevcom: return getPrevcom(index);
+    case SysIntKey::Selectcom: return getSelectcom(index);
+    case SysIntKey::Nextcom: return getNextcom(index);
+    case SysIntKey::Result: return getResult(index);
+    case SysIntKey::Count: return getCount(index);
+    case SysIntKey::A: return getA(index);
+    case SysIntKey::B: return getB(index);
+    case SysIntKey::C: return getC(index);
+    case SysIntKey::Charanum: return m_charaList.size();
+    case SysIntKey::LastloadNo: case SysIntKey::LastloadVersion: return m_systemIntVars.value(key);
+    case SysIntKey::Unknown: break;
+    }
+    // Not a system variable, return 0
+    return 0;
 }
 
 void VariableStorage::setSystemVariable(const QString &name, int index, qint64 value)
@@ -3540,40 +3648,49 @@ void VariableStorage::setSystemVariable(const QString &name, int index, qint64 v
 
 void VariableStorage::writeSystemIntKey(const QString& key, int index, qint64 value)
 {
-		if(key=="LASTLOAD_NO" || key=="LASTLOAD_VERSION") { if(index==0) m_systemIntVars[key]=value; return; }
-        // Check for system variables and call appropriate setter
-		if (key == "DAY") { setDay(index, value); return; }
-		if (key == "MONEY") { setMoney(index, value); return; }
-		if (key == "TIME") { setTime(index, value); return; }
-		if (key == "ITEM") { setItem(index, value); return; }
-		if (key == "ITEMSALES") { setItemsales(index, value); return; }
-		// 内部装载路径（ConstantData.loadDataTo）；ERB 侧 ITEMPRICE 是 readOnly 常量，
-		// 赋值在解析期就被 not-const 校验拦下。
-		if (key == "ITEMPRICE") { setItemprice(index, value); return; }
-		if (key == "NOITEM") { setNoitem(index, value); return; }
-		if (key == "BOUGHT") { setBought(index, value); return; }
-		if (key == "PBAND") { setPband(index, value); return; }
-		if (key == "FLAG") { setFlag(index, value); return; }
-		if (key == "TFLAG") { setTflag(index, value); return; }
-		if (key == "TARGET") { setTarget(index, value); return; }
-		if (key == "MASTER") { setMaster(index, value); return; }
-		if (key == "PLAYER") { setPlayer(index, value); return; }
-		if (key == "ASSI") { setAssi(index, value); return; }
-		if (key == "ASSIPLAY") { setAssiplay(index, value); return; }
-		if (key == "UP") { setUp(index, value); return; }
-		if (key == "DOWN") { setDown(index, value); return; }
-		if (key == "LOSEBASE") { setLosebase(index, value); return; }
-		if (key == "PALAMLV") { setPalamlv(index, value); return; }
-		if (key == "EXPLV") { setExplv(index, value); return; }
-		if (key == "EJAC") { setEjac(index, value); return; }
-		if (key == "PREVCOM") { setPrevcom(index, value); return; }
-		if (key == "SELECTCOM") { setSelectcom(index, value); return; }
-		if (key == "NEXTCOM") { setNextcom(index, value); return; }
-		if (key == "RESULT") { setResult(index, value); return; }
-		if (key == "COUNT") { setCount(index, value); return; }
-		if (key == "A") { setA(index, value); return; }
-		if (key == "B") { setB(index, value); return; }
-		if (key == "C") { setC(index, value); return; }
+    const auto id = sysIntKeyOf(key);
+    // 原链首项：LASTLOAD_* 由装载器直接写表，index!=0 时静默忽略。
+    if (id == SysIntKey::LastloadNo || id == SysIntKey::LastloadVersion) {
+        if (index == 0) m_systemIntVars[key] = value;
+        return;
+    }
+    // Check for system variables and call appropriate setter
+    switch (id) {
+    case SysIntKey::Day: { setDay(index, value); return; }
+    case SysIntKey::Money: { setMoney(index, value); return; }
+    case SysIntKey::Time: { setTime(index, value); return; }
+    case SysIntKey::Item: { setItem(index, value); return; }
+    case SysIntKey::Itemsales: { setItemsales(index, value); return; }
+    case SysIntKey::Itemprice: { setItemprice(index, value); return; }
+    case SysIntKey::Noitem: { setNoitem(index, value); return; }
+    case SysIntKey::Bought: { setBought(index, value); return; }
+    case SysIntKey::Pband: { setPband(index, value); return; }
+    case SysIntKey::Flag: { setFlag(index, value); return; }
+    case SysIntKey::Tflag: { setTflag(index, value); return; }
+    case SysIntKey::Target: { setTarget(index, value); return; }
+    case SysIntKey::Master: { setMaster(index, value); return; }
+    case SysIntKey::Player: { setPlayer(index, value); return; }
+    case SysIntKey::Assi: { setAssi(index, value); return; }
+    case SysIntKey::Assiplay: { setAssiplay(index, value); return; }
+    case SysIntKey::Up: { setUp(index, value); return; }
+    case SysIntKey::Down: { setDown(index, value); return; }
+    case SysIntKey::Losebase: { setLosebase(index, value); return; }
+    case SysIntKey::Palamlv: { setPalamlv(index, value); return; }
+    case SysIntKey::Explv: { setExplv(index, value); return; }
+    case SysIntKey::Ejac: { setEjac(index, value); return; }
+    case SysIntKey::Prevcom: { setPrevcom(index, value); return; }
+    case SysIntKey::Selectcom: { setSelectcom(index, value); return; }
+    case SysIntKey::Nextcom: { setNextcom(index, value); return; }
+    case SysIntKey::Result: { setResult(index, value); return; }
+    case SysIntKey::Count: { setCount(index, value); return; }
+    case SysIntKey::A: { setA(index, value); return; }
+    case SysIntKey::B: { setB(index, value); return; }
+    case SysIntKey::C: { setC(index, value); return; }
+    // 只读项：原链里没有它们的写分支，落到函数尾即静默忽略，这里显式写成同一行为。
+    case SysIntKey::Charanum: return;
+    case SysIntKey::LastloadNo: case SysIntKey::LastloadVersion: return;
+    case SysIntKey::Unknown: break;
+    }
 }
 
 namespace {

@@ -1309,3 +1309,136 @@ python3 test/bench_startup.py /path/to/baseline/appemuera build/gcc-release/appe
 | 首个无遮挡游戏帧 | 190.0 | 186.5 |
 
 该夹具的热点仍在 AST 和全局收尾。首帧样本区间有重叠，约 1 ms 的 IR 阶段增量包括更细粒度的任务入队。本轮静态 IMG 快照只保留已解析路径与布局信息，首次渲染请求触发解码。生成图片遍历的独立样本保留了 64 MiB 唯一 CPU 像素缓冲，遍历约 0.58 ms，并验证超预算时的淘汰行为。
+
+## 指令分派去字符串化与装载诊断门控（2026-12-06）
+
+按 `docs/uml/06-expression-ast.puml`、`02-runtime-step.puml`、`08-variable-storage.puml` 与
+本文件上一节「名称 ID」契约做了逐项核对，并用 Release 构建的 `bench_script_flow`
+与 `dump_warnings` 实测。改动集中在四处，语义保持逐字等价。
+
+- **语句命令分派改为装载期 id**。`ExecutionEngine::executeInstruction` 原先顺序挂着 91 处
+  `name == "…"` / `name == QLatin1String("…")` 比较（一条普通赋值要空跑二十几次 strlen 加
+  逐字符比较才轮到自身分支）。现在 `AstBuilder` 之后由 `Instruction::lower` 查一次
+  `execution::bareCommandOf(functionName)`，把 id 存进 `Instruction::command`，运行期只比整数
+  （`GameProc/command_id.h`、`GameProc/instruction_ir.cpp`）。反向表 `bareCommandName` 是唯一
+  名单，`-Wall -Wextra -Werror` 的 `-Wswitch` 要求逐个 id 都有名字；前向哈希由反向表构建，
+  两张表不可能各自漂移，`test_ast_analysis` 的 `commandIdDispatchTable` 再做双向核对。
+  判据仍是大小写敏感，未登记名（用户函数、扩展命令）一律 `Other`，落回原有按名路径。
+- **系统整型变量读写改为一次哈希 + switch**。`readSystemIntKey` / `writeSystemIntKey` 原来是
+  33 / 32 项的 `key == "DAY"` 链；键集合、大小写敏感性、未命中行为（读返回 0、写忽略）都不变。
+  `SysIntKey::Charanum` 在写侧显式为空操作，对应原链没有它的写分支。
+- **每条指令的信号与片段查找**。`ScriptRunner` 用 `connectNotify` / `disconnectNotify` 维护
+  `instructionExecuted` 的连接计数，没有订阅者时不再复制入口脚本名、也不再进入
+  `QMetaObject::activate`；融合分支的门控读同一个计数。**陷阱**：这两个回调是在发送者的
+  信号连接锁内部被调用的，在里面调 `isSignalConnected()` 会自死锁——计数写法是故意的，
+  `test_ast_analysis::convertsSimpleBranches` 会挂在上面（实测）。另外
+  `EraParseTable::executableIrCached` 缓存当前脚本的可执行片段区间，顺序推进时不再每条指令做
+  `QMap::upperBound`；缓存随 `m_currentScriptData` 重解析一并失效。
+- **`bindingIsLive` 从 3 次哈希降到 1 次整数比较**。每次变量访问原先都要查
+  `m_parameters` / `m_references` / `m_localAliases` 三张按名遮蔽表。绑定创建时先拒掉
+  当时就被遮蔽的键，并把 `m_nameGeneration` 记进 `CellBinding::nameGeneration`；
+  三张表的**全部**写入点（`setParameter`、`setReference`、`setLocalAlias`、
+  `clearLocalAliases`、`setLocalContext`、装载期的 `std::swap` 安装与 RESETDATA 的
+  `m_parameters.clear()`）递增同一个世代。世代没变 ⇒ 该键一定仍未被遮蔽，直接判定存活；
+  变过才按旧判据重查一次并把世代写回。空表再加 `isEmpty()` 短路。
+- **空行 / 注释行不再复制文本**。`SsaIr::lowerInstructions` 对 `LineKind::Null` 且非错误行改用
+  `Instruction::lowerShell`：只保留位置、行类别、段身份与 token。回归见
+  `test_ast_analysis::nullRowsCarryNoSourceText`。
+
+### 实测
+
+环境与上一节相同（Ryzen 5 9600X、GCC 16.2.1、Qt 6.12 Release、LTO 关闭、绑核 5）。
+基线 `0bb99ea4` 用 `git archive` 单独导出后独立构建，两侧二进制交替采样 3 轮，
+每轮每例内部已含预热并取中位数；下表是三轮中位数（ms，越低越好）。
+
+| 场景 | 基线 | 本轮 | 变化 |
+|---|---:|---:|---:|
+| `IF` / `SIF` 分支 | 87.31 | 81.20 | −7.0% |
+| 动态选择值 + 整数 `CASE` | 120.67 | 113.83 | −5.7% |
+| 融合分支 | 248.63 | 189.24 | −23.9% |
+| `SELECTCASE` | 323.27 | 220.90 | −31.7% |
+| 直线整数复合赋值 | 71.42 | 65.33 | −8.5% |
+| 连续字符串拼接 | 297.37 | 244.26 | −17.9%|
+
+同一脚本再跑第二轮（6 轮）得到的方向与幅度一致：融合分支 −24.6%、`SELECTCASE` −28.4%、
+连续字符串拼接 −14.1%、`IF` / `SIF` −7.4%、直线复合赋值 −7.2%、动态选择 −6.5%。
+两侧严格按 base/cur 相邻交替，每格是各自三轮（或六轮）中位数；同侧轮间极差
+base 1.3–29.2 ms、cur 0.3–5.8 ms，所以只有融合分支、`SELECTCASE`、拼接、复合赋值
+四列的差值明显超出轮间噪声，`IF` / `SIF` 与动态选择列按方向记录。
+两侧各 6 轮交替（顺序 base/cur 严格相邻），每格是六个中位数的中位数。
+差距超过轮间噪声（同侧极差 base 5.5–11.8 ms、cur 0.9–5.0 ms）的是融合分支、
+`SELECTCASE`、连续字符串拼接、`IF` / `SIF` 与直线复合赋值；
+动态选择值一列两侧都有重叠样本，只按方向记录，不宣称固定百分比。
+
+复现：
+
+```sh
+cmake --build build/gcc-release --target bench_script_flow dump_warnings
+bash -c 'for r in 1 2 3; do for b in <baseline>/bench_script_flow build/gcc-release/bench_script_flow; do
+  QT_LOGGING_RULES="*.debug=false;*.info=false" taskset -c 5 "$b"; done; done'
+```
+
+装载侧用 `无名深潜`（105 文件 / 35 775 行 / 1.2 MiB ERB 文本）对照，`dump_warnings --async
+--jumpcheck` 的收尾全链路中位数 499–535 ms → 486–518 ms；把纯报告 pass 关掉
+（`EMUERA_LOAD_CHECKS=0`）再省约 15 ms，即收尾 281 ms 的约 5%。轮询
+`/proc/<pid>/status` 的 VmHWM 采样在本机噪声大于差值，没有据此宣称内存变化。
+`dump_warnings` 走 Keep 模式（保留 AST），所以这一列不反映可执行 IR 的文本占用；
+纯报告 pass 的节省在这张表里也被并行执行和采样噪声盖过，单独看 5/6 + 6/6 的
+pass 自身计时是 9–62 ms（随语料变化）。
+
+```sh
+EMUERA_STARTUP_TIMING=1 QT_QPA_PLATFORM=offscreen \
+  build/gcc-release/src/eraengine/dump_warnings "$PWD/无名深潜" "" --async --jumpcheck
+EMUERA_LOAD_CHECKS=0 EMUERA_STARTUP_TIMING=1 QT_QPA_PLATFORM=offscreen \
+  build/gcc-release/src/eraengine/dump_warnings "$PWD/无名深潜" "" --async --jumpcheck
+```
+
+### 新增开关与它的边界
+
+`EMUERA_LOAD_CHECKS=0`（或 `EraParseTable::setStaticLoadChecks(false)`）只跳过
+**纯报告** pass：5/6 结构配对（`checkStructures`，读 `ScriptData::structureIssues` 出诊断）
+和 6/6 静态值（`checkStaticValues`）。1/6 全局声明定稿、2/6 就地定型、3/6 参数校验、
+4/6 跳转目标解析会写行数据（`isError`、`argument.typeOk`、`jumpTo`、类型与函数绑定），
+**不受开关影响**；7/6 未被调用函数检查仍由它自己的开关控制，默认关。`suite_loader` 与 `test_unified`
+在默认（开启）下通过；默认模式的诊断文件与基线逐字节相同，见下表。
+默认值保持开启，工具与测试路径不需要改动。
+
+诊断对照（同一份 `dump_warnings --async --jumpcheck` 输出文件）：
+
+| 语料 | 基线 | 本轮（开关默认开） | 本轮（`EMUERA_LOAD_CHECKS=0`） |
+|---|---:|---:|---:|
+| `test/example` | 3 | 3（逐字节相同） | 1 |
+| `test/example_ext` | 24 | 24（逐字节相同） | 23 |
+| `eraTetris` | 0 | 0（逐字节相同） | 0 |
+
+`test/example` 关掉的 2 条是「找不到与 TRYCJUMP / TRYCJUMPFORM 对应的 CATCH」，
+来自 5/6；保留的那条是「无法解析的行: CLEAR」，属于 1/6 之前，不受开关影响。
+
+### 实测否证：以下三处不是瓶颈，未改
+
+给求值器加过临时门控做 A/B（探针代码已撤销，未提交）：跳过每次求值前的
+`validateExpression` 全树走查、跳过已定型键的 `readConst` 按名查表、
+`setVariableStorage` 同指针早退——`bench_script_flow` 六个场景全部落在噪声内。
+符号计数也支持这个结果：`validateOperands` 约 0.26%、`readConst` 约 0.05%，
+因为 `exit.expression` 的 SSA 值缓存、`conditionValidated` 与 `print.operandsValidated`
+已经把热循环里的重复校验挡住了。
+
+### 已知剩余项
+
+- `Instruction` 仍为每条**命令文**行保留 `raw` / `functionName` / `scopeKey` / `labelName` /
+  `ownerFunction` / `assignOperator`。`raw` 只在诊断与 `EMUERA_QDBUG_TRACE` 里被读，但它就是
+  源文本本身，所以 Release 释放 AST 之后整个脚本的文本仍被 IR 持有
+  （本夹具 1.2 MiB / 35 775 行）。要真正去掉，需要把原文移进
+  `ScriptData::keepSourceIndex()` 的一份按行文本索引，并让 34 处诊断点经
+  `ScriptPosition` 回查——这些点在只持有 `Instruction` 而无 `EraParseTable` 的工具与
+  诊断宿主里也会被用到，属于独立一轮改动，本轮没有做。
+- `QVariant` 值通道：`QVariant::operator=(&&)`、`QVariant::~QVariant`、QString 临时量销毁
+  合计约占 15–20% 采样周期。已有的先例（`evaluateIntBinary`、`snapshotBoundInt`、
+  `FlatStringValue`）说明可以按类型分道，但那是求值器返回值形态的改造，不是删步骤。
+- `resolveBoundCell` 每次访问重建 `ResolvedSlot`（三段 span + 越界判定）。
+  缓存它需要让 `execution::CellBinding` 反过来依赖 `VariableStorage::ResolvedSlot`，
+  属于分层改动，本轮没有做；世代化只覆盖了存活判定，取址本身仍是每次算。
+
+验证：`ctest --preset gcc-release` 29 项全通过（含 `test_ast_analysis` 新增的
+`commandIdDispatchTable`、`nullRowsCarryNoSourceText`）。`appemuera_qmllint` 未涉及（本轮没有改
+QML）。

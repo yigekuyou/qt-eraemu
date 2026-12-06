@@ -1575,3 +1575,95 @@ EMUERA_STARTUP_TIMING=1 QT_QPA_PLATFORM=offscreen \
 perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/bench_script_flow
 perf report --stdio --percent-limit 0.3 -g none
 ```
+
+# CONST 回查的空表先退（2026-12-06）
+
+上一节「AST → IR 流水线冗余步骤核查」把运行期约 12% 的采样归到「按名查表 + 大小写规范化」，
+并推断正解是 `NameId → 声明` 扁平表。本轮先按那个方向试，**结论是它不是第一性的**：
+真正白跑的是「每次变量读都要探一次 `#DIM CONST`」这条回查本身，而它在一半以上语料里
+**每次都注定落空**。一行空表判定就拿回 11.6%，不需要动身份表。
+
+## 变更
+
+`src/eraengine/GameData/ast/variable_table.cpp` 的 `findScopedConst()` 开头加
+`if (store.isEmpty()) return nullptr;`。四类常量表
+（`m_constInt` / `m_constStr` / `m_constArray` / `m_constStrArray`）按 `#DIM CONST` 的
+**类型**各自独立登记，`store` 是其中的**一张**：它为空时下面整条六步链无论怎么走都只能
+返回 nullptr。语义逐字等价（空哈希里没有键能命中），收益来自跳过链上的
+`shadowedByVariable`（= 又一次 `VariableTable::find`）、两次 `nk()`、
+`scope.toUpper()` 的临时 QString、`m_localScopeByUpper`、以及外层 + 内层哈希。
+
+探针计数（上一节的表）：一次 `bench_script_flow` 里 `arrayChecker` 8 000 048 次 +
+`constantValue` 6 400 000 次 = **14 400 048 次**回查，而 `bench_script_flow.cpp` 里
+`grep "#DIM"` 一条都没有 —— 这 1440 万次**全部**落在空表上。
+
+## 实测
+
+`/tmp/ab` 两侧各存 `bench_script_flow` + 配套 `liberaengine.so`，用 `LD_LIBRARY_PATH` 切换、
+`taskset -c 7`、base/guard 严格相邻交替。
+
+**`perf stat -e cycles:u,instructions:u`，15 轮配对：**
+
+| 指标 | 基线 | 本改动 | 差 | t | 本改动更低 |
+|---|---:|---:|---:|---:|---:|
+| instructions | 104.506 G | 92.613 G | **−11.38%** | −385.6 | 15/15 |
+| cycles | 36.655 G | 32.227 G | **−12.08%** | −56.0 | 15/15 |
+
+**墙钟（六场景各自 6 轮内中位数，14 轮配对）：**
+
+| 场景 | 基线 | 本改动 | 差 | 配对均值 | t |
+|---|---:|---:|---:|---:|---:|
+| 动态选择值 | 116.99 | 80.86 | **−30.9%** | −36.49 | −35.56 |
+| `SELECTCASE` | 230.56 | 181.84 | **−21.1%** | −48.42 | −28.76 |
+| `IF` / `SIF` 分支 | 82.95 | 73.62 | −11.2% | −9.23 | −12.81 |
+| 融合分支 | 194.22 | 181.03 | −6.8% | −12.46 | −7.26 |
+| 直线整数复合赋值 | 66.12 | 65.32 | −1.2% | −0.05 | −0.04 |
+| 连续字符串拼接 | 251.83 | 250.22 | −0.6% | −1.91 | −0.97 |
+| **合计** | **942.67** | **832.89** | **−11.6%** | −18.09 | −8.77 |
+
+`LINEAR` / `CONCAT` 基本不动是预期的：它们的读集中在槽位名与字符串上，CONST 探查在
+整轮里占比小。装载侧 `无名深潜` 的 `load ms` 517/532/521 → 525/522/508，持平。
+
+## 实测否证（本轮试过并撤销的两个方向）
+
+1. **按 kind 门控 `readConst`**：`resolveVariableAccess()` 的 `declaredAccess()` 把
+   `d->isConst` 单独归到 `Kind::Const`，`GlobalInt*/GlobalStr*` 只可能是
+   「声明非 const」或「未声明名兜底」，两种都不可能在常量表里有同名条目 —— 于是
+   「声明定稿后这些 kind 不必再探 CONST」看着成立。用上一轮同样的
+   `dimensionsResolved()` 做门控，实测 **instructions +0.22%（t=+6.23，15/15 都更高）**，
+   也就是**多做了一件事、没少做任何事**：这条门控在每次读上加了 switch + 取表判定，
+   而要跳过的探查本来就该被上面的空表判定整条删掉。已撤销。
+   顺带否证了上一轮记为「噪声内」的同一项：**它不是噪声，是小幅净亏。**
+2. **门控放宽到所有 `usesKey()` 的 kind**（含 `LocalSlot/ArgSlot/LocalStr/ArgStr`）
+   **不成立**：`resolveVariableAccess` 的分派顺序是 形参 → 私有声明 → **`tokenizeSlot`**
+   → 伪变量 → CHARADATA → 系统槽 → **`if (d) return declaredAccess()`**，槽位名判定排在
+   常量判定**之前**，所以一份广域 `#DIM CONST LOCAL, n` 会被分词成 `LocalSlot`，
+   而运行期要靠 CONST 探查把它抓回来。放宽后 `suite_flow` 的 `testIfLookahead`
+   立刻失败（`IF uses the value valid at arrival: got 10, want 20`）。
+   `Param/Pseudo/System/Chara` 同理，都排在声明之前。
+3. **`internName()` 改用「含小写才大写化」**（对齐 `eraUpperKey` / `nk` 口径）：
+   墙钟 +1.1%，`SELECT` t=+3.18、`CONCAT` t=+3.11，**已撤销**。原因是 Qt 6 的
+   `QString::toUpper()` 本身就先扫一遍、无需转换时返回浅拷贝不分配 ——
+   自制的扫描循环既没省下分配，又比 Qt 的实现慢。
+   同一口径也解释了上一轮 `QStringView` 变体为什么无收益。
+
+**方法论**：本机常驻 `qq`（~89% CPU）、`gqrx`、`clamd`、`orca-ide`，平均负载 4.4。
+墙钟即使在 `taskset` 绑核 + 严格交替 + 配对差分下仍会出现同向但幅度差 2~3 倍的结果
+（本轮同一份代码两次配对测得 −2.4% 与 −11.6%）。**判据以
+`perf stat -e instructions:u` 为准**：它的轮间变异系数 0.06%，而 cycles 是 0.5–0.8%、
+墙钟更差。上一轮几条「落在噪声内」的判定因此需要重估，本轮已把其中一条（readConst 门控）
+改成明确否证。
+
+## 仍然剩下的（下一轮）
+
+空表先退只在**该类别一张表全空**时生效。真用了 `#DIM CONST` 的语料里，1440 万次回查
+仍会跑完整条链。要在那种语料上继续拿收益，才轮到上一节说的 id 索引：
+`VariableKey(scope, name)` 的两个 intern id 直接做 `NameId → const VariableDecl*` 的
+扁平表（私有域按 `ScopeId` 分桶），把 `shadowedByVariable` + `nk` + `toUpper` + 两层哈希
+换成一次下标。注意 `eravar::internName()` / `nameOf()` 现在**每次调用都取
+`NamePool::mutex`**（不是注释说的「运行期只读命中路径」），做 id 索引前得先把读路径改成
+无锁或 `shared_mutex`，否则是用一把锁换六次哈希。
+
+验证：`ctest --preset gcc-release` 29 项全通过。新增回归
+`test_ast_analysis::constLookupEmptyTableGuard` —— 钉住「四类表各自独立空表早退」与
+「有条目的类别立刻读得到」两个方向，防止早退被做成整张表一个开关、或反过来吞掉常量读取。

@@ -87,8 +87,15 @@ note right of VariableStorage
   边界（实测 2026-12-06）：accessForStorageKey() 与 typeForStorageKey() 都先按
   **存储键字符串**查 m_compiledSlots，未命中再 splitPrivateStorageKey() + 按名回查
   VariableTable —— 同一次访问把同一个键哈希两遍，并把已经 intern 的 VariableKey
-  先渲染成字符串再哈希回去。这条字符串回查占运行期采样约 12%（按名查表 + 大小写
-  规范化一组），是「id 化只做了一半」的直接后果，见 [[../../docs/performance.md]]。
+  先渲染成字符串再哈希回去。
+  但运行期「按名查表」那一组（bench 采样的约 12%）**最大一块不是字符串形态的锅**：
+  每次变量读都要探一次 `#DIM CONST`，一次 bench_script_flow 跑 14 400 048 次，而该语料
+  一条 `#DIM CONST` 都没有。已在 VariableTable::findScopedConst 加「该类别常量表为空
+  即早退」拿回 11.6%（instructions −11.38%，t=−386）。
+  反证：把 QString 换成 QStringView 更慢（+2.71 ms，t=+3.77），按 kind 门控这次探查也更慢
+  （instructions +0.22%）。**id 索引只对「真用了 #DIM CONST」的语料才有下一步收益**，
+  且要先让 eravar 的 internName/nameOf 读路径摆脱 NamePool::mutex。
+  见 [[../../docs/performance.md]]。
   Integer and float arrays share the same address geometry.
   Declaration defaults and dynamic frame snapshots preserve the element type.
   Ordinary int/float/string slots grow via resize; character arena blocks grow

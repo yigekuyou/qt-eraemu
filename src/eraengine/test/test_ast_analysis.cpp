@@ -124,6 +124,8 @@ private slots:
     void commandIdDispatchTable();
     // 空行/注释行的最小 IR：不再复制原文与作用域文本。
     void nullRowsCarryNoSourceText();
+    // 常量查表的空表先退：四类常量表各自独立，捷径必须与完整遍历同答案。
+    void constLookupEmptyTableGuard();
     void optimizesValidatedExpressions();
     void localizesScratchGlobals();
     void keepsGlobalsWithUnmodeledAccess();
@@ -648,6 +650,50 @@ void TestAstAnalysis::nullRowsCarryNoSourceText() {
     const auto lowered = execution::Instruction::lower(label);
     QCOMPARE(lowered.labelName, QStringLiteral("@MAIN"));
     QCOMPARE(lowered.kind, LineKind::FunctionLabel);
+}
+
+
+void TestAstAnalysis::constLookupEmptyTableGuard() {
+    // 常量按 `#DIM CONST` 的类型分登在四张表里（m_constInt / m_constStr /
+    // m_constArray / m_constStrArray）。VariableTable::findScopedConst 在**该类别
+    // 的表为空**时直接返回 nullptr（空表先退）—— 这条捷径不是微优化：每次变量读
+    // 都要走完整条回查（shadowedByVariable 即又一次 find、nk(name)、
+    // scope.toUpper() 的临时串、m_localScopeByUpper、nk(owner)、外层+内层哈希），
+    // 而实测一次 bench_script_flow 跑 14 400 048 次，全部落在空表上。
+    // 捷径必须与完整遍历给出**同一个答案**，两个方向都在这里钉住。
+    VariableTable empty;
+    qint64 iv = 12345;
+    QString sv = QStringLiteral("untouched");
+    QVERIFY(!empty.constInt(QStringLiteral("MISSING"), iv));
+    QVERIFY(iv == 12345);
+    QVERIFY(!empty.constStr(QStringLiteral("MISSING"), sv));
+    QVERIFY(sv == QStringLiteral("untouched"));
+    QVERIFY(!empty.constArrayAt(QStringLiteral("MISSING"), 0, iv));
+    QVERIFY(!empty.constStrArrayAt(QStringLiteral("MISSING"), 0, sv));
+    // 带私有作用域同样是空表。
+    QVERIFY(!empty.constInt(QStringLiteral("MISSING"), iv, QStringLiteral("HOLDER")));
+
+    // 某一类别一旦有条目，该类别立刻读得到；**其它类别仍是空表**。
+    // 若把早退做成整张表一个开关，这一条就退化成「有任一常量时四类全遍历」。
+    empty.setConstInt(QStringLiteral("HAS_INT"), 77);
+    QVERIFY(empty.constInt(QStringLiteral("HAS_INT"), iv));
+    QVERIFY(iv == 77);
+    QVERIFY(!empty.constStr(QStringLiteral("HAS_INT"), sv));
+    QVERIFY(!empty.constArrayAt(QStringLiteral("HAS_INT"), 0, iv));
+    QVERIFY(!empty.constStrArrayAt(QStringLiteral("HAS_INT"), 0, sv));
+
+    const QList<qint64> ints{1, 2, 3};
+    empty.setConstArray(QStringLiteral("HAS_ARR"), ints, QStringLiteral("HOLDER"));
+    QVERIFY(empty.constArrayAt(QStringLiteral("HAS_ARR"), 1, iv, QStringLiteral("HOLDER")));
+    QVERIFY(iv == 2);
+    // 私有常量只对它的段可见。
+    QVERIFY(!empty.constArrayAt(QStringLiteral("HAS_ARR"), 1, iv, QStringLiteral("OTHER")));
+
+    const QStringList strs{QStringLiteral("a"), QStringLiteral("b")};
+    empty.setConstStrArray(QStringLiteral("HAS_STRS"), strs);
+    QVERIFY(empty.constStrArrayAt(QStringLiteral("HAS_STRS"), 1, sv));
+    QVERIFY(sv == QStringLiteral("b"));
+    QVERIFY(!empty.constArrayAt(QStringLiteral("HAS_STRS"), 1, iv));
 }
 
 void TestAstAnalysis::optimizesValidatedExpressions() {

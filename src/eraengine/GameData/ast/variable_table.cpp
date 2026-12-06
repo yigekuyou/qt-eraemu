@@ -622,6 +622,15 @@ bool VariableTable::shadowedByVariable(const QString& name, const QString& scope
 template <typename T>
 const T* VariableTable::findScopedConst(const QHash<QString, QHash<QString, T>>& store,
                                         const QString& name, const QString& scope) const {
+    // 空表先退。这条回查在**每次**变量读上都跑（实测一次 bench_script_flow 里
+    // arrayChecker + constantValue 共 14 400 048 次），而下面是一条六步链：
+    // shadowedByVariable（= 又一次 VariableTable::find：nk + m_locals + m_globals）
+    // → nk(name) → scope.toUpper()（每次一个临时 QString）→ m_localScopeByUpper
+    // → nk(owner) → store 外层哈希 → 内层哈希。而 `store` 是四类常量表之一
+    // （m_constInt / m_constStr / m_constArray / m_constStrArray，各自独立按
+    // #DIM CONST 的**类型**登记）：表为空时这条链无论怎么走都只能返回 nullptr。
+    // 未用 `#DIM CONST` 的语料（以及只用了其中某一类的语料）因此一次哈希都不付。
+    if (store.isEmpty()) return nullptr;
     if (shadowedByVariable(name, scope)) return nullptr;
     const QString n = nk(name);
     // 1) 当前作用域的私有常量

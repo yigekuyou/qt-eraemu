@@ -27,8 +27,13 @@ namespace {
 
 // ★ 整个仓库 src/ 里唯一知道「私有存储键 = 作用域 + 0x1F + 名字」的地方。
 // 任何需要这个字符串的代码都必须经 makePrivateStorageKey / storageKeyOf 取得。
+// （parse_diagnostic 的 m_rejectFacts 键也用一个 0x1F，那是「文件\x1f行\x1f消息」，
+// 与存储键无关，不受这条约束。）
 constexpr QChar kScopeSeparator(0x1f);
 
+} // namespace
+
+namespace eravar {
 // intern 表本体。
 //   names 用 std::deque：push_back 不搬迁既有元素 —— nameOf() 返回的
 //   const QString& 在任何后续登记之后仍然有效（std::vector 的 reallocation
@@ -36,9 +41,8 @@ constexpr QChar kScopeSeparator(0x1f);
 //   稳定的数组下标 + 1。
 //   ids 与 names 都在同一把 mutex 下维护：装载期按脚本并行（QThreadPool），
 //   多个线程可能同时对同一名字 internName —— 必须原子地「查/插入」。
-} // namespace
-
-namespace eravar {
+//   代价是**命中路径也取锁**：internName() 与 nameOf() 每次都 lock_guard，
+//   运行期热路径按 id 建索引时要先解决它（改成无锁读或 shared_mutex）。
 struct NamePool {
     std::mutex mutex;
     QHash<QString, quint32> ids;

@@ -130,9 +130,11 @@ note bottom of VariableKey
   边界（实测 2026-12-06）：id 只接管了**身份比较**。声明表查询仍按名走
   VariableTable::find(name, scopeKey) —— 一次 bench_script_flow 里 30 401 076 次
   find + 19 200 216 次 findScopedConst，而不同变量名只有 7 250 个。
-  但这两个数里最大一块是 CONST 的**空转探查**（14 400 048 次，该语料没有任何
-  `#DIM CONST`）：已由 VariableTable::findScopedConst 的「该类别常量表为空即早退」
-  消除，运行期 −11.6%（instructions −11.38%）。
+  但这两个数里最大一块是 CONST 的**空转探查**：标量侧 constantValue() 6 400 000 次
+  × m_constInt + m_constStr 两张表 ≈ 12 800 000 条链，而该语料没有任何 `#DIM CONST`。
+  已由 VariableTable::findScopedConst 的「该类别常量表为空即早退」消除，
+  运行期 instructions −11.38%（t=−386，15/15）。剩下的 arrayChecker 8 000 048 次贵在
+  resolveNamedArraySize() 入口的那次 find()，与常量表无关。
   剩下的才是 id 索引的活，且**别先动字符串形态**：把 nk() 的按值 QString 换成
   QStringView 实测更慢（+2.71 ms，t=+3.77），按 kind 门控 CONST 探查也更慢
   （instructions +0.22%）。见 [[../../docs/performance.md]]。

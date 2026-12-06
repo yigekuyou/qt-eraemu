@@ -24,10 +24,14 @@ struct VariableAccess {
     // 系统变量名链、形参表）此前每次运行期读写都要重来一遍；而执行到本节点时的
     // 私有作用域由 stepOnce 按 line.ownerFunction 决定 —— 对节点而言是**静态的**。
     // 收尾定型（walkApply）时一次算成 kind + accessKey，运行期直接分派。
-    // kind == Dynamic（形参/REF/角色变量/常数/系统变量/伪变量）回退旧路，语义不变。
+    // kind == Dynamic 是「装载期判不出类别」的兜底（未声明却带系统元数据的名字、
+    // 装载期合成的 <PRINT_POSITION> 节点等），回退按名旧路，语义不变。
+    // 形参 / REF / 角色变量 / 常数 / 系统变量 / 伪变量**早已各有自己的 kind**（见下），
+    // 不再混在 Dynamic 里 —— 这句在早期的注释里是「Dynamic = 那六类」，已过期。
     // accessKey：**名字 intern 表的整数 id**（scope == 0 = 无私有作用域）。
-    //   旧形态是 "FUNC\x1fNAME" 字符串复合键，由 computeVariableAccess 与
-    //   setPrivateScope 各拼一次、必须逐字节一致；现在身份是 id 相等，
+    //   旧形态是字符串复合键「作用域名 + 0x1F + 变量名」（那一份作用域名当年就是函数名，
+    //   后来换成段身份文本 = 脚本名 + 段起点行），由 computeVariableAccess 与
+    //   setPrivateScope 各手搓一次、必须逐字节一致；现在身份是 id 相等，
     //   存储层字符串键只由 eravar::makePrivateStorageKey 一处产生。
     enum class AccessKind : quint8 {
         Dynamic = 0,                          // 真正未知（未声明但带系统元数据的名字等）
@@ -36,21 +40,30 @@ struct VariableAccess {
         LocalSlot, ArgSlot,                   // Numeric frame slots: LOCAL/ARG and LOCALF/ARGF
         LocalStr, ArgStr,                     // LOCALS / ARGS 字符串槽位
         // ---- 以下 5 类「封闭集合」：装载期就能判定**类别**，只是「取哪个槽/
-        //      哪个角色号/哪个绑定」是运行期的事。它们**不使用 accessKey**
-        //      （accessKey 恒为空），访问方式由名字类别决定，与私有作用域无关。----
+        //      哪个角色号/哪个绑定」是运行期的事。它们的**存取分派不使用 accessKey**
+        //      （usesKey() = false：不按静态键直取存储槽），访问方式由名字类别决定，
+        //      与私有作用域无关。注意「分派不用键」≠「键必为空」，见 Const。----
         Param,    // 形参（值绑定 / ARG 别名 / REF 引用绑定，含表项 isReference）
         Pseudo,   // 伪变量（RAND/RANDDATA/LINECOUNT/EMUERA_VERSION/GAMEBASE_*/RESULTS/…）
         System,   // 有存储槽的系统变量（sysvar::systemStorageNames）
         Chara,    // 角色数据变量（内建 CFLAG/… 与 #DIM CHARADATA）
-        Const,    // 常数（#DIM CONST，含常数数组）
+        // 常数（#DIM CONST，含常数数组）。这一类**是上面那句的例外**：由声明分词
+        // 出来的常量节点带 accessKey（VariableStorage::resolveVariableAccess 的
+        // declaredAccess() 返回 {Const, key}，私有常量还自带段身份 scope），只有
+        // 「未声明名的只读兜底」才是空键 {Const, {}}。键不进 usesKey 的直取分派
+        // （常量读走 readConst 的 provider），但 bindCell()/bindingIsLive() 这类
+        // 一律看 accessKey.name 的通用路径仍会读到它。
+        Const,
     };
     AccessKind accessKind = AccessKind::Dynamic;
     eravar::VariableKey accessKey;
 
-    // 该 kind 是否**消费** accessKey（静态存储键）。
-    // Global*/槽位 的 kind 直接按 accessKey 存取（键在装载期按声明所属函数
-    // 算好、自身即带作用域，运行期不再与「当前作用域」对账）；
-    // Param/Pseudo/System/Chara/Const/Dynamic 没有静态键，运行期按名字解析。
+    // 该 kind 是否**消费** accessKey（静态存储键）：true = 运行期直接按键直取槽位。
+    // Global*/槽位 的 kind 直接按 accessKey 存取（键在装载期按声明所在**段**算好、
+    // 自身即带作用域，运行期不再与「当前作用域」对账）；
+    // Param/Pseudo/System/Chara/Dynamic 与未声明名的 Const 没有可直取的静态键，
+    // 运行期按名字/类别解析。**返回 false 不代表键为空** —— 由声明分词出的 Const
+    // 带键，装载期合成的 <PRINT_POSITION> 是 Dynamic 也带键（ast_analysis.cpp）。
     [[nodiscard]] static constexpr bool usesKey(AccessKind k) noexcept {
         switch (k) {
         case AccessKind::GlobalInt1:
@@ -124,7 +137,7 @@ struct VariableAccess {
     //       写 writeIntByName 的 isCharaDataVariable 分支用同一个 resolvedStorageName。
     //   Const
     //       readConst：m_constArrayChecker / m_constArrayProvider / m_constProvider
-    //       都收 scope（私有 #DIM CONST 按函数作用域查表；常量不进私有名表，
+    //       都收 scope（私有 #DIM CONST 按**段身份**作用域查表；常量不进私有名表，
     //       所以只能在这里消费）。常量不可写。
     //   Dynamic
     //       回退 readIntByName(name, indices, scope)，以及 resolver 表里的

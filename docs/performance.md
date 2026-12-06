@@ -1549,6 +1549,12 @@ perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/
 `name_interner.h` 和 `06-expression-ast.puml` 已经写下的契约，代码只做了「身份比较」那一半
 （`accessKey` 相等判定是 quint32），**声明表查询这一半还留在字符串上**。
 
+> **本推断已被下一节修正**：这一节当时把 12% 当成「字符串形态的查表」，实际最大一块是
+> CONST 的**空转探查**，`VariableTable::findScopedConst()` 加一行空表判定就拿回
+> instructions −11.38%，不需要建索引。id 索引降级成「真实语料上的下一步」，
+> 且第一步是按名 `find()`（`resolveNamedArraySize` 的入口）而不是键的形态。
+> 见下节「CONST 回查的空表先退」。
+
 ### 文档与代码不一致的地方（已在图上标注）
 
 - `06-expression-ast.puml` / `08-variable-storage.puml` 说「运行期身份比较是 quint32 相等，
@@ -1576,28 +1582,53 @@ perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/
 perf report --stdio --percent-limit 0.3 -g none
 ```
 
-# CONST 回查的空表先退（2026-12-06）
+## CONST 回查的空表先退（2026-12-06）
 
 上一节「AST → IR 流水线冗余步骤核查」把运行期约 12% 的采样归到「按名查表 + 大小写规范化」，
 并推断正解是 `NameId → 声明` 扁平表。本轮先按那个方向试，**结论是它不是第一性的**：
-真正白跑的是「每次变量读都要探一次 `#DIM CONST`」这条回查本身，而它在一半以上语料里
-**每次都注定落空**。一行空表判定就拿回 11.6%，不需要动身份表。
+真正白跑的是「每次变量读都要探一次 `#DIM CONST`」这条回查本身，而在**一条常量都没有的
+语料上它每次都注定落空**。一行空表判定就在 `bench_script_flow` 上拿回 instructions −11.38%
+（墙钟 −11.5%），不需要动身份表。
 
-## 变更
+> **适用边界（语料普查，2026-12-06）**：上面那句只对 `bench_script_flow` 这类语料完全成立
+> ——它的 ERB 源码全在 `bench_script_flow.cpp` 里，只有 `LOCAL:` / `LOCALS:` 槽位名，
+> `grep "#DIM"` 一条都没有，四类常量表**全空**。真实语料不是这样：
+> `无名深潜` 有 **1969 条** `#DIM CONST`（45 个文件，全是 `#DIM CONST X = 1` 的标量整数形态，
+> 0 条带引号、0 条数组），`eraTetris` 13 条、`ecd` 6 条，`emuera.em` / `emuera.sk` 0 条。
+> 所以在 `无名深潜` 上 `m_constInt` 非空——整数常量的标量探查照旧跑完整条链，被整条消掉的只有
+> `m_constStr` / `m_constArray` / `m_constStrArray` 这三张空表上的探查（数组侧的
+> `arrayChecker` 在 bench 里那 800 万次走 `resolveNamedArraySize()`，它先 `find()`、
+> 非 const 声明直接返回，压根不进常量表 —— **本改动没消掉它**）。
+> **−11.6% 不是真实语料的预期收益**，
+> 真实语料的收益要到「空表类别 + 未声明名」那一块里去量，本轮没有量。
+
+### 变更
 
 `src/eraengine/GameData/ast/variable_table.cpp` 的 `findScopedConst()` 开头加
 `if (store.isEmpty()) return nullptr;`。四类常量表
 （`m_constInt` / `m_constStr` / `m_constArray` / `m_constStrArray`）按 `#DIM CONST` 的
-**类型**各自独立登记，`store` 是其中的**一张**：它为空时下面整条六步链无论怎么走都只能
+**类型**各自独立登记，`store` 是其中的**一张**：它为空时后面那条链无论怎么走都只能
 返回 nullptr。语义逐字等价（空哈希里没有键能命中），收益来自跳过链上的
-`shadowedByVariable`（= 又一次 `VariableTable::find`）、两次 `nk()`、
-`scope.toUpper()` 的临时 QString、`m_localScopeByUpper`、以及外层 + 内层哈希。
+`shadowedByVariable`（= 又一次 `VariableTable::find`）、`nk(name)`、
+`scope.toUpper()` 的临时 QString、`m_localScopeByUpper`、`nk(owner)`、外层 + 内层哈希
+（私有作用域为空时只走广域那一半，实际是「一次 `find()` + 一次 `nk()` + 外层与内层两次哈希」）。
 
-探针计数（上一节的表）：一次 `bench_script_flow` 里 `arrayChecker` 8 000 048 次 +
-`constantValue` 6 400 000 次 = **14 400 048 次**回查，而 `bench_script_flow.cpp` 里
-`grep "#DIM"` 一条都没有 —— 这 1440 万次**全部**落在空表上。
+探针计数（本轮临时插桩在 `readConst` 的**两个 provider 入口**上，已撤销）：
+一次 `bench_script_flow` 里 `arrayChecker` **8 000 048** 次、`constantValue` **6 400 000** 次。
+**这两个入口进的不是同一条链，别把它们加起来当 `findScopedConst()` 的次数**：
 
-## 实测
+| 入口 | 往下走到哪 | 受本改动影响 |
+|---|---|---|
+| `m_constProvider` → `VariableTable::constantValue()` | `constInt` → `findScopedConst(m_constInt)`， miss 后 `constStr` → `findScopedConst(m_constStr)` | **是**：两张表在 bench 里都空 → 6 400 000 × 2 ≈ **12 800 000 条链**被一行判定删掉 |
+| `m_constArrayChecker` → `VariableTable::resolveNamedArraySize()` | **先 `find(name, scope)`**；`if (!decl || !decl->isConst) return 0;` —— 不是 const 声明就到此为止，压根不进 `findScopedConst` | **否**：这 800 万次空转贵在 `find()`，那是 id 索引的活 |
+
+上一节独立数到 `findScopedConst()` **19 200 216** 次。它与上表推出来的 12 800 000 差了 640 万：
+两个数来自**不同轮的插桩、不同的运行**，上一节的探针没写清它数的是哪几个调用点（`constInt` /
+`constStr` / 数组侧各算一次），本轮不重测就不归因 —— **不要把这两个数互相推算**。
+`bench_script_flow.cpp` 里 `grep "#DIM"` 一条都没有 —— 四类常量表**全空**，所以标量侧那
+1280 万次探查全部落在空表上。
+
+### 实测
 
 `/tmp/ab` 两侧各存 `bench_script_flow` + 配套 `liberaengine.so`，用 `LD_LIBRARY_PATH` 切换、
 `taskset -c 7`、base/guard 严格相邻交替。
@@ -1609,7 +1640,8 @@ perf report --stdio --percent-limit 0.3 -g none
 | instructions | 104.506 G | 92.613 G | **−11.38%** | −385.6 | 15/15 |
 | cycles | 36.655 G | 32.227 G | **−12.08%** | −56.0 | 15/15 |
 
-**墙钟（六场景各自 6 轮内中位数，14 轮配对）：**
+**墙钟（每场景 8 次运行、丢掉首轮预热后取 7 个样本的中位数；base/guard 严格相邻交替 14 轮配对，
+`taskset -c 7`）：**
 
 | 场景 | 基线 | 本改动 | 差 | 配对均值 | t |
 |---|---:|---:|---:|---:|---:|
@@ -1619,12 +1651,22 @@ perf report --stdio --percent-limit 0.3 -g none
 | 融合分支 | 194.22 | 181.03 | −6.8% | −12.46 | −7.26 |
 | 直线整数复合赋值 | 66.12 | 65.32 | −1.2% | −0.05 | −0.04 |
 | 连续字符串拼接 | 251.83 | 250.22 | −0.6% | −1.91 | −0.97 |
-| **合计** | **942.67** | **832.89** | **−11.6%** | −18.09 | −8.77 |
+| 六场景中位数相加 | 942.67 | 832.89 | **−11.6%** | — | — |
+| **每轮六场景相加再配对** | 945.68 | 837.12 | −11.5% | **−108.56** | **−32.26**（14/14 更低，sd 12.59） |
 
-`LINEAR` / `CONCAT` 基本不动是预期的：它们的读集中在槽位名与字符串上，CONST 探查在
-整轮里占比小。装载侧 `无名深潜` 的 `load ms` 517/532/521 → 525/522/508，持平。
+最后两行是同一批原始数据的两种口径：倒数第二行把各场景的中位数相加（不给统计量），
+最后一行按**轮**把六场景合起来配对（这才是那个 t）；上一版误把跨场景混合池的
+`MEAN −18.09 / t −8.77`（场景间均值差把 sd 撑大）当成合计行的统计量。
 
-## 实测否证（本轮试过并撤销的两个方向）
+`LINEAR` / `CONCAT` 几乎不动的**原因本轮没有测**：六个场景的变量读全部是
+`LOCAL:` / `LOCALS:` 槽位名（另有循环计数 `COUNT`；bench 源码里 0 个 `#DIM`），
+所以「槽位名 / 字符串」不构成区分因素——上一版那句解释是错的：`DYNAMIC` 与 `SELECT` 读的
+同样是这些槽位名，却拿了 −30.9% / −21.1%。能确定的只有：收益跟着**每轮完整走 `evaluateVariable`
+→ `readConst` 的次数**走（`DYNAMIC` / `SELECT` / `BRANCHES` 大，`LINEAR` / `CONCAT` 小），
+为什么 `LINEAR` 的四次 `LOCAL:0 += n` 几乎不受影响，需要按场景分桶计数才能定论。
+装载侧 `无名深潜` 的 `load ms` 517/532/521 → 525/522/508，持平。
+
+### 实测否证（本轮试过并撤销的三个方向）
 
 1. **按 kind 门控 `readConst`**：`resolveVariableAccess()` 的 `declaredAccess()` 把
    `d->isConst` 单独归到 `Kind::Const`，`GlobalInt*/GlobalStr*` 只可能是
@@ -1647,23 +1689,63 @@ perf report --stdio --percent-limit 0.3 -g none
    自制的扫描循环既没省下分配，又比 Qt 的实现慢。
    同一口径也解释了上一轮 `QStringView` 变体为什么无收益。
 
-**方法论**：本机常驻 `qq`（~89% CPU）、`gqrx`、`clamd`、`orca-ide`，平均负载 4.4。
-墙钟即使在 `taskset` 绑核 + 严格交替 + 配对差分下仍会出现同向但幅度差 2~3 倍的结果
-（本轮同一份代码两次配对测得 −2.4% 与 −11.6%）。**判据以
-`perf stat -e instructions:u` 为准**：它的轮间变异系数 0.06%，而 cycles 是 0.5–0.8%、
-墙钟更差。上一轮几条「落在噪声内」的判定因此需要重估，本轮已把其中一条（readConst 门控）
-改成明确否证。
+**方法论（本机测量为什么必须以 `instructions` 为准）**：常驻干扰是 `qq` / `gqrx` / `clamd` /
+`orca-ide` / `Overwatch.exe`（单进程 5.2 GB RSS），平均负载从本轮早间的 4.4 涨到夜里的 6.0。
 
-## 仍然剩下的（下一轮）
+1. **墙钟能把符号搞反**：上面第 1 条那个 `readConst` 门控候选，墙钟两次测得 −2.2% / −2.4%
+   看着像改进，`instructions` 重测是 **+0.22%（t=+6.23，15/15 更高）**——净亏。
+2. **墙钟的量级跟负载漂**：同一对 `base`/`guard` 二进制、同样的脚本、相隔约 4.5 小时两轮
+   （16:31 与 21:15）：
 
-空表先退只在**该类别一张表全空**时生效。真用了 `#DIM CONST` 的语料里，1440 万次回查
-仍会跑完整条链。要在那种语料上继续拿收益，才轮到上一节说的 id 索引：
-`VariableKey(scope, name)` 的两个 intern id 直接做 `NameId → const VariableDecl*` 的
-扁平表（私有域按 `ScopeId` 分桶），把 `shadowedByVariable` + `nk` + `toUpper` + 两层哈希
-换成一次下标。注意 `eravar::internName()` / `nameOf()` 现在**每次调用都取
-`NamePool::mutex`**（不是注释说的「运行期只读命中路径」），做 id 索引前得先把读路径改成
-无锁或 `shared_mutex`，否则是用一把锁换六次哈希。
+   | 轮次 | 每轮合计 base | guard | 差 | 配对 t | base 侧轮间 cv |
+   |---|---:|---:|---:|---:|---:|
+   | 16:31 | 945.68 ms | 837.12 ms | −11.5% | −32.26 | 0.87% |
+   | 21:15 | 1064.48 ms | 963.56 ms | −8.9% | −14.01 | 3.42% |
+
+   同一份 base 的绝对值两轮差了 **12.6%**，逐轮 delta% 的区间从 −9.7%..−13.6% 铺开到
+   −5.2%..−12.7%，`LINEAR` / `CONCAT` 两个小场景的符号直接翻正。方向和量级还是稳的
+   （大场景 −30.3% / −18.2% 复现），但墙钟适合做「有没有大变化」的粗筛，不适合定论。
+3. **`perf stat` 的两个指标对比**（15 轮，同一批数据）：`instructions:u` 轮间 cv base 0.07% /
+   guard 0.08%，`cycles:u` base 0.28% / guard 0.81%。
+
+所以判据顺序是 **instructions > cycles > 墙钟**。上一轮几条标着「落在噪声内」的判定
+是用墙钟做的，需要按这个顺序重估；本轮已把其中一条（`readConst` 门控）改成明确否证。
+
+### 仍然剩下的（下一轮）
+
+空表先退只在**该类别那一张表全空**时生效。按上面的语料普查，`无名深潜` 的 1969 条常量全是
+标量整数，所以 `m_constInt` 非空——**整数常量的标量探查照旧跑完整条链**，被消掉的仍是
+`m_constStr` / `m_constArray` / `m_constStrArray` 三张空表；而 `resolveNamedArraySize()`
+那 800 万次空转（先 `find()`、非 const 声明即返回）本改动一点没碰。要在真实语料上继续拿收益，
+顺序应该是：
+
+1. 先干掉 `resolveNamedArraySize()` / `constantValue()` 尾部那两次 `find()` —— 它们才是
+   `find()` 30 401 076 次的主要来源，与常量表是否为空无关。
+   （对得上：`arrayChecker` 8 000 048 次 × 1 次 `find()` + `constantValue` 6 400 000 次 × 尾部
+   1 次 `find()` + 本改动消掉的 `shadowedByVariable` 12 800 000 次 ≈ **27 200 048**，
+   余下 ~320 万来自装载期与别的调用点。也就是说本改动顺手把 `find()` 的量砍掉了约 42%。）
+2. 再轮到上一节说的 id 索引：`VariableKey(scope, name)` 的两个 intern id 直接做
+   `NameId → const VariableDecl*` 的扁平表（私有域按 `ScopeId` 分桶），把
+   `shadowedByVariable` + `nk` + `toUpper` + 两层哈希换成一次下标。
+   前置条件已写进 `name_interner.h` / `name_interner.cpp` 的注释：`internName()` 与 `nameOf()`
+   **命中路径也各取一次 `NamePool::mutex`**（那把锁是为并行装载的「查/插入」原子性加的，
+   语义上运行期不再改表，但不代表无锁），按 id 建索引前得先把读路径改成无锁读或
+   `shared_mutex`，否则是用一把锁换若干次哈希。
 
 验证：`ctest --preset gcc-release` 29 项全通过。新增回归
 `test_ast_analysis::constLookupEmptyTableGuard` —— 钉住「四类表各自独立空表早退」与
 「有条目的类别立刻读得到」两个方向，防止早退被做成整张表一个开关、或反过来吞掉常量读取。
+
+> 本文档更正记录（2026-12-06 复核）：本节初稿把 `arrayChecker + constantValue = 14 400 048`
+> 当成「1440 万次 `findScopedConst()` 全部空转」，又把收益归到「一半以上语料」并给了
+> `LINEAR` / `CONCAT` 一个没测过的解释、把 gate 候选的墙钟 −2.4% 说成同一份代码的复现偏差。
+> 四处均已按代码与实测改正（见上）。**未重测项**：真实语料（`无名深潜`）上本改动的实际收益。
+>
+> 本轮（同日的文档复核）只动注释与文档：`variable_table.cpp` 的探针计数说明按上表改写，
+> `variable_access.h` 的「以下 5 类不使用 accessKey（accessKey 恒为空）」改成「分派不用键 ≠
+> 键必为空」并写明 Const 的例外，`name_interner.h` 修掉「私有作用域 = 声明所在函数名」
+> 与 `debugKeyText()` 返回 `"BARE"` 两处过期描述、补上「命中路径也取锁」，
+> 存储层与解析表 8 处 `FUNC\x1fNAME` 的注释改成 `段身份\x1fNAME`（那一份键的作用域名早已不是函数名）。
+> **未编译、未跑 ctest**（机器内存不足：空闲 0.27 GiB / 交换已用 27 GiB，用户要求停测）——
+> 改动全是 `//` 行注释，已用括号平衡与注释块起始的粗查兜底。
+

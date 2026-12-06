@@ -1916,7 +1916,7 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 
 void EraParseTable::applyPrivateVariableDefaults(const QString& scopeKey) {
     if (scopeKey.isEmpty()) return;
-    // 「怎么写私有初值」是装载期静态（存储键 FUNC\x1fNAME、声明尺寸、初值表），
+    // 「怎么写私有初值」是装载期静态（存储键 段身份\x1fNAME、声明尺寸、初值表），
     // 每函数首调时构建一次计划，此后每次 CALL 只按计划直写存储 ——
     // 旧路径每次 CALL 都按裸名走 storageName（eraUpperKey 扫描 + 两次哈希）
     // + ensureArraySize（再解析一次）+ 逐项 setGlobal*D（每项再解析一次）。

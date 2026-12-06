@@ -622,14 +622,17 @@ bool VariableTable::shadowedByVariable(const QString& name, const QString& scope
 template <typename T>
 const T* VariableTable::findScopedConst(const QHash<QString, QHash<QString, T>>& store,
                                         const QString& name, const QString& scope) const {
-    // 空表先退。这条回查在**每次**变量读上都跑（实测一次 bench_script_flow 里
-    // arrayChecker + constantValue 共 14 400 048 次），而下面是一条六步链：
-    // shadowedByVariable（= 又一次 VariableTable::find：nk + m_locals + m_globals）
-    // → nk(name) → scope.toUpper()（每次一个临时 QString）→ m_localScopeByUpper
-    // → nk(owner) → store 外层哈希 → 内层哈希。而 `store` 是四类常量表之一
-    // （m_constInt / m_constStr / m_constArray / m_constStrArray，各自独立按
-    // #DIM CONST 的**类型**登记）：表为空时这条链无论怎么走都只能返回 nullptr。
+    // 空表先退。标量常量探查在**每次**变量读上都跑：实测一次 bench_script_flow 里
+    // readConst 的 m_constProvider -> constantValue() 跑了 6 400 000 次，每次都串了
+    // constInt(m_constInt) + constStr(m_constStr) 两张表 ≈ 12 800 000 条下面的链。
+    // 链身：shadowedByVariable（= 又一次 VariableTable::find：nk + m_locals + m_globals）
+    // → nk(name) → [有私有域时] scope.toUpper()（每次一个临时 QString）+ m_localScopeByUpper
+    // + nk(owner) → store 外层哈希 → 内层哈希；只有广域那一半时是 外层 constFind(空键) + 内层。
+    // `store` 是四类常量表之一（m_constInt / m_constStr / m_constArray / m_constStrArray，
+    // 各自独立按 #DIM CONST 的**类型**登记）：表为空时这条链无论怎么走都只能返回 nullptr。
     // 未用 `#DIM CONST` 的语料（以及只用了其中某一类的语料）因此一次哈希都不付。
+    // 另注：arrayChecker 那 8 000 048 次走 resolveNamedArraySize()，它**先 find()**、
+    // 不是 const 声明就返回 0，根本不进本函数 —— 那部分空转要靠声明表 id 索引消，不是这里。
     if (store.isEmpty()) return nullptr;
     if (shadowedByVariable(name, scope)) return nullptr;
     const QString n = nk(name);

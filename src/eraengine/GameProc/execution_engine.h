@@ -416,7 +416,8 @@ public:
     void requestPrintDataWaitKey();
     // PRINTDATA 的可选整型变量实参（如 `PRINTDATAW LOCAL:0`）：写入被选中的段下标。
     // scope：调用方（ScriptRunner）当前帧的显式作用域 —— PRINTDATA 的实参可以是
-    // 函数私有变量（`#DIM IDX` -> 键 "函数名\x1fIDX"），拿全局作用域写会落到
+    // 函数私有变量（`#DIM IDX` -> 键 "段身份\x1fIDX"，段身份 = 脚本名 + 段起点行），
+    // 拿全局作用域写会落到
     // 同名的广域槽里（读回来仍是旧值）。
     void assignPrintDataIndex(const execution::Argument& lhs, qint64 value,
                               eravar::ScopeId scope = eravar::kGlobalScope);

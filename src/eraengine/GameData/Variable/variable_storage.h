@@ -459,7 +459,7 @@ public:
         // 标识符大小写不敏感，所有存储键统一用大写，写 A 与读 a 落到同一槽位。
         // 否则 `Mark`/`MARK` 会被当成两个变量，表现为「变量似乎不可变」。
         //
-        // scope 是**显式参数**：键本身自带作用域（私有名 -> FUNC\x1fNAME），
+        // scope 是**显式参数**：键本身自带作用域（私有名 -> 段身份\x1fNAME），
         // 这里只是在「按名解析」（Dynamic）时按 scope 选择该函数的名表。
         // scope == 0 = 顶层：只有 REF 别名与裸名。
         QString storageName(const QString& name, eravar::ScopeId scope) const {
@@ -753,7 +753,7 @@ public:
         bool setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
                               const FlatStringValue& value);
         // Raw 访问族（装载期「变量分词」的运行期直取路径用）：键是收尾期算好的
-        // 静态存储键（私有名 = FUNC\x1fNAME 复合键）。越界/缺槽返回 0/空串，
+        // 静态存储键（私有名 = 段身份\x1fNAME 复合键）。越界/缺槽返回 0/空串，
         // 写入侧按需扩容 —— 与按名访问的 get/setGlobal*D 语义一致，只是省掉
         // 每次访问的 storageName 解析（eraUpperKey 扫描 + 两次哈希）。
         [[nodiscard]] qint64 getGlobalInt1DRaw(const QString& storageKey, int x) const;

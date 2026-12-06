@@ -45,8 +45,10 @@ inline constexpr ScopeId kInvalidScope = 0xFFFFFFFFu;
 
 // 变量身份键：两个 intern id。
 //   scope == 0  -> 无私有作用域（广域声明 / 未声明裸名 / LOCAL·ARG 等槽位名）
-//   scope != 0  -> 私有作用域（声明所在函数名）的 id
-// name == 0 表示「空名字」（Dynamic 节点不带静态键）。
+//   scope != 0  -> 私有作用域 = **段身份** (脚本, 段起点行) 的 id。
+//                  这里**不再是函数名**（见上方 ScopeId 的说明：同名 @F 的两份声明
+//                  是两个不同的段 id，因此是两份互不相干的私有域）。
+// name == 0 表示「空名字」（不带静态键的节点）。
 struct VariableKey {
     quint32 scope = 0;
     quint32 name = 0;
@@ -55,15 +57,20 @@ struct VariableKey {
     [[nodiscard]] bool isNull() const noexcept { return scope == 0 && name == 0; }
     // 记忆化用的打包键：(scope << 32) | name
     [[nodiscard]] quint64 packed() const noexcept { return (quint64(scope) << 32) | name; }
-    // 调试/测试渲染："FUNC\x1fNAME"（私有）或 "BARE"（裸键）。
+    // 调试/测试渲染：私有 -> "段身份文本\x1fNAME"，无私有作用域 -> **只有名字文本**
+    // （不是某个固定字面量；name 也为 0 时得到空串）。
     // 只用于诊断与断言 —— 运行期判定一律走 id 比较。
     [[nodiscard]] QString debugKeyText() const;
 };
 
 // ---- 名字 intern 表 ----
 // internName：把名字规范化成大写（ICVariable 语义）后登记，返回恒定 id（0 = 空名）。
-//   进程生命周期内单调递增、**不复用**；并行装载期线程安全；运行期只读（命中路径）。
-// nameOf：id -> 名字（id 0 / 越界 -> 空串）。返回的引用永不悬垂（见 .cpp 的 deque 说明）。
+//   进程生命周期内单调递增、**不复用**；并行装载期线程安全。
+//   「运行期只读（命中路径）」说的是**不再改表**，不是「无锁」：命中路径同样
+//   lock_guard 一次池内 mutex（见 .cpp）。热路径上按 id 建索引之前，先把这条
+//   读路径改成无锁或 shared_mutex，否则是用一次锁换掉若干次哈希。
+// nameOf：id -> 名字（id 0 / 越界 -> 空串）。同样每次取锁；返回的引用永不悬垂
+//   （见 .cpp 的 deque 说明）。
 [[nodiscard]] quint32 internName(const QString& name);
 [[nodiscard]] const QString& nameOf(quint32 id);
 

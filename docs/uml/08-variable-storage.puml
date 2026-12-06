@@ -89,12 +89,16 @@ note right of VariableStorage
   VariableTable —— 同一次访问把同一个键哈希两遍，并把已经 intern 的 VariableKey
   先渲染成字符串再哈希回去。
   但运行期「按名查表」那一组（bench 采样的约 12%）**最大一块不是字符串形态的锅**：
-  每次变量读都要探一次 `#DIM CONST`，一次 bench_script_flow 跑 14 400 048 次，而该语料
+  每次变量读都要探一次 `#DIM CONST`。一次 bench_script_flow 里标量侧 constantValue()
+  跑 6 400 000 次、每次串 m_constInt + m_constStr 两张空表 ≈ 12 800 000 条回查链，而该语料
   一条 `#DIM CONST` 都没有。已在 VariableTable::findScopedConst 加「该类别常量表为空
-  即早退」拿回 11.6%（instructions −11.38%，t=−386）。
+  即早退」，拿回 instructions −11.38%（t=−386；墙钟两轮 −11.5% / −8.9%）。
+  数组侧 arrayChecker 那 8 000 048 次走 resolveNamedArraySize()，先 find()、非 const 声明
+  即返回 —— 不在本函数，是 id 索引要处理的对象。
   反证：把 QString 换成 QStringView 更慢（+2.71 ms，t=+3.77），按 kind 门控这次探查也更慢
-  （instructions +0.22%）。**id 索引只对「真用了 #DIM CONST」的语料才有下一步收益**，
-  且要先让 eravar 的 internName/nameOf 读路径摆脱 NamePool::mutex。
+  （instructions +0.22%）。**id 索引在真实语料上才有下一步收益**（`无名深潜` 有 1969 条
+  标量 `#DIM CONST`，m_constInt 非空，空表早退管不到它），
+  且要先让 eravar 的 internName/nameOf 读路径摆脱 NamePool::mutex（两个函数命中也取锁）。
   见 [[../../docs/performance.md]]。
   Integer and float arrays share the same address geometry.
   Declaration defaults and dynamic frame snapshots preserve the element type.

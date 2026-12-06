@@ -2585,8 +2585,9 @@ void VariableStorage::resetGlobalVariables()
         ++m_slotRevision;
         ++m_geometryRevision;
 		// C# ResetGlobalData：只重置 **GLOBAL/GLOBALS 声明的广域变量**。
-		// 函数私有变量在这里与广域变量同容器存放，键形如 `函数名\x1f变量名`
-		// （见 setPrivateScope）—— 必须保留，否则 RESETGLOBAL 会把各函数的
+		// 函数私有变量在这里与广域变量同容器存放，键形如 `段身份\x1f变量名`
+		// （段身份 = 脚本名 + 段起点行，见 eravar::segmentKeyText 与 setPrivateScope）——
+		// 必须保留，否则 RESETGLOBAL 会把各函数的
 		// 私有计数器一并清零（表现为「跨函数累积的统计量丢失」）。
 		const auto isPrivateKey = [](const QString& k) {
 			return eravar::isPrivateStorageKey(k);
@@ -2647,7 +2648,7 @@ void VariableStorage::restoreDeclaredDefaults()
 		const QString key = d.scope == VarScope::Local
 			? eravar::makePrivateStorageKey(d.scopeKey, d.name)
 			: d.name.toUpper();
-		// key 已经是存储键（私有名 = FUNC\x1fNAME 复合键）：不再按当前帧解析。
+		// key 已经是存储键（私有名 = 段身份\x1fNAME 复合键）：不再按当前帧解析。
 		const QString storageKey = resolvedStorageName(key, eravar::kGlobalScope);
 		const int count = int(declaredCount);
         const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
@@ -2717,7 +2718,7 @@ void VariableStorage::resetForNewGame()
 		restoreReplaceDefaults();
 		m_systemIntVars.clear();
 		m_systemStrVars.clear();
-		// 函数私有静态变量（键形如 `函数名\x1f变量名`，#DIM 静态局部）也要回默认
+		// 函数私有静态变量（键形如 `段身份\x1f变量名`，#DIM 静态局部）也要回默认
 		// —— 对齐 C# ResetData 的 SetDefaultLocalValue。RESETGLOBAL 保留它们
 		//（跨函数累积的统计量），但 ResetData 是「整个游戏回默认」，必须清。
 		// 此前不清 -> eraTW 之类重开游戏后静态计数器继承上一周目。

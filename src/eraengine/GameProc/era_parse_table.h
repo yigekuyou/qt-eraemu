@@ -623,7 +623,7 @@ public slots:
     void switchToMemorySpace(const QString& scriptName);
 
 private:
-    // 「怎么写私有初值」是装载期静态：存储键 = FUNC\x1fNAME、声明尺寸、初值表。
+    // 「怎么写私有初值」是装载期静态：存储键 = 段身份\x1fNAME、声明尺寸、初值表。
     // 每函数构建一次（首调时），applyPrivateVariableDefaults 只按计划直写 ——
     // 旧路径每次 CALL 都按裸名走 storageName（toUpper 扫描 + 两次哈希）
     // + ensureArraySize（又一次解析），CALL 密集的游戏每个函数调用都付。

@@ -172,9 +172,13 @@ note left of ExecutionEngine
   不携带原文与作用域文本。
   每次变量读都先探一次 `#DIM CONST`：装载期分词可能早于声明登记（FORM 插入子节点），
   槽位名 / 伪变量 / 系统槽 / CHARADATA 的同名广域常量也要靠它抓回来。
-  实测一次 bench_script_flow 跑 14 400 048 次，而该语料没有任何 `#DIM CONST`，全是空转 ——
+  readConst 有两个 provider 入口：标量侧 constantValue() 一次 bench_script_flow 跑
+  6 400 000 次，每次串 m_constInt + m_constStr 两张表 ≈ 12 800 000 条回查链；数组侧
+  arrayChecker 跑 8 000 048 次，它走 resolveNamedArraySize() —— 先 find()，不是 const
+  声明就返回 0，不进常量表。该语料没有任何 `#DIM CONST`，所以标量侧那 1280 万条全是空转 ——
   已由 VariableTable::findScopedConst 的「该类别常量表为空即早退」消除：
-  运行期 −11.6% 墙钟 / instructions −11.38%（t=−386，15/15）。
+  运行期 instructions −11.38%（t=−386，15/15 更低），墙钟两轮 −11.5% / −8.9%。
+  剩下那 800 万次 arrayChecker 的开销是 find()，要靠声明表 id 索引消。
   **不能改成按 accessKind 跳过**：VariableStorage::resolveVariableAccess 把
   tokenizeSlot / 伪变量 / CHARADATA / 系统槽排在 `if (d) return declaredAccess()` 之前，
   放宽后 suite_flow::testIfLookahead 立刻失败（实测 instructions 反而 +0.22%）。

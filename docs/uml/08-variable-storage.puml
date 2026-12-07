@@ -80,98 +80,9 @@ VariableStorage --> Document : capture / apply
 SaveMap *-- Entry
 Entry *-- VariableKey
 
-note right of VariableStorage
-  AST numeric access resolves a typed slot before reading or writing.
-  系统整型槽（IntLocusKind::System）的名字在读写入口查一次 SysIntKey 表再 switch，
-  键集合与原 `key == "DAY"` 链相同（大小写敏感）；未命中保持旧行为：读返回 0、写忽略。
-  边界（实测 2026-12-06）：accessForStorageKey() 与 typeForStorageKey() 都先按
-  **存储键字符串**查 m_compiledSlots，未命中再 splitPrivateStorageKey() + 按名回查
-  VariableTable —— 同一次访问把同一个键哈希两遍，并把已经 intern 的 VariableKey
-  先渲染成字符串再哈希回去。
-  但运行期「按名查表」那一组（bench 采样的约 12%）**最大一块不是字符串形态的锅**：
-  每次变量读都要探一次 `#DIM CONST`。一次 bench_script_flow 里标量侧 constantValue()
-  跑 6 400 000 次、每次串 m_constInt + m_constStr 两张空表 ≈ 12 800 000 条回查链，而该语料
-  一条 `#DIM CONST` 都没有。已在 VariableTable::findScopedConst 加「该类别常量表为空
-  即早退」，拿回 instructions −11.38%（t=−386；墙钟两轮 −11.5% / −8.9%）。
-  数组侧 arrayChecker 那 8 000 048 次走 resolveNamedArraySize()，先 find()、非 const 声明
-  即返回 —— 不在本函数。同日已按判据消掉这两次 find()：provider 入口加
-  VariableTable::mayHaveConst()（判在 eravar::nameOf **之前**，14 400 048 次
-  NamePool::mutex 取锁一起省掉）、resolveNamedArraySize() 开头加三源判据
-  （m_constArray / m_constStrArray 皆空且无浮点常量声明 -> 0）、constantValue() 尾部
-  加 m_hasFloatConst 判据。再拿 instructions −5.44%（t=−215，15/15）、墙钟 −9.0%
-  （t=−26.97，14/14），nk() 4.31% -> 0.41%、nameOf 从 profile 消失，累计约 −16%。
-  反证：把 QString 换成 QStringView 更慢（+2.71 ms，t=+3.77），按 kind 门控这次探查也更慢
-  （instructions +0.22%）。**id 索引在真实语料上才有下一步收益**，理由现在有两层：
-  `无名深潜` 那 1969 条标量 `#DIM CONST` 既让 m_constInt 非空（mayHaveConst 为真、
-  nameOf 照旧取锁），又经 setConstArray() 让 m_constArray 非空（数组侧判据不成立），
-  空表早退与本节的入口判据都管不到它；而且 internName/nameOf 命中路径也各取一次
-  NamePool::mutex，按 id 建索引前得先把读路径改成无锁读或 shared_mutex。
-  见 [[../../docs/performance.md]]。
-  Integer and float arrays share the same address geometry.
-  Declaration defaults and dynamic frame snapshots preserve the element type.
-  Ordinary int/float/string slots grow via resize; character arena blocks grow
-  through ensureBlock(). Reads may register geometry without allocating cells.
-  `shapeOf()` is the only shape source for runtime consumers: declared
-  VariableTable lengths win, then VariableConfig defaults, and a missing
-  shape stays empty. allocatedSlots() counts actual flat int/string slots,
-  excluding reserved capacity; registering geometry alone returns zero.
-  CHARADATA counts allocated arena cells across materialized character blocks.
-  allocatedSlots is internal diagnostics only, never script-visible.
-  arraySize uses shapeOf or the explicit LOCAL/ARG frame size; missing shapes return 0.
-  LOCALF and ARGF store doubles in the active call frame. VARSIZE reads
-  their frame lengths. #LOCALFSIZE overrides the default LOCALF length.
-  Returning restores the caller's arrays. RESETDATA clears both active and
-  suspended float values while preserving the frame lengths.
-  VARSIZE and arrayLengths reject unknown variable tokens before any shape query.
-  REF aliases validate the resolved target before writing RESULT or querying lengths.
-  Token identity includes private/global declarations, user CHARADATA and builtins;
-  cells, runtime geometry and VariableConfig alone cannot establish identity.
-
-  Named 1D array commands dispatch through get/set*Element1D(). RESULT,
-  LOCAL and ARG use integer system slots; RESULTS is a flat global string
-  slot; LOCALS and ARGS are per-frame string slots. Their lifetimes and
-  length sources differ, so the four names must not be documented as one
-  homogeneous "system string array" family. Invalid command ranges are
-  currently handled by ScriptRunner as safe no-ops; this port policy is
-  separate from the EE reference's documented error behavior.
-  ARRAYSHIFT/REMOVE/SORT use declared/configured 1D lengths, not allocated capacity;
-  dispatch must not create same-named shadow containers. Numeric ranges are checked
-  before conversion to int (including INT_MIN); non-positive effective ranges
-  are safe no-ops at the command boundary.
-end note
-
-note left of VariableStorage
-  角色 CSV 模板存储的唯一责任在本图：
-  snapshotCharaTemplates() 保存已装载模板到 m_csvIntSlots / m_csvStrSlots，
-  与运行期角色实例分离；新角色从模板初始化，随后实例修改不反写快照。
-  csvCharaInt / csvCharaStr 读取模板快照；脚本 CSV* 函数和 D-Bus
-  csvChara 都复用此入口，使用 CSV 编号而非当前角色实例编号。
-  existCsv 查询已装载模板身份；诊断不重新读磁盘 CSV。
-  ITEMPRICE 使用已装载存储；csvItemPrice 复用该读取口径。
-  CSV/ERD 名表查找规则另见 [[07-variable-resolution.puml]]。
-end note
-
-note right of SaveMap
-  Entry is the only save mapping fact. Global entries keep their
-  file name; private entries use makePrivateStorageKey(segment,
-  name). Entry ordering is data-defined before encoding. shared declaration scanning rejects
-  every builtin-name user declaration, global/private and ordinary/SAVEDATA,
-  before insertion; user rows cannot shadow builtin save identities.
-  The runtime save flow is 05-runtime-save-load; file format
-  layout is [[11-save-format.puml]].
-  Capture / encoding: [[26-ast-save-migration.puml]];
-  version mapping and apply order: [[26b-save-read-migration.puml]].
-end note
-
 legend bottom
   AST owns VariableKey (scope, name); privacy derives from scope.
   GameData/Variable owns storage and mapping.
   No diagram should duplicate the locus switch or private-key separator.
 endlegend
-note bottom
-  DYNAMIC private slots are saved with both value and presence at CALL entry.
-  RETURN restores or removes them according to that presence flag; an empty
-  container is still present. Recursive frames pair snapshots on the stack.
-  STATIC private variables do not use this reset path.
-end note
 @enduml

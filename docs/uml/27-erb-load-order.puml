@@ -6,46 +6,13 @@
  title ERB / ERH：收集顺序与同名裁决
 start
 :调用方提供 ERB 目录与显式 CSV URI;
-note right
-  EraEngine 将已解析的 m_csvDir 传给 ErbLoader。
-  SAF 不从 content URI 截断推导父目录；无显式 CSV 时
-  Rename 自动发现返回明确诊断，不构造猜测 URI。
-  本地独立装载器可枚举 ERB 父目录寻找 CSV。
-end note
 :共享 FileSystem 树提供目录与文件条目\n独立装载器通过 QDir 枚举;
 :选择 DirectoryLoadOrder / SortWithFilename;
-note right
-  配置键：読み込み順をファイル名順にソートする。
-  本移植缺省 YES；显式 NO 保留 provider 枚举顺序。
-  C# 缺省 false；YES 用当前文化 Array.Sort，本移植并不等价。
-end note
-note right
-  ExecutionEngine 构造时显式设置 ShallowFirst。
-  单独构造的 ErbLoader 默认 DeepFirst。
-  EraEngine 按 DirectoryLoadMode 配置覆盖该缺省值；QML 配置页可选三种模式。
-  DeepFirst/ShallowFirst 保留始终递归，Configured 采用浅层顺序，
-  仅此新增模式遵循 SearchSubdirectory，关闭时也不扫描 # 目录。
-  CSV 共享该模式的深/浅顺序，但三种模式均遵循 CSV 的递归开关。
-end note
 if (ShallowFirst / Configured?) then (yes)
   :实际递归启用时，根入口预扫描子目录\n目录名 contains('#') 就优先 collectFiles\n不含 # 的目录继续递归寻找;
   :普通递归：本目录文件先，再子目录\nYES：目录与文件按大小写敏感 UTF-16 序排序
 NO：保留 provider 枚举顺序;
   :仅根入口按文件路径去重\n保留第一次出现的位置;
-  note right
-    # 可出现在目录名任意位置，不限前缀。
-    命中目录时整棵子树优先收集；普通递归仍会遇到它。
-    YES 比较器是 QString CaseSensitive UTF-16 序；
-    # 优先扫描在共享树中按目录名的 QString 序排序，
-    独立装载器使用 QDir::Name。
-    NO 时按共享树保存的 provider 顺序遍历，
-    独立装载器使用 QDir::Unsorted。
-    YES / 缺省首胜测试锁定 Z < a < ä；
-    串行和并行解析都取 Z.ERB 的声明。
-    公共游戏入口测试读取 emuera.config 的显式 NO / YES，
-    分别断言 provider 首项 / UTF-16 首项胜出，
-    覆盖文件、普通子目录、# 子目录与嵌套 # 预扫描。
-  end note
 else (DeepFirst)
   :递归子目录先，再本目录文件\nYES：目录与文件名按 CaseInsensitive 比较排序
 NO：保留 provider 枚举顺序;
@@ -61,10 +28,6 @@ endif
 :EraParseTable 建立标签索引与函数声明表;
 fork
   :普通同名函数 / 标签择一\n按 (FileIndex, LineNo) 取第一条;
-  note right
-    无目录装载序号的直接装载按脚本名回退。
-    并行解析完成先后不改变裁决。
-  end note
 fork again
   :事件查询保留同名的多个 @ 声明\n按标签顺序供事件分派处理;
 end fork

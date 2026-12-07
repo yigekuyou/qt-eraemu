@@ -52,10 +52,4 @@ else unavailable slot / invalid input / page selection
 else loadFrom(slot) fails
   M -> P : report error; setErrorState() (no snapshot restore)
 end
-note over R,H
-  endReloaderb uses loadPrevState() as well.
-  With no saved state, loadPrevState() starts title instead.
-  Opening-title load cancellation goes to title; it has no suspended script to restore.
-  Runtime structure: [[05-runtime-save-load.puml]]; pump ownership: [[13-runtime-control-loop.puml]].
-end note
 @enduml

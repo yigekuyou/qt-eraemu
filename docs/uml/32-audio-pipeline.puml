@@ -74,30 +74,6 @@ AudioPlayers --> AudioPipelinePool : reportFinished / updateChannelInfo (channel
 AudioPipelinePool --> AudioPlayers : instancePlay / instanceStop / gain / seek
 AudioPlayers --> AudioPipelinePool : instance playback feedback and terminal status
 
-note right of AudioPipelinePool
-  Channel numbering is split by API family.
-  EE/QML use 0 for BGM and 1..N for SE.
-  SK uses -1 for BGM and 0..N-1 for SE.
-  The pool translates between the two forms.
-
-  infoType 1..5 means duration, position, playing,
-  volume and playback speed. Values are milliseconds,
-  0/1, percent and percent of normal speed.
-end note
-
-note bottom of AudioPlayers
-  Each legacy play gets a fresh token and MediaPlayer, even on a same-file
-  replay. QML removes the old player from its slot before stopping it.
-  Only the current player reports position and terminal events. C++ checks
-  the token again when feedback reaches the runtime, including queued feedback.
-  A current SE can end or fail. Looping BGM only clears on failure or stop.
-
-  AUDIO_PLAY uses separate session-scoped handles and instance transport tokens.
-  The pool computes bus and instance gain and applies duck and fade ramps.
-  Pitch compensation depends on the Qt Multimedia backend.
-  Device latency is unavailable and queries return -1.
-end note
-
 legend bottom
   Extension registration belongs to GameProc. Runtime state belongs to the
   EraEngine-owned pool. Device playback belongs to QML/Qt Multimedia.

@@ -8,10 +8,6 @@ participant EN_MOVE_MASTER as M
 participant EN_TIME_PROGRESS as T
 participant EN_EXEC_ENTER_EVENT as D
 participant "EN_CLEAR_FOG / EN_ADD_EXPLORED" as X
-note over I,X
-  来源仅为仓库 test/example/ERB/FLOW/ENTER/ 夹具；
-  EN_* 为可查的游戏流程模型，不声称逐字反映外部游戏版本或画面。
-end note
 U -> I : 地图按钮 EN_MAP_BTN_ID(150000) + ROOM_IDX
 alt 非地图分支 / 模式非居住区或任务
   I -> I : 其它输入分支处理 / 返回
@@ -39,8 +35,4 @@ else 可进入地图移动分支
   end
   I -> I : 居住区且 EN_CLOCK()>EN_NIGHT_LINE 时 EN_EXIT_TRAIN
 end
-note over I,M
-  当前房间的 SIF RETURN 不调用 Move，也不进入夜间收尾。
-  Move 返回 -1 后 EN_INPUT 仍检查夜间阈值。
-end note
 @enduml

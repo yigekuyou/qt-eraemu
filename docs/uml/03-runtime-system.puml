@@ -102,15 +102,6 @@ ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
 EraEngine --> SystemStateMachine : provideInput -> resume -> pump
 SystemStateMachine ..> TimerFn : injected scheduler
 SystemStateMachine ..> SystemHost : output / input policy
-note right of SystemStateMachine
-  ProcessState owns execution/system state; ScriptRunner owns script navigation.
-  SystemStateMachine stores SystemHost callbacks by value and dispatches handlers.
-  SavedState connects a ProcessState snapshot to saved event/floor navigation.
-  Pump ownership and suspension: [[13-runtime-control-loop.puml]].
-  Pending timer / presentation gate: [[15-console-qml-handshake.puml]].
-  Menu snapshot return: [[20b-saveload-return.puml]].
-  Named 1D array slots and lifetimes: [[08-variable-storage.puml]].
-end note
 
 legend bottom
   The callback boundary is SystemHost. The state machine does not own

@@ -41,13 +41,6 @@ else owner pump
     Q -> M : queued pump after owner has unwound
   end
 end
-note over M,R
-  The floor is ProcessState::currentMin / call-stack boundary, not a QML frame.
-  advanceEventCall() == true transfers directly to the script owner via continue;
-  this iteration skips runSystemProc() and stateAdvanced().
-  QUIT / restart exits pump and publishes the termination request.
-  Guard exhaustion is Error; a pacing budget yields via schedulePump().
-end note
 
 == FORCE_QUIT_AND_RESTART ==
 participant EraEngine as E
@@ -67,33 +60,9 @@ E -> V : clear all runtime variables and extension stores
 E -> E : reloadAsync() from same directory
 ref over E,T : normal load pipeline (12-load-pipeline)
 E -> M : successful load: runSystem() / Title_Begin
-note over E,V
-  EraEngine owns the restart. GUI and CLI observe it.
-  On load failure the system stays halted. Save files remain on disk.
-end note
 
 == 三种挂起 / 交接 ==
 R -> P : WaitInput: ordinary script input
 M -> P : WaitSystemInput: system input, or script AWAIT delay
 R -> P : WaitEvent: give control to the system layer (e.g. SAVEGAME)
-note over M,P
-  WaitInput / WaitSystemInput stop the running loop until resume*().
-  AWAIT uses WaitSystemInput without moving m_atFloor or requesting input UI.
-  WaitEvent is the handoff state: pump normalizes it to Continue at the floor.
-  System input resumes the handler; script input resumes the script owner.
-  Reentrant pump schedules a continuation without recursion.
-  System setWaitInput commits WaitSystemInput before publishing notifications;
-  synchronous resume counts as progress even on same-state retries. skipNow bypasses
-  both wait state and UI.
-  This ordering applies to value-taking setWaitInput, not system setWait(anykey).
-  Only ExecState moves earlier, to protect synchronous hosts.
-  SystemState is still set by the caller AFTER notification, as in C#
-  Process.SystemProc.cs (private):234-237,895-901; deferred replies see
-  the assigned business state. No result or resume occurs merely from waiting.
-end note
-note over M,Q
-  TimerFn is injected; a timed input may hold PendingTimedWait until acknowledgement.
-  All timer start, input-before-ack, fallback and detach ordering:
-  [[15-console-qml-handshake.puml]]. Result writes: [[20-wait-result-contract.puml]].
-end note
 @enduml

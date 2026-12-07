@@ -9,17 +9,6 @@ participant ConsoleBackend as C
 participant EraEngine as E
 
 == 取值输入 ==
-note over R,C
-  The instruction token identifies the input mode and ONE/S/NF.
-  The console classifies the request once using the same spelling table.
-end note
-note over R
-  INPUT / ONEINPUT accept four optional integer fields.
-  Field 3 enables MesSkip by presence, including 0.
-  When skipping with a default, field 2 selects RESULT:0 (zero or omitted)
-  or RESULT:1 (nonzero). The runner writes the default and continues directly.
-  Field 4 is type-checked at load time and ignored at runtime.
-end note
 R -> M : INPUT(S) / ONEINPUT(S) / BINPUT(S) / ONEBINPUT(S)\nTINPUT(S) / TONEINPUT(S) / INPUTANY
 M -> M : helper sets wait/results/timer; no UI publication
 R -> E : after suspension: inputRequested(kind, defaultValue)
@@ -51,14 +40,5 @@ M -> M : waitTimedAnyKey(): arm timer via presentation gate
 R -> E : after suspension: inputRequested(TWAIT)
 E -> C : notifyInputRequested(TWAIT, ...)
 M -> M : key/click or timeout -> resume(0), preserve results
-note over R,M
-  Nonpositive AWAIT/TWAIT duration continues without a wait.
-  MESSKIP bypasses TWAIT skip=0; skip!=0 uses the delay path.
-end note
 
-note over R,E
-  Timer start / presentation acknowledgement: [[15-console-qml-handshake.puml]].
-  Menu execution snapshot: [[20b-saveload-return.puml]].
-  INPUTMOUSEKEY and optional mouse slots: [[20c-mouse-input.puml]].
-end note
 @enduml

@@ -17,17 +17,6 @@ Builder --> Decoder : 在实参构建阶段调用
 Lexer --> Eval : 已解码字面量
 Builder --> Runtime : 已解码值 / AST
 
-note bottom of Decoder
-  同一 inline 函数共享转义规则，不是 singleton 对象。
-  每个字面量路径在装载期解码一次：
-  反斜杠 + n / t / s / S -> 换行 / Tab / 半角空格 / 全角空格；
-  反斜杠 + 实际换行 -> 跳过；其余转义保留反斜杠后的字符。
-  末尾孤立反斜杠返回 false，词法 / FORM 构建路径据此报告错误。
-  运行期值不再作为字面量源码重新解码。
-  输出分词在消费端把值中的实际 LF / CRLF 转为换行操作。
-  见 [[31-print-path.puml]]。
-end note
-
 rectangle "PRINTL 后的整行\nLiteral print mode\n保留引号、反斜杠、尾部空白" as Raw
 rectangle "PRINTV 各实参\n按顶层逗号分项、跳过项前空白\n表达式 / 双引号字面量 / 单引号文本项" as PrintV
 rectangle "PRINTFORM / FORM\n保留源码构建文本与插值 AST\nStrFormParser 处理字面文本转义" as Form
@@ -35,11 +24,4 @@ Raw --> Runtime : 原文文本
 PrintV --> Lexer : 表达式中的双引号字面量
 PrintV --> Decoder : 单引号文本项至未转义逗号 / 行尾
 Form --> Decoder : 构建字面文本片段时
-note bottom of Raw
-  PRINTL 未声明名：原样输出文本。
-  PRINTV 未声明名：表达式名字检查；
-  PRINTV "未声明名"：字符串字面量。
-  raw 的语义由分支决定：原文分支保留源码，
-  parseQuotedOperand 分支保存已解码的运行期值。
-end note
 @enduml

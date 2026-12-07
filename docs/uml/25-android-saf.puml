@@ -32,18 +32,9 @@ opt renameMap 为空且 ERB 目录非空
     Loader -> Loader : 读取成功时安装 renameMap，失败时记录告警
   end
 end
-note over Loader,FS
-  content URI 无显式 CSV 时，Rename 探测报告诊断。
-  同步先收集脚本清单，异步在后台准备前探测 Rename。
-  未提供 FileSystem 时，独立装载器使用 QDir（包括 # 目录优先扫描）。
-end note
 Loader -> FS : treeDirectory(ERB URI)
 FS --> Loader : ERB 子树
 Loader -> Loader : 内存排序、# 目录优先与去重（按装载策略）
-note over Loader,FS
-  共享树的 # 优先扫描可能重复遍历内存节点。
-  装载顺序见 [[27-erb-load-order.puml]]。
-end note
 loop 每个已收集的 ERH / ERB（头文件先）
   Loader -> FS : resolvePath(目录条目路径)
   FS --> Loader : 原始路径 / URI
@@ -53,10 +44,6 @@ end
 alt 存在读取失败
   Loader -> Loader : 记录读取失败路径（限条数）
   Loader --> Engine : false / loadCompleted(false)
-  note over Loader,Reader
-    快照保存的是目录清单。打开时，权限可能已经撤销，文档也可能已失效。
-    读取失败在声明登记与 AST 安装前结束本轮。
-  end note
 else 读取成功
   Loader -> Loader : 预扫描与声明登记，构建并安装 AST
   Loader --> Engine : 装载结果

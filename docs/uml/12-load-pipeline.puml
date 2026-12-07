@@ -20,11 +20,6 @@ end
 alt any ERH/ERB read fails
   Loader -> Loader : report failed paths, with a total if the list is capped
   Loader --> User : false / loadCompleted(false)
-  note over Loader,Table
-    Stop before declaration registration, the declarations-ready callback and AST installation.
-    Incremental loads retain the previous script, labels, functions and declarations.
-    Direct loadFile also returns false before touching the previous version.
-  end note
 else all reads succeed (including no files)
 Loader -> Table : beginDeclarationPreRegistration()
 Loader -> Table : preRegisterHeaderDeclarations(all ERH scans in file order)
@@ -51,20 +46,10 @@ opt declarations-ready callback installed (EraEngine)
 end
 alt callback fails or load is cancelled / superseded
   Loader --> User : false (sync) / loadCompleted(false) (async, same active generation)
-  note over Loader,Table
-    Stop before building or installing any script AST.
-    A superseded async generation must not finish the new generation.
-  end note
 else declarations ready
 loop each preprocessed script (parallel builds use read-only inputs)
 Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
 Table -> Table : reuse pre-registered declarations / prepared-version marker
-note over Table,Diagnostics
-  Preparation withdraws the previous version before registering its replacement:
-  Load diagnostic slice, local/global/constant declarations and CHARADATA classification.
-  Directory pre-registration prepares all ERH versions before attempting any site.
-  ERB preparation starts at its first site (or at build/load for files without sites).
-end note
 Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
 Builder --> Table : LogicalLine nodes
 Table --> Loader : BuiltScript{lines, scan}
@@ -80,47 +65,4 @@ end
 end
 end
 
-note over User,Table
-  源码定型、可执行 IR 与 AST 释放见 [[12-load-finalization.puml]]。
-end note
-
-note over Loader,Constants
-  ERH ignores empty/comment lines. Declaration failures, unknown #DIM-family
-  directives, missing sharp heads and effective non-# lines warn with AbortLoad.
-  ERB sharp declaration failures and invalid sharp heads in the declaration zone
-  warn with ReportOnly and leave inert source rows.
-  ERB sharp lines outside the zone get a placement warning.
-  The CLI declaration contract feeds the same invalid initializer to both
-  loaders. ERB reaches SYSTEM_TITLE and ERH exits before executing it.
-  A duplicate sharp declaration preserves the first successful registration and its values.
-  ERH dependencies resolve only inside the header phase (no ERB declarations visible
-  on a fresh load). Missing names and cycles do not create placeholder variables.
-  This follows C# HeaderFileLoader.analyzeSharpDimLines; no lazy runtime evaluation.
-  Duplicate VARI/VARS declarations preserve the first declaration silently.
-  Directory loads share this gate: sync serial, sync parallel and async.
-  Empty script sets still settle declarations and invoke the callback once.
-  EraEngine installs the callback; a standalone loader may leave it unset.
-  It runs on the loading thread (async: main thread), before AST workers start.
-  ERD is cleared and replaced on reload; disabling ERD leaves its tables empty.
-  Unreadable ERD or duplicate keywords fail this gate.
-  CSV name tables are loaded earlier; keyword lookup is detailed in
-  [[07-variable-resolution.puml]].
-end note
-
-note right of Builder
-  Declarations are registered before AST construction.
-  Function method type pre-scan uses the preprocessed rows and the same
-  directive rules as script registration.
-  AstBuilder builds LogicalLine nodes; EraParseTable is the sole script-level
-  entry point and delegates to it.
-  共享编译契约（单树函数绑定、变量定型、模板准备与逐行校验）
-  唯一说明见 [[06-expression-ast.puml]]。装载收尾 resolveFunctionNodes
-  与 parseScopedExpression 共用 bindExpressionFunctions；
-  finalizeValidation 与 runtimeCommand 共用逐行校验入口。
-  本图只规定这些步骤在装载流水线中的时序，不另定义函数或命令语义。
-end note
-note over Loader,Table
-  File enumeration, sorting configuration and duplicate declaration precedence:
-  [[27-erb-load-order.puml]].
-end note
 @enduml

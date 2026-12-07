@@ -1586,7 +1586,7 @@ EMUERA_STARTUP_TIMING=1 EMUERA_LOAD_CHECKS=1 QT_QPA_PLATFORM=offscreen \
 | 整表 CFG 在 `runScripts` 里先 `SsaIr::lower(script, true)` 建一遍，后台每段又 `SsaIr::lower(source, true, begin, end)` 建第二遍 | 整表 126–129 次 **0.62–0.72 ms**，分段 107–110 次 **0.16–0.24 ms** | 分段那趟要产出**段局部**的 `m_begin/m_end` 与按行索引，切片比重算更麻烦，而重算只花 0.2 ms。**保留** |
 | `loadpass::initializeDeclaredStorage()` 在 `finishDeclarationPreRegistration()` 和 `runLoad` 收尾各调一次 | 2 次合计 **3.3–4.5 ms** | 第二次基本是空转：`installMultiDimArray()` 同键同形状直接早退，`writeGlobalVariableDefaults()` 只是重放默认值。多余约 **1.5–2 ms（<1%）**。真要消掉得先回答「声明期快照与收尾之间声明会不会变」，属于装载语义问题，不是删步骤 |
 
-`docs/uml/12-load-finalization.puml` 原先没有画出后两处重复，已补上，免得下一个人重新发现一遍。
+后两处重复曾经只写进 `12-load-finalization.puml` 的图注；图注已按「图只画结构」删除，本节的实测数字与判定就是它们的记录，免得下一个人重新发现一遍。
 
 ### 运行期分组（`bench_script_flow`，六场景中位数合计 919–936 ms）
 
@@ -1659,20 +1659,20 @@ perf record -e cycles:u -F 1500 -- taskset -c 5 build/gcc-release/src/eraengine/
 > 且第一步是按名 `find()`（`resolveNamedArraySize` 的入口）而不是键的形态。
 > 见下节「CONST 回查的空表先退」。
 
-### 文档与代码不一致的地方（已在图上标注）
+### 文档与代码不一致的地方（已记录在本节）
 
-- `06-expression-ast.puml` / `08-variable-storage.puml` 说「运行期身份比较是 quint32 相等，
-  不再逐字符比较 QString」，读起来像迁移已经做完。实测每次变量访问仍要按名回查声明表
-  （30 401 076 次 `find()` + 19 200 216 次 `findScopedConst()`）。两图已补写「比较已 id 化，
-  查表仍按名」的边界，以及上表的计数。
-- `12-load-finalization.puml` 没有画出整表 CFG 与分段 CFG 的两趟降低，也没有画出
-  `initializeDeclaredStorage()` 在声明期与收尾各调一次。已补，并标了实测耗时，
+- `06-expression-ast.puml` / `08-variable-storage.puml` 的 `VariableKey` 只留下「运行期身份比较是
+  quint32 相等」这一半结构，读起来像迁移已经做完。实测每次变量访问仍要按名回查声明表
+  （30 401 076 次 `find()` + 19 200 216 次 `findScopedConst()`）。边界是「比较已 id 化，
+  查表仍按名」，本节记录该边界与上表计数。
+- `12-load-finalization.puml` 只画段与 CFG 的结构，不体现整表 CFG 与分段 CFG 的两趟降低，也不体现
+  `initializeDeclaredStorage()` 在声明期与收尾各调一次。本节记录了这两处的实测耗时，
   免得后来人把这两处当成待优化的重复步骤。
-- `02-runtime-step.puml` 说 `instructionExecuted` 已按连接计数门控，但同一个循环里
+- `instructionExecuted` 已按连接计数门控，但同一个循环里
   `EraParseTable::hasPositionObservers()` 仍在融合 IF 快路径上调 `isSignalConnected()`
   （0.57% 周期），而 `ScriptRunner::executeLine()` 开头仍无条件复制一次
   `m_table->currentScript()`（每条指令两个原子操作，与刚门控掉的那次同源）。
-  两处都属于同一条契约的漏项，已在图上写明；本轮没有改代码。
+  两处都属于同一条契约的漏项，记录在此；本轮没有改代码。
 
 ### 复现探针
 

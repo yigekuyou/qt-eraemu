@@ -99,46 +99,10 @@ ExecutionEngine --> VariableStorage : capture/apply
 ExecutionEngine --> Document : encode/decode
 ExecutionEngine --> ExtensionSaveAdapter : clear at C# boundary; validate; restore after reset
 ExtensionSaveAdapter --> Document : decoded extensions
-note right of ExtensionSaveAdapter
-  MAP / XML / DT stores are owned by each VariableStorage instance,
-  distinct from erasave::Map. Runtime and capture/restore use the same owner.
-  RESETDATA/LOADDATA: SAVE; RESETGLOBAL: GLOBAL + STATIC; LOADGLOBAL: GLOBAL.
-  MAP/DT clear contents (retain schema), XML removes objects.
-  LOADGLOBAL: existing file clears GLOBAL before validation; missing file preserves.
-  Ordinary load: cache header metadata independently of payload decode.
-  Readable gzip metadata still registers a slot if its footer fails validation.
-  After type/game/version precheck: clear SAVE, then reject decode/adapter failures.
-  Actual restore boundary: [[16-variable-persistence-boundaries.puml]].
-end note
 VariableStorage --> SaveMap : entries and loci
 SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
 ExecutionEngine --> SqlFiles : SQL_CONNECTION_OPEN creates/opens
-
-note right of SystemStateMachine
-  SavedState holds ProcessState + parse position and event/floor navigation;
-  ScriptRunner separately saves execution navigation and local context.
-  Menus use an independent execution stack.
-  Snapshot capture / restore / discard order: [[20b-saveload-return.puml]].
-  State interfaces: [[03-runtime-system.puml]].
-end note
-
-note bottom of ExecutionEngine
-  SAVEGLOBAL/LOADGLOBAL and SAVEDATA/LOADDATA
-  are instruction-level paths. SAVEGAME/LOADGAME
-  select a normal snapshot through SystemStateMachine.
-  All variable snapshots converge on VariableStorage's
-  captureBinarySave/applyBinarySave pair.
-end note
-
-note right of Document
-  Container version is defined in [[11-save-format.puml]]. Decode rejects
-  incompatible or corrupt data atomically; the caller may
-  treat an unsupported slot as overwriteable empty data.
-  Private SAVEDATA keys are made by the save mapping layer
-  from segment identity and name; this diagram leaves the
-  key construction to 11-save-format.
-end note
 
 legend bottom
   This diagram describes runtime integration only. File encoding,

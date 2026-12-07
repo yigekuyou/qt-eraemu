@@ -62,36 +62,6 @@ Pass --> ParseDiagnostics : independent sink -> replaceOrigin
 ParseDiagnostics --> ScriptDiagnostic
 EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: remove old Load files once
 
-note right of ParseDiagnostics
-  Diagnostics are facts owned by the loading table.
-  Severity controls presentation. Effect controls whether a fact is report-only,
-  invalidates a line, or stops directory loading before AST installation.
-  argumentCountError provides the shared translated count message.
-  Callers supply their own count and limits, then publish through their existing sink.
-  INPUT/INPUTS include occupied comma positions in their command arity.
-  Assignment uses fixed LHS/RHS operands. A comma or colon alone in a
-  string FORM RHS stays in the operand and is excluded from separator counting.
-  A single comma RHS emits one Info/ReportOnly diagnostic only when a trailing
-  LHS comma was discarded; assigning a lone comma without one stays silent.
-  The load pass reports empty, nonvariable, multiple, and const LHS targets
-  as Error/RejectLine. Typed index failures retain the index policy.
-  Each pass runs into a fresh sink and replaces only its origin slice;
-  a closed gate replaces its old slice with empty output. When a script
-  is replaced, stale Load diagnostics for its old files are removed once during
-  preparation, before new declarations or AST construction. Pre-registration,
-  build and installation share that preparation; installation retains new errors.
-  Runtime reports use the same ScriptDiagnostic type and stay outside these slices.
-  eralsp publishes source analysis through ErbAnalyzer, including Info as LSP
-  Information (3). The standalone server analyzes without running game scripts.
-  Binding checks literal HTML templates. Post-lowering analysis follows the
-  IR-derived CFG backwards to reconstruct complete candidate strings. parseRuntimeMarkup
-  checks each candidate, and the HtmlTrace slice reports structural problems
-  shared by every candidate when template interpolation cannot affect the result.
-  Print-time and live inspection use the current operand value.
-  A missing FORM false branch is a ReportOnly warning once per source line.
-  Dynamic PRINTFORMS reports the same warning at the executing line.
-end note
-
 package "Runtime diagnostics" {
   class EraDBusDebug {
     + stack() : QString
@@ -130,62 +100,6 @@ ScriptRunner --> EraEngine : diagnosticReported
 EraParseTable --> EraEngine : analysis snapshot
 EraParseTable --> LspServer : ErbAnalyzer exports analysis
 ScriptRunner --> ScriptDiagnostic
-
-note right of EraEngine
-  The engine exposes diagnosticReported for analysis and runtime consumers.
-  Existing text views use the same record. Runtime Info is logged and leaves
-  execution state untouched. CALLSTR, FORM calls and GETMETH with a computed
-  target report at their actual runtime source, with per-game deduplication.
-end note
-
-note right of EraDBusDebug
-  本图唯一负责 D-Bus 诊断包装、现场恢复与宿主能力限制。
-  对外签名以 [[../../src/eraengine/GameView/dbus_debug.h dbus_debug.h]] 为准。
-  stack() 从 ScriptRunner::callStack() / m_callContexts 取只读快照，
-  自底向上显示调用点；ProcessState 不是诊断调用栈的数据源。
-
-  evalExpression / evalFunction 共用 evaluate(text, functionOnly)，
-  委托 EraParseTable::runtimeExpression 与共享行校验后才求值；
-  后者要求完整函数调用。兼容文本 evalVar 也复用 evaluate 内部 JSON 入口，
-  只适配原有文本与变量声明 flags；flags 不能判断表达式求值是否成功。
-  eval 可能执行用户函数，变量与显示副作用保留，失败也不回滚。
-  inspectHtml 检查当前帧所在段内的 HTML_PRINT / HTML_PRINT_ISLAND：
-  busctl --user call io.yigekuyou.emuera /debug io.yigekuyou.emuera.Debug inspectHtml si MAIN.ERB 42
-  参数是精确的装载脚本名（含子目录）或装载路径，以及从 1 起的 ERB 源码行号（不是 PC）。
-  在目标段暂停（如 INPUT）后调用。用源码行号索引定位 PC，再由 instructionAt 取指令 IR。
-  在当前帧仅求值第一个 IR 实参一次。用户函数自身的副作用仍保留。
-  对最终文本调用 parseRuntimeMarkup。
-  成功时 ok=true；warnings 为空表示此刻无结构问题。每条告警含 file、script、line、source 与 message；
-  仅返回给调用者，不加入装载诊断。无活动帧、段不匹配或求值失败时 ok=false。
-
-  inspectCommand 只编译/校验并报告分派信息和 executable/restriction，
-  不求值实参、不执行命令；executeCommand 执行获准的单行命令或赋值。
-  JSON 区分解析/求值错误与合法零值、空串；整数以十进制字符串保留 int64。
-
-  JSON 诊断入口要求引擎可用、在引擎线程、非装载期间；语义探测还要求 runner
-  与 ProcessState 均非运行状态（Continue 即使已交还事件循环也算 busy）。
-  等待、Halt、Error 可探测，不插入活动脚本的已调度续跑中。
-  CSV 诊断复用已装载数据：关键词规则见 [[07-variable-resolution.puml]]，
-  模板存储与读取见 [[08-variable-storage.puml]]，不另建查询语义。
-end note
-
-note bottom of ScriptRunner
-  runDiagnostic 在所有退出路径恢复脚本续跑现场：执行位置、ExecState、
-  循环/调用上下文、事件链、等待参数与当前作用域；新建函数帧按正常规则退出。
-  暂时屏蔽状态/表信号，收集结构化运行期诊断。D-Bus 返回 runtimeDiagnostics，
-  其中 Info 不改变执行结果。探测错误不留作游戏的执行错误。
-  每次探测重置计数并设置 100000 步预算；超预算或用户函数等待输入会报告失败。
-  现场恢复不是变量、RESULT/RESULTS、输出或其他外部副作用的事务回滚。
-
-  diagnosticExecutionRestriction 统一单条命令和诊断函数体的等待、生命周期、
-  声明及 stub 限制；diagnosticCommandRestriction 另要求单条指令具备运行上下文。
-  这些是宿主执行能力门控：控制流、输入等待、
-  系统转换、装载后声明以及替换存储/绑定的操作不能任意作为单条诊断执行。
-  解析/检查成功不等于此宿主可执行；inspect 可返回有效 AST 及拒绝原因。
-  这是 JSON 诊断上下文的能力限制，不是 ERB 命令/函数的另一套语义表；
-  普通脚本仍按正常上下文执行。共享编译契约见 [[06-expression-ast.puml]]，
-  共享求值与执行入口见 [[02-runtime-step.puml]]。
-end note
 
 legend bottom
   This diagram describes ownership, ordered pass execution and replacement

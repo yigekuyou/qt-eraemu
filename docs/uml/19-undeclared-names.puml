@@ -26,13 +26,6 @@ if (变量名来自运行期字符串?\n例如 VARSIZE / GETVAR / SETVAR) then (
   stop
 endif
 :沿 AST 检查赋值左值 / 普通表达式 / PRINTV 实参\n以及 FORM 插值中的变量节点，递归进入下标表达式;
-note right
-  PRINTV UNKNOWN 是表达式中的名字；
-  PRINTV "UNKNOWN" 是字符串字面量，不是变量节点。
-  原文参数内有 StrForm 时仍检查其插值表达式。
-  声明 BAG 后，若 MISSING 不是其 CSV / ERD 关键词，
-  BAG:MISSING 中的 MISSING 仍须通过变量名检查。
-end note
 if (名字被声明 / 内置 / 当前段形参识别?) then (yes)
   :绑定类型、维度、存储键或对应访问种类;
   :后续作用域、类型与参数检查;

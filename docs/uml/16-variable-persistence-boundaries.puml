@@ -42,36 +42,5 @@ Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
 Doc --> Adapter : 真正载入时传入 owner + extensions
 Adapter --> ExtStores : 按名单清理；变量应用后恢复到同一 owner
-note right of ExtStores
-  RESETDATA/LOADDATA 只清 SAVE；RESETGLOBAL 清 GLOBAL + STATIC。
-  LOADGLOBAL 现存文件校验前清 GLOBAL；缺文件保留。
-  普通档缓存分离 header 与 payload 状态；预检通过后先清 SAVE，再检查载荷。
-  gzip 可读元数据不依赖载荷校验；MAP/DT 留对象，XML 删对象。
-  clearForReload 为全 owner 重建，含未列名对象。
-end note
 
-note bottom of Map
-  Map 决定哪些声明持久化、条目身份与私有键拼写；不编码文件。
-  普通存档排除 GLOBAL；用户变量需要 SAVEDATA。
-  GLOBAL 存档含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
-  声明期拒绝所有内建同名用户声明（全局/私有、普通/SAVEDATA），
-  给出具名 Error；不允许用户行覆盖内建存档身份。私有段身份继续保留。
-end note
-note bottom of Storage
-  每个运行期角色实例有独立变量；模板还供脚本 CSV* 与 D-Bus 查询。
-  模板快照的存储及读取入口唯一说明在 [[08-variable-storage.puml]]；
-  CSV/ERD 关键词查找规则见 [[07-variable-resolution.puml]]。
-  普通档 GLOBAL 保护、默认值、实例重建与应用顺序：
-  [[26b-save-read-migration.puml]]。
-end note
-note right of Doc
-  文档承载双向持久化数据，失败解码不替换目标。
-  capture 通过 ExtensionSaveAdapter 从当前 VariableStorage owner 采集扩展；
-  二进制写出扩展，非空扩展不支持文本写出。
-  写出边界：[[26-ast-save-migration.puml]]；布局：[[11-save-format.puml]]。
-end note
-note right of Adapter
-  全批校验成功后调用方先应用变量（普通档会重置），最后恢复扩展。
-  版本兼容及真正载入的顺序：[[26b-save-read-migration.puml]]。
-end note
 @enduml

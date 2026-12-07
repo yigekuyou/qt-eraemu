@@ -69,26 +69,6 @@ Debug --> Table : shared compile entry
 Debug --> Engine : acquire engine-owned evaluator
 Debug --> Runner : shared execution / diagnostic guard
 
-note right of Runner
-  02-runtime-step：步进、调用栈、ExecState。
-  03-runtime-system：状态机、宿主与执行状态的结构。
-  04-runtime-console-qml：输出、输入桥接、QML 呈现。
-  05-runtime-save-load：存档运行时集成。
-end note
-
-note bottom of Storage
-  06-expression-ast：AST 结构与共享编译契约入口。
-  07-variable-resolution：按类型解析名字到 locus。
-  08-variable-storage：容器、几何和 save map。
-  11-save-format：文件格式和版本兼容。
-end note
-
-note right of Debug
-  协议适配只复用共享编译、求值与 runner 入口。
-  具体符号及唯一责任映射见 README.md；
-  机制分别只在 06 / 02 / 07 / 08 / 09 责任图说明。
-end note
-
 legend bottom
   目录边界：Content 读入；GameData 保存值和结构；GameProc 驱动；
   GameView/QML 呈现；platform 管理窗口和系统集成；tools 提供协议服务。

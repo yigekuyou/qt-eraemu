@@ -23,25 +23,9 @@ participant "ResourceImageProvider" as Provider
 group 装载期编译 HTML 排版串
   AST -> Compiler : compile(字符串 AST)
   Compiler -> Compiler : 扫描字面量和 FORM 拼接，记录原文及插值顺序
-  note right of Compiler
-    正文 LF / CRLF 和 <br> 生成 Break，实体解码在正文分词之后执行。
-    字体样式、对齐、不折行、按钮、图片、形状、div 生成对应操作。
-    无需插值的操作在此定型，携带颜色、对齐枚举、按钮整数值和带单位的尺寸。
-    属性值插值保留在所属字段，独立属性片段按所属标签的名单取键。
-    显式属性与独立属性片段按原文顺序决定优先级，同名属性以后者为准。
-  end note
   Compiler --> IR : CompiledPrintTemplate
   IR -> Compiler : compileLiteral(全字面量模板) / compileText(静态候选的完整文本)
   Compiler --> IR : 写入 htmlOperations / htmlVariants
-  note right of IR
-    装载期校验字面量操作及静态候选。候选诊断须在所有候选上成立。
-    动态模板通过表达式 IR 保留，原文仍供字符串运算与存储使用。
-    模板提前确定图片在 div 内的行偏移，像素位置按运行时行高换算。
-    装载分析用 <PRINT_POSITION> 表示 GUI 版本。
-    打印、清行、颜色和界面更新产生新版本，普通计算沿用旧版本。
-    LINECOUNT 等查询消费当前版本，下一次修改依赖此前查询。
-    输入和等待为提交边界，图片打印同时依赖图像版本。
-  end note
 end
 
 IR -> AST : 装载期 printInfo(instructionToken)
@@ -49,26 +33,10 @@ AST --> IR : 生成 PrintPlan 所需的参数和输出形态
 alt ERB 脚本执行普通 PRINT 族
   Runner -> Exec : executeInstruction(line, scope)
   Exec -> Exec : 按 PrintPlan 分派到 handlePrintInstruction(line)
-  note right of Exec
-    正常分派继续处理 PRINTBUTTON、PRINT_IMG 等独立命令。
-    DEBUGPRINT 走独立日志分支。
-    SKIPDISP 在求值、输出和等待之前返回。
-  end note
   Exec -> Exec : 取文本或按当前作用域求值
-  note right of Exec
-    字面量直接取值。PRINTFORM 执行装载期编译好的表达式 IR。
-    PRINTFORMS 展开求值后的字符串。编译端按源码、函数段和解析选项
-    复用最近一份无诊断的表达式 IR，每次仍求值。
-    此处展示普通输出信号。定宽、默认色、纯文本等走各自入口。
-  end note
   Exec -> Host : consolePrint(text, newline)
   Host -> Backend : print(text)
   Backend -> Backend : forEachPrintLine(完整求值文本)
-  note right of Backend
-    实际 LF / CRLF 提交逻辑行并使用当前行高推进行位置。
-    连续换行提交空行。L/W 后缀再执行自己的换行。
-    定宽输出按分词后的行独立补齐。PRINTPLAIN 的正文不生成按钮。
-  end note
 else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAND
   Runner -> Exec : executeInstruction(line, scope)
   break SKIPDISP 已开启
@@ -93,12 +61,6 @@ else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAN
   end
   Exec -> Host : consolePrintTemplate* / consolePrintHtmlIsland
   Host -> Backend : 解释操作序列并选择普通、缓冲、定宽或岛屿输出
-  note right of Backend
-    Break 提交正文行或推进 div 内部游标。
-    动态正文的 LF / CRLF 也是 Break。属性值保留在所属字段。
-    HTML_PRINT 的非零缓冲标志允许和普通 PRINT 共用待提交行。
-    定宽单元格按实际布局宽度补齐，像素和字号百分比在布局时换算。
-  end note
 else C++ 直接输出
   [-> Backend : print(text)
 end
@@ -106,34 +68,13 @@ opt PRINT_IMG 或 HTML img
   Backend -> ImageQueue : resolvePrintImage(本次输出的资源、替换图、尺寸请求)
   ImageQueue -> ImageQueue : 完成前序写入并解析图片
   ImageQueue --> Backend : 当前输出槽所需尺寸及资源解析结果
-  note right of Backend
-    绑定和布局在同一次输出调用中完成。
-    换行或清行之后的帧发布使用排版已确定的区块。
-  end note
 end
 Backend -> Backend : 追加待提交 span 或提交行，并标记帧脏
 
 opt 按换行标志或由 C++ 调用 newline()
   [-> Backend : newline()
   Backend -> Backend : buildLine() / flushPendingToSegments()
-  note right of Backend
-    单个待提交 span 的按钮检测文本无 [ 时，直接生成非按钮段。
-    多个 span 拼接后共同检测，支持跨 PRINT 的按钮核。
-  end note
   Backend -> Layout : 按配置折行并定位
-  note right of Layout
-    文本几何只由 ConsoleText::columns、固定列宽和 tab stop 决定；
-    字体宽度不参与区块定位、折行、对齐或 PRINTC 定宽。
-    Unicode 字素边界用于避免切开组合字符；字体只负责 QML 绘制。
-  end note
   Backend -> Backend : 提交显示行并通知源模型
 end
-note over Runner,Backend
-  对需要等待的 PRINT，runner 在指令完成输出后消费等待标志。
-  输入与呈现握手见 [[15-console-qml-handshake.puml]]。
-end note
-note over Backend,Qt
-  行提交之后的帧发布、区块模型投影和图片请求见
-  [[31b-print-publication.puml]]。
-end note
 @enduml

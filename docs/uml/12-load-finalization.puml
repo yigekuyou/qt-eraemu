@@ -32,45 +32,13 @@ loop passes 4–7 in order
   Analysis -> Analysis : check uncalled functions (pass 7, if enabled)
   Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
 end
-note right of Analysis
-  只有纯报告 pass 可被 EMUERA_LOAD_CHECKS=0（setStaticLoadChecks）整趟跳过：
-  5/6 读装载期已建好的 structureIssues 出诊断，6/6 只报静态值问题。
-  1/6–4/6 会写 isError、argument.typeOk、类型与跳转目标，不受该开关影响；
-  关闭时 origin 仍被替换成空切片，清掉上一次装载的诊断。
-end note
 Analysis -> Analysis : optimizeAst / findLoopCandidates
-note right of Analysis
-  Fold validated scalar expressions and simplify constant conditions.
-  Record lexically paired loops as candidates at their original line IDs.
-end note
 Analysis -> Script : lower optimized terminators into ssaIr
-note right of Analysis
-  这一趟只建**整表** terminator（m_begin=0..sourceEnd），供 analyzeProgram 和
-  下面的 optimizeStringAssignments 复用；实测 126–129 次调用 0.62–0.72 ms。
-  下方每段还会 `SsaIr::lower(source, true, begin, end)` 再建一趟**段局部** terminator
-  （107–110 次 / 0.16–0.24 ms）。两趟是**故意重复**的：切片比重算更麻烦，而重算只花
-  0.2 ms，不值得为它加缓存。同理 buildSegment() 在三个调用点各建一遍函数段可达性
-  （1 244 / 32 / 36 次，合计 2.5–3.3 ms），后两个是惰性的，重复部分 < 0.3 ms。
-  见 [[../../docs/performance.md]] 「实测否证」。
-end note
 Analysis -> Analysis : optional global localization
 Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
-note right of Analysis
-  Build each SSA segment CFG from the sparse terminators. Use it for loop
-  analysis and HTML tracing. Resolve SSA state on demand over feasible edges
-  for dead-store analysis. Publish owned ProgramFacts.
-  See [[10-static-checks.puml]].
-end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
 Analysis -> Analysis : propagateFixedStrings
 Analysis -> LoadPass : initialize declared storage and apply defaults
-note right of LoadPass
-  initializeDeclaredStorage() 一次装载里被调**两遍**：声明期
-  EraParseTable::finishDeclarationPreRegistration() 与这里的收尾。实测 2 次合计
-  3.3–4.5 ms，第二遍基本空转（installMultiDimArray 同键同形状早退、默认值重放），
-  多余约 1.5–2 ms（<1% 全链路）。要消掉得先回答「声明期快照与收尾之间声明会不会变」，
-  属于装载语义问题而不是删步骤，所以本轮保持现状。
-end note
 alt Eager (同步装载)
   loop 每个脚本
     opt Release
@@ -108,11 +76,6 @@ else Background (异步装载)
   end
   Analysis ->> Workers : 提交待编译片段，优先处理较大段
 end
-note over Analysis,Script
-  同一脚本可包含启动段与后台段。启动段由标题、初始事件和显式入口出发，
-  沿各段首次输入等待前的静态调用边扩展。动态调用仍走全局标签索引。
-  可执行片段独立持有操作数，PC 使用原始逻辑行下标。
-end note
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
 Diagnostics --> User : load diagnostics
@@ -123,10 +86,6 @@ opt Background
       Workers -> Workers : 释放任务持有的 AST 引用
       Workers ->> Future : addResult(SsaIr)
     end
-    note right of Workers
-      Release 模式下，每段的 AST 随该段的 IR 完成而释放，
-      包括从未执行的段。后台任务全部完成后，该批脚本的 AST 全部释放。
-    end note
   else 引擎线程按需取用片段
     Table --> User : 启动 IR 与装载诊断就绪
     User -> Runner : 运行启动段
@@ -141,51 +100,5 @@ opt Background
     end
   end
 end
-note over Table,Script
-  executableIrReady(script, PC) 查询完成状态，不等待也不消费结果。
-  源码索引保留物理行号与标签，入口收集可直接读索引。
-end note
 
-note over Table,Analysis
-  The custom pre-binding list is empty by default. Binding fields may be
-  unset or from the previous load on unchanged scripts. The default
-  AST optimization and candidate screening run after the diagnostic passes.
-  IR lowering precedes detailed analysis of the candidates. ProgramFacts exposes segment reachability, call graph and depth,
-  scope and write types, scalar ranges, dead stores, index bounds,
-  and loop access dependence ([[10-static-checks.puml]]).
-  Dynamic dispatch expands the set of possible targets. Unknown effects
-  and unresolved control flow limit the data-flow conclusions.
-  Both analysis stages publish owned facts by type into the same Results.
-  Read a fact before publishing another one, which may invalidate its pointer.
-  ProgramFacts 中的 HTML 候选保存文本、源码区间和排版操作。
-  Keep 模式开启增量装载时清除 Results 和旧 IR，先从 beforeOptimization
-  恢复修改过的 AST 行，再重新绑定和优化。
-end note
-
-note over Table,Analysis
-  The table owns the load phase:
-  Empty -> Loading -> Bound -> Finalized.
-  It stays Bound through the post-binding analysis. In background mode,
-  Finalized means bindings, diagnostics and startup IR are published.
-  游戏装载默认使用 Release。直接调用 markLoadComplete 默认使用 Keep，
-  供 AST 查询与 beginIncrementalLoad 使用。Release 模式的重载从空表开始。
-  清表前取消后台 IR 任务并等待任务退出。
-  The declarations-ready callback retains its storage snapshot before AST construction.
-  Finalization applies the declared defaults after analysis.
-  Passes receive typed views and own diagnostic origins.
-  Finalized -> markLoadComplete is a no-op. In Keep mode beginIncrementalLoad
-  reopens the table. Each pass then replaces its own diagnostic origin.
-  Replacement prepares declarations before AST branch selection, then installs
-  ScriptData from that version; no table rebuild or cache invalidation substitute.
-  Build/load reuse the version prepared by ErbLoader until installation consumes it.
-  Old Load diagnostics are withdrawn at preparation, before any new declaration
-  errors are emitted or applied to AST lines. Installation never deletes new errors.
-  Global/constants removal is by successful registering source only; other
-  scripts retain first-wins + Conflict, and builtin/host classifications remain.
-  C# ErbLoader.cs:343 clears labels by filename before reading content.
-  Here the source must be read successfully before replacement may begin.
-  A successful zero-byte read installs an empty version and withdraws old contributions.
-  Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
-  uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
-end note
 @enduml

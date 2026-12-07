@@ -9,13 +9,6 @@ start
 只读类型 / 游戏代码 / 版本 / 描述（含原生文本）;
 :header 合法则登记档位；尝试 decode / decodeText
 载荷失败单独标记，不丢弃 header;
-note right
-  gzip 预检只解压到描述结尾，完整解码才校验 gzip 尾部。
-  载荷或 gzip 尾部损坏仍保留可读元数据。布局见 [[11-save-format.puml]]。
-  decode / decodeText 失败不替换目标 Document。
-  header 无效或类型不符不进入普通档缓存；
-  header 合法而 payload 损坏仍可经 CHKDATA 到达 LoadFrom 清理。
-end note
 :loadSaveSnapshot：检查档位存在、游戏代码与脚本版本;
 if (检查通过?) then (yes)
 else (no)
@@ -28,11 +21,6 @@ endif
 再 ExtensionSaveAdapter::validate(extensions) 验证全批 tag / 重复(tag,key)身份 / MAP 重复键 / XML / DT;
 if (全批有效?) then (yes)
   :扩展格式有效；稍后在变量重置后恢复;
-  note right
-    全批预验证保证失败不恢复 payload；SAVE 名单已清，不回滚。
-    owner 是当前 VariableStorage，与运行 ExtensionContext.storage 相同。
-    原始 restore({}) 是 overlay；真实读档仍须按名单先清理。
-  end note
 else (no)
   :返回失败；SAVE 名单已清；变量与载入元数据未应用;
   stop
@@ -46,20 +34,9 @@ MAP 清内容 / XML 删除 / DT 清行保留列;
 同模板 NO 的多个实例各有独立槽;
 :按 Map 查找并应用角色 / 普通变量
 类型和维数匹配才复制；逐轴复制重叠区;
-note right
-  已映射数组超出源形状的格子补 0 / 空串。
-  文本有名字但无值行的数组将清空全槽；
-  整个缺失的普通变量条目保留重置后的声明默认值。
-  角色实例先按模板种子创建，再清零映射的可存档角色槽，
-  最后叠加该角色 builtin / userDefined 条目。
-  1809 私有名由段身份 + 0x1F + 名字组成；
-  仅1808精确查找失败时 findLegacyName，重名取排序首项。
-  整数 / 字符串运行期解析保持各自 locus 入口：[[16-variable-persistence-boundaries.puml]]。
-end note
 :ExtensionSaveAdapter::restore(owner, extensions)
 按 tag/key 恢复本次存档对象；缺失 SAVE 项保持已清理;
 :更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT;
-note right: LASTLOAD_VERSION = scriptVersion，不是容器版本。
 :emit gameStateLoaded();
 :ScriptRunner 信号连接清 loops、调用上下文、
 functionLocals 与活动 event chain;

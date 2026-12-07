@@ -21,13 +21,6 @@ else HTML template contains empty button label
   Flat -> Flat : empty button segment -> appendBlock(ConsoleSpan{}, true)
   Flat -> Q : block with button value, generation,\nlineIndex / segmentIndex, cols=0
 end
-note over Seal,Flat
-  sealButton preserves the segment; flattenLine creates the identity-only block.
-  Nonempty spans use max(1,part.cols); identity-only projection uses 0 columns.
-  No fabricated glyph is added to the segment's layout spans.
-  QML gridCols falls back to 1 when cols<=0; C++ cols=0 alone
-  does not establish the delegate's hit width.
-end note
 
 == Geometry and submission boundary ==
 Q -> Q : gridCols falls back to 1 for cols<=0\nuse delegate geometry for hit area
@@ -35,10 +28,4 @@ Q -> B : clickAt(lineIndex, segmentIndex, mouseButton, modifiers)
 B -> B : WAIT-family any-key handling precedes button classification
 B -> B : validate enabled, clickableGeneration,\nwaiting kind and submitted state
 B -> B : accepted button -> submitButton(segment)
-note over B,Q
-  Zero C++ columns preserve identity but do not determine the QML hit width.
-  Input integer/string routing and primary result slots: [[20-wait-result-contract.puml]].
-  Mouse extras / optional modifier record / blank clicks: [[20c-mouse-input.puml]].
-  Script consumers receive the actual value even for an identity-only button.
-end note
 @enduml

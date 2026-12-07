@@ -76,23 +76,6 @@ package "GameView resources" {
 EraEngine --> ResourceImageProvider : shared FileSystem + game root
 ResourceImageProvider --> FileSystem : resource tree / original paths
 
-note right of ResourceImageProvider
-  reloadAtlas recursively collects resource CSVs in merged file/directory
-  name order. CSV column 1 is a global sprite name, uppercased on both
-  registration and lookup (C# AppContents semantics).
-  First definition wins; each later duplicate logs qWarning with its
-  CSV path, physical line number and sprite name, then is skipped.
-  These resource-load warnings are Qt logs, separate from script ParseDiagnostics.
-  Column 2 resolves relative to the CSV directory and retains the original
-  full file path / SAF URI. Decoded pixels are cached by that path / URI;
-  files with the same basename in different directories stay distinct.
-  setRoot / reloadAtlas clears definitions and decoded / sprite caches.
-  A full G sprite shares its QImage buffer with the pinned snapshot.
-  Subsequent drawing detaches on write. A partial sprite still owns cropped pixels.
-  Regressions: test_resource_image (duplicates, case, pixels, warnings, reload),
-  test_file_case (first-wins merged traversal through the engine tree).
-end note
-
 ErbLoader --> SourceText : read / preprocess
 ErbLoader --> DeclarationScan : scan declarations
 ErbLoader --> EraEngine : declarations-ready callback
@@ -115,29 +98,6 @@ ParseChecks --> ParseDiagnostics : pass-owned sink
 ExtensionAstAdapter --> ExtensionDirectory : first-wins declarations
 ExtensionDirectory --> AstBuilder : instruction and function facts
 ExtensionDirectory --> VariableTable : extension variable facts
-
-note right of ErbLoader
-  Content owns file decoding, preprocessing and directory traversal.
-  It does not own runtime execution or QML presentation.
-end note
-
-note right of ConstantTable
-  CSV indexed rows validate the decimal index before resize/addition:
-  0 <= index < erasave::kMaxVariableElements.
-  Overflowing/negative/out-of-range indexed rows warn and are skipped;
-  they never fall back to unindexed names. Sparse slots retain their indices.
-  Unindexed appends share the same element limit.
-  ERD keyword lookup and dimension rules: [[07-variable-resolution.puml]].
-end note
-
-note right of EraParseTable
-  This is the load orchestration boundary. It owns the script table,
-  phase transitions and pass ordering; pass implementations live in
-  GameProc/load_passes and parse_checks. loadScript(name, lines, isHeader)
-  is the sole ingestion API. buildScriptAst(name, lines) builds its AST.
-  lineAt exposes retained AST rows. instructionAt resolves executable IR.
-  AST 生命周期见 [[12-load-finalization.puml]]。
-end note
 
 legend bottom
   One responsibility per layer:

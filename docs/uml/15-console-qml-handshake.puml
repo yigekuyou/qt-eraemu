@@ -13,9 +13,6 @@ participant "Injected TimerFn" as T
 
 alt script input (timed example)
   R -> S : waitTimedInput / waitTimedAnyKey / waitMouseKey
-  note over R,S
-    装载分析为脚本输入和等待建立 GuiBarrier，排序于前序 GUI 修改和读取之后。
-  end note
   S -> S : set WaitInput and capture wait generation
   alt presenter or publication sink attached
     S -> S : keep PendingTimedWait(ms, callback)
@@ -26,10 +23,6 @@ alt script input (timed example)
 else system value-taking input
   S -> S : commit WaitSystemInput
   S -> E : inputKindRequested(kind, defaultValue)
-  note over S,E
-    The caller can assign the next SystemState after notification.
-    An inline result is recorded as progress even on a same-state retry.
-  end note
 end
 E -> B : notifyInputRequested(..., pendingWaitGeneration)
 B -> B : commit nonempty print buffer and advance input generation
@@ -63,57 +56,4 @@ opt timed integer / string timeout
   E -> B : echo default and complete input (preserve textbox)
 end
 S -> S : deliver default or resume wait; pump()
-note over B,G
-  In the local path the producer also handles acknowledgement.
-  If its window stalls or detaches, flush the pending snapshot before
-  fallback acknowledgement. With threaded publication the fallback
-  belongs to the consumer and runs after the models are applied.
-  Acknowledgement covers layout work, not displayed pixels or a scene swap.
-end note
-note over S,T
-  Submission or cancellation clears the pending timer and invalidates
-  callbacks. Stale or duplicate presentation tokens cannot start a timer.
-  AWAIT / TWAIT skip!=0 use a direct delay timer:
-  [[20-wait-result-contract.puml]].
-end note
-note over B,C
-  C4: submission attempts clear textbox before delivery/rejection;
-  invalid integer/overflow/empty-without-default keeps the same wait,
-  emits no inputSubmitted. Timeouts preserve script/user text.
-  Successful value submission captures accepted text, then
-  notifyInputCommitted appends one real echo line before resume.
-  An unterminated script prompt is committed at wait entry, separately from echo.
-  The inputEcho span is plain text rendered by QML TextField in that row.
-  Echo participates in display rows, LINECOUNT, scrolling and CLEARLINE.
-  C++ / QML share the same row index; no virtual entry or second +1 offset.
-  Keyboard integers retain spelling; defaults and OneInput echo resolved text.
-  Timeout echoes default without clearing textbox; WAIT/mousekey do not echo.
-  Private EmueraConsole.cs:947-950,1009-1010,1087-1089,1268-1269.
-  No clearing after reentrant delivery (next wait may SETTEXTBOX).
-  Private MainWindow.cs:739-776; EmueraConsole.cs:952-953.
-end note
-note over B,C
-  generation = output/state version; clickableGeneration = button token;
-  m_presentationGeneration = independent request/ack token.
-  Every wait commits a nonempty print buffer before generation handling,
-  including WAIT and INPUTMOUSEKEY; empty buffers add no display line.
-  BREAKBUTTON seals pending inline buttons before advancing the token.
-  NeedValue=false waits and INPUTMOUSEKEY preserve the button token;
-  INPUTANY follows the string branch of input generation handling.
-  Stage document / image layout and scrolling: [[22-stage-history-scroll.puml]].
-  Accepted input result ownership: [[20-wait-result-contract.puml]],
-  [[20c-mouse-input.puml]]; enabled / generation / submitted gates apply before delivery.
-  EraEngine calls notifyInputDone() on Continue / Halt / Error.
-  Each script wait initializes the backend once via runner -> engine;
-  SETTEXTBOX assigns immediately; its text survives consecutive timeouts.
-  Wait entry preserves script text and user edits across timeouts.
-  Accepted integer/string/any-key submission clears before the delivery signal;
-  direct engine submission clears before resume. Synchronous next SETTEXTBOX survives.
-  Timed default survives for empty Enter/timeout.
-  C# private MainWindow.cs:215-217,739-776; EmueraConsole.cs:874-885.
-  Timelimit>0 && OneInput snapshots last_inputed (C# :645-649);
-  QML guarded assignments + textEdited preserve the corresponding baseline.
-  System waits publish separately via machine -> engine. Ownership:
-  [[04-runtime-console-qml.puml]].
-end note
 @enduml

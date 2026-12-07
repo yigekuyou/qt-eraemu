@@ -146,59 +146,6 @@ ExtensionContext --> VariableStorage : storage selects runtime owner
 ExtensionSaveAdapter --> VariableStorage : explicit capture / restore owner
 ExtensionSaveAdapter --> Stores : restore by owner, tag and key
 
-note right of ExtensionDispatcher
-  Extension statements are split by top-level commas. A comma token is a
-  field boundary; an empty field becomes one invalid QVariant and one null
-  AST node. This preserves positions for calls such as
-  `DT_SELECT table, filter, , target`; a trailing comma is ignored.
-  Quoted commas are operands, and `:` is not an extension field boundary.
-  A bare expression function uses the same positional list and writes its
-  return value to RESULT or RESULTS.
-end note
-
-note right of Directory
-  The directory is process-wide because parser facts are consumed by
-  static AST and expression lookup APIs. Every registration is idempotent
-  and first-wins; repeated engine construction cannot overwrite facts.
-  The installed ExtensionApi/ast_token.h exposes type suffixes and
-  CompoundHead (prefix + base + suffix). Compound registration accepts
-  one explicit spelling. Empty prefix/suffix denote absent affixes.
-  Dispatch provides its parts in Call.head.
-  EE registers audio callbacks and COLUMN stubs by CompoundHead.
-  SK registers CALL/JUMP + STR via Registrar::registerEngineCompound.
-  ScriptRunner executes these control transfers. The catalog installs
-  system-variable, CSV, and compatibility declarations on the host side.
-end note
-
-note right of SqlProvider
-  SQL_CONNECTION_OPEN maps a logical name to
-  <storage root>/sav/sql/<name>.db. The provider creates the sav/sql
-  directory and missing SQLite file before the connection is reported open.
-  A same-name connection is closed before it is reopened. SQL_CONNECT
-  resolves a relative Data Source path from the game content root and
-  creates missing parent directories and the SQLite file there. Absolute
-  paths remain absolute, and :memory: remains an in-memory database.
-  SqlProvider applies Skia conversions: scalar LONG rounds ties to even,
-  reader LONG truncates numeric values, and direct SELECT via NONQUERY
-  returns -1. Successful DDL preserves SQLite's prior change count.
-  fork_sql keeps XML schema and path handling on the extension side.
-end note
-
-note right of EraEngine
-  UPDATECHECK emits updateCheckRequested for QML when enabled and
-  GameBase.csv supplies a non-empty URL. No network request is made.
-  RESULT is 4 when disabled and 3 otherwise.
-end note
-
-note bottom of ExtensionDispatcher
-  Statement operand evaluation and implementation invocation share one
-  exception boundary. Runtime errors go through context.runtimeError and
-  are consumed before returning to the Qt event loop.
-  D-Bus 复用已装配的运行时分派，不持有第二份扩展语义目录。
-  共享编译契约见 [[06-expression-ast.puml]]，求值/执行入口见
-  [[02-runtime-step.puml]]，诊断包装见 [[09-diagnostics.puml]]。
-end note
-
 legend bottom
   ExtensionRegistry stores names and callbacks.
   ExtensionAstAdapter stores no implementations.

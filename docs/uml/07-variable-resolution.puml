@@ -11,15 +11,6 @@ rectangle "按名字符串入口\ngetStringSlot / setStringSlot" as StrEntry
 Node --> Keyed : keyed kind
 Node --> IntEntry : integer name fallback
 Node --> StrEntry : string name fallback
-note right of Keyed
-  resolveVariableAccess() 是「键自足 / 按名」的唯一判据。
-  用户声明的全局与函数私有变量按名字定键；未声明名落到系统表：
-  数值名（DAY / MONEY / FLAG …）走 IntLocusKind::System 的存储通道，
-  纯字符串数组 GLOBALS / STR / TSTR / SAVESTR 与未声明的全局数组同一条
-  扁平串序列，因此在装载期就定成 GlobalStr1 + 全局键（运行期按绑定直取）。
-  其余「已知系统元数据但没有存储 token」的名字（MONEYLABEL / DRAWLINESTR
-  之类走 provider 的名字）保持 Dynamic，每次访问仍按名解析。
-end note
 
 package "resolveIntLocus(name, indices, ScopeId)" {
   rectangle "1. hasParameter(name) -> Parameter" as I1
@@ -35,11 +26,6 @@ package "resolveIntLocus(name, indices, ScopeId)" {
   I5 --> I6 : no match
 }
 IntEntry --> I1
-note bottom of I6
-  每个命中返回 IntLocus；读写按其 kind 分派。
-  CharaStrAsInt：读 0、写忽略。
-  StringSlot：整数读取 1D 整数槽、整数写忽略。
-end note
 
 package "resolveStrLocus(nameOrKey, indices, scope, keyState)" {
   rectangle "1. Name -> storageName(name, scope)\nResolvedKey -> 直接保留传入的键" as S1
@@ -56,11 +42,6 @@ package "resolveStrLocus(nameOrKey, indices, scope, keyState)" {
 }
 StrEntry --> S1
 Keyed ..> S1 : 字符串 raw-key 入口使用 ResolvedKey
-note bottom of S6
-  每个命中返回 StrLocus；readStrLocus / writeStrLocus 消费它。
-  NegativeIndex：读空串、写忽略。
-  ResolvedKey 不再次调用 storageName。
-end note
 rectangle "ExpressionParser::parseVariable\n收齐完整下标列表" as Parser
 rectangle "ConstantTable::indexForVariable\n(variable, keyword, argumentPosition, argumentCount)" as Keywords
 Parser --> Keywords : 裸标识符候选；已知用户/内置变量优先
@@ -68,23 +49,6 @@ Parser --> Node : 仅命中的候选转换为字符串 LiteralNode
 Node --> Keywords : resolveIndex：求得字符串下标时查表
 rectangle "parsecheck::checkStaticValues\n字面字符串下标" as Static
 Static --> Keywords : 同一位置与实参总数
-note right of Keywords
-  NAME / CALLNAME / RELATION 先查角色名别名。
-  CSV 选择：核心映射，其次注册的 EE 映射；均无映射时
-  才回退到已加载的同名 CSV。CSV 关键词命中优先于 ERD。
-  ERD 按声明形状与 indexbounds::elementDimension 选元素维：
-  1D 用 VAR，多维用 VAR@1 / VAR@2 / VAR@3，不跨维查找。
-  CHARADATA 实参数超过声明维数时，首项是角色号，不查元素 ERD；
-  否则省略角色号，每项直接对应元素维。
-  GETNUM / GETNUMB 默认 position=-1，按传入的 VAR / VAR@维度直接查表。
-  缺表或缺名返回 -1；运行期未命中的字符串下标抛错，
-  字面字符串下标由静态检查报告 UnknownStringIndex。
-  D-Bus csvIndex / csvName 直接查询已装载名表，csvResolve 委托
-  indexForVariable；不自行维护关键词规则或重新读取 CSV 文件。
-  装载时机与失败边界：[[12-load-pipeline.puml]]。
-  角色模板快照读取属于 [[08-variable-storage.puml]]；
-  D-Bus 包装与宿主限制属于 [[09-diagnostics.puml]]。
-end note
 legend bottom
   ScopeId 来自脚本段身份（脚本名 + 段起点），调用帧提供显式作用域。
   键自足访问不重新执行按名查找；整数与字符串各自有独立的顺序。

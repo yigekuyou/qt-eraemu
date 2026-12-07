@@ -20,13 +20,6 @@ rectangle "astanalysis::instructionEffects" as InstructionEffects
 rectangle "EffectSummary" as Effects
 rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
-note top
-  Pass order: Pass1 -> Pass2 (finalizeBindings) -> Pass3 -> Pass4
-  (resolveStaticTargets) -> Pass5 (checkStructures) -> Pass6
-  (checkStaticValues) -> Pass7. Pass1, Pass3 and Pass7 responsibilities
-  are not specified in this diagram; see 09 for pass ownership.
-end note
-
 Targets --> Sink : Pass4 / target diagnostics
 Structures --> Sink : Pass5 / structure diagnostics
 Values --> Sink : Pass6 / value diagnostics
@@ -43,53 +36,4 @@ InstructionEffects --> Effects : implicit slots / unknown effects
 Effects --> Segment : loop barriers and function read/write summaries
 Effects --> Analysis : function global-effect summary
 
-note bottom of Targets
-  CALL / GOTO / TRY* targets, undefined function warnings,
-  and jump destinations are checked from the finalized table.
-end note
-
-note bottom of Structures
-  Pairing and structural checks read the existing markings;
-  they do not rebuild the script AST.
-end note
-
-note bottom of Values
-  Constant bounds, dimensions, and static expression facts.
-  Literal string indices use ConstantTable with argument position/count,
-  sharing the CSV/ERD dimension lookup with parsing and runtime evaluation:
-  [[07-variable-resolution.puml]]. UnknownStringIndex is report-only.
-  A missing runtime function such as @GAMEOVER remains a real
-  content diagnostic; this diagram does not invent a fallback function.
-end note
-note bottom of Segment
-  可跟踪的标量写入产生有类型的值 ID，读取直接引用到达定义。
-  从实际读取追溯状态版本。φ 只在所需的汇合点生成，同值 φ 会被折叠。
-  φ 的操作数依可行前驱边排列，包括循环回边。
-  数组访问记录存储键、下标值和共享状态版本。动态调用、别名和复杂指令
-  用保守的状态依赖表示。无法确定控制流的段只保留保守 CFG。
-  死写入分析从可观察的求值和效果逆向追踪，包括可能抛错的赋值右值。
-end note
-note bottom of LoopFacts
-  AST 只筛查结构配对，未配对的循环头保留用于报告。
-  collectLoops() 读取 IR 的循环尾和可达边，检查循环入口、回边和效果。
-  LoopFact 保存头尾 LineId、计数器及存储键、已证明的步长、计数器范围和迭代次数上界。
-  计数器范围是循环体入口值的包络。值分析无法证明边界时，范围留空。
-  每个迭代访问点保留逻辑行、存储键、读写方向及可证明的仿射下标。
-  比较写/读、写/写及同一写语句的跨迭代访问。复合赋值同时读写左值，
-  下标和条件表达式也可能读取变量。FOR / REPEAT 的计数器作为迭代坐标。
-  不同存储键、互斥下标区间、仿射下标的同余关系或迭代距离可证明不重叠。
-  多维坐标混用扁平偏移时保守保留可能重叠。系统数组按实际分配的边界校验。
-  Independent 是唯一令 parallelizable() 为真的状态，要求计数范围、控制流、
-  下标和效果均通过检查。MayDepend 报告可能重叠的访问及两端行号。
-  未知下标、引用或动态存储、未建模调用、I/O、随机数和复杂控制流保留 Unknown，
-  并记录阻塞原因及位置。WHILE / DO 可报告其条件引入的依赖。
-  计数循环的 BREAK 会先推进计数器。值分析在该边上保守丢弃旧值。
-  依赖事实由装载分析发布。显式异步入口另做计划与运行期校验，见 [[02-runtime-step.puml]]。
-end note
-note bottom of Effects
-  EffectSummary 集中记录 AST 显式访问之外的隐式读写、未知存储效果和宿主副作用。
-  expressionEffects 仅将审阅过的无副作用标量内建函数判为纯；用户函数、扩展或未登记内建函数保守判为未知。
-  instructionEffects 登记 COUNT、RESULT、RESULTS 的隐式访问；未建模指令标记为未知存储和宿主效果。
-  静态调用由调用图传播被调函数效果；动态调用保持未知。循环分析只接受纯指令效果，未知效果阻止依赖结论。
-end note
 @enduml

@@ -6,10 +6,6 @@ participant EN_MOVE_MASTER as M
 participant EN_EXEC_ENTER_EVENT as D
 participant "EN_GET/SET_EVENT_LIST" as L
 participant "EN_EVENT_{EN_NOWEV}" as E
-note over M,E
-  仅描述仓库 ENTER 夹具；不声称逐字反映外部游戏文件。
-  移动主链与返回后的开雾 / 探索：[[28-room-click-fl-trace.puml]]。
-end note
 M -> D : EN_EXEC_ENTER_EVENT(ROOM_IDX)
 loop EVENT_LIST_IDX = 0 .. EN_MAX_EVENTNUM-1, until function RETURN
   D -> L : GET ROOM_IDX
@@ -34,12 +30,4 @@ loop EVENT_LIST_IDX = 0 .. EN_MAX_EVENTNUM-1, until function RETURN
 end
 D -> D : [scan completed without RETURN] CALL EN_EVENTEND()
 D --> M : return
-note over D,E
-  break 分支代表整函数 RETURN，不是跳过单行；不看后续事件，
-  也不调用末尾 EN_EVENTEND，但 Move 仍继续开雾和记录探索。
-  TRYCCALLFORM 的 CATCH 只处理缺目标，不是通用异常捕获；
-  缺目标后仍继续扫描，正常扫描结束即调用 EN_EVENTEND（即使无匹配）。
-  事件函数可读取派生 EVENT_FLAG、更新模式/回合/参加状态，
-  ADDCHARA 后按 CHARANUM-1 访问新实例；这些是事件体自身责任。
-end note
 @enduml

@@ -15,9 +15,9 @@
 | --- | --- |
 | [00-overview](00-overview.puml) | 模块依赖总览与依赖方向 |
 | [01-load-classes](01-load-classes.puml) | 装载类型与模块结构 |
-| [02-runtime-step](02-runtime-step.puml) | 脚本步进、调用栈、执行状态与共享求值/执行入口 |
-| [03-runtime-system](03-runtime-system.puml) | 状态机、宿主、执行状态结构 |
-| [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合 |
+| [02-runtime-step](02-runtime-step.puml) | 按 PC 取可执行 IR、步进、调用栈与求值入口（含 `Instruction`/`SsaIr` 程序形态） |
+| [03-runtime-system](03-runtime-system.puml) | 状态机、宿主；`ExecState` 与 `ProcessState` 的唯一 owner |
+| [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合（只画装配接线，成员表见 02、03） |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
 | [06-expression-ast](06-expression-ast.puml) | 表达式AST结构与共享编译契约（含函数绑定、单行校验） |
 | [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、常数探测、整数/字符串名字解析与locus |
@@ -27,8 +27,9 @@
 | [10b-program-analysis](10b-program-analysis.puml) | 循环候选、段 CFG、效果摘要与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
 | [12-load-pipeline](12-load-pipeline.puml) | 文件读取、声明就绪/ERD装载与 AST 安装 |
-| [12-load-finalization](12-load-finalization.puml) | 装载定型、静态分析、IR 发布与分段释放 AST |
-| [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与三种挂起 |
+| [12-load-finalization](12-load-finalization.puml) | 装载定型、IR 发布与分段取用（Pass 目录见 10，降级见 10b） |
+| [12b-restart](12b-restart.puml) | FORCE_QUIT_AND_RESTART 的世代校验、清理顺序与同目录重载 |
+| [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与执行 owner 转移 |
 | [14-system-host-capabilities](14-system-host-capabilities.puml) | SystemHost能力边界 |
 | [15-console-qml-handshake](15-console-qml-handshake.puml) | 呈现确认、pending计时、fallback与detach |
 | [16-variable-persistence-boundaries](16-variable-persistence-boundaries.puml) | 解析、存储与持久化边界 |
@@ -60,7 +61,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | 具体符号 / 入口 | 唯一责任图 |
 | --- | --- |
 | `loadpass::parseExpressionSource` / `parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeForm` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
-| `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
+| `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand` / `stepOnce` / `executeLine`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`（`LogicalLine` 与 `execution::Instruction` 两个重载）；`SsaIr::instructionAt` / `exit`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：IR 程序形态、共享取值、指令执行与调用上下文 |
 | `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`ExecutionEngine::LhsRef` / `readLhs` / `writeLhs`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |

@@ -1,7 +1,8 @@
 @startuml 12-load-finalization
 !pragma layout smetana
-' 装载流水线：Content 输入 -> AST -> GameProc 收尾 -> 诊断
-' 来源：Content/erb_loader.h, GameData/ast, GameProc/ast_analysis.cpp, load_passes.h, parse_checks.h
+' 装载收尾：定型 → 静态检查 → 降级为可执行 IR → 分段发布
+' Pass 目录见 10-static-checks，优化/循环候选/降级的结构见 10b-program-analysis。
+' 来源：Content/erb_loader.h, GameData/ast, GameProc/{ast_analysis,load_passes,parse_checks,ssa_ir}.cpp
 
 title 定型、分析与可执行 IR
 
@@ -15,64 +16,31 @@ participant "ScriptRunner" as Runner
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
+
 User -> Table : markLoadComplete(mode, astRetention)
 Table -> Analysis : runLoad(table, backgroundIr, releaseAst)
-Analysis -> Analysis : run custom pre-binding passes in registration order
-loop passes 1–3 in order
-  Analysis -> LoadPass : finalize declarations / bindings / validation
-  LoadPass --> Analysis : pass-owned diagnostic sink
-  opt pass 3 complete
-    Analysis -> Table : enter Bound
-  end
-  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink)
+Analysis -> Analysis : custom pre-binding passes（注册顺序）
+Analysis -> LoadPass : pass 1–3：声明 / 绑定 / 校验
+LoadPass --> Analysis : pass-owned diagnostic sink
+opt pass 3 complete
+  Analysis -> Table : enter Bound
 end
-loop passes 4–7 in order
-  Analysis -> Check : static targets (pass 4, always: publishes jump targets)
-  Analysis -> Check : structures / static values (passes 5–6, report-only)
-  Analysis -> Analysis : check uncalled functions (pass 7, if enabled)
-  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
-end
-Analysis -> Analysis : optimizeAst / findLoopCandidates
-Analysis -> Script : lower optimized terminators into ssaIr
-Analysis -> Analysis : optional global localization
-Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
-Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
-Analysis -> Analysis : propagateFixedStrings
+ref over Analysis, Check : pass 4–7 的目录与诊断汇聚见 [[10-static-checks]]
+ref over Analysis, Script : 优化、循环候选、降级与分析见 [[10b-program-analysis]]
+
 Analysis -> LoadPass : initialize declared storage and apply defaults
-alt Eager (同步装载)
+alt Eager
   loop 每个脚本
-    opt Release
-      Analysis -> Script : 清空 beforeOptimization
-    end
-    Analysis -> Script : 完成该脚本的指令和表达式 IR，附加循环策略
+    Analysis -> Script : 完成指令与表达式 IR，附加循环策略
     opt Release
       Analysis -> Script : 保留源码索引，释放该脚本 AST
     end
   end
-else Background (异步装载)
-  Analysis -> Analysis : 选出启动段并快照绑定信息
-  loop 每个脚本
-    opt Release
-      Analysis -> Script : 保留源码索引，清空 beforeOptimization
-    end
-    loop 每个函数段或文件前导段
-      alt 启动段
-        Analysis -> Analysis : 生成该段可执行 IR
-        opt Release
-          Analysis -> Script : 释放该段 AST
-        end
-        Analysis -> Script : 安装立即可执行的片段
-      else 后台段
-        alt Release
-          Analysis -> Script : 移出该段 AST，交给对应的后台任务
-        else Keep
-          Analysis -> Script : 后台任务共享脚本快照
-        end
-      end
-    end
-    opt Release
-      Analysis -> Script : 释放脚本原 AST 行数组
-    end
+else Background
+  Analysis -> Script : 选出启动段并快照绑定信息
+  Analysis -> Script : 启动段立即降级并安装为可执行片段
+  opt Release
+    Analysis -> Script : 其余段 AST 随任务移交，任务内释放
   end
   Analysis ->> Workers : 提交待编译片段，优先处理较大段
 end
@@ -83,13 +51,12 @@ opt Background
   par 后台任务可在 Finalized 前开始
     loop 每个待编译片段
       Workers -> Workers : 生成可执行 IR，附加循环策略
-      Workers -> Workers : 释放任务持有的 AST 引用
       Workers ->> Future : addResult(SsaIr)
     end
-  else 引擎线程按需取用片段
+  else 引擎线程按需取用
     Table --> User : 启动 IR 与装载诊断就绪
     User -> Runner : 运行启动段
-    opt 首次访问后台片段
+    loop 首次访问后台片段
       Runner -> Table : instructionAt(script, original PC)
       Table -> Script : executableIrAt(original PC)
       Script -> Future : takeResult()，只等待命中的片段

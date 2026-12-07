@@ -1,0 +1,29 @@
+@startuml 12b-restart
+!pragma layout smetana
+' FORCE_QUIT_AND_RESTART：当前世代的清理顺序与同目录重载
+' 来源：src/eraengine/eraengine.cpp, GameProc/{script_runner,process_state,system_state_machine}.cpp
+title 重启：世代校验、清理与重载
+
+participant "ScriptRunner" as R
+participant "ProcessState" as P
+participant "SystemStateMachine" as M
+participant EraEngine as E
+participant "ErbLoader / EraParseTable" as T
+participant VariableStorage as V
+participant "Qt event loop" as Q
+
+R -> P : requestRestart() / Halt
+M -> E : restartRequestedByScript() after script returns
+E -> Q : queue restart for current load generation
+Q -> E : restart if generation still matches
+E -> M : invalidate queued pump / input wait
+E -> T : cancel and join old loader work
+E -> R : unwind script frames / saved contexts
+E -> M : clear system events / saved contexts
+E -> P : clear process state
+E -> T : clear parse table（取消并等待 IR 任务，释放 IR 与源码数据）
+E -> V : clear all runtime variables and extension stores
+E -> E : reloadAsync() from same directory
+ref over E, T : 正常装载流水线 [[12-load-pipeline]]
+E -> M : successful load: runSystem() / Title_Begin
+@enduml

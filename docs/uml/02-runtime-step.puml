@@ -1,15 +1,59 @@
 @startuml 02-runtime-step
 !pragma layout smetana
-' 运行时责任 1/4：脚本执行步进与调用栈
-' 来源：GameProc/script_runner.h, execution_engine.h, process_state.h
+' 运行时责任 1/4：按 PC 取可执行 IR 并逐步执行（调用栈、循环帧、求值入口）
+' 来源：GameProc/{script_runner,execution_engine,instruction_ir,ssa_ir,process_state}.h
+' IR 的发布与按需取用见 12-load-finalization，分析期的降级见 10b-program-analysis。
 
-title 运行时：脚本执行步进
+title 运行时：IR 执行步进
 
 package "GameProc" {
   class EraEngine {
     - m_executionEngine : ExecutionEngine
     - m_scriptRunner : ScriptRunner
     - m_processState : ProcessState
+  }
+
+  class ScriptRunner {
+    - m_table : EraParseTable*
+    - m_engine : ExecutionEngine*
+    - m_state : ProcessState*
+    - m_loops : QList<LoopFrame>
+    - m_callContexts : QList<CallContext>
+    - m_ifLookahead : IfLookaheadJob
+    + runToCompletion() : ExecState
+    + runSlice(instructionBudget, timeBudgetMs) : ExecState
+    + callStack() : QList<StackFrame>
+    + invokeUserFunction(name, args, argNodes, out) : bool
+    + executeDiagnosticCommand(line) : bool
+    - stepOnce(sliceRemaining) : bool
+    - executeLine(line, ir, sliceRemaining) : ExecState
+    - doCallLine(line, isForm, isTry, isJump, returnLine) : ExecState
+    - doTryListLine(line, ir) : ExecState
+    - doGotoLine(line, ir, isForm, isTry) : ExecState
+    - enterCall(function, scopeKey, scope, decl, variadic)
+    - returnFromCall() : bool
+    - advanceIfLookahead(ir, pc)
+    - applyLoopPolicy(frame, policy)
+    - enterLoopBody(frame) : bool
+    .. suspended(state) / finished() / errorOccurred(message) ..
+    .. inputRequested(kind, defaultValue) / instructionExecuted(script, line) ..
+  }
+
+  struct LoopFrame {
+    kind : Repeat | For | While | Do
+    startLine / endLine : int
+    script : QString
+    counter : Argument
+    value / end / step : qint64
+    limit / iterations : quint64
+  }
+
+  struct CallContext {
+    depth / loops : int
+    scope : ScopeId
+    locals : LocalContext
+    dynamicScope : bool
+    label / script / line
   }
 
   class ExecutionEngine {
@@ -22,88 +66,91 @@ package "GameProc" {
     .. consolePrint / requestAnyKey ..
   }
 
-  class ScriptRunner {
-    - m_table : EraParseTable*
-    - m_engine : ExecutionEngine*
-    - m_state : ProcessState*
-    - m_loops : QList<LoopFrame>
-    - m_callContexts : QList<CallContext>
-    + callStack() : QList<StackFrame>
-    + executeDiagnosticCommand(line) : bool
-    + runToCompletion() : ExecState
-    + runSlice(instructionBudget, timeBudgetMs) : ExecState
-    - stepOnce() : bool
-    - executeLine(line) : ExecState
-    - doCallLine(line, ...) : ExecState
-    - returnFromCall() : bool
-    .. suspended(state) ..
-    .. instructionExecuted(script, line) ..
-    .. finished() / errorOccurred(message) ..
-  }
-
   class ProcessState {
     + getExecState() : ExecState
     + requestResume()
     + requestWaitInput()
-    + requestWaitSystemInput()
     + intoFunction(label, position)
     + returnF()
     + currentMin() : int
     + functionCount() : int
-    .. execStateChanged(state) ..
-    .. continueExecution() ..
-  }
-
-  class ParallelLoopExecution {
-    + start(table, storage, opener, pool)
-    + tryCommit() : Status
-  }
-
-  struct LoopFrame {
-    kind : Repeat | For | While | Do
-    startLine / endLine : int
-    script : QString
-    value / end / step : qint64
-    iterations : qint64
+    .. execStateChanged(state) / continueExecution() ..
   }
 }
 
-enum ExecState {
-  Continue
-  WaitInput
-  WaitSystemInput
-  WaitEvent
-  Halt
-  Error
+package "GameProc/execution（可执行 IR）" {
+  class SsaIr {
+    - m_begin / m_end : int
+    - m_instructions : QList<Instruction>
+    - m_exits : QList<Exit>
+    + instructionAt(pc) : const Instruction*
+    + exit(pc) : const Exit&
+    + arms(exit) / ifConversion(exit) / loopPolicy(exit)
+    + buildSegment(script, begin, end) : Segment
+  }
+
+  class Instruction {
+    position : ScriptPosition
+    kind : LineKind
+    functionName / labelName / ownerFunction
+    scopeId : ScopeId
+    runnerInstruction : RunnerInstruction
+    command : BareCommand
+    instructionToken : InstructionToken
+    print : PrintPlan
+    arguments / condition / assignmentValues
+  }
+
+  struct Exit {
+    target / secondary / missingTarget
+    armsBegin / armsCount
+    expression / detail
+    test : Test
+    caseLookup : CaseLookup
+  }
+
+  struct LoopPolicy {
+    maxIterations : optional<quint64>
+    stableCounter : bool
+  }
+
+  struct IfConversion {
+    continuation : int
+    source / values : int[2]
+  }
+
+  class Segment {
+    begin : int
+    lines : QList<Block>
+    uncertain : bool
+  }
 }
 
 class EraParseTable
 class VariableStorage
-class "图像操作队列" as ImageQueue
+class "图像操作 FIFO" as ImageQueue
 class GraphicsStore
-class "只读 WorkerPlan" as WorkerPlan
-class "每个任务的写入日志" as WriteLog
-
-ParallelLoopExecution --> EraParseTable : 读取 LoopFact 与可执行 IR
-ParallelLoopExecution --> VariableStorage : 运行线程采样与提交
-ParallelLoopExecution --> WorkerPlan : 冻结后分派连续迭代区间
-WorkerPlan --> WriteLog : 任务内求值
-WriteLog --> ParallelLoopExecution : futures 全部完成后收集
 
 EraEngine *-- ExecutionEngine
 EraEngine *-- ScriptRunner
 EraEngine *-- ProcessState
-ScriptRunner --> ExecutionEngine : execute instruction
-ScriptRunner --> ImageQueue : 执行切片与提交边界
-ExecutionEngine --> ImageQueue : 图像副作用依赖
-ImageQueue --> GraphicsStore : FIFO 执行画布操作
-ScriptRunner --> EraParseTable : 当前 PC 对应的可执行 IR
+ScriptRunner --> ExecutionEngine : executeInstruction(line, scope)
+ScriptRunner --> EraParseTable : currentIr / instructionAt(script, pc)
+ScriptRunner --> SsaIr : 当前 PC 所在段
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
+ScriptRunner --> ExpressionEvaluator : 条件与用户函数回调
+ScriptRunner ..> ImageQueue : 切片末提交
 ScriptRunner *-- LoopFrame
-ProcessState --> ExecState
-EraEngine --> SystemStateMachine : provideInput -> resume -> pump
-SystemStateMachine --> ScriptRunner : runSlice / runToCompletion
-ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
-ExecutionEngine ..> ScriptRunner : script execution service
+ScriptRunner *-- CallContext
+SsaIr *-- Instruction : 一行一个 PC
+SsaIr *-- Exit : 稀疏终结符
+SsaIr *-- Segment
+Exit ..> LoopPolicy : detail
+Exit ..> IfConversion : detail
+ExecutionEngine --> SsaIr : exit / expression 求值
+ExecutionEngine --> VariableStorage : 槽位读写
+ExecutionEngine ..> ImageQueue : 图像副作用
+ImageQueue --> GraphicsStore : FIFO 执行画布操作
+ProcessState --> ExecState : 状态契约见 03-runtime-system
 @enduml

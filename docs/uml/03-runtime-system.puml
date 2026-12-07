@@ -1,6 +1,6 @@
 @startuml 03-runtime-system
 !pragma layout smetana
-' 运行时结构：状态机、宿主回调和执行状态
+' 运行时责任 2/4：系统状态、宿主回调与执行状态（ExecState 与 ProcessState 的唯一 owner）
 ' 来源：GameProc/system_state_machine.h, process_state.h, script_runner.h
 
 title 运行时结构：状态机、宿主与执行状态
@@ -46,22 +46,23 @@ package "GameProc" {
     + checkData(index, message) : bool
   }
 
-  class ScriptRunner {
-    + runSlice(budget, time) : ExecState
-    + onInputProvided(value)
-    + onSystemStateChanged(state)
-    .. suspended(state) ..
-    .. inputRequested(kind, defaultValue) ..
-  }
-
   class ProcessState {
     + getSystemState() : SystemStateCode
     + setSystemState(state)
     + getExecState() : ExecState
     + requestWaitSystemInput()
+    + requestWaitInput()
     + requestResume()
+    + intoFunction(label, position)
+    + returnF()
     .. execStateChanged(state) ..
     .. continueExecution() ..
+  }
+
+  class ScriptRunner {
+    .. 步进与调用栈见 02-runtime-step ..
+    + onInputProvided(value)
+    + onSystemStateChanged(state)
   }
 
   enum "SystemStateCode (subset)" as SystemStateCode {

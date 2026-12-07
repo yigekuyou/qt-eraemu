@@ -1,5 +1,6 @@
 @startuml 04-runtime-console-qml
 !pragma layout smetana
+' 运行时责任 3/4：输出、输入提交与 QML 组合（只画装配与接线，成员表见 03、02）
 ' 来源：src/eraengine/eraengine.cpp, GameProc/{execution_engine,script_runner,system_state_machine}.*,
 '       GameView/console_backend.*, src/qml/{Main,Stage,EraRender,Console,ConsoleInput}.qml
 title 运行时：控制台状态、输入提交与 QML 组合
@@ -13,11 +14,8 @@ package "GameProc / engine" {
   }
   class ScriptRunner
   class SystemStateMachine {
-    inputKindRequested(kind, defaultValue)
     resume(value)
-    resumeString(value)
-    deliverInputValues(values)
-    startPresentedTimedWait(waitGeneration)
+    inputKindRequested(kind, defaultValue)
   }
   class EraEngine {
     provideInput(value)

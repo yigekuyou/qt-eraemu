@@ -19,6 +19,11 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
 - `RAND` 有状态副作用的内置调用。
 - 真实 448×280 PNG 的 24 次 `GCREATEFROMFILE` / `GDISPOSE`，计入文件读取、图像解码与画布创建/释放。
 - 100,000 次 `GETVAR("PERF_CACHE_SLOT")`，重复使用同一动态变量引用。
+- 字符串存储：16B 局部拷贝/字面量写入、`GLOBALS:0` 全局读写、256 元素局部数组的动态下标读写。
+- 字符串拼接与追加：16B+16B、1KB+16B，以及每 32 次清空的 16B 追加建串。
+- 字符串比较：16B / 1KB 的 `==`、1KB 仅末字节不同、16B 的 `<`。
+- 字符串内建：`STRLENS`（ASCII 16B/1KB、1024 汉字）、`STRLENSU`、`SUBSTRING`、`STRFIND`、
+  `STRCOUNT`、`TOINT`、`TOSTR`、`STRFORM`。
 
 固定浮点槽优化的对照使用同一份 `test/example` 副本，入口 `@EXAMPLE_PERFORMANCE` 只调用 `PERF_FLOAT_SLOTS`。Linux Release 构建固定在 CPU 7，两版各预热一次，随后交替采样 10 对。`arithmetic/float-slots` 中位数从 140.90 ms 降到 103.53 ms（−26.5%），10 对均更快，校验值均为 100000。`perf stat -e instructions:u` 统计包含装载在内的整个进程，中位数从 52.37 亿降到 48.14 亿（−8.1%）。
 
@@ -63,6 +68,34 @@ EMUERA_NO_RUNTIME_REF_CACHE=1 QT_QPA_PLATFORM=offscreen \
 ```
 
 对照输出中的 `runtime-variable-reference-cache/GETVAR`。每个进程都会重新加载游戏，因此比较目标是同一次进程内重复 GETVAR 的运行段；它不把两次启动时间相减。当前引擎的 `BITMAP_CACHE_ENABLE` 不提供可测的显示位图缓存开关，不用于此项对照。
+
+## 字符串成本
+
+脚本 `99` 的 `PERF_STRING_STORAGE` / `PERF_STRING_CONCAT` / `PERF_STRING_COMPARE` /
+`PERF_STRING_BUILTIN` 四组负载逐项输出 us 与 checksum。字符串赋值的 Emuera 语义是
+`=` 右侧为 FORM 文本（外层引号保留），负载统一用 `'=` 和 `+=`。
+
+```sh
+QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
+  "$PWD/test/example" --script 99 --seed 1 --no-stderr-debug --frames 4
+```
+
+Ryzen 5 9600X、GCC 16.2.1、Qt 6.12.1 Release（LTO 关闭）、固定 CPU 5，预热一次后
+采样 5 次取中位数：
+
+| 负载 | ns/次 | 负载 | ns/次 |
+| --- | ---: | --- | ---: |
+| 局部字面量写入 16B | 291 | 局部拷贝 16B | 403 |
+| 全局写入 `GLOBALS:0` | 978 | 全局读取 `GLOBALS:0` | 1 405 |
+| 比较 `==` 16B / 1KB | 638 / 667 | 拼接 16B+16B / 1KB+16B | 782 / 1 791 |
+| `STRLENS` 16B / 1KB / 3KB CJK | 512 / 1 773 / 5 153 | `STRLENSU` 1024 汉字 | 489 |
+| `SUBSTRING` 1KB→16B | 1 950 | `STRFIND` 未命中 1KB | 804 |
+| `STRCOUNT` 1KB | 5 606 | `TOINT` / `TOSTR` / `STRFORM` | 351 / 638 / 670 |
+
+参考下限：同一脚本的 `arithmetic/local-slot` 为 560 ns/次。比较基本不随长度增长；
+`STRLENS`、`SUBSTRING`、`STRCOUNT` 是 O(n)，其中 `STRCOUNT` 走正则 `globalMatch`，在
+1KB 上约为 `STRFIND` 的 7 倍。完整表格、采样方式与实现路径对照见
+[docs/performance.md](../../docs/performance.md) 的“字符串操作”。
 
 ## 加载成本
 

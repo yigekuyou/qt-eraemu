@@ -76,6 +76,8 @@
 #include <QLocalSocket>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -1421,7 +1423,36 @@ endMainLoop:
 } // namespace local
 
 #ifndef EMUERA_TEST_CLI_NO_MAIN
+// ---------------------------------------------------------------------------
+// Qt 消息处理器：把未被 QLoggingCategory 过滤的消息**无条件**写 stderr
+//
+// Qt 6 的默认处理器只在 `qt_logging_to_console()` 为真时才写出，而这取决于
+// stderr 是否连着终端（`QT_ASSUME_STDERR_HAS_CONSOLE` / `QT_FORCE_STDERR_LOGGING`
+// 可覆盖）。test_cli 是被 python 闸门、systemd、IDE 以**管道**启动的被测对象，
+// 这时 stderr 不是 tty：`[era.error] <文件>:<行>:<列>: …` 整条消失，stdout 上
+// 只剩按控制台宽度换行的渲染行，两者都对不上逐条诊断的基线 ——
+// test/example_ext/runtime_errors.tsv 的运行期闸门就是这么红的。
+//
+// 所以这里显式接管：格式与 Qt 默认一致（default 分类不加前缀，其余
+// "category: message"），消息体本身仍是 qWarning().noquote() 传入的原文，
+// 闸门按行首 `[era.error]` 匹配。分类过滤在进入处理器之前完成，
+// `QT_LOGGING_RULES="era.trace.debug=false"` 之类的开关照旧生效。
+// ---------------------------------------------------------------------------
+static void stderrMessageHandler(QtMsgType type, const QMessageLogContext& context,
+                                 const QString& message)
+{
+    const bool hasCategory = context.category && std::strcmp(context.category, "default") != 0;
+    const QByteArray body = message.toUtf8();
+    const QByteArray line = hasCategory ? QByteArray(context.category) + ": " + body : body;
+    std::fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stderr);
+    std::fputc('\n', stderr);
+    std::fflush(stderr);
+    if (type == QtFatalMsg) std::abort();   // 与 Qt 默认处理器一致：致命消息后终止
+}
+
 int main(int argc, char* argv[]) {
+    // 先接管消息处理器：连 QGuiApplication 构造期的 Qt 告警也要能被管道读到。
+    qInstallMessageHandler(stderrMessageHandler);
     // 脚本图形含字体绘制/测量：先建字体库但不建窗口；调用方仍可另选 QPA。
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "offscreen");

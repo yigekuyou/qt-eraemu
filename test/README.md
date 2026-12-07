@@ -70,12 +70,16 @@ SAF 使用游戏目录外的本地存档目录时，外部目录走独立适配�
 
 CSV 加载与配置开关的历史回归见 [CSV加载与开关检查](change/CSV加载与开关检查.md)。
 
-## fork_qt ARGB 文字颜色扩展
+## fork_qt 专有扩展
 
 Qt 专有扩展提供 `SETCOLORARGB` / `SETBGCOLORARGB`（单个 `0xAARRGGBB` 或四个 A,R,G,B 分量）
 和 `GETCOLORARGB()` / `GETBGCOLORARGB()`；保留原 RGB 指令行为。场景12检查脚本值与 HTML 往返，
 QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` 约定见
 [fork_qt颜色扩展](change/language/fork_qt颜色扩展.md)。
+
+同一模块提供零参数性能探针 `QTGETTIMEUS`、`QTGETCPUTIMEUS`、`QTGETMEMORYKB` 和
+`QTGETPEAKMEMORYKB`，语句形态写 `RESULT:0`，也可作式中函数。场景12检查其可用性与单调性；
+读数口径、单位和平台来源见 [fork_qt性能测试命令](change/language/fork_qt性能测试命令.md)。
 
 ## 图片合成、清除和源 G 生命周期回归
 

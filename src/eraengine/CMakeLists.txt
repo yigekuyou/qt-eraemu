@@ -254,6 +254,10 @@ if(ANDROID)
 endif()
 target_link_libraries(eraengine
     PRIVATE Qt6::Quick Qt6::Core Qt6::Quick Qt6::Widgets Qt6::Concurrent Qt6::Sql)
+# fork_qt 的性能探针用 GetProcessMemoryInfo 读工作集与峰值工作集。
+if(WIN32)
+    target_link_libraries(eraengine PRIVATE psapi)
+endif()
 # 可选依赖（见顶层 CMakeLists.txt 的说明）：有则用，没有就静默降级。
 if(TARGET Qt6::DBus)
     target_link_libraries(eraengine PUBLIC Qt6::DBus)

@@ -22,7 +22,7 @@
 | `BITMAP_CACHE_ENABLE 0` / `BITMAP_CACHE_ENABLE(0)` | SK 显式指令 / EM 式中函数 | SK 语句保留 `RESULT`，EM 式中函数直接返回 `0` |
 | `GCLEAR` | 经典两参及 EE 矩形清除 | 核心函数。装配时将参数数量校验范围放宽为 `2..6` |
 | `SETCOLORARGB`、`SETBGCOLORARGB` | EraEmu Qt 接口 | Qt 语句 |
-| `QTGETTIMEUS` | EraEmu Qt 接口 | Qt 语句。零参数，将单调时钟读数以微秒写入 `RESULT:0` |
+| `QTGETTIMEUS`、`QTGETCPUTIMEUS`、`QTGETMEMORYKB`、`QTGETPEAKMEMORYKB` | EraEmu Qt 接口 | Qt 零参数性能探针。语句形态写入 `RESULT:0`，也可作式中函数；单位依次为单调墙钟微秒、进程 CPU 微秒、当前常驻内存 KiB、峰值常驻内存 KiB。除墙钟外，探针不可用时返回 `-1` |
 
 `OUTPUTLOG` 在 EraEmu 是零参核心语句。EM 和 SK 的 `Creator.cs` 另有式中调用。`SQL_CONNECTION_OPEN` 和 `SQL_DISCONNECT` 在 SK 文档有两种形态，EraEmu 目前注册了语句入口。
 

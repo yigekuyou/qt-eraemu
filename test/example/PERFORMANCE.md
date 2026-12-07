@@ -24,14 +24,32 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
 
 标量优化的对照以 `ccfc2879` 为基线。两版使用同一份游戏副本，性能入口只运行 `PERF_INT_SCALARS`、`PERF_FLOAT_SCALARS` 和 `PERF_FLOAT_SLOTS`。Linux Release 构建固定在 CPU 7，预热后交替采样 10 对。整型标量中位耗时从 103.86 ms 降到 78.93 ms（−24.0%），浮点标量从 94.15 ms 降到 86.09 ms（−8.6%）。两组都是 10 对均更快，校验值分别为 200000 和 100000。
 
-`QTGETTIMEUS` 是 `fork_qt` 的零参数语句。它将本进程首次调用以来的单调时钟读数以整数微秒写入 `RESULT:0`。两次读数相减得到区段耗时。读数可以相等，底层时钟的实际分辨率取决于平台。checksum 用于确认工作负载确实执行。
+`fork_qt` 提供四个零参数性能探针。语句形态把读数写入 `RESULT:0`，式中函数形态直接返回数值；两次读数相减得到区段耗时或增长量。读数可以相等，底层探针的实际分辨率取决于平台。checksum 用于确认工作负载确实执行。
+
+| 探针 | 单位 | 含义 |
+| --- | --- | --- |
+| `QTGETTIMEUS` | 微秒 | 单调墙钟，起点是本进程首次调用 |
+| `QTGETCPUTIMEUS` | 微秒 | 进程用户态 + 内核态 CPU 时间，起点是进程创建 |
+| `QTGETMEMORYKB` | KiB | 调用瞬间的常驻内存（RSS / 工作集） |
+| `QTGETPEAKMEMORYKB` | KiB | 进程生命周期内的常驻内存峰值 |
+
+墙钟与 CPU 时间的零点不同，两个绝对值不能相减；CPU 时间包含所有线程，多线程阶段可能大于墙钟时间。当前内存会随分配器归还空闲页而下降，峰值只增不减（取系统高水位与当前读数的较大值并记忆进程内最大值）。除墙钟外，探针不可用时返回 `-1`。接口细节与平台来源见 [fork_qt 性能测试命令](../change/language/fork_qt性能测试命令.md)。
 
 ```erb
 QTGETTIMEUS
 START_US = RESULT
+QTGETCPUTIMEUS
+START_CPU_US = RESULT
+QTGETMEMORYKB
+START_KB = RESULT
 ; 执行工作负载
 QTGETTIMEUS
 ELAPSED_US = RESULT - START_US
+QTGETCPUTIMEUS
+CPU_US = RESULT - START_CPU_US
+QTGETMEMORYKB
+GROWTH_KB = RESULT - START_KB
+PEAK_KB = QTGETPEAKMEMORYKB()
 ```
 
 动态变量引用缓存通过两个新进程对照，缓存开启是默认状态；关闭时设置 `EMUERA_NO_RUNTIME_REF_CACHE=1`。两次都用种子 1 保持随机负载一致（仅运行 cache-only 路径时随机数不会参与）：

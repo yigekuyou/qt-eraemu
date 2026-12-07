@@ -508,7 +508,7 @@ std::optional<SsaIr::IfLookahead::Snapshot> SsaIr::IfLookahead::snapshot(
     Snapshot values{};
     for (int i = 0; i < reads.size(); ++i) {
         const auto& var = static_cast<const Variable&>(*reads.at(i));
-        const auto value = storage.snapshotBoundInt(var, scope);
+        const auto value = storage.tryReadFixedInt(var, scope);
         if (!value) return {};
         auto context = evaluator.makeDynamicContext(var, &storage, nullptr, var.accessKind, false, scope);
         QVariant constant;

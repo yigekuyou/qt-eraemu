@@ -1619,18 +1619,6 @@ bool VariableStorage::bindingIsLive(const execution::Variable& node, eravar::Sco
     return true;
 }
 
-std::optional<qint64> VariableStorage::snapshotBoundInt(const execution::Variable& node,
-                                                       eravar::ScopeId scope) const
-{
-    if (!node.fixedOffset || !bindingIsLive(node, scope)) return {};
-    const auto& binding = *node.binding;
-    if (!binding.memberCells && !(binding.geometry && binding.geometry->authoritative)
-        && binding.geometryRevision != m_geometryRevision) return {};
-    if (const auto slot = resolveBoundCell(binding, node.fixedOffset, OperandType::Int))
-        return slot->integers[size_t(slot->offset)];
-    return {};
-}
-
 VariableStorage::ResolvedSlot VariableStorage::resolveCell(
     const execution::Variable& node, const QList<int>& indices, eravar::ScopeId scope,
     OperandType type) const
@@ -1959,32 +1947,47 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
     return false;   // 编译器兜底：switch 已穷尽所有枚举值
 }
 
-const QList<double>* VariableStorage::fixedFloatCells(const execution::Variable& node,
-                                                       eravar::ScopeId scope) const
+template<typename T>
+const QList<T>* VariableStorage::fixedNumberCells(const execution::Variable& node, eravar::ScopeId scope) const
 {
     if (!node.fixedOffset || *node.fixedOffset < 0 || *node.fixedOffset >= kMaxMultiDimElements
         || !bindingIsLive(node, scope)) return nullptr;
     const auto& binding = *node.binding;
-    if (binding.elementType != OperandType::Float) return nullptr;
+    constexpr auto type = std::is_same_v<T, double> ? OperandType::Float : OperandType::Int;
+    if (binding.elementType != type) return nullptr;
     if (!binding.memberCells && !(binding.geometry && binding.geometry->authoritative)
         && binding.geometryRevision != m_geometryRevision) return nullptr;
-    const auto* cells = static_cast<const QList<double>*>(boundCellArray(binding));
+    const auto* cells = static_cast<const QList<T>*>(boundCellArray(binding));
     return cells && *node.fixedOffset < cells->size() ? cells : nullptr;
 }
 
-std::optional<double> VariableStorage::tryReadFixedFloat(const execution::Variable& node,
-                                                         eravar::ScopeId scope) const
+std::optional<qint64> VariableStorage::tryReadFixedInt(const execution::Variable& node, eravar::ScopeId scope) const
 {
-    if (const auto* cells = fixedFloatCells(node, scope)) return cells->at(*node.fixedOffset);
+    if (const auto* cells = fixedNumberCells<qint64>(node, scope)) return cells->at(*node.fixedOffset);
     return {};
 }
 
-bool VariableStorage::tryWriteFixedFloat(const execution::Variable& node, eravar::ScopeId scope, double value)
+std::optional<double> VariableStorage::tryReadFixedFloat(const execution::Variable& node, eravar::ScopeId scope) const
 {
-    if (const auto* cells = fixedFloatCells(node, scope)) {
-        // Access the current list so writes retain copy-on-write frame semantics.
-        (*const_cast<QList<double>*>(cells))[*node.fixedOffset] = value;
-        return true;
+    if (const auto* cells = fixedNumberCells<double>(node, scope)) return cells->at(*node.fixedOffset);
+    return {};
+}
+
+bool VariableStorage::tryWriteFixedNumber(const execution::Variable& node, eravar::ScopeId scope,
+                                         const QVariant& value)
+{
+    // Use the live list for copy-on-write. Other conversions use writeValue.
+    if (node.valueType() == OperandType::Int && value.typeId() == QMetaType::LongLong) {
+        if (const auto* cells = fixedNumberCells<qint64>(node, scope)) {
+            (*const_cast<QList<qint64>*>(cells))[*node.fixedOffset] = value.toLongLong();
+            return true;
+        }
+    } else if (node.valueType() == OperandType::Float
+        && (value.typeId() == QMetaType::Double || value.typeId() == QMetaType::LongLong)) {
+        if (const auto* cells = fixedNumberCells<double>(node, scope)) {
+            (*const_cast<QList<double>*>(cells))[*node.fixedOffset] = value.toDouble();
+            return true;
+        }
     }
     return false;
 }

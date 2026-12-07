@@ -50,6 +50,9 @@ CALL ASSERT_EQ, -7 / 2, -3, "负数整除向零截断 -7/2=-3"
 NONG += RESULT
 CALL ASSERT_EQ, -7 % 2, -1, "取余符号随被除数 -7%2=-1"
 NONG += RESULT
+X27 = 9007199254740993
+CALL ASSERT_EQ, X27, 9007199254740993, "整数标量赋值保留 64 位精度"
+NONG += RESULT
 
 ;---- 进制字面量（文档：0x/0b 开头）----
 CALL ASSERT_EQ, 0xFF, 255, "文档示例 0xFF=255"

@@ -559,8 +559,6 @@ public:
         [[nodiscard]] static std::optional<qint64> bindOffsetAtRevision(
             const execution::CellBinding&, const QList<int>&, quint64 geometryRevision);
         [[nodiscard]] bool bindingIsLive(const execution::Variable&, eravar::ScopeId) const;
-        // No name-based fallback or geometry allocation during speculative reads.
-        [[nodiscard]] std::optional<qint64> snapshotBoundInt(const execution::Variable&, eravar::ScopeId) const;
         [[nodiscard]] std::optional<qint64> bindOffset(const execution::CellBinding&, const QList<int>&) const;
         [[nodiscard]] ResolvedSlot resolveCell(const execution::Variable& node, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
@@ -584,11 +582,10 @@ public:
         void writeInt(const ResolvedSlot& slot, qint64 value);
         [[nodiscard]] double readFloat(const ResolvedSlot& slot) const;
         bool writeFloat(const ResolvedSlot& slot, double value);
-        // Only live, in-bounds cells with a lowered offset. On a miss, use the generic resolver.
-        [[nodiscard]] std::optional<double> tryReadFixedFloat(const execution::Variable& node,
-                                                              eravar::ScopeId scope) const;
-        [[nodiscard]] bool tryWriteFixedFloat(const execution::Variable& node,
-                                              eravar::ScopeId scope, double value);
+        // A miss leaves name resolution and geometry allocation to the caller.
+        [[nodiscard]] std::optional<qint64> tryReadFixedInt(const execution::Variable&, eravar::ScopeId) const;
+        [[nodiscard]] std::optional<double> tryReadFixedFloat(const execution::Variable&, eravar::ScopeId) const;
+        [[nodiscard]] bool tryWriteFixedNumber(const execution::Variable&, eravar::ScopeId, const QVariant&);
         [[nodiscard]] double readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const;
         void writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
@@ -872,8 +869,8 @@ private:
         [[nodiscard]] std::optional<ResolvedSlot> resolveBoundCell(const execution::CellBinding&,
             std::optional<qint64>, OperandType) const;
         [[nodiscard]] const void* boundCellArray(const execution::CellBinding&) const;
-        [[nodiscard]] const QList<double>* fixedFloatCells(const execution::Variable&,
-                                                           eravar::ScopeId scope) const;
+        template<typename T>
+        [[nodiscard]] const QList<T>* fixedNumberCells(const execution::Variable&, eravar::ScopeId) const;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
         [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
         void writeSystemIntKey(const QString& key, int index, qint64 value);

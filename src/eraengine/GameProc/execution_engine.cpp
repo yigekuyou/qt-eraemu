@@ -2248,17 +2248,25 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
         }
         return true;
     }
-    LhsRef ref = resolveLhsRef(lhs);
-    if (!ref.valid) return false;
+    if (!lhs || lhs->kind() != NodeKind::Variable) {
+        (void)resolveLhsRef(lhs); // Report the invalid assignment target.
+        return false;
+    }
     const auto& target = static_cast<const execution::Variable&>(*lhs);
     // 声明查询带作用域：函数内的同名私有变量优先于广域 CONST（否则 `#DIM SHADOW`
     // 会被广域的 `#DIM CONST SHADOW` 判成常量，赋值被丢弃且变量永远读不到写入）。
-    const auto* decl = m_parseTable
-        ? m_parseTable->variableTable().find(ref.name, scopeKey) : nullptr;
-    if (target.valueType() == OperandType::Float && values.size() == 1
-        && values.front().typeId() == QMetaType::Double && !target.readOnly && !(decl && decl->isConst)
-        && m_storage->tryWriteFixedFloat(target, m_activeScope, values.front().toDouble()))
-        return true;
+    const auto findDeclaration = [&] {
+        return m_parseTable ? m_parseTable->variableTable().find(target.name(), scopeKey) : nullptr;
+    };
+    if (values.size() == 1 && target.fixedOffset && !target.readOnly
+        && (target.valueType() == OperandType::Float || (target.isInteger() && !target.isArray()))) {
+        const auto* decl = findDeclaration();
+        if ((!decl || !decl->isConst) && m_storage->tryWriteFixedNumber(target, m_activeScope, values.front()))
+            return true;
+    }
+    LhsRef ref = resolveLhsRef(lhs);
+    if (!ref.valid) return false;
+    const auto* decl = findDeclaration();
     const int start = ref.indices.isEmpty() ? 0 : ref.indices.last();
     // 界限优先取「声明长度」，但长度未知时必须问运行期，不能当成标量：
     //   · REF 形参的声明长度是 0（ReferenceToken 没有自己的数组，见

@@ -168,7 +168,6 @@ public:
 signals:
     void gameStateLoaded();
     void executionStarted(const QString& scriptName);
-    void lineExecuted(int line);
     void executionFinished();
     void errorOccurred(const QString& message);  // compatibility text view
     void diagnosticReported(const ScriptDiagnostic& diagnostic);

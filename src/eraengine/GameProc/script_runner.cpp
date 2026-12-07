@@ -219,15 +219,6 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
             m_functionLocals.clear();
             m_eventChain.active=false;
         });
-        connect(m_engine, &ExecutionEngine::consolePrint, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintPlain, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintDefaultColor, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintC, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintSingleLine, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintButton, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintTemplate, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintTemplateBuffered, this, [this] { m_printed = true; });
-        connect(m_engine, &ExecutionEngine::consolePrintTemplateCell, this, [this] { m_printed = true; });
     }
     if (m_table) connect(m_table, &EraParseTable::entryPointReached, this, [this](const QString&) {
         unwindCallContexts();
@@ -315,7 +306,6 @@ void ScriptRunner::disconnectNotify(const QMetaMethod& signal)
 ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     if (m_running || !m_state->isRunning()) return m_state->getExecState();
     m_running = true;
-    m_printed = false;
     if (!m_continuingSlice) {
         m_steps = 0;
         m_backwardJumps.clear();
@@ -415,7 +405,6 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     QScopedValueRollback<bool> waitMouse(m_waitMouseInput);
     QScopedValueRollback<bool> waitNoFocus(m_waitNoFocus);
     QScopedValueRollback<bool> waitNotify(m_waitNotifiesUser);
-    QScopedValueRollback<bool> printed(m_printed);
     const auto restore = qScopeGuard([&] {
         while (m_callContexts.size() > contexts.size()) restoreLastCallContext();
         m_callContexts = contexts;
@@ -621,36 +610,51 @@ void ScriptRunner::rememberFunctionLocals(eravar::ScopeId scope)
 }
 
 bool ScriptRunner::returnFromCall() {
+    // 弹一层调用上下文：恢复调用者的局部变量快照、循环深度与变参计数。
+    // 上下文被恢复 -> 私有作用域必须重算（m_lastScopeId 失效）。
+    const auto restoreCaller = [this]() {
+        const auto context = m_callContexts.takeLast();
+        if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
+        rememberFunctionLocals(context.scope);
+        m_storage->setLocalContext(context.locals);
+        m_lastScopeId = eravar::kInvalidScope;
+        m_currentScopeId = eravar::kGlobalScope;
+        m_variadicArgumentCount = context.previousVariadicArgumentCount;
+        m_loops.resize(context.loops);
+    };
     // C# ProcessState.Return：JUMP 帧弹出后**立刻递归 Return** —— JUMP 不产生
     // 新的返回层，被跳转函数 RETURN 时连同「被替换」的当前帧一起弹出。
     // 此前只弹一层，被 JUMP 替换的帧残留在栈上，后续 $ 标签/返回地址全部错位。
     while (m_table->depth() > 0 && m_table->currentFrame().isJump) {
         if (!m_callContexts.isEmpty()
             && m_callContexts.last().depth == m_table->depth() - 1) {
-            const auto context = m_callContexts.takeLast();
-            if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
-            rememberFunctionLocals(context.scope);
-            m_storage->setLocalContext(context.locals);
-            m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
-            m_variadicArgumentCount = context.previousVariadicArgumentCount;
-            m_loops.resize(context.loops);
+            restoreCaller();
         }
         m_table->returnFromCall();
     }
     const bool returnsToSystem = m_table->currentFrame().returnsToSystem;
     if (!m_table->returnFromCall()) return false;
     if (!m_callContexts.isEmpty() && m_callContexts.last().depth == m_table->depth()) {
-        const auto context = m_callContexts.takeLast();
-        if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
-        rememberFunctionLocals(context.scope);
-        m_storage->setLocalContext(context.locals);
-        m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
-        m_variadicArgumentCount = context.previousVariadicArgumentCount;
-        m_loops.resize(context.loops);
+        restoreCaller();
     }
     // A system entry has no script continuation. Running its synthetic EOF
     // would apply a second implicit RETURN 0 and erase an explicit RETURN 1.
     return !returnsToSystem;
+}
+
+bool ScriptRunner::naturalReturn(const UserFunctionDecl* finfo) {
+    // 自然结束（落入 FunctionLabel 或段尾，没有 RETURN/RETURNF），对齐 C#
+    // Process.ScriptProc.cs:65-67 state.Return(0)：
+    //   * #FUNCTIONS 缺省返回**空字符串**（eraTW 依赖 `STRLENS(GET_TALENTNAME(...))`
+    //     过滤无值素質；缺省成 0 会把所有素質显示成 [0]）；其余缺省 0；
+    //   * 普通 CALL 只清 RESULT:0，#FUNCTION(S) 保留 RESULT（Return 本身不落
+    //     RESULT；eraTW 的 `SIF 用户函数(RESULT)` 后续读到的必须是旧值）。
+    m_lastReturnValue = (finfo && finfo->isMethod && finfo->returnsString())
+        ? QVariant(QString())
+        : QVariant::fromValue<qint64>(0);
+    if (!finfo || !finfo->isMethod)
+        m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
+    return returnFromCall();
 }
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
@@ -746,25 +750,8 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
     const int pc = m_table->currentLine();
     const execution::SsaIr* sd = m_table->currentIr();
     if (!sd) {
-        // 函数体自然结束（无 RETURN/RETURNF）：#FUNCTIONS 缺省返回**空字符串**
-        // （eraTW 大量依赖 `STRLENS(GET_TALENTNAME(...))` 过滤无值素질 ——
-        //   若缺省成整数 0，字符串化后是 "0"，会把所有无值素質显示成 [0]）。
-        // 其余情况缺省 0。对齐 C# Process.ScriptProc.cs:67 state.Return(0)：
-        // 自然结束**不写 RESULT**（Return/ReturnF 本身不落 RESULT，eraTW 依赖
-        // `SIF 用户函数(RESULT)` 后继续读 RESULT —— NOUMIN 选地主的
-        // `FLAG:地主 = RESULT` 在此被清 0 导致地主无法选择）。
-        const UserFunctionDecl* finfo =
-            m_table->userFunction(m_table->currentFrame().callLabel);
-        if (finfo && finfo->isMethod && finfo->returnsString())
-            m_lastReturnValue = QVariant(QString());
-        else
-            m_lastReturnValue = QVariant::fromValue<qint64>(0);
-        // C# Process.ScriptProc.cs:65-66: ordinary CALL frames clear only
-        // RESULT:0 on natural return; #FUNCTION/#FUNCTIONS preserve RESULT.
-        if (!finfo || !finfo->isMethod)
-            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
-        // 脚本结束：能返回就返回调用者，否则停止
-        if (returnFromCall()) {
+        // 段尾（无 RETURN/RETURNF）：能返回就返回调用者，否则停止。
+        if (naturalReturn(m_table->userFunction(m_table->currentFrame().callLabel))) {
             return true;
         }
         imageops::complete();
@@ -790,16 +777,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
     // 方法函数保留 RESULT。
     if (line.kind == LineKind::FunctionLabel && m_table->depth() > 0
         && m_table->currentFrame().entryLine != pc) {
-        const UserFunctionDecl* finfo = m_table->userFunction(m_table->currentFrame().callLabel);
-        if (finfo && finfo->isMethod && finfo->returnsString())
-            m_lastReturnValue = QVariant(QString());
-        else
-            m_lastReturnValue = QVariant::fromValue<qint64>(0);
-        // Same boundary as C# FunctionLabelLine natural return: write only
-        // RESULT:0 for ordinary CALL, leaving RESULT:1+ untouched.
-        if (!finfo || !finfo->isMethod)
-            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
-        if (returnFromCall()) {
+        if (naturalReturn(m_table->userFunction(m_table->currentFrame().callLabel))) {
             return true;
         }
         imageops::complete();
@@ -890,7 +868,7 @@ ScriptRunner::LoopFrame* ScriptRunner::topLoop(LoopFrame::Kind kind) {
 }
 
 void ScriptRunner::applyLoopPolicy(LoopFrame& frame, const execution::LoopPolicy* loop) const {
-    frame.limit = m_loopIterationLimit;
+    frame.limit = kLoopIterationLimit;
     if (!loop) return;
     if (loop->stableCounter) {
         // The opener already evaluated these operands exactly once in normal script order.
@@ -919,12 +897,12 @@ bool ScriptRunner::allowJump(const execution::Instruction& source, int target) {
     // Backward GOTO/RESTART can bypass every structured loop latch. Bound
     // each jump site across slices, resetting when the script genuinely yields.
     auto& visits = m_backwardJumps[{m_table->currentScript(), current}];
-    if (visits < m_loopIterationLimit) {
+    if (visits < kLoopIterationLimit) {
         ++visits;
         return true;
     }
     m_state->setErrorState();
-    reportError(QStringLiteral("向后跳转超过迭代上限（%1 次）").arg(m_loopIterationLimit), &source);
+    reportError(QStringLiteral("向后跳转超过迭代上限（%1 次）").arg(kLoopIterationLimit), &source);
     return false;
 }
 
@@ -1104,16 +1082,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
                 advance();
                 return ExecState::Continue;
             }
-            m_lastReturnValue = QVariant::fromValue<qint64>(0);
-            // #FUNCTIONS defaults to an empty string; ordinary CALL natural
-            // return clears only RESULT:0, while methods preserve RESULT.
-            const UserFunctionDecl* finfo =
-                m_table->userFunction(m_table->currentFrame().callLabel);
-            if (finfo && finfo->isMethod && finfo->returnsString())
-                m_lastReturnValue = QVariant(QString());
-            if (!finfo || !finfo->isMethod)
-                m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
-            if (returnFromCall()) {
+            if (naturalReturn(m_table->userFunction(m_table->currentFrame().callLabel))) {
                 return ExecState::Continue;
             }
             return ExecState::Halt;
@@ -2917,19 +2886,11 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
     const eravar::ScopeId scope = info ? info->scopeId : eravar::kGlobalScope;
     const int variadicCount = info && info->variadicIndex >= 0
         ? qMax(0, evaluated.size() - 1 - info->variadicIndex) : 0;
-    if (m_testBindBeforeEnter && (!info || info->maxArgFloatIndex < 0)) {
-        // 测试专用（默认关）：私有初值 + 实参绑定都在**进入被调帧之前**完成。
-        // applyPrivateDefault 与绑定都吃显式段身份，不读「谁是当前帧」；若这条
-        // 路径红，说明某处又退回了隐式作用域。
-        m_table->applyPrivateVariableDefaults(scopeKey);
-        bindArguments(info, scope, evaluated, references, &evaluatedValues);
-        enterCall(label, scopeKey, scope, info, variadicCount);
-    } else {
-        enterCall(label, scopeKey, scope, info, variadicCount);
-        // 顺序对齐 C#：先初始化函数私有变量的初值（#DIM X = 7），再写实参
-        m_table->applyPrivateVariableDefaults(scopeKey);
-        bindArguments(info, scope, evaluated, references, &evaluatedValues);
-    }
+    enterCall(label, scopeKey, scope, info, variadicCount);
+    // 顺序对齐 C#：先初始化函数私有变量的初值（#DIM X = 7），再写实参。
+    // 私有初值与实参绑定都吃显式段身份，不读「谁是当前帧」。
+    m_table->applyPrivateVariableDefaults(scopeKey);
+    bindArguments(info, scope, evaluated, references, &evaluatedValues);
     bool entered = false;
     if (bound) {
         if (info) {

@@ -40,7 +40,7 @@
 //   jumpToEnd   <- 收尾行的回边（lines[closer].jumpTo = opener）+ SELECTCASE 的 jumpTo-1
 // 保留副本只会给「同一配对」多出一个可能漂移的写点。
 // 同一条理由也适用于 jumpTo 本身：它曾经是「行号 -> 目标」的 QHash，与
-// lines[i].jumpTo 双写；现在**只有行字段**，读侧走 jumpmark::jumpTarget。
+// lines[i].jumpTo 双写；现在**只有行字段**，读侧是降级器（Exit::target）。
 // ---------------------------------------------------------------------------
 struct ScriptData {
     QList<LogicalLine> lines; // load-time AST, optionally discarded after lowering

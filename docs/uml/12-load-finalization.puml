@@ -19,7 +19,6 @@ participant "ParseDiagnostics" as Diagnostics
 
 User -> Table : markLoadComplete(mode, astRetention)
 Table -> Analysis : runLoad(table, backgroundIr, releaseAst)
-Analysis -> Analysis : custom pre-binding passes（注册顺序）
 Analysis -> LoadPass : pass 1–3：声明 / 绑定 / 校验
 LoadPass --> Analysis : pass-owned diagnostic sink
 opt pass 3 complete

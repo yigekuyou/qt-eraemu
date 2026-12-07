@@ -357,7 +357,6 @@ public:
     // 纯报告型静态检查（5/6 结构配对、6/6 静态值）总开关，默认开。
     // 关闭只影响装载告警输出，不改变行数据、跳转目标或 IR。
     [[nodiscard]] bool staticLoadChecks() const { return m_staticLoadChecks; }
-    void setStaticLoadChecks(bool on) { m_staticLoadChecks = on; }
 
     // ---- 只读区查询 ----
     [[nodiscard]] const ScriptData* script(const QString& scriptName) const;
@@ -482,15 +481,8 @@ public:
         return data && data->executableIrReady(pc);
     }
 
-    // 配置下一次收尾的绑定前自定义分析。结果也包含内置的绑定后分析，重载开始时失效。
-    void setAstAnalysisPipeline(astanalysis::Pipeline pipeline) {
-        m_astAnalysisPipeline = std::move(pipeline);
-    }
+    // 收尾的分析结果（内置绑定后分析；当前没有注册绑定前自定义 pass）。
     [[nodiscard]] const astanalysis::Results& astAnalysisResults() const { return m_astAnalysisResults; }
-
-    // Enable for the next load when the host never observes or changes script
-    // scratch globals by name, and enters scripts through function labels.
-    void setGlobalLocalizationEnabled(bool enabled) { m_globalLocalizationEnabled = enabled; }
 
     // ---- 「先预处理 → 先登记 #DIM/#DIMS → 再构造 AST」 ---------------------
     // 装载器按**预处理后**的行登记声明（与构建期所见逐字一致），随后结算
@@ -708,7 +700,6 @@ public:
     void checkStaticValues();
 
 private:
-    friend class ParallelLoopExecution;
     friend class ErbLoader;
     // The loader can prepare script-local indices on its AST workers. Only
     // installScript touches the shared declarations, labels and diagnostics.

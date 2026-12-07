@@ -89,14 +89,9 @@ inline constexpr int kNoJumpTarget = -1;
 
 // ---- 读侧：全部是对 ScriptData 内一张表的查表；nullptr = 没有脚本 ----
 
-// 行 -> 控制转移目标行（C# JumpTo）；-1 = 无。
-// **唯一事实**是行字段 lines[i].jumpTo：buildJumpMarkings 只往行上写一次，
-// 这里直接按下标取，不再维护第二份 QHash 副本。越界行号 = 没有这一行 -> -1；
-// 存下来的值可以是 lines.size()（「脚本结束」这个合法位置）。
-inline int jumpTarget(const ScriptData* data, int line) {
-    if (!data || line < 0 || line >= data->lines.size()) return kNoJumpTarget;
-    return data->lines.at(line).jumpTo;
-}
+// 行 -> 控制转移目标行（C# JumpTo）**没有**读侧函数：**唯一事实**是行字段
+// lines[i].jumpTo，buildJumpMarkings 只往行上写一次，读侧是降级器
+// （ssa_ir.cpp 把 jumpTo 写进 Exit::target）与位置区，不另设查表包装。
 
 // 行 -> 该循环开块（REPEAT/FOR/WHILE/DO）配对的**收尾行**（REND/NEXT/WEND/LOOP）；
 // -1 = 不是已配对的循环开块（或没有这一行）。

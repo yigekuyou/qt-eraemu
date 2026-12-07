@@ -148,8 +148,6 @@ GameProc/instruction_ir.h
 GameProc/ssa_ir.cpp
 GameProc/ssa_values.cpp
 GameProc/program_values.cpp
-GameProc/parallel_loop_execution.cpp
-GameProc/parallel_loop_execution.h
 GameProc/program_strings.cpp
 GameProc/declaration_scan.cpp
 GameProc/declaration_scan.h

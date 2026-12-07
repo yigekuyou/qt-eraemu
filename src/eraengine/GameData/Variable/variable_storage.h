@@ -845,8 +845,7 @@ Q_SIGNALS:
         void windowTitleChanged(const QString& title);
 
 private:
-        friend class ParallelLoopExecution;
-        void resetGlobalVariables(); // numeric/string slots only; no EM lifecycle cleanup
+            void resetGlobalVariables(); // numeric/string slots only; no EM lifecycle cleanup
         mutable std::shared_ptr<forkmap::Store> m_forkMaps;
         mutable std::shared_ptr<forkxml::Store> m_forkDocuments;
         mutable std::shared_ptr<forkdt::Store> m_forkTables;

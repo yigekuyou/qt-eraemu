@@ -202,7 +202,6 @@ public:
     [[nodiscard]] int handlerCount() const { return m_handlers.size(); }
     [[nodiscard]] const QHash<SystemStateCode, Handler>& handlers() const { return m_handlers; }
     [[nodiscard]] qint64 systemResult() const { return m_systemResult; }
-    void setSystemResult(qint64 value) { m_systemResult = value; }
 
     // 脚本是否停在「系统层」（函数栈回到帧底，等待状态机接管）
     [[nodiscard]] bool atSystemFloor() const { return m_atFloor; }

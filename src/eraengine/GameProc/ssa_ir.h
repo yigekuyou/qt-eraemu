@@ -306,7 +306,6 @@ public:
     const QList<int>& predecessors(int row) const { return m_predecessors.at(row); }
     const Cell& cell(int id) const { return m_cells.at(id); }
     const QList<Observation>& observations() const { return m_observations; }
-    qsizetype cellCount() const { return m_cells.size(); }
     QList<bool> usedValues() const;
 
 private:

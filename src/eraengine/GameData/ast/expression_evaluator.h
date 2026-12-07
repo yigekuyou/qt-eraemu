@@ -173,7 +173,6 @@ public:
     // LINECOUNT：控制台当前行数（C# console.LineCount）
     using LineCountProvider = std::function<qint64()>;
     using CharaCountProvider = std::function<int()>;
-    void setCharaCountProvider(CharaCountProvider provider) { m_charaNumProvider = std::move(provider); }
     void setLineCountProvider(LineCountProvider provider) { m_lineCountProvider = std::move(provider); }
     // CHKDATA 查询普通存档，并写入 RESULT:0 和 RESULTS:0。
     void setChkDataHandler(std::function<int(qint64)> handler) {
@@ -298,7 +297,6 @@ public:
         m_tableConstProviders = false;
         m_constArrayChecker = std::move(c);
     }
-    void setConstArraySizeProvider(ConstArraySizeProvider p) { m_constArraySizeProvider = std::move(p); }
 
     // ERH folding queries declared shape before runtime arrays are installed.
     using DeclarationSizeProvider = std::function<qint64(const QString& name, int dimension)>;
@@ -339,7 +337,6 @@ public:
     void initRandData(VariableStorage* storage);
 
 signals:
-    void evaluationFinished(const QString &expression, const QVariant &result);
     void userCallSurplus(const QString& message);
     void evaluationError(const QString &expression, const QString &errorString);
 

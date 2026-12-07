@@ -67,7 +67,6 @@ public:
     ExecState runToCompletion();
     // One event-loop slice. Continue means the caller must schedule another slice.
     ExecState runSlice(int instructionBudget = 256, int timeBudgetMs = 4);
-    bool printedInSlice() const { return m_printed; }
 
     // 是否正在执行
     bool isRunning() const { return m_running; }
@@ -116,8 +115,8 @@ public:
 
     // 单次连续执行的步数上限（0 = 不限）；超限报错，用于把「脚本死循环」变成可定位的错误
     void setStepLimit(qint64 limit) { m_stepLimit = limit; }
-    // Maximum body entries per unproven loop, or backward jumps per site in one continuous run.
-    void setLoopIterationLimit(quint64 limit) { m_loopIterationLimit = limit; }
+    // 未证明的循环每次进入 / 同一回边的单次连续执行上限（与 m_stepLimit 同语义）。
+    static constexpr quint64 kLoopIterationLimit = 1000000;
 
     // 系统状态机（BEGIN / CALLTRAIN / DOTRAIN / SAVEGAME 等指令需要它）
     void setSystemStateMachine(SystemStateMachine* machine) { m_machine = machine; }
@@ -126,12 +125,6 @@ public:
     void setButtonAvailableProvider(std::function<bool(bool integersOnly)> provider) {
         m_buttonAvailable = std::move(provider);
     }
-
-    // **测试专用**（默认关）：把 doCallLine 里 enterCall 与 bindArguments 的顺序
-    // 颠倒成「先绑定实参（此时当前帧仍是调用者）→ 再 enterCall」。形参绑定一旦
-    // 依赖「谁是当前帧」，这个开关就会让元素形参写进调用者帧；顺序无关时结果
-    // 不变。生产路径永远走默认顺序（本开关只由 test_scope_plumbing 打开）。
-    void setTestBindBeforeEnter(bool on) { m_testBindBeforeEnter = on; }
 
 signals:
     void suspended(ExecState state);          // 挂起（等待输入等）
@@ -202,6 +195,9 @@ private:
     void unwindCallContexts();
     bool restoreLastCallContext();
     bool returnFromCall();
+    // 自然结束（落入 FunctionLabel 或段尾，无 RETURN/RETURNF）：写返回值与
+    // RESULT，再弹栈；true = 已回到调用者。
+    bool naturalReturn(const UserFunctionDecl* finfo);
     void rememberFunctionLocals(eravar::ScopeId scope);
     void enterCall(const QString& function, const QString& scopeKey,
                    eravar::ScopeId scope, const UserFunctionDecl* decl,
@@ -318,7 +314,6 @@ private:
     eravar::ScopeId m_currentScopeId = eravar::kGlobalScope;
     qint64 m_steps = 0;
     qint64 m_stepLimit = 0;   // 0 = 不限
-    quint64 m_loopIterationLimit = 1000000;
     QHash<QPair<QString, int>, quint64> m_backwardJumps;
     // 已发具体错误消息的累计计数（stepOnce 的泛化兜底据此去重）。
     // 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
@@ -369,8 +364,6 @@ private:
     // perf：EMUERA_QDBUG_TRACE 只在构造时查一次。此前 stepOnce 每条指令都
     // qEnvironmentVariableIsSet -> getenv，perf 显示占热路径 ~6%（见组22剖析）。
     bool m_qdbugTrace = qEnvironmentVariableIsSet("EMUERA_QDBUG_TRACE");
-    bool m_printed = false;
-    bool m_testBindBeforeEnter = false;   // 测试专用（见 setTestBindBeforeEnter）
     bool m_continuingSlice = false;
     QVariant m_lastReturnValue;
     int m_variadicArgumentCount = 0;

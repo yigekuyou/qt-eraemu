@@ -326,6 +326,16 @@ struct UserFunctionDecl;
 
 enum class GuiAccess : quint8 { None, Read, Write, Barrier };
 
+struct PrintFormsContext {
+    bool ignoreTriples;
+    bool strictDiagnostics;
+};
+
+struct PreparedPrintForms {
+    QSharedPointer<ExpressionNode> ast;
+    std::optional<PrintFormsContext> context; // empty for plain text
+};
+
 struct LineExtras {
     QList<QSharedPointer<ExpressionNode>> columnDefaults; // ordered DEFAULT expressions
     QStringList labelArgs;        // 形参名 @NAME(a, b)（用户自定义函数）
@@ -343,6 +353,7 @@ struct LineExtras {
     const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
     // Implicit GUI state operand. Kept outside ERB arguments and name binding.
     QSharedPointer<const VariableNode> printPosition;
+    PreparedPrintForms preparedPrintForms;
 };
 
 struct LogicalLine {
@@ -459,6 +470,10 @@ struct LogicalLine {
     GuiAccess guiAccess() const { return m_extras ? m_extras->guiAccess : GuiAccess::None; }
     const VariableNode* printPositionVariable() const {
         return m_extras ? m_extras->printPosition.data() : nullptr;
+    }
+
+    const PreparedPrintForms* preparedPrintForms() const {
+        return m_extras && m_extras->preparedPrintForms.ast ? &m_extras->preparedPrintForms : nullptr;
     }
 
     // 写访问器：懒建 extras；若 extras 被其它副本共享（拷贝后），先分离再写，

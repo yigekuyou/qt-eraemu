@@ -17,6 +17,7 @@
  */
 #include "ast_analysis.h"
 
+#include "ast/ast_builder.h"
 #include "ast/expression_ast.h"
 #include "ast/name_pool.h"
 #include "ast_optimizer.h"
@@ -488,6 +489,29 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
     mark("string-propagation");
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
+    // PRINTFORMS consumes the final string value. Parse it after substitutions
+    // and before source rows are split between foreground and background IR.
+    runScripts([&](ScriptWork& job) {
+        auto& script = *job.script;
+        for (qsizetype pc = 0; pc < script.lines.size(); ++pc) {
+            const auto& line = script.lines.at(pc);
+            if (line.instructionToken.keyword != InstructionKeyword::Print || line.isError
+                || !line.argument.typeOk || line.skipDebugExecution || line.arguments.isEmpty()
+                || !AstBuilder::printInfo(line.instructionToken).forms) continue;
+            const auto& source = line.arguments.first().ast;
+            if (!source || !source->isString()) continue;
+            const auto folded = foldPrintFormsExpression(source, storageContext.storage);
+            const auto* literal = dynamic_cast<const LiteralNode*>(folded.data());
+            if (!literal || literal->markupTemplate) continue;
+            auto prepared = table.prepareConstantPrintForms(line, literal->strValue());
+            if (!prepared.ast) continue;
+            if (prepared.context)
+                prepared.ast = foldPrintFormsExpression(prepared.ast, storageContext.storage);
+            if (!releaseAst) script.beforeOptimization.append(line);
+            script.lines[pc].ensureExtras().preparedPrintForms = std::move(prepared);
+        }
+    });
+    mark("constant-printforms");
     QHash<QString, execution::SsaIr::HtmlVariants> htmlVariants;
     for (const auto& fact : facts.htmlStrings) {
         if (fact.hasDynamicMarkup) continue;

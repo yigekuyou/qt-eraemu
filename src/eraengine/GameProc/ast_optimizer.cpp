@@ -44,6 +44,11 @@ public:
         : m_locals(locals), m_scope(scope) {}
     explicit Optimizer(const ResolveStringRead& resolve) : m_stringRead(&resolve) {}
 
+    Expr foldPrintFormsExpression(const Expr& expr, VariableStorage* storage) {
+        m_formStorage = storage;
+        return rewrite(expr);
+    }
+
     void beginLine() { m_replacements.clear(); }
 
     std::optional<Expr> changed(const Expr& original) {
@@ -158,7 +163,25 @@ private:
                 if (width) part.width = std::move(*width);
                 return part;
             });
-            return parts.isEmpty() ? expr : atSource(QSharedPointer<StrFormNode>::create(std::move(parts)), form);
+            auto replacement = parts.isEmpty() ? expr
+                : atSource(QSharedPointer<StrFormNode>::create(std::move(parts)), form);
+            if (!m_formStorage) return replacement;
+            const auto& fragments = static_cast<const StrFormNode&>(*replacement).parts();
+            for (const auto& part : fragments) {
+                if (part.type == StrFormPartType::Text) continue;
+                if (!literal(part.expression)) return replacement;
+                if (part.width) {
+                    const auto* width = literal(part.width);
+                    // Leave large padding to execution, where the text is actually needed.
+                    if (!width || !width->isInteger() || width->intValue() < 0
+                        || width->intValue() > 4096) return replacement;
+                }
+            }
+            if (!m_evaluator) m_evaluator.emplace();
+            const auto value = m_evaluator->evaluate(*replacement, m_formStorage, nullptr, eravar::kGlobalScope);
+            if (value.typeId() == QMetaType::QString)
+                return atSource(QSharedPointer<LiteralNode>::create(value.toString()), form);
+            return replacement;
         }
         case NodeKind::Function: case NodeKind::Literal:
             return expr;
@@ -192,6 +215,7 @@ private:
     const QSet<quint32>* m_locals = nullptr;
     eravar::ScopeId m_scope = 0;
     const ResolveStringRead* m_stringRead = nullptr;
+    VariableStorage* m_formStorage = nullptr;
     std::optional<ExpressionEvaluator> m_evaluator;
     QVarLengthArray<std::pair<const ExpressionNode*, Expr>, 8> m_replacements;
 };
@@ -248,6 +272,11 @@ void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) 
 void optimizeAst(ScriptData& script) {
     Optimizer optimizer;
     rewriteLines(script, optimizer, 0, int(script.lines.size()));
+}
+
+QSharedPointer<ExpressionNode> foldPrintFormsExpression(const QSharedPointer<ExpressionNode>& expr,
+                                                       VariableStorage* storage) {
+    return Optimizer{}.foldPrintFormsExpression(expr, storage);
 }
 
 bool hasStringReadOperands(const LogicalLine& line) {

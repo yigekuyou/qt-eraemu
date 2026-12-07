@@ -89,6 +89,18 @@ void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line)
     case Source::Forms:
         text = expandPrintForms(line);
         break;
+    case Source::CompiledForms: {
+        const auto& compiled = *line.details->compiledPrintForms;
+        if (!m_parseTable || m_parseTable->ignoreTripleSymbols() != compiled.context.ignoreTriples
+            || m_parseTable->strictLoadDiagnostics() != compiled.context.strictDiagnostics) {
+            text = expandPrintForms(line);
+            break;
+        }
+        const auto expanded = getEvaluator().evaluate(*compiled.value, m_storage, m_gameBaseData, m_activeScope);
+        if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
+        text = stringText(expanded);
+        break;
+    }
     }
     if (print.kana) text = convertPrintKana(text, true);
 

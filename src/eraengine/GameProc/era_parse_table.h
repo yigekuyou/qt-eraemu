@@ -646,8 +646,9 @@ private:
                                                                       bool foldConstants,
                                                                       bool allowAfterFinalize);
 
-    [[nodiscard]] QSharedPointer<ExpressionNode> compileRuntimeForm(const QString& text, const QString& scope,
-        bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error);
+    [[nodiscard]] QSharedPointer<ExpressionNode> compileScopedForm(const QString& text, const QString& scope,
+        bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error, const LogicalLine* source = nullptr);
+    [[nodiscard]] PreparedPrintForms prepareConstantPrintForms(const LogicalLine& line, const QString& text);
 
     // Drop runtime compilations when the frontend's binding inputs change.
     void invalidateRuntimeParsingCaches() {
@@ -729,7 +730,7 @@ private:
     // 三个步骤的实现是 load_passes.cpp 里的自由函数，成员入口只做转发。
     [[nodiscard]] loadpass::LoadContext makeLoadContext();
     void validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
-        const QString& source, const QString& scope, ParseDiagnostics& diagnostics);
+        const QString& text, const QString& scope, ParseDiagnostics& diagnostics, const LogicalLine* source = nullptr);
 
     // 位置区转移（实现全部在 position_state.cpp 的自由函数里）。
     // 位置区的唯一成员状态是 m_position；本类不再有 setCurrentLineInternal /

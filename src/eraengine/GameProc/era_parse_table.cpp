@@ -326,17 +326,30 @@ QString printFormsSource(QStringView text) {
 QSharedPointer<ExpressionNode> EraParseTable::runtimeForm(const QString& text,
                                                          ParseDiagnostics& diagnostics,
                                                          QString* error) {
-    return compileRuntimeForm(text, executionScopeKey(), ignoreTripleSymbols(), diagnostics, error);
+    return compileScopedForm(text, executionScopeKey(), ignoreTripleSymbols(), diagnostics, error);
 }
 
-QSharedPointer<ExpressionNode> EraParseTable::compileRuntimeForm(const QString& text, const QString& scope,
-    bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error) {
+QSharedPointer<ExpressionNode> EraParseTable::compileScopedForm(const QString& text, const QString& scope,
+    bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error, const LogicalLine* source) {
     const AstResolver resolve = [this, &scope](const QString& expression) {
         return parseScopedExpression(expression, scope, true, false, true);
     };
     const auto ast = StrFormParser::parse(text, resolve, ignoreTriples, error);
-    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
+    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics, source);
     return ast;
+}
+
+PreparedPrintForms EraParseTable::prepareConstantPrintForms(const LogicalLine& line, const QString& text) {
+    if (StrFormParser::isPlainText(text))
+        return {QSharedPointer<LiteralNode>::create(text.isEmpty() ? QString{} : text), std::nullopt};
+
+    const PrintFormsContext context{ignoreTripleSymbols(), strictLoadDiagnostics()};
+    ParseDiagnostics diagnostics;
+    auto ast = compileScopedForm(printFormsSource(text), line.scopeKey, context.ignoreTriples,
+                                 diagnostics, nullptr, &line);
+    // Keep diagnostics on the execution path, so unreachable lines remain silent.
+    if (!ast || !diagnostics.all().isEmpty()) return {};
+    return {std::move(ast), context};
 }
 
 execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDiagnostics& diagnostics,
@@ -350,7 +363,7 @@ execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDia
         && m_runtimePrintForm.scope == scope && m_runtimePrintForm.text == text)
         return m_runtimePrintForm.value;
 
-    const auto ast = compileRuntimeForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
+    const auto ast = compileScopedForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
     auto value = execution::ExpressionLowering{}.lower(ast);
     // Leave diagnostics on the compiler path so each emission has its current
     // source location. Never cache the evaluated text or a live variable cell.
@@ -361,14 +374,18 @@ execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDia
 
 void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
                                               const QString& text, const QString& scope,
-                                              ParseDiagnostics& diagnostics) {
+                                              ParseDiagnostics& diagnostics,
+                                              const LogicalLine* source) {
     auto line = AstBuilder::build(QStringLiteral("RETURNF 0"),
         ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
         [&ast](const QString&) { return ast; });
     line.raw = text;
     line.scopeKey = scope;
     line.lineIndex = 0;
-    if (const auto* current = instructionAt(currentScript(), currentLine())) {
+    if (source) {
+        line.ownerFunction = source->ownerFunction;
+        line.segmentStart = source->segmentStart;
+    } else if (const auto* current = instructionAt(currentScript(), currentLine())) {
         line.ownerFunction = current->ownerFunction;
         line.segmentStart = current->segmentStart;
     }

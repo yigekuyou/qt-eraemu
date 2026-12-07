@@ -40,7 +40,7 @@ struct CaseTest {
 };
 
 struct PrintPlan {
-    enum class Source : quint8 { Literal, Value, Values, Fragment, Template, Forms };
+    enum class Source : quint8 { Literal, Value, Values, Fragment, Template, Forms, CompiledForms };
     enum class Output : quint8 { None, Text, Plain, RightCell, LeftCell, Single, Continuing };
     Source source = Source::Literal;
     Output output = Output::None;
@@ -102,6 +102,11 @@ struct Instruction {
         QSharedPointer<const PrintTemplate> operations;
     };
 
+    struct CompiledPrintForms {
+        ExprPtr value;
+        PrintFormsContext context;
+    };
+
     struct Details {
         QString error;
         QList<ExprPtr> columnDefaults;
@@ -111,6 +116,7 @@ struct Instruction {
         std::optional<StringAssignment> stringAssignment;
         QSharedPointer<const PrintTemplate> htmlOperations;
         QList<HtmlVariant> htmlVariants;
+        std::optional<CompiledPrintForms> compiledPrintForms;
     };
     std::shared_ptr<const Details> details;
 

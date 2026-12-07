@@ -317,13 +317,23 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     const auto singleOperand = printsText ? singlePrintOperand(line) : std::nullopt;
     if (line.printTemplate && !printsHtml && !singleOperand)
         result.printTemplate = expressions.lower(*line.printTemplate);
+    std::optional<CompiledPrintForms> compiledPrintForms;
     if (printsText) {
         const auto info = AstBuilder::printInfo(token);
         using Source = PrintPlan::Source;
         using Output = PrintPlan::Output;
         auto& print = result.print;
         const auto partCount = result.printTemplate ? result.printTemplate->parts.size() : 0;
-        if (info.forms) print.source = Source::Forms;
+        if (const auto* prepared = line.preparedPrintForms()) {
+            if (prepared->context) {
+                print.source = Source::CompiledForms;
+                compiledPrintForms = CompiledPrintForms{expressions.lower(prepared->ast), *prepared->context};
+            } else {
+                print.source = Source::Literal;
+                result.arguments.first().raw = static_cast<const LiteralNode&>(*prepared->ast).strValue();
+                result.arguments.first().value.clear();
+            }
+        } else if (info.forms) print.source = Source::Forms;
         else if (singleOperand) print.source = *singleOperand;
         else if (partCount == 1) print.source = Source::Fragment;
         else if (partCount > 1) print.source = Source::Template;
@@ -370,12 +380,12 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
     }
     auto integerCompound = lowerIntegerCompound(result);
     const bool useHtmlVariants = printsHtml && !line.isError && !htmlOperations && !htmlVariants.isEmpty();
-    if (htmlOperations || useHtmlVariants || integerCompound || !line.errMes().isEmpty()
+    if (htmlOperations || useHtmlVariants || compiledPrintForms || integerCompound || !line.errMes().isEmpty()
         || !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee()) {
         result.details = std::make_shared<Details>(Details{
             line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
             line.staticCallee(), std::move(integerCompound), std::nullopt, std::move(htmlOperations),
-            useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}});
+            useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}, std::move(compiledPrintForms)});
     }
     return result;
 }

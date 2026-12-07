@@ -28,7 +28,8 @@ constexpr int lineCount = 10000;
 constexpr int frameLines = 128;
 
 bool run(const char* label, const QString& command, const QString& text,
-         bool useConsole, bool publish, int samples)
+         bool useConsole, bool publish, int samples,
+         std::optional<execution::PrintPlan::Source> expectedSource = std::nullopt)
 {
     VariableStorage storage;
     ProcessState state;
@@ -55,6 +56,13 @@ bool run(const char* label, const QString& command, const QString& text,
         const auto* loaded = table.script(script);
         if (!loaded || std::any_of(loaded->lines.cbegin(), loaded->lines.cend(),
                                    [](const auto& line) { return line.isError; })) return false;
+        if (expectedSource) {
+            const auto* instruction = table.instructionAt(script, 2);
+            if (!instruction || instruction->print.source != *expectedSource) {
+                qCritical() << label << "did not lower to the expected print source";
+                return false;
+            }
+        }
     }
 
     std::vector<qint64> durations;
@@ -160,10 +168,15 @@ int main(int argc, char** argv)
     const auto cjk = QStringLiteral("状态 123：准备就绪");
     const auto literal = QStringLiteral("PRINTL ") + text;
     const auto form = QStringLiteral("PRINTFORML Status {123 + COUNT - COUNT}: ready");
+    using Source = execution::PrintPlan::Source;
     if (!run("IR PRINTL, signal", literal, text, false, false, samples)
         || !run("IR PRINTFORML, signal", form, text, false, false, samples)
         || !run("IR PRINTFORMSL, plain", QStringLiteral("PRINTFORMSL LOCALS:0"), text, false, false, samples)
         || !run("IR PRINTFORMSL, template", QStringLiteral("PRINTFORMSL LOCALS:1"), text, false, false, samples)
+        || !run("IR PRINTFORMSL, literal", QStringLiteral("PRINTFORMSL \"Status \" + \"123: ready\""),
+                text, false, false, samples, Source::Literal)
+        || !run("IR PRINTFORMSL, compiled", QStringLiteral("PRINTFORMSL \"Status {123 + COUNT\" + \" - COUNT}: ready\""),
+                text, false, false, samples, Source::CompiledForms)
         || !run("C++ console, ASCII", {}, text, true, false, samples)
         || !run("C++ console, CJK", {}, cjk, true, false, samples)
         || !run("C++ console + UI model", {}, text, true, true, samples)

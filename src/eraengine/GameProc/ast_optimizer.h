@@ -9,13 +9,17 @@
 
 struct ScriptData;
 struct LogicalLine;
+class ExpressionNode;
 class LiteralNode;
+class VariableStorage;
 class VariableNode;
 struct VariableDecl;
 
 namespace astanalysis {
 struct Input;
 void optimizeAst(ScriptData& script);
+QSharedPointer<ExpressionNode> foldPrintFormsExpression(const QSharedPointer<ExpressionNode>&,
+                                                       VariableStorage*);
 bool hasStringReadOperands(const LogicalLine&);
 using ResolveStringRead = std::function<QSharedPointer<LiteralNode>(const VariableNode&)>;
 void rewriteStringReads(ScriptData&, int line, const ResolveStringRead&);

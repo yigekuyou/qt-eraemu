@@ -2232,6 +2232,13 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
     if (!m_storage) return false;
     if (lhs && lhs->kind() == NodeKind::Variable && lhs->isString()) {
         const auto& target = static_cast<const execution::Variable&>(*lhs);
+        // 单值写先试绑定单元格直写（与 tryReadFixedString 对称）。它只覆盖
+        // 「索引在装载期就固定、容器与偏移都已绑定、下标在声明形状内」的情形；
+        // 其余（越界、多维、无声明、CONST）一律回退下面的完整路径，错误口径不变。
+        if (values.size() == 1 && target.fixedOffset && !target.readOnly
+            && isStringValue(values.front())
+            && m_storage->tryWriteFixedString(target, m_activeScope, flatString(values.front())))
+            return true;
         auto indices = getEvaluator().resolveIndices(target, m_storage, m_gameBaseData, m_activeScope);
         if (indices.isEmpty()) indices.append(0);
         const int start = indices.last();

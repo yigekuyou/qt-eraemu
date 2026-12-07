@@ -36,6 +36,15 @@
 
 namespace {
 
+// 「存储只有一条扁平串序列」的系统字符串数组名（大写）。见 resolveVariableAccess。
+bool isPlainSystemStringArray(const QString& upper) {
+    static const QSet<QString> names = {
+        QStringLiteral("GLOBALS"), QStringLiteral("STR"),
+        QStringLiteral("TSTR"), QStringLiteral("SAVESTR")
+    };
+    return names.contains(upper);
+}
+
 bool checkedShapeProduct(const QList<int>& lengths, qint64& product)
 {
     product = 1;
@@ -1143,6 +1152,14 @@ VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
     if (sysvar::systemStorageNames().contains(upper)) return {Kind::System, {}};
     if (d) return declaredAccess();
     if (readOnly) return {Kind::Const, {}};
+    // 纯字符串系统数组（GLOBALS / STR / TSTR / SAVESTR）：存储就是 m_strSlots 上
+    // 的一条扁平序列，没有第二套通道（对照 MONEYLABEL / DRAWLINESTR 走 provider，
+    // DAY / MONEY 之类数值名走 IntLocusKind::System），也没有声明可改写取址。
+    // 因此可以和「未声明的全局数组」一样在装载期定键：运行期按绑定直取，
+    // 不必每次进 Dynamic 链做按名解析 —— 这正是全局串读写的开销来源。
+    // （多维写法 GLOBALS:0:5 由 evaluateVariable 的维数守卫退回 Dynamic。）
+    if (isPlainSystemStringArray(upper))
+        return {Kind::GlobalStr1, {.scope = eravar::kGlobalScope, .name = eravar::internName(upper)}};
     if (sysvar::systemVariableMetadataDyn(upper.toStdString()).type != OperandType::Unknown)
         return {};
     return {Kind::GlobalInt1, {.scope = eravar::kGlobalScope, .name = eravar::internName(upper)}};
@@ -1498,7 +1515,16 @@ QSharedPointer<const execution::CellBinding> VariableStorage::bindStorageKey(
     int rank = 0;
     switch (access.kind) {
     case Kind::System:
-        if (type != OperandType::Int || !(members = systemIntCells(key))) return {};
+        if (type == OperandType::Int) {
+            if (!(members = systemIntCells(key))) return {};
+            break;
+        }
+        // 系统**字符串**数组（GLOBALS / STR / TSTR / SAVESTR）没有成员槽：它们和
+        // 全局串一样落在 m_strSlots 的扁平序列上（动态路径 resolveStrLocus 的
+        // GlobalStr 分支）。此前这里只给 Int 建绑定，于是这四个名字的每次读写都要
+        // 走「按名解析 -> 存储键 -> 槽位」整条链，而整型系统变量走绑定直取 ——
+        // 这就是全局串比局部串慢一个数量级的原因。
+        if (type != OperandType::Str || !isPlainSystemStringArray(key)) return {};
         break;
     case Kind::LocalSlot:
     case Kind::ArgSlot:
@@ -1948,12 +1974,13 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
 }
 
 template<typename T>
-const QList<T>* VariableStorage::fixedNumberCells(const execution::Variable& node, eravar::ScopeId scope) const
+const QList<T>* VariableStorage::fixedBoundCells(const execution::Variable& node, eravar::ScopeId scope) const
 {
     if (!node.fixedOffset || *node.fixedOffset < 0 || *node.fixedOffset >= kMaxMultiDimElements
         || !bindingIsLive(node, scope)) return nullptr;
     const auto& binding = *node.binding;
-    constexpr auto type = std::is_same_v<T, double> ? OperandType::Float : OperandType::Int;
+    constexpr auto type = std::is_same_v<T, double> ? OperandType::Float
+        : (std::is_same_v<T, FlatStringValue> ? OperandType::Str : OperandType::Int);
     if (binding.elementType != type) return nullptr;
     if (!binding.memberCells && !(binding.geometry && binding.geometry->authoritative)
         && binding.geometryRevision != m_geometryRevision) return nullptr;
@@ -1963,14 +1990,45 @@ const QList<T>* VariableStorage::fixedNumberCells(const execution::Variable& nod
 
 std::optional<qint64> VariableStorage::tryReadFixedInt(const execution::Variable& node, eravar::ScopeId scope) const
 {
-    if (const auto* cells = fixedNumberCells<qint64>(node, scope)) return cells->at(*node.fixedOffset);
+    if (const auto* cells = fixedBoundCells<qint64>(node, scope)) return cells->at(*node.fixedOffset);
     return {};
 }
 
 std::optional<double> VariableStorage::tryReadFixedFloat(const execution::Variable& node, eravar::ScopeId scope) const
 {
-    if (const auto* cells = fixedNumberCells<double>(node, scope)) return cells->at(*node.fixedOffset);
+    if (const auto* cells = fixedBoundCells<double>(node, scope)) return cells->at(*node.fixedOffset);
     return {};
+}
+
+std::optional<FlatStringValue> VariableStorage::tryReadFixedString(const execution::Variable& node,
+                                                                  eravar::ScopeId scope) const
+{
+    if (const auto* cells = fixedBoundCells<FlatStringValue>(node, scope)) return cells->at(*node.fixedOffset);
+    return {};
+}
+
+bool VariableStorage::tryWriteFixedString(const execution::Variable& node, eravar::ScopeId scope,
+                                          const FlatStringValue& value)
+{
+    const auto* cells = fixedBoundCells<FlatStringValue>(node, scope);
+    if (!cells || !node.binding) return false;
+    const auto& binding = *node.binding;
+    // 多维字符串的取址含几何（越界写会扩边界），交给完整路径；1 维与成员槽
+    // （LOCALS / ARGS）只有一个下标，直写单元格。fixedBoundCells 已经保证
+    // 偏移落在**活容器**内，容器之外的写在完整路径里按既有口径处理
+    // （成员槽扩容 / 声明形状越界拒绝）。
+    if (binding.rank > 1) return false;
+    if (!binding.memberCells) {
+        // 声明形状是 1 维全局串的写权限边界（writeString 的 GlobalStr 分支同口径：
+        // **没有**声明形状时只按容器边界，越界写由完整路径懒扩容）。
+        if (binding.declaredElements == -1) {
+            const auto shape = shapeOfKey(binding.key);
+            binding.declaredElements = shape.isEmpty() ? -2 : shape.elementCount;
+        }
+        if (binding.declaredElements >= 0 && *node.fixedOffset >= binding.declaredElements) return false;
+    }
+    (*const_cast<QList<FlatStringValue>*>(cells))[*node.fixedOffset] = value;
+    return true;
 }
 
 bool VariableStorage::tryWriteFixedNumber(const execution::Variable& node, eravar::ScopeId scope,
@@ -1978,13 +2036,13 @@ bool VariableStorage::tryWriteFixedNumber(const execution::Variable& node, erava
 {
     // Use the live list for copy-on-write. Other conversions use writeValue.
     if (node.valueType() == OperandType::Int && value.typeId() == QMetaType::LongLong) {
-        if (const auto* cells = fixedNumberCells<qint64>(node, scope)) {
+        if (const auto* cells = fixedBoundCells<qint64>(node, scope)) {
             (*const_cast<QList<qint64>*>(cells))[*node.fixedOffset] = value.toLongLong();
             return true;
         }
     } else if (node.valueType() == OperandType::Float
         && (value.typeId() == QMetaType::Double || value.typeId() == QMetaType::LongLong)) {
-        if (const auto* cells = fixedNumberCells<double>(node, scope)) {
+        if (const auto* cells = fixedBoundCells<double>(node, scope)) {
             (*const_cast<QList<double>*>(cells))[*node.fixedOffset] = value.toDouble();
             return true;
         }

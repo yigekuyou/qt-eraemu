@@ -85,16 +85,18 @@ Ryzen 5 9600X、GCC 16.2.1、Qt 6.12.1 Release（LTO 关闭）、固定 CPU 5，
 
 | 负载 | ns/次 | 负载 | ns/次 |
 | --- | ---: | --- | ---: |
-| 局部字面量写入 16B | 291 | 局部拷贝 16B | 403 |
-| 全局写入 `GLOBALS:0` | 978 | 全局读取 `GLOBALS:0` | 1 405 |
-| 比较 `==` 16B / 1KB | 638 / 667 | 拼接 16B+16B / 1KB+16B | 782 / 1 791 |
-| `STRLENS` 16B / 1KB / 3KB CJK | 512 / 1 773 / 5 153 | `STRLENSU` 1024 汉字 | 489 |
-| `SUBSTRING` 1KB→16B | 1 950 | `STRFIND` 未命中 1KB | 804 |
-| `STRCOUNT` 1KB | 5 606 | `TOINT` / `TOSTR` / `STRFORM` | 351 / 638 / 670 |
+| 局部字面量写入 16B | 271 | 局部拷贝 16B | 357 |
+| 全局写入 `GLOBALS:0` | 271 | 全局读取 `GLOBALS:0` | 351 |
+| 比较 `==` 16B / 1KB | 590 / 620 | 拼接 16B+16B / 1KB+16B | 696 / 1 743 |
+| `STRLENS` 16B / 1KB / 3KB CJK | 461 / 548 / 2 901 | `STRLENSU` 1024 汉字 | 468 |
+| `SUBSTRING` 1KB→16B | 642 | `STRFIND` 未命中 1KB | 780 |
+| `STRCOUNT` 1KB | 770 | `TOINT` / `TOSTR` / `STRFORM` | 320 / 598 / 647 |
 
-参考下限：同一脚本的 `arithmetic/local-slot` 为 560 ns/次。比较基本不随长度增长；
-`STRLENS`、`SUBSTRING`、`STRCOUNT` 是 O(n)，其中 `STRCOUNT` 走正则 `globalMatch`，在
-1KB 上约为 `STRFIND` 的 7 倍。完整表格、采样方式与实现路径对照见
+参考下限：同一脚本的 `arithmetic/local-slot` 为 571 ns/次。比较基本不随长度增长；
+`STRLENS` 的 ASCII 快路按 4 个码元一组跳过、`SUBSTRING` 只扫到起始字节位置、
+`STRCOUNT` 对纯字面模式按 `indexOf` 计数（不再进正则引擎），全局字符串数组
+（`GLOBALS`/`STR`/`TSTR`/`SAVESTR`）在装载期定键、运行期按绑定直取，因此与局部字符串
+同一水平。完整表格、采样方式与实现路径对照见
 [docs/performance.md](../../docs/performance.md) 的“字符串操作”。
 
 ## 加载成本

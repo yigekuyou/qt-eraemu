@@ -27,6 +27,9 @@ struct CellBinding {
     // 绑定创建时该键一定没有被遮蔽，所以世代没变就等于一定仍然干净：
     // bindingIsLive 由此从每次访问 3 次哈希降到 1 次整数比较。
     mutable quint64 nameGeneration = 0;
+    // 声明形状的元素数（1 维字符串写的边界）：-1 = 未查询，-2 = 无声明。
+    // 声明在装载期定型，运行期新增变量会推进 revision 并重建绑定。
+    mutable int declaredElements = -1;
 };
 
 // Only load-time binding metadata is read by the compiler. The live cell
@@ -188,6 +191,8 @@ public:
     bool isArgOmitted(int index) const { return m_omitted.value(index); }
     void markArgOmitted(int index);
     std::optional<QRegularExpression> literalRegex;
+    // literalRegex 是纯字面模式（无正则元字符）：STRCOUNT 可直接按字面串计数。
+    bool literalRegexPlainText = false;
 
 private:
     QString m_name;

@@ -277,6 +277,9 @@ public:
     // 解析期参数校验错误（对齐 C# CheckArgumentType 的返回消息）；空串 = 通过
     // Bound only for a plain literal pattern in a regex builtin.
     std::unique_ptr<QRegularExpression> literalRegex;
+    // literalRegex 的模式里没有任何正则元字符（见 isPlainTextPattern）。此时
+    // 「正则全局匹配」与「字面串非重叠查找」等价，求值可以完全绕开正则引擎。
+    bool literalRegexPlainText = false;
 
     [[nodiscard]] const QString& arityError() const noexcept { return m_arityError; }
     void setArityError(const QString& error) { m_arityError = error; }
@@ -308,6 +311,23 @@ private:
     const BuiltinFunctionSpec* m_extensionSpec = nullptr; // 扩展式中函数声明（运行期表）
     QString m_arityError;                    // 空串 = 参数校验通过
 };
+
+// 模式串里是否**没有**正则元字符（.NET / QRegularExpression 语法里共同的那些）。
+// 只有纯字面模式才能把「正则匹配」换成「字面串查找」；`\` 开头的一律按正则处理，
+// 因为 ERB 里 `\s` `\+` 之类的转义同样是正则语义。
+[[nodiscard]] inline bool isPlainTextPattern(QStringView pattern) {
+    for (const QChar c : pattern) {
+        switch (c.unicode()) {
+        case u'\\': case u'.': case u'^': case u'$': case u'|': case u'?': case u'*':
+        case u'+':  case u'(': case u')': case u'[': case u']': case u'{': case u'}':
+        case u'#':
+            return false;
+        default:
+            break;
+        }
+    }
+    return true;
+}
 
 // ---------------------------------------------------------------------------
 // 内置函数调用校验（对齐 C# FunctionMethod.CheckArgumentType）

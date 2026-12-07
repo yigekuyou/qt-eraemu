@@ -585,7 +585,12 @@ public:
         // A miss leaves name resolution and geometry allocation to the caller.
         [[nodiscard]] std::optional<qint64> tryReadFixedInt(const execution::Variable&, eravar::ScopeId) const;
         [[nodiscard]] std::optional<double> tryReadFixedFloat(const execution::Variable&, eravar::ScopeId) const;
+        [[nodiscard]] std::optional<FlatStringValue> tryReadFixedString(const execution::Variable&, eravar::ScopeId) const;
         [[nodiscard]] bool tryWriteFixedNumber(const execution::Variable&, eravar::ScopeId, const QVariant&);
+        // 单值字符串写：命中返回 true（已写入绑定单元格）。未命中（无绑定 / 越出
+        // 声明形状 / 多维几何）由调用方走完整解析，错误口径保持原样。
+        [[nodiscard]] bool tryWriteFixedString(const execution::Variable&, eravar::ScopeId,
+                                               const FlatStringValue&);
         [[nodiscard]] double readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const;
         void writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
@@ -870,7 +875,7 @@ private:
             std::optional<qint64>, OperandType) const;
         [[nodiscard]] const void* boundCellArray(const execution::CellBinding&) const;
         template<typename T>
-        [[nodiscard]] const QList<T>* fixedNumberCells(const execution::Variable&, eravar::ScopeId) const;
+        [[nodiscard]] const QList<T>* fixedBoundCells(const execution::Variable&, eravar::ScopeId) const;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
         [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
         void writeSystemIntKey(const QString& key, int index, qint64 value);

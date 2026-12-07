@@ -201,8 +201,9 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
                     const auto& pattern = fn.arguments().at(1);
                     if (pattern && pattern->kind() == NodeKind::Literal && pattern->isString()
                         && !pattern->markupTemplate) {
-                        fn.literalRegex = std::make_unique<QRegularExpression>(
-                            static_cast<const LiteralNode&>(*pattern).strValue());
+                        const QString& text = static_cast<const LiteralNode&>(*pattern).strValue();
+                        fn.literalRegex = std::make_unique<QRegularExpression>(text);
+                        fn.literalRegexPlainText = isPlainTextPattern(QStringView(text));
                         // Compile before publishing the bound AST. Invalid patterns retain runtime behavior.
                         (void)fn.literalRegex->isValid();
                     }

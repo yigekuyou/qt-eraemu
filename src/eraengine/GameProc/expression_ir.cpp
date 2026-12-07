@@ -211,6 +211,7 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
         call->setValueType(source.valueType());
         call->setArityError(source.arityError());
         if (source.literalRegex) call->literalRegex = *source.literalRegex;
+        call->literalRegexPlainText = source.literalRegexPlainText;
         QList<bool> references;
         for (int i = 0; i < source.arguments().size(); ++i) {
             if (source.isReferenceArgument(i)) {

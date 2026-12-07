@@ -53,6 +53,8 @@
 #include <QVector>
 #include <cmath>
 #include <bit>
+#include <array>
+#include <cstring>
 #include <stdexcept>
 #include <algorithm>
 #include <cstdio>
@@ -791,6 +793,14 @@ bool ExpressionEvaluator::readStorageVariable(DynamicContext& ctx, QVariant& out
         } else if (ctx.count == 0 && ctx.node->isInteger()) {
             if (const auto value = ctx.storage->tryReadFixedInt(*ctx.node, ctx.scope)) {
                 out = QVariant::fromValue(*value);
+                return true;
+            }
+        } else if (ctx.node->isString()) {
+            // 与 int/float 同一条快路径：绑定已经给出容器与偏移，1 维/多维扁平
+            // 串都只有一次容器取指针 + 一次下标。未命中（无绑定 / 容器太小 /
+            // 绑定失效）时回退下面的完整解析。
+            if (auto value = ctx.storage->tryReadFixedString(*ctx.node, ctx.scope)) {
+                out = toVariant(*value);
                 return true;
             }
         }
@@ -1665,6 +1675,14 @@ int utf8UnitWidth(QChar c) {
     if (c.isSurrogate()) return QString(c).toUtf8().size();
     return u < 0x800 ? 2 : 3;
 }
+
+// 4 个 UTF-16 码元是否全是 ASCII：一次 64 位读 + 每 16 位车道屏蔽高 9 位。
+// 掩码按 16 位车道对齐，与字节序无关。
+bool ascii4(const ushort* units) {
+    quint64 word;
+    std::memcpy(&word, units, sizeof word);
+    return (word & 0xFF80FF80FF80FF80ull) == 0;
+}
 }
 
 int ExpressionEvaluator::langByteCountOfChar(QChar c) const {
@@ -1672,31 +1690,52 @@ int ExpressionEvaluator::langByteCountOfChar(QChar c) const {
     if (usesUtf8Widths(m_langEncoding)) return utf8UnitWidth(c);
     // 缓存**按线程私有**：收尾第 3 步（finalizeValidation，逐脚本并行）会在任务里
     // 调 evaluate -> evaluateStrForm -> langByteCount，而并行任务共用**同一个**
-    // ExpressionEvaluator。共享 static QHash 上的并发 insert 会破坏表内部结构：
-    // 实测在 qhash.h rehash() 的 Q_ASSERT(it.isUnused()) 处 abort（eraMegaten）。
+    // ExpressionEvaluator。共享 static 容器上的并发写会破坏其内部结构：实测共享
+    // QHash 在 qhash.h rehash() 的 Q_ASSERT(it.isUnused()) 处 abort（eraMegaten）。
     // thread_local 无锁，语义与原缓存完全一致（纯函数记忆化）。
-    thread_local QHash<quint32, int> cache;
-    // 键必须带上编码：同一字符在 SHIFT-JIS / GBK / BIG5 下的字节宽度不同，
-    // 而本进程内可能同时存在不同编码的求值器。只按字符作键会跨编码互相污染
-    // （原始缓存键里没有 m_langEncoding，这是独立的正确性 bug）。
+    //
+    // 结构是**直接映射**（一张 4096 槽的 {键, 宽度} 表，无链、无分配、无重哈希）：
+    // 逐字符编码一次要 canEncode + 编码器 + QByteArray，这条路径的命中率则是
+    // 语言里的字符集（几乎全部命中），所以把命中做成一次数组下标 + 一次比较。
+    // 键 = (编码 << 16) | 码元：同一字符在 SHIFT-JIS / GBK / BIG5 下宽度不同，而
+    // 本进程内可能同时存在不同编码的求值器，只按字符作键会跨编码互相污染。
+    // 存 key + 1 是为了让「全零」表示空槽（key 的高位是编码，不可能取到 0xFFFFFFFF）。
+    constexpr quint32 kSlots = 4096;
+    thread_local std::array<quint32, kSlots> keys{};
+    thread_local std::array<quint8, kSlots> widths{};
     const quint32 key = (static_cast<quint32>(m_langEncoding) << 16)
                         | static_cast<quint32>(c.unicode());
-    const auto it = cache.constFind(key);
-    if (it != cache.constEnd()) return it.value();
+    const quint32 slot = (key * 2654435761u) >> (32 - 12);
+    if (keys[slot] == key + 1) return widths[slot];
 
     bool ok = true;
     const QByteArray bytes = TextCodecUtil::encode(QString(c), m_langEncoding, &ok, /*report=*/false);
     const int width = (ok && !bytes.isEmpty()) ? bytes.size() : 1;
-    cache.insert(key, width);
+    keys[slot] = key + 1;
+    widths[slot] = quint8(qMin(width, 255));
     return width;
 }
 
 int ExpressionEvaluator::langByteCount(QStringView s) const {
-    int total = 0;
+    const qsizetype size = s.size();
+    if (size == 0) return 0;
+
+    // 快路径 1：ASCII 前缀。任何目标编码下 ASCII 都是 1 字节，所以按 4 个码元
+    // 一组（一次 64 位读）整段跳过。全 ASCII 串（ERB 里绝大多数）因此完全不做
+    // 逐字分类，也不进编码器。
+    const auto* units = reinterpret_cast<const ushort*>(s.data());
+    qsizetype ascii = 0;
+    while (ascii + 4 <= size && ascii4(units + ascii)) ascii += 4;
+    while (ascii < size && units[ascii] < 0x80) ++ascii;
+    if (ascii == size) return int(size);
+
     if (usesUtf8Widths(m_langEncoding)) {
-        for (qsizetype i = 0; i < s.size(); ++i) {
+        // 快路径 2：UTF-8 宽度只看码元本身（<0x80 1 字节 / <0x800 2 字节 / 其余
+        // 3 字节），代理对按一个码点 4 字节；纯位运算，无查表。
+        int total = int(ascii);
+        for (qsizetype i = ascii; i < size; ++i) {
             const QChar c = s.at(i);
-            if (c.isHighSurrogate() && i + 1 < s.size() && s.at(i + 1).isLowSurrogate()) {
+            if (c.isHighSurrogate() && i + 1 < size && s.at(i + 1).isLowSurrogate()) {
                 total += 4;
                 ++i;
             } else {
@@ -1705,9 +1744,15 @@ int ExpressionEvaluator::langByteCount(QStringView s) const {
         }
         return total;
     }
-    for (int i = 0; i < s.size();) {
+
+    // 传统双字节编码（SHIFT-JIS / GB18030 / BIG5 / EUC-KR）：逐码元查宽度。
+    // 整串交给编码器（`Config.Encode.GetByteCount`）虽然只有一次调用，但实测比
+    // 逐字命中宽度缓存慢 3 倍（3KB 日文 16.8µs vs 5.3µs）——编码器要建转换状态
+    // 并逐字符走 ICU。宽度缓存才是这条路的热点，所以这里不用整串编码。
+    int total = int(ascii);
+    for (qsizetype i = ascii; i < size;) {
         // 代理对：一次处理两个 UTF-16 码元，避免孤立代理字符
-        if (s.at(i).isHighSurrogate() && i + 1 < s.size() && s.at(i + 1).isLowSurrogate()) {
+        if (s.at(i).isHighSurrogate() && i + 1 < size && s.at(i + 1).isLowSurrogate()) {
             const QString pair = s.mid(i, 2).toString();
             bool ok = true;
             const QByteArray bytes = TextCodecUtil::encode(pair, m_langEncoding, &ok, /*report=*/false);
@@ -1723,26 +1768,26 @@ int ExpressionEvaluator::langByteCount(QStringView s) const {
 
 // 对齐 C# LangManager.GetSubStringLang：start/length 都是「语言编码的字节位置」
 QString ExpressionEvaluator::langSubstring(const QString &s, int startIndex, int length) const {
-    const int totalByte = langByteCount(s);
-    if (startIndex >= totalByte || length == 0 || s.isEmpty()) return QString();
-    if (length < 0 || length > totalByte) length = totalByte;
+    if (s.isEmpty() || length == 0) return QString();
 
-    int utf = 0;
-    int bytes = 0;
-    if (startIndex <= 0) {
-        if (length == totalByte) return s;
-    } else {
+    // 只走**需要的**那一段：起始位置之前的字符用于把字节位置换成码元位置，
+    // 之后只看 length 个字节。旧实现先对整串求一次总字节数（`startIndex >=
+    // 总字节数` 的早退与 length 的钳位），1KB 串取前 16 字节也要扫完整串；
+    // 钳位可以由「扫到串尾即停」自然得到，于是整串那趟扫描消失。
+    qsizetype utf = 0;
+    if (startIndex > 0) {
+        int bytes = 0;
         while (utf < s.size()) {
-            const int width = langByteCountOfChar(s.at(utf));
-            bytes += width;
+            bytes += langByteCountOfChar(s.at(utf));
             ++utf;
             if (bytes >= startIndex) break;
         }
-        if (utf >= s.size()) return QString();
+        if (utf >= s.size()) return QString();   // start 落在串尾之后
     }
 
-    const int start = utf;
-    bytes = 0;
+    const qsizetype start = utf;
+    if (length < 0) return s.mid(start);
+    int bytes = 0;
     while (utf < s.size()) {
         bytes += langByteCountOfChar(s.at(utf++));
         if (bytes >= length) break;
@@ -1965,7 +2010,24 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
         return true;
     }
     case BuiltinOp::StrCount: {
+        // 第 2 引数是**正则**（对齐 C# STRCOUNT 的 Regex.Matches(...).Count）。
+        // 装载期已把纯字面模式判定出来（literalRegexPlainText）：此时正则的
+        // 「左起最短、互不重叠」匹配就是字面串的非重叠查找，用 indexOf 前进
+        // 匹配长度即可，不必构造匹配器、也不必每次调用进正则引擎。
         const QString target = S(0);
+        const auto& args = node.arguments();
+        const execution::Expr* patternArg = args.size() > 1 ? args.at(1).data() : nullptr;
+        if (node.literalRegexPlainText && node.literalRegex && patternArg
+            && patternArg->kind() == NodeKind::Literal && patternArg->isString()) {
+            const QString& needle = static_cast<const execution::Literal&>(*patternArg).strValue();
+            if (!needle.isEmpty()) {
+                int count = 0;
+                for (qsizetype from = 0; (from = target.indexOf(needle, from)) >= 0; from += needle.size())
+                    ++count;
+                out = QVariant::fromValue<qint64>(count);
+                return true;
+            }
+        }
         const QRegularExpression re = node.literalRegex ? *node.literalRegex : QRegularExpression(S(1));
         int count = 0;
         if (re.isValid()) {
@@ -3770,6 +3832,11 @@ bool ExpressionEvaluator::assignNodeValue(const execution::Expr& target, Variabl
     if (!storage || !value.isValid() || target.kind() != NodeKind::Variable) return false;
     const auto& var = static_cast<const execution::Variable&>(target);
     if (var.readOnly) return false;
+    // 单值字符串写的绑定直写（与 tryReadFixedString 对称）：索引装载期已固定、
+    // 容器与偏移已绑定、下标在声明形状内时，不构造 ResolvedSlot。
+    if (var.isString() && var.fixedOffset && isStringValue(value)
+        && storage->tryWriteFixedString(var, scope, flatString(value)))
+        return true;
     const auto ids = resolveIndices(var, storage, gameBaseData, scope);
     return storage->writeValue(storage->resolveCell(var, ids, scope, asNumeric(var.valueType())), value);
 }

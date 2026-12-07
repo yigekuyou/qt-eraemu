@@ -73,11 +73,4 @@ MediaPlayer *-- AudioOutput
 AudioPlayers --> AudioPipelinePool : reportFinished / updateChannelInfo (channel + token)
 AudioPipelinePool --> AudioPlayers : instancePlay / instanceStop / gain / seek
 AudioPlayers --> AudioPipelinePool : instance playback feedback and terminal status
-
-legend bottom
-  Extension registration belongs to GameProc. Runtime state belongs to the
-  EraEngine-owned pool. Device playback belongs to QML/Qt Multimedia.
-  RESETDATA, reload, title return and closeGame stop the pool before the
-  execution context is replaced.
-endlegend
 @enduml

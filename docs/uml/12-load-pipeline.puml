@@ -64,5 +64,4 @@ User -> Table : markLoadComplete(Eager / Background, Release) (EraEngine 默认)
 end
 end
 end
-
 @enduml

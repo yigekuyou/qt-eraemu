@@ -42,5 +42,4 @@ Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
 Doc --> Adapter : 真正载入时传入 owner + extensions
 Adapter --> ExtStores : 按名单清理；变量应用后恢复到同一 owner
-
 @enduml

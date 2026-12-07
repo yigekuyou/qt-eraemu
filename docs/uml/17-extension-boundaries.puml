@@ -145,22 +145,4 @@ VariableStorage *-- Stores : owns mutable objects
 ExtensionContext --> VariableStorage : storage selects runtime owner
 ExtensionSaveAdapter --> VariableStorage : explicit capture / restore owner
 ExtensionSaveAdapter --> Stores : restore by owner, tag and key
-
-legend bottom
-  ExtensionRegistry stores names and callbacks.
-  ExtensionAstAdapter stores no implementations.
-  ExtensionContext stores no registration policy.
-  Runtime callbacks and MAP/XML/DT mutable objects share ExtensionContext.storage.
-  Each VariableStorage owns isolated typed stores; clearForReload clears only
-  that owner. restore(owner, {}) preserves its existing objects (overlay).
-  ExtensionDispatcher performs execution only.
-  ExtensionSaveAdapter validates and dispatches restore and list cleanup.
-  RESETDATA/LOADDATA clear SAVE; RESETGLOBAL clears GLOBAL + STATIC;
-  LOADGLOBAL: existing file clears GLOBAL before validation; missing file preserves.
-  Ordinary cache retains accepted headers even when payload decoding fails.
-  Load clears SAVE before rejecting decoder/adapter failures.
-  MAP/DT retain objects, XML removes objects.
-  MAP keys/XML/save pairs enumerate live Dictionary slots by index;
-  removal leaves a hole, insertion reuses the latest removed slot (.NET 10).
-endlegend
 @enduml

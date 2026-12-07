@@ -41,9 +41,4 @@ Body *-- Chara
 Body *-- Var
 Chara *-- Var
 Body *-- Ext
-legend bottom
-  写出管线：[[26-ast-save-migration.puml]]；
-  读取校验与实际应用顺序：[[26b-save-read-migration.puml]]；
-  菜单运行现场：[[20b-saveload-return.puml]]；运行集成：[[05-runtime-save-load.puml]]。
-endlegend
 @enduml

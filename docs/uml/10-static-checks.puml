@@ -1,39 +1,19 @@
 @startuml 10-static-checks
 !pragma layout smetana
-' 静态检查的责任目录；数据流与诊断所有权见 09-diagnostics。
-' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h, program_values.cpp, effect_summary.h
+' 装载期检查的 Pass 目录与诊断汇聚；循环候选、段 CFG 与效果摘要见 10b-program-analysis。
+' 与 10b 分图：合并成一张时 smetana 的 mincross 抛 IllegalStateException（PlantUML 1.2025.2）。
+' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h, program_values.cpp
 
-title GameProc：静态检查目录
+title GameProc：装载期检查目录
 
 rectangle "parsecheck::resolveStaticTargets" as Targets
 rectangle "parsecheck::checkStructures" as Structures
 rectangle "parsecheck::checkStaticValues" as Values
 rectangle "loadpass::finalizeBindings" as Bindings
 rectangle "ParseDiagnostics::replaceOrigin" as Sink
-rectangle "optimizeAst" as Optimize
-rectangle "findLoopCandidates" as Candidates
-rectangle "execution::SsaIr" as IR
-rectangle "execution::SsaIr::Segment" as Segment
-rectangle "astanalysis::analyzeProgram" as Analysis
-rectangle "astanalysis::expressionEffects" as ExpressionEffects
-rectangle "astanalysis::instructionEffects" as InstructionEffects
-rectangle "EffectSummary" as Effects
-rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
 Targets --> Sink : Pass4 / target diagnostics
 Structures --> Sink : Pass5 / structure diagnostics
 Values --> Sink : Pass6 / value diagnostics
 Bindings --> Sink : Pass2 / binding diagnostics
-Optimize --> Candidates : validated AST / preserve source rows
-Optimize --> IR : optimized AST
-Candidates --> Analysis : lexically paired loop candidates
-IR --> Segment : build CFG from sparse terminators
-Analysis --> LoopFacts : detailed dependence / owned facts
-Analysis --> Segment : lower values from AST operands and feasible edges
-Segment --> Analysis : control-flow and definition-use edges
-ExpressionEffects --> Effects : classify function expression purity
-InstructionEffects --> Effects : implicit slots / unknown effects
-Effects --> Segment : loop barriers and function read/write summaries
-Effects --> Analysis : function global-effect summary
-
 @enduml

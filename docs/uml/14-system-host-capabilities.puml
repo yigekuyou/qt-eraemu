@@ -95,10 +95,4 @@ SystemHost ..> DataCapability : groups callbacks
 SystemHost ..> SaveCapability : groups callbacks
 SystemHost ..> ConfigCapability : groups callbacks
 SystemHost ..> TitleCapability : groups callbacks
-
-legend bottom
-  Solid composition means SystemStateMachine stores the host value, not that it
-  owns the capabilities. Dashed links are dependency-injection groups; ownership
-  remains with EraEngine / GameView / data and configuration providers.
-endlegend
 @enduml

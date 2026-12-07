@@ -106,9 +106,4 @@ EraEngine --> SystemStateMachine : provideInput -> resume -> pump
 SystemStateMachine --> ScriptRunner : runSlice / runToCompletion
 ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
 ExecutionEngine ..> ScriptRunner : script execution service
-
-legend bottom
-  不在本图描述系统状态处理、QML 展示或存档；它们分别见
-  03-runtime-system、04-runtime-console-qml、05-runtime-save-load。
-endlegend
 @enduml

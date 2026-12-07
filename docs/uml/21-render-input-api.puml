@@ -39,5 +39,4 @@ Eval --> EraEngine : injected providers / handlers
 EraEngine --> ConsoleBackend : pointingButton / moveTextbox / resumeTextbox
 ConsoleBackend --> Input : textboxRect binding
 Block ..> ConsoleBackend : queueBlockClick(block, mouseButton)
-
 @enduml

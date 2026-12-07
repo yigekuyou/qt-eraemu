@@ -34,16 +34,4 @@ else (no)
   :标记该行失效（RejectLine），跳过后续类型校验;
 endif
 stop
-legend right
-  内置变量与声明表参与装载期识别；不存在统一的
-  “先把所有 A..Z / S 消费完，再检查所有其它名字”的语句流程。
-  私有名字的跨段引用由独立作用域检查处理。
-  ExpressionParser 在编译下标时保留已知用户/内置变量身份。其余裸名字
-  仅在对应位置命中 CSV / ERD 关键词时改写为字符串字面量。检查阶段
-  直接使用改写后的 AST，下标内的其余变量节点照常检查。
-  关键词查表、维度与角色号省略规则：[[07-variable-resolution.puml]]。
-  ERB 函数外的顶层 #DIM 不登记为声明；使用时可提示声明位置。
-  严格未知名字诊断以 strictLoadDiagnostics=true 为前提：ErbLoader 启用，
-  直接 AST 夹具默认保留隐式槽兼容模式，不承诺同样的 RejectLine。
-endlegend
 @enduml

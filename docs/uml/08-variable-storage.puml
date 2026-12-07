@@ -79,10 +79,4 @@ VariableStorage --> NameInterner : key -> storage string
 VariableStorage --> Document : capture / apply
 SaveMap *-- Entry
 Entry *-- VariableKey
-
-legend bottom
-  AST owns VariableKey (scope, name); privacy derives from scope.
-  GameData/Variable owns storage and mapping.
-  No diagram should duplicate the locus switch or private-key separator.
-endlegend
 @enduml

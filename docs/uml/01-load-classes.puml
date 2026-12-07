@@ -98,10 +98,4 @@ ParseChecks --> ParseDiagnostics : pass-owned sink
 ExtensionAstAdapter --> ExtensionDirectory : first-wins declarations
 ExtensionDirectory --> AstBuilder : instruction and function facts
 ExtensionDirectory --> VariableTable : extension variable facts
-
-legend bottom
-  One responsibility per layer:
-  Content reads, GameData/ast represents, GameProc finalizes.
-  Runtime diagrams begin at 02-runtime-step.
-endlegend
 @enduml

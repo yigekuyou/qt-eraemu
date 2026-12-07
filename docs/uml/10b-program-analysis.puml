@@ -1,0 +1,29 @@
+@startuml 10b-program-analysis
+!pragma layout smetana
+' 循环候选、段 CFG、效果摘要与跨迭代访问依赖；检查 Pass 目录见 10-static-checks。
+' 来源：GameProc/{load_passes,era_parse_table,program_values}.cpp; astanalysis
+
+title GameProc：循环与效果分析
+
+rectangle "optimizeAst" as Optimize
+rectangle "findLoopCandidates" as Candidates
+rectangle "execution::SsaIr" as IR
+rectangle "execution::SsaIr::Segment" as Segment
+rectangle "astanalysis::analyzeProgram" as Analysis
+rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
+rectangle "astanalysis::expressionEffects" as ExpressionEffects
+rectangle "astanalysis::instructionEffects" as InstructionEffects
+rectangle "EffectSummary" as Effects
+
+Optimize --> Candidates : validated AST / preserve source rows
+Optimize --> IR : optimized AST
+Candidates --> Analysis : lexically paired loop candidates
+IR --> Segment : build CFG from sparse terminators
+Analysis --> LoopFacts : detailed dependence / owned facts
+Analysis --> Segment : lower values from AST operands and feasible edges
+Segment --> Analysis : control-flow and definition-use edges
+ExpressionEffects --> Effects : classify function expression purity
+InstructionEffects --> Effects : implicit slots / unknown effects
+Effects --> Segment : loop barriers and function read/write summaries
+Effects --> Analysis : function global-effect summary
+@enduml

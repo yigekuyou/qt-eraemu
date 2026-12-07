@@ -38,8 +38,4 @@ else (no)
   :向调用方返回保存失败;
 endif
 stop
-legend bottom
-  此图负责写出。读取1808/1809、全批扩展校验及应用顺序：
-  [[26b-save-read-migration.puml]]；系统菜单返回：[[20b-saveload-return.puml]]。
-endlegend
 @enduml

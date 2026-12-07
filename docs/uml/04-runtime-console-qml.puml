@@ -66,5 +66,4 @@ Console *-- ConsoleInput : viewport overlay
 Console --> ConsoleBackend : documentModel / input state / queue*()
 ConsoleBackend ..> Console : presentationRequested(token)
 ConsoleBackend ..> Main : generationChanged -> optional capture
-
 @enduml

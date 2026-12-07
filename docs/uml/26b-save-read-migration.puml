@@ -42,13 +42,4 @@ MAP 清内容 / XML 删除 / DT 清行保留列;
 functionLocals 与活动 event chain;
 :loadSaveSnapshot 成功返回；调用方继续载入后流程;
 stop
-legend bottom
-  GLOBAL 载入先检查缓存文件存在；存在则清 GLOBAL，再校验类型/游戏/版本/载荷。
-  现存坏档也清；缺文件保留。成功才 applyBinarySave(Global) 和 restore，
-  不走普通档的重置、角色重建及 LASTLOAD/gameStateLoaded 流程。
-  RESETGLOBAL 清 GLOBAL + STATIC；RESETDATA 只清 SAVE。
-  clearForReload 为整个 owner 的销毁重建边界，含未列名对象。
-  系统 LOADGAME 丢弃旧菜单快照并排队 post-load：[[20b-saveload-return.puml]]。
-  写出与扩展重新采集：[[26-ast-save-migration.puml]]。
-endlegend
 @enduml

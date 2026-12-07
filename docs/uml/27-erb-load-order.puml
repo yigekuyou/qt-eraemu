@@ -32,11 +32,4 @@ fork again
   :事件查询保留同名的多个 @ 声明\n按标签顺序供事件分派处理;
 end fork
 stop
-legend bottom
-  ERH 全部声明先收集，再按文件／行序迭代登记：缺少依赖的站点等待后续轮次，
-  一轮无进展才报告仍未解决的站点。同名声明仍保留先成功登记者。
-  ERB 保持文件／行序单遍登记，不进重试队列。声明结算后才经就绪回调构建 AST。
-  EraEngine 在此回调装载 ERD；空集与失败路径见 [[12-load-pipeline.puml]]。
-  Typed variable / persistence boundary: [[16-variable-persistence-boundaries.puml]].
-endlegend
 @enduml

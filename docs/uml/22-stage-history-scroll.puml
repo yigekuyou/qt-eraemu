@@ -24,5 +24,4 @@ B --> Front : imageBlocksInRange(first,last,false) (others)
 B --> Island : htmlIsland
 B --> Input : textboxRect / textbox text / input state
 SB --> LV : scrolling
-
 @enduml

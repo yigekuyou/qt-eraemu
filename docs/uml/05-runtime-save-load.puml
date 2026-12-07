@@ -103,10 +103,4 @@ VariableStorage --> SaveMap : entries and loci
 SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
 ExecutionEngine --> SqlFiles : SQL_CONNECTION_OPEN creates/opens
-
-legend bottom
-  This diagram describes runtime integration only. File encoding,
-  byte layout is owned by [[11-save-format.puml]].
-  Write pipeline: [[26-ast-save-migration.puml]]; load: [[26b-save-read-migration.puml]].
-endlegend
 @enduml

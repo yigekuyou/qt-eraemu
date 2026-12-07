@@ -49,9 +49,4 @@ Parser --> Node : 仅命中的候选转换为字符串 LiteralNode
 Node --> Keywords : resolveIndex：求得字符串下标时查表
 rectangle "parsecheck::checkStaticValues\n字面字符串下标" as Static
 Static --> Keywords : 同一位置与实参总数
-legend bottom
-  ScopeId 来自脚本段身份（脚本名 + 段起点），调用帧提供显式作用域。
-  键自足访问不重新执行按名查找；整数与字符串各自有独立的顺序。
-  字符串下标先转数值，再进入以上存储访问路径。
-endlegend
 @enduml

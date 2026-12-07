@@ -1,6 +1,6 @@
 # UML 源码图索引
 
-从 [00 总览](00-overview.puml) 进入模块导航；下表列出全部源码图及唯一责任。图只画程序结构；机制解释写入 [PRD](../../prd.md) 与 [性能记录](../performance.md)。
+下表是模块导航与唯一责任；[00 总览](00-overview.puml) 给出模块间的依赖方向。图只画程序结构；机制解释写入 [PRD](../../prd.md) 与 [性能记录](../performance.md)。
 
 ## 绘制约定
 
@@ -8,12 +8,12 @@
 
 1. 不写 `note`。机制解释、性能数字与取舍理由写入 [PRD](../../prd.md) 或 [性能记录](../performance.md)，图里不复述。
 2. 一条结构边需要说明时写进边标签（`A --> B : label`），不加旁注。
-3. `legend` 只承载图例与跨图导航链接（`[[文件.puml]]`）。现有 legend 里的结论保留原样、不再扩写，新结论写入 `.md`。
+3. 不写 `legend`。跨图导航走本页表格与结构行上的 `[[文件.puml]]`。
 4. 只在一处成立的结论先落到对应 `.md`，图中用 `[[...]]` 指向它，不把结论抄进图。
 
 | 源码图 | 责任 |
 | --- | --- |
-| [00-overview](00-overview.puml) | 模块依赖总览与责任导航 |
+| [00-overview](00-overview.puml) | 模块依赖总览与依赖方向 |
 | [01-load-classes](01-load-classes.puml) | 装载类型与模块结构 |
 | [02-runtime-step](02-runtime-step.puml) | 脚本步进、调用栈、执行状态与共享求值/执行入口 |
 | [03-runtime-system](03-runtime-system.puml) | 状态机、宿主、执行状态结构 |
@@ -23,7 +23,8 @@
 | [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、整数/字符串名字解析与locus |
 | [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何、角色CSV模板快照与映射 |
 | [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
-| [10-static-checks](10-static-checks.puml) | 静态检查边界、效果摘要与跨迭代访问依赖 |
+| [10-static-checks](10-static-checks.puml) | 装载期检查 Pass 目录与诊断汇聚 |
+| [10b-program-analysis](10b-program-analysis.puml) | 循环候选、段 CFG、效果摘要与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
 | [12-load-pipeline](12-load-pipeline.puml) | 文件读取、声明就绪/ERD装载与 AST 安装 |
 | [12-load-finalization](12-load-finalization.puml) | 装载定型、静态分析、IR 发布与分段释放 AST |
@@ -54,7 +55,7 @@
 
 ## 共享契约入口与唯一责任
 
-AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bus 只做协议适配与诊断宿主保护。下表是符号导航；机制细节仅在对应责任图定义，其他图引用它，不为命令或函数另建语义表。
+AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bus 只做协议适配与诊断宿主保护。下表是符号导航；图只画结构，机制细节写在 [PRD](../../prd.md) 与 [性能记录](../performance.md)，不为命令或函数在图中另建语义表。
 
 | 具体符号 / 入口 | 唯一责任图 |
 | --- | --- |
@@ -89,7 +90,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 
 ## 渲染与检查
 
-在仓库根目录执行；图片为本地浏览产物，不提交。图中 `[[文件.puml]]` 是责任间的源码导航。
+在仓库根目录执行；图片为本地浏览产物，不提交。跨图导航以本页表格为准；图中只在时序图的 `ref over` 上保留 `[[文件.puml]]` 借用标注。
 
 ```sh
 plantuml -tpng docs/uml/*.puml
@@ -110,7 +111,7 @@ done
 exit "$failed"
 ```
 
-图使用 `!pragma layout smetana`；无需为检查生成图片。
+图使用 `!pragma layout smetana`；无需为检查生成图片。`10-static-checks` 与 `10b-program-analysis` 分成两张，是因为合成一张时 PlantUML 1.2025.2 的 smetana 会在 mincross 阶段抛 `IllegalStateException`；拆开后两张都远小于该阈值。
 
 ### 指令词头与构建选项
 

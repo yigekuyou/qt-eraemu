@@ -101,10 +101,4 @@ ExpressionNode <|-- VariableNode
 VariableNode *-- VariableKey
 VariableNode ..> AccessKind : load-time classification
 EraParseTable ..> AstBuilder : one script AST entry point
-
-legend bottom
-  AST ownership: GameData/ast.
-  Name resolution: 07-variable-resolution.
-  Storage loci and array geometry: 08-variable-storage.
-endlegend
 @enduml

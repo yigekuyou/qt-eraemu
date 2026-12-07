@@ -1,6 +1,6 @@
 @startuml 09-diagnostics
 !pragma layout smetana
-' 结构化脚本诊断、数据流与所有权；静态检查目录见 10-static-checks。
+' 结构化脚本诊断、数据流与所有权；装载期检查目录见 10-static-checks，循环与效果分析见 10b-program-analysis。
 ' 来源：GameData/ast/parse_diagnostic.h, GameProc/era_parse_table.cpp;
 ' GameView/dbus_debug.h, dbus_debug_semantics.cpp, dbus_debug_csv.cpp; GameProc/script_runner.cpp
 
@@ -100,9 +100,4 @@ ScriptRunner --> EraEngine : diagnosticReported
 EraParseTable --> EraEngine : analysis snapshot
 EraParseTable --> LspServer : ErbAnalyzer exports analysis
 ScriptRunner --> ScriptDiagnostic
-
-legend bottom
-  This diagram describes ownership, ordered pass execution and replacement
-  boundaries. The content of each check is 10-static-checks.
-endlegend
 @enduml

@@ -102,9 +102,4 @@ ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
 EraEngine --> SystemStateMachine : provideInput -> resume -> pump
 SystemStateMachine ..> TimerFn : injected scheduler
 SystemStateMachine ..> SystemHost : output / input policy
-
-legend bottom
-  The callback boundary is SystemHost. The state machine does not own
-  ConsoleBackend, file widgets, or QML objects.
-endlegend
 @enduml

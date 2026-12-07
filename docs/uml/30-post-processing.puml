@@ -31,5 +31,4 @@ Layer --> Rect : Rect
 Layer --> Whole : Whole
 Content --> Rect : sourceItem / sourceRect
 Stage --> Whole : sourceItem
-
 @enduml

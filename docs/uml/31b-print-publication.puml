@@ -22,8 +22,4 @@ opt 委托请求可见图片
   QML -> Provider : requestImage(name, requestedSize)
   Provider --> QML : 当前帧像素
 end
-legend bottom
-  bench_print 分别测量 AST 到输出信号、C++ 控制台提交、提交加 UI 模型发布。
-  QML 委托和实际绘制位于计时范围之外。见 [[../performance.md PRINT 基准]]。
-endlegend
 @enduml

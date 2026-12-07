@@ -40,5 +40,4 @@ M -> M : waitTimedAnyKey(): arm timer via presentation gate
 R -> E : after suspension: inputRequested(TWAIT)
 E -> C : notifyInputRequested(TWAIT, ...)
 M -> M : key/click or timeout -> resume(0), preserve results
-
 @enduml

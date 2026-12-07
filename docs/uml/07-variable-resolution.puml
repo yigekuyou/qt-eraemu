@@ -1,6 +1,6 @@
 @startuml 07-variable-resolution
 !pragma layout smetana
-' Sources: GameData/Variable/variable_storage.cpp:1016-1148;
+' Sources: GameData/Variable/variable_storage.cpp:1115-1163;
 ' GameData/ast/expression_evaluator.cpp; GameData/ast/name_interner.h
  title 变量访问：节点分派与两种按名解析
 
@@ -11,6 +11,15 @@ rectangle "按名字符串入口\ngetStringSlot / setStringSlot" as StrEntry
 Node --> Keyed : keyed kind
 Node --> IntEntry : integer name fallback
 Node --> StrEntry : string name fallback
+note right of Keyed
+  resolveVariableAccess() 是「键自足 / 按名」的唯一判据。
+  用户声明的全局与函数私有变量按名字定键；未声明名落到系统表：
+  数值名（DAY / MONEY / FLAG …）走 IntLocusKind::System 的存储通道，
+  纯字符串数组 GLOBALS / STR / TSTR / SAVESTR 与未声明的全局数组同一条
+  扁平串序列，因此在装载期就定成 GlobalStr1 + 全局键（运行期按绑定直取）。
+  其余「已知系统元数据但没有存储 token」的名字（MONEYLABEL / DRAWLINESTR
+  之类走 provider 的名字）保持 Dynamic，每次访问仍按名解析。
+end note
 
 package "resolveIntLocus(name, indices, ScopeId)" {
   rectangle "1. hasParameter(name) -> Parameter" as I1

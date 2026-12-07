@@ -111,6 +111,49 @@ bool run(const char* label, const QString& command, const QString& text,
     return true;
 }
 
+// Assert the installed IR shape independently of timing and output equality.
+bool checkFormLowering(EraParseTable::IrLoadMode mode)
+{
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExpressionEvaluator evaluator;
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    const auto script = QStringLiteral("FORM_IR.ERB");
+    const QStringList source{
+        QStringLiteral("@FORM_IR"),
+        QStringLiteral("PRINTFORML total {2 + 3}"),
+        QStringLiteral("PRINTFORML total {2 + 3}: {COUNT}"),
+        QStringLiteral(R"(PRINTSL TOSTR(STRLENU(@"x{2 + 3}")))"),
+        QStringLiteral(R"(HTML_PRINT @"<button value='{7 + 1}'>{2 + 3}</button>")"),
+        QStringLiteral("RETURN")};
+    if (!table.loadScript(script, table.buildScriptAst(script, source))) return false;
+    table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
+    const auto operand = [&](int pc) -> execution::ExprPtr {
+        const auto* line = table.instructionAt(script, pc);
+        return line && !line->isError && !line->arguments.isEmpty() ? line->arguments.first().value : nullptr;
+    };
+    const auto constant = operand(1);
+    const auto mixed = operand(2);
+    const auto call = operand(3);
+    const auto html = operand(4);
+    if (!constant || constant->kind() != NodeKind::Literal || !mixed || mixed->kind() != NodeKind::StrForm
+        || !call || call->kind() != NodeKind::Function || !html || !html->markupTemplate) return false;
+    if (static_cast<const execution::Literal&>(*constant).strValue() != QStringLiteral("total 5")) return false;
+    const auto& fragments = static_cast<const execution::Form&>(*mixed).parts();
+    if (fragments.size() != 2 || fragments.first().text != QStringLiteral("total 5: ")
+        || !fragments.last().expression || fragments.last().expression->kind() != NodeKind::Variable) return false;
+    const auto& inner = static_cast<const execution::Call&>(*call).arguments().first();
+    if (!inner || inner->kind() != NodeKind::Function
+        || static_cast<const execution::Call&>(*inner).arguments().first()->kind() != NodeKind::Literal) return false;
+    const auto& raw = html->markupTemplate->rawParts;
+    const auto occurrences = std::ranges::count_if(raw, [](const auto& part) { return bool(part.expression); });
+    return occurrences == 2 && std::ranges::all_of(raw, [](const auto& part) {
+        return !part.expression || part.expression->kind() == NodeKind::Literal;
+    });
+}
+
 bool runLowering(int samples)
 {
     VariableStorage storage;
@@ -157,6 +200,11 @@ int main(int argc, char** argv)
     const int samples = args.size() == 2 ? args.at(1).toInt(&ok) : 7;
     if (args.size() > 2 || !ok || samples <= 0) {
         qCritical() << "Usage: bench_print [--lower] [positive samples]";
+        return 1;
+    }
+    if (!checkFormLowering(EraParseTable::IrLoadMode::Eager)
+        || !checkFormLowering(EraParseTable::IrLoadMode::Background)) {
+        qCritical() << "FORM lowering verification failed";
         return 1;
     }
     if (lower) {

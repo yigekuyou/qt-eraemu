@@ -85,6 +85,7 @@ public:
                                GameBaseData* gameBaseData, eravar::ScopeId scope);
     // Fold scalar literal operators without reading storage or emitting runtime diagnostics.
     QVariant tryFoldLiteralOperator(const ExpressionNode& node);
+    [[nodiscard]] static std::optional<QString> tryFoldFormPart(const StrFormPart& part);
     bool evaluateFloat(const execution::Expr &node, VariableStorage *storage, double &result,
                        eravar::ScopeId scope = eravar::kGlobalScope);
     bool evaluateInt(const execution::Expr &node, VariableStorage *storage, qint64 &result,

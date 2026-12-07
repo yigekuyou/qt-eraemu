@@ -593,6 +593,38 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& le
     return QVariant();
 }
 
+namespace {
+QString padFormText(QString value, OperandType type, qint64 width, bool leftAlign) {
+    width = std::bit_cast<qint32>(quint32(width));
+    if (width < 0 && isNumeric(type))
+        throw std::runtime_error("Negative numeric FORM width");
+    if (width > 1000000) throw std::runtime_error("FORM width exceeds allocation limit");
+    const auto units = isNumeric(type) ? value.size() : ConsoleText::columns(value);
+    const QString padding(int(qMax<qint64>(0, width - units)), QLatin1Char(' '));
+    return leftAlign ? value + padding : padding + value;
+}
+} // namespace
+
+std::optional<QString> ExpressionEvaluator::tryFoldFormPart(const StrFormPart& part) {
+    if (!part.expression || part.expression->markupTemplate || part.expression->kind() != NodeKind::Literal
+        || part.expression->constantIndex.isInvalid()) return {};
+    const auto& value = static_cast<const LiteralNode&>(*part.expression);
+    const auto type = value.valueType();
+    if (isKnown(part.expectedType) && type != part.expectedType) return {};
+    qint64 width = 0;
+    if (part.width) {
+        if (part.width->markupTemplate || part.width->kind() != NodeKind::Literal || !part.width->isInteger()
+            || part.width->constantIndex.isInvalid()) return {};
+        width = static_cast<const LiteralNode&>(*part.width).intValue();
+        // Keep potentially invalid or large padding on the execution path.
+        if (width < 0 || width > 4096) return {};
+    }
+    QString text = value.isString() ? value.strValue()
+        : value.isInteger() ? QString::number(value.intValue()) : QVariant(value.floatValue()).toString();
+    if (part.width) return padFormText(std::move(text), type, width, part.leftAlign);
+    return text;
+}
+
 QVariant ExpressionEvaluator::evaluateStrForm(const execution::Form &node, VariableStorage *storage,
                                               GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
@@ -617,17 +649,7 @@ QVariant ExpressionEvaluator::evaluateStrForm(const execution::Form &node, Varia
         if (part.width) {
             const auto widthValue = evaluateNode(*part.width, storage, gameBaseData, scope);
             if (!widthValue.isValid()) throw std::runtime_error("Invalid FORM width");
-            const qint64 width = std::bit_cast<qint32>(quint32(widthValue.toLongLong()));
-            if (width < 0 && isNumeric(valueType))
-                throw std::runtime_error("Negative numeric FORM width");
-            if (width > 1000000) throw std::runtime_error("FORM width exceeds allocation limit");
-            int units = 0;
-            if (isNumeric(valueType))
-                units = value.size();
-            else
-                units = ConsoleText::columns(value);
-            const QString padding(int(qMax<qint64>(0, width - units)), QLatin1Char(' '));
-            value = part.leftAlign ? value + padding : padding + value;
+            value = padFormText(std::move(value), valueType, widthValue.toLongLong(), part.leftAlign);
         }
         out += value;
     }

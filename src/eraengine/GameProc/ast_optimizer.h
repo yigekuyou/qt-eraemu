@@ -2,6 +2,7 @@
 #ifndef ERAENGINE_GAMEPROC_AST_OPTIMIZER_H
 #define ERAENGINE_GAMEPROC_AST_OPTIMIZER_H
 
+#include "ast/logical_line.h"
 #include "ast/name_interner.h"
 #include <QSet>
 #include <QSharedPointer>
@@ -11,15 +12,15 @@ struct ScriptData;
 struct LogicalLine;
 class ExpressionNode;
 class LiteralNode;
-class VariableStorage;
 class VariableNode;
 struct VariableDecl;
 
 namespace astanalysis {
 struct Input;
 void optimizeAst(ScriptData& script);
-QSharedPointer<ExpressionNode> foldPrintFormsExpression(const QSharedPointer<ExpressionNode>&,
-                                                       VariableStorage*);
+using PreparePrintForms = std::function<PreparedPrintForms(const LogicalLine&, const QString&)>;
+void optimizeForms(ScriptData& script, const PreparePrintForms&, bool keepSource);
+QSharedPointer<ExpressionNode> foldFormExpressions(const QSharedPointer<ExpressionNode>&);
 bool hasStringReadOperands(const LogicalLine&);
 using ResolveStringRead = std::function<QSharedPointer<LiteralNode>(const VariableNode&)>;
 void rewriteStringReads(ScriptData&, int line, const ResolveStringRead&);

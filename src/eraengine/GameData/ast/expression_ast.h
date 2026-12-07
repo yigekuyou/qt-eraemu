@@ -241,6 +241,7 @@ private:
 class FunctionNode : public ExpressionNode {
 public:
     FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args);
+    FunctionNode(const FunctionNode& source, QList<QSharedPointer<ExpressionNode>> args);
 
     [[nodiscard]] NodeKind kind() const noexcept override { return NodeKind::Function; }
     [[nodiscard]] QString toString() const override;

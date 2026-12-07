@@ -299,6 +299,14 @@ QString UnaryOpNode::toString() const {
 FunctionNode::FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args)
     : m_name(name), m_args(args) {}
 
+FunctionNode::FunctionNode(const FunctionNode& source, QList<QSharedPointer<ExpressionNode>> args)
+    : ExpressionNode(source),
+      literalRegex(source.literalRegex ? std::make_unique<QRegularExpression>(*source.literalRegex) : nullptr),
+      m_name(source.m_name), m_args(std::move(args)), m_referenceArguments(source.m_referenceArguments),
+      m_argOmitted(source.m_argOmitted), m_type(source.m_type), m_isUserFunction(source.m_isUserFunction),
+      m_builtinIndex(source.m_builtinIndex), m_extensionSpec(source.m_extensionSpec),
+      m_arityError(source.m_arityError) {}
+
 QString FunctionNode::toString() const {
     QString s = QStringLiteral("Function(%1").arg(m_name);
     for (const auto& a : m_args) {

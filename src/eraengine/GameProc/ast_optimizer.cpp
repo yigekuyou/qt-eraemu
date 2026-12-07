@@ -6,6 +6,7 @@
 #include "ast/string_compare.h"
 #include "script_data.h"
 
+#include <QScopedValueRollback>
 #include <QVarLengthArray>
 #include <algorithm>
 
@@ -44,9 +45,40 @@ public:
         : m_locals(locals), m_scope(scope) {}
     explicit Optimizer(const ResolveStringRead& resolve) : m_stringRead(&resolve) {}
 
-    Expr foldPrintFormsExpression(const Expr& expr, VariableStorage* storage) {
-        m_formStorage = storage;
-        return rewrite(expr);
+    enum class Forms { Fold };
+    explicit Optimizer(Forms, bool foldSourceOperators = false)
+        : m_foldForms(true), m_foldFormOperators(foldSourceOperators) {}
+
+    QSharedPointer<CompiledPrintTemplate> rewriteTemplate(const CompiledPrintTemplate& source) {
+        auto raw = rewriteList(source.rawParts, [&](const StrFormPart& part) { return rewritePart(part); });
+        auto parts = rewriteList(source.parts, [&](const CompiledPrintTemplatePart& part)
+            -> std::optional<CompiledPrintTemplatePart> {
+            auto value = changed(part.expression);
+            auto holes = rewriteList(part.tagHoles, [&](const Expr& expr) { return changed(expr); });
+            // Attribute wrappers retain their occurrence IDs and FORM kind.
+            QHash<QString, Expr> attributes;
+            for (auto it = part.attributes.cbegin(); it != part.attributes.cend(); ++it) {
+                const auto& form = static_cast<const StrFormNode&>(*it.value());
+                auto fragments = rewriteList(form.parts(), [&](const StrFormPart& fragment) {
+                    return rewritePart(fragment);
+                });
+                if (!fragments.isEmpty()) {
+                    if (attributes.isEmpty()) attributes = part.attributes;
+                    attributes[it.key()] = atSource(QSharedPointer<StrFormNode>::create(std::move(fragments)), form);
+                }
+            }
+            if (!value && holes.isEmpty() && attributes.isEmpty()) return {};
+            auto copy = part;
+            if (value) copy.expression = std::move(*value);
+            if (!holes.isEmpty()) copy.tagHoles = std::move(holes);
+            if (!attributes.isEmpty()) copy.attributes = std::move(attributes);
+            return copy;
+        });
+        if (raw.isEmpty() && parts.isEmpty()) return {};
+        auto copy = QSharedPointer<CompiledPrintTemplate>::create(source);
+        if (!raw.isEmpty()) copy->rawParts = std::move(raw);
+        if (!parts.isEmpty()) copy->parts = std::move(parts);
+        return copy;
     }
 
     void beginLine() { m_replacements.clear(); }
@@ -54,17 +86,54 @@ public:
     std::optional<Expr> changed(const Expr& original) {
         // Typed arguments often share their roots with the raw operands.
         const auto it = std::find_if(m_replacements.cbegin(), m_replacements.cend(),
-            [&](const auto& entry) { return entry.first == original.data(); });
-        if (it != m_replacements.cend()) return it->second;
+            [&](const auto& entry) {
+                return entry.original == original.data() && entry.foldFormOperators == m_foldFormOperators;
+            });
+        if (it != m_replacements.cend()) return it->replacement;
         auto replacement = rewrite(original);
         if (replacement == original) return {};
-        m_replacements.append({original.data(), replacement});
+        m_replacements.append({original.data(), replacement, m_foldFormOperators});
         return replacement;
     }
 
 private:
+    std::optional<StrFormPart> rewritePart(const StrFormPart& original) {
+        QScopedValueRollback insideForm(m_foldFormOperators, m_foldForms);
+        auto value = changed(original.expression), width = changed(original.width);
+        if (!value && !width) return {};
+        auto part = original;
+        if (value) part.expression = std::move(*value);
+        if (width) part.width = std::move(*width);
+        return part;
+    }
+
+    Expr rewriteMarkup(const Expr& expr) {
+        auto markup = rewriteTemplate(*expr->markupTemplate);
+        if (!markup) return expr;
+        Expr copy;
+        switch (expr->kind()) {
+        case NodeKind::Literal:
+            copy = QSharedPointer<LiteralNode>::create(static_cast<const LiteralNode&>(*expr));
+            break;
+        case NodeKind::BinaryOp:
+            copy = QSharedPointer<BinaryOpNode>::create(static_cast<const BinaryOpNode&>(*expr));
+            break;
+        case NodeKind::StrForm:
+            copy = QSharedPointer<StrFormNode>::create(static_cast<const StrFormNode&>(*expr));
+            break;
+        default:
+            return expr;
+        }
+        copy->markupTemplate = std::move(markup);
+        return copy;
+    }
+
     Expr rewrite(const Expr& expr) {
-        if (!expr || expr->markupTemplate || expr->constantIndex.isInvalid()) return expr;
+        if (!expr || expr->constantIndex.isInvalid()) return expr;
+        if (expr->markupTemplate) return m_foldForms ? rewriteMarkup(expr) : expr;
+        // The late pass revisits operators affected by FORM. Keep unrelated
+        // expressions intact, including their spelling in runtime diagnostics.
+        const bool foldUnchanged = !m_foldForms || m_foldFormOperators;
         switch (expr->kind()) {
         case NodeKind::BinaryOp: {
             const auto& node = static_cast<const BinaryOpNode&>(*expr);
@@ -76,7 +145,8 @@ private:
             }
             if (!node.typesValid()) return expr;
             const auto left = rewrite(node.left());
-            if (const auto* val = literal(left); val && val->isInteger() && node.right()->isInteger()) {
+            if (const auto* val = literal(left); (foldUnchanged || left != node.left())
+                && val && val->isInteger() && node.right()->isInteger()) {
                 const auto op = node.op().type();
                 const bool truth = val->intValue() != 0;
                 if ((!truth && op == TokenType::AND) || (truth && op == TokenType::LOGICAL_NOR))
@@ -85,6 +155,7 @@ private:
                     return atSource(QSharedPointer<LiteralNode>::create(qint64(1)), node);
             }
             const auto right = rewrite(node.right());
+            if (!foldUnchanged && left == node.left() && right == node.right()) return expr;
             if (left->isInteger() && right->isInteger() && !(literal(left) && literal(right))) {
                 const auto* l = literal(left);
                 const auto* r = literal(right);
@@ -114,7 +185,8 @@ private:
             const auto operand = rewrite(node.operand());
             const auto replacement = operand != node.operand()
                 ? atSource(QSharedPointer<UnaryOpNode>::create(node.op(), operand, node.isPostfix()), node) : expr;
-            return !m_locals && !m_stringRead && literal(operand) ? foldOperator(replacement) : replacement;
+            return !m_locals && !m_stringRead && (foldUnchanged || replacement != expr) && literal(operand)
+                ? foldOperator(replacement) : replacement;
         }
         case NodeKind::If: {
             const auto& node = static_cast<const IfNode&>(*expr);
@@ -123,8 +195,10 @@ private:
             const auto* test = m_locals || m_stringRead ? nullptr : literal(condition);
             if (test && test->isInteger() && yes && no && yes->valueType() == no->valueType()) {
                 auto& selected = test->intValue() != 0 ? yes : no;
+                const auto original = selected;
                 selected = rewrite(selected);
-                if (const auto* result = literal(selected))
+                if (const auto* result = literal(selected);
+                    result && (foldUnchanged || condition != node.condition() || selected != original))
                     return atSource(QSharedPointer<LiteralNode>::create(*result), node);
             } else {
                 yes = rewrite(yes);
@@ -155,35 +229,51 @@ private:
         }
         case NodeKind::StrForm: {
             const auto& form = static_cast<const StrFormNode&>(*expr);
-            auto parts = rewriteList(form.parts(), [&](const StrFormPart& original) -> std::optional<StrFormPart> {
-                auto value = changed(original.expression), width = changed(original.width);
-                if (!value && !width) return {};
-                auto part = original;
-                if (value) part.expression = std::move(*value);
-                if (width) part.width = std::move(*width);
-                return part;
-            });
-            auto replacement = parts.isEmpty() ? expr
-                : atSource(QSharedPointer<StrFormNode>::create(std::move(parts)), form);
-            if (!m_formStorage) return replacement;
-            const auto& fragments = static_cast<const StrFormNode&>(*replacement).parts();
-            for (const auto& part : fragments) {
-                if (part.type == StrFormPartType::Text) continue;
-                if (!literal(part.expression)) return replacement;
-                if (part.width) {
-                    const auto* width = literal(part.width);
-                    // Leave large padding to execution, where the text is actually needed.
-                    if (!width || !width->isInteger() || width->intValue() < 0
-                        || width->intValue() > 4096) return replacement;
+            auto rewritten = rewriteList(form.parts(), [&](const StrFormPart& part) { return rewritePart(part); });
+            if (m_foldForms) {
+                const auto& fragments = rewritten.isEmpty() ? form.parts() : rewritten;
+                // A format occurrence can turn into text, but it cannot turn
+                // into markup syntax. Preserve any occurrence ID at the caller.
+                QList<StrFormPart> folded;
+                const auto append = [&](StrFormPart part) {
+                    if (!folded.isEmpty() && folded.constLast().type == StrFormPartType::Text
+                        && part.type == StrFormPartType::Text) {
+                        folded.last().text += part.text;
+                    } else {
+                        folded.append(std::move(part));
+                    }
+                };
+                for (qsizetype i = 0; i < fragments.size(); ++i) {
+                    const auto& part = fragments.at(i);
+                    if (part.type == StrFormPartType::Expression) {
+                        if (const auto text = ExpressionEvaluator::tryFoldFormPart(part)) {
+                            if (folded.isEmpty() && i > 0) folded = fragments.first(i);
+                            append(StrFormPart::makeText(*text));
+                            continue;
+                        }
+                    }
+                    if (!folded.isEmpty()) append(part);
                 }
+                const auto& result = folded.isEmpty() ? fragments : folded;
+                if (std::ranges::all_of(result, [](const StrFormPart& part) {
+                        return part.type == StrFormPartType::Text;
+                    })) {
+                    QString text;
+                    for (const auto& part : result) text += part.text;
+                    return atSource(QSharedPointer<LiteralNode>::create(text), form);
+                }
+                if (!folded.isEmpty()) rewritten = std::move(folded);
             }
-            if (!m_evaluator) m_evaluator.emplace();
-            const auto value = m_evaluator->evaluate(*replacement, m_formStorage, nullptr, eravar::kGlobalScope);
-            if (value.typeId() == QMetaType::QString)
-                return atSource(QSharedPointer<LiteralNode>::create(value.toString()), form);
-            return replacement;
+            return rewritten.isEmpty() ? expr
+                : atSource(QSharedPointer<StrFormNode>::create(std::move(rewritten)), form);
         }
-        case NodeKind::Function: case NodeKind::Literal:
+        case NodeKind::Function: {
+            if (!m_foldForms) return expr;
+            const auto& fn = static_cast<const FunctionNode&>(*expr);
+            auto args = rewriteList(fn.arguments(), [&](const Expr& arg) { return changed(arg); });
+            return args.isEmpty() ? expr : QSharedPointer<FunctionNode>::create(fn, std::move(args));
+        }
+        case NodeKind::Literal:
             return expr;
         }
         return expr;
@@ -215,12 +305,19 @@ private:
     const QSet<quint32>* m_locals = nullptr;
     eravar::ScopeId m_scope = 0;
     const ResolveStringRead* m_stringRead = nullptr;
-    VariableStorage* m_formStorage = nullptr;
+    bool m_foldForms = false;
+    bool m_foldFormOperators = false;
     std::optional<ExpressionEvaluator> m_evaluator;
-    QVarLengthArray<std::pair<const ExpressionNode*, Expr>, 8> m_replacements;
+    struct Replacement {
+        const ExpressionNode* original;
+        Expr replacement;
+        bool foldFormOperators;
+    };
+    QVarLengthArray<Replacement, 8> m_replacements;
 };
 
-void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) {
+void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end,
+                  const PreparePrintForms* prepare = nullptr, bool keepSource = true) {
     const auto expressions = [&](const QList<Expr>& list) {
         return rewriteList(list, [&](const Expr& expr) { return optimizer.changed(expr); });
     };
@@ -236,12 +333,16 @@ void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) 
     for (int pc = begin; pc < end; ++pc) {
         const auto& line = script.lines.at(pc);
         if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution
-            || line.printTemplate) continue;
+            || (line.printTemplate && !prepare)) continue;
         optimizer.beginLine();
+        // Keep the original roots alive through the rewrite cache even when
+        // this load will release the source AST after lowering.
+        std::optional<LogicalLine> previous;
         bool saved = false;
         const auto update = [&]() -> LogicalLine& {
             if (!saved) {
-                script.beforeOptimization.append(script.lines.at(pc));
+                if (keepSource) script.beforeOptimization.append(line);
+                else previous.emplace(line);
                 saved = true;
             }
             return script.lines[pc];
@@ -264,6 +365,24 @@ void rewriteLines(ScriptData& script, Optimizer& optimizer, int begin, int end) 
             return copy;
         });
         if (!cases.isEmpty()) update().caseCache = std::move(cases);
+        if (!prepare) continue;
+        if (line.printTemplate) {
+            if (auto value = optimizer.rewriteTemplate(*line.printTemplate))
+                update().printTemplate = std::move(value);
+        }
+        const auto& rewritten = script.lines.at(pc);
+        if (rewritten.instructionToken.keyword != InstructionKeyword::Print || rewritten.arguments.isEmpty()
+            || !AstBuilder::printInfo(rewritten.instructionToken).forms) continue;
+        const auto& source = rewritten.arguments.first().ast;
+        if (!source || !source->isString()) continue;
+        const auto foldedSource = literal(source) ? std::nullopt
+            : Optimizer(Optimizer::Forms::Fold, /*foldSourceOperators=*/true).changed(source);
+        const auto* text = literal(foldedSource ? *foldedSource : source);
+        if (!text) continue;
+        auto prepared = (*prepare)(rewritten, text->strValue());
+        if (!prepared.ast) continue;
+        if (prepared.context) prepared.ast = foldFormExpressions(prepared.ast);
+        update().ensureExtras().preparedPrintForms = std::move(prepared);
     }
 }
 
@@ -274,9 +393,14 @@ void optimizeAst(ScriptData& script) {
     rewriteLines(script, optimizer, 0, int(script.lines.size()));
 }
 
-QSharedPointer<ExpressionNode> foldPrintFormsExpression(const QSharedPointer<ExpressionNode>& expr,
-                                                       VariableStorage* storage) {
-    return Optimizer{}.foldPrintFormsExpression(expr, storage);
+void optimizeForms(ScriptData& script, const PreparePrintForms& prepare, bool keepSource) {
+    Optimizer optimizer(Optimizer::Forms::Fold);
+    rewriteLines(script, optimizer, 0, int(script.lines.size()), &prepare, keepSource);
+}
+
+QSharedPointer<ExpressionNode> foldFormExpressions(const QSharedPointer<ExpressionNode>& expr) {
+    const auto rewritten = Optimizer(Optimizer::Forms::Fold).changed(expr);
+    return rewritten ? *rewritten : expr;
 }
 
 bool hasStringReadOperands(const LogicalLine& line) {

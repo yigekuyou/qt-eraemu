@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "era_parse_table.h"
+#include "ast_optimizer.h"
 #include <QCoreApplication>
 #include "parse_checks.h"   // 收尾步骤 4/5/6 的自由函数实现（只读 IR 视图）
 #include "load_passes.h"    // 收尾步骤 1/2/3 的自由函数实现（可写 IR 视图 = LoadContext）
@@ -363,7 +364,8 @@ execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDia
         && m_runtimePrintForm.scope == scope && m_runtimePrintForm.text == text)
         return m_runtimePrintForm.value;
 
-    const auto ast = compileScopedForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
+    auto ast = compileScopedForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
+    if (diagnostics.all().isEmpty()) ast = astanalysis::foldFormExpressions(ast);
     auto value = execution::ExpressionLowering{}.lower(ast);
     // Leave diagnostics on the compiler path so each emission has its current
     // source location. Never cache the evaluated text or a live variable cell.

@@ -1,16 +1,23 @@
 @startuml 07-variable-resolution
 !pragma layout smetana
 ' Sources: GameData/Variable/variable_storage.cpp:1115-1163;
-' GameData/ast/expression_evaluator.cpp; GameData/ast/name_interner.h
- title 变量访问：节点分派与两种按名解析
+' GameData/ast/expression_evaluator.cpp; GameData/ast/name_interner.h;
+' GameProc/execution_engine.cpp (LhsRef / readLhs / writeLhs)
+ title 变量访问：节点分派与按名入口
 
 rectangle "ExpressionEvaluator\nVariableNode.accessKind" as Node
+rectangle "常数探测\nreadConst / constantValue\n名字 + 段作用域查表" as Const
 rectangle "键自足访问\naccessKey / VariableKey\n直接访问已定型存储" as Keyed
 rectangle "按名整数入口\nreadIntByName / writeIntByName" as IntEntry
 rectangle "按名字符串入口\ngetStringSlot / setStringSlot" as StrEntry
-Node --> Keyed : keyed kind
-Node --> IntEntry : integer name fallback
-Node --> StrEntry : string name fallback
+rectangle "语句级名字入口\nExecutionEngine::LhsRef(name, indices)\nreadLhs / writeLhs" as Lhs
+Node --> Const : Const / Dynamic
+Const --> Keyed : 未命中：按原 kind 继续
+Node --> Keyed : keyed kind\n（不经常数探测）
+Node --> IntEntry : 未定型整数读
+Node --> StrEntry : 未定型字符串读
+Lhs --> IntEntry : TIMES / POWER / VARSET / BIT 族 / SAVENOS
+Lhs --> StrEntry : 字符串目标
 
 package "resolveIntLocus(name, indices, ScopeId)" {
   rectangle "1. hasParameter(name) -> Parameter" as I1

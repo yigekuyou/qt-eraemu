@@ -87,6 +87,16 @@ struct VariableAccess {
         }
         return false;
     }
+    // 该 kind 的**读**是否还要过常数表探测（VariableTable::constantValue）。
+    // 定型点唯一：VariableTable::applyTypes -> walkApply，跑在全部声明定稿之后，
+    // 且定型（Finalized）之后不再编译源码；未定型的节点（运行期解析出的临时 AST、
+    // 装载期合成的节点）保持 Dynamic 默认值。因此「不是 Const 也不是 Dynamic」
+    // 与「这个名字在本段不是常数」是同一份事实，不必每次读再按名查一遍常数表。
+    // 反过来，Const 与 Dynamic 必须查：前者是常量节点（值只存在于常数表），
+    // 后者是「装载期判不出类别」，只有常数表能给出答案。
+    [[nodiscard]] static constexpr bool mayBeConstant(AccessKind k) noexcept {
+        return k == AccessKind::Const || k == AccessKind::Dynamic;
+    }
     // 该 kind 的读写是否**消费执行位置（作用域）**。
     // 唯一的判据：该 kind 的读写路径里是否有代码拿 scope 去把**名字**解析成
     // 存储键 / 槽位（storageName / resolvedStorageName / getStringSlot(…, scope) /

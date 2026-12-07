@@ -512,7 +512,7 @@ std::optional<SsaIr::IfLookahead::Snapshot> SsaIr::IfLookahead::snapshot(
         if (!value) return {};
         auto context = evaluator.makeDynamicContext(var, &storage, nullptr, var.accessKind, false, scope);
         QVariant constant;
-        if (evaluator.readConst(context, constant)) return {};
+        if (Variable::mayBeConstant(var.accessKind) && evaluator.readConst(context, constant)) return {};
         values[i] = *value;
     }
     return values;

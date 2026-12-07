@@ -11,7 +11,7 @@ package "名字与访问身份" {
   component "resolveIntLocus" as IntResolver
   component "resolveStrLocus\nName / ResolvedKey" as StrResolver
   Node --> Names : 装载期绑定身份
-  Node --> IntResolver : 整数按名回退
+  Node --> IntResolver : 整数按名入口（未定型读 / 语句级 LhsRef）
   Node --> StrResolver : 字符串按名 / raw-key 入口
 }
 package "运行期存储" {

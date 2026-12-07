@@ -1986,3 +1986,64 @@ g1 的 profile 里只剩下 provider 自身的 `std::_Function_handler` 壳子�
 `15_LOAD_DIAGNOSTICS.ERB:198`（`E15_HDR_FLOAT == 1.5625`）——若 `m_hasFloatConst` 漏置位，
 这三条断言会直接失败，这正是本判据唯一有假阴风险的地方。
 
+
+## 常数探测只留在判不出类别的节点上（2026-12-07）
+
+上一节让 `mayHaveConst()` 在**没有任何 `#DIM CONST` 的语料**上关掉了探针入口。只要有
+一条常量声明，`ExpressionEvaluator::evaluateVariable` 仍然在**每次变量读**上先探一次常数表，
+连装载期已定型为 `GlobalInt1` 的读也不例外：`constantValue(name, eravar::nameOf(scope))`
+→ `constInt` + `constStr` 两次按名查表，`nameOf` 还要取 `NamePool` 锁。
+
+### 变更
+
+新增 `VariableAccess::mayBeConstant(AccessKind)`（`variable_access.h`），只对 `Const` 与
+`Dynamic` 为真；两处调用点都改成先判它再探：
+
+- `ExpressionEvaluator::evaluateVariable`（`expression_evaluator.cpp`）：探针从「每次读」
+  变成「只有这两类才探」。
+- `SsaIr::IfLookahead::snapshot`（`ssa_ir.cpp`）：同一判据，快照里的常数检查一起收窄。
+
+判据成立靠的是装载期不变量，不是采样：定型点只有 `VariableTable::applyTypes -> walkApply`
+一个，跑在**全部声明定稿之后**；`LoadPhase::Finalized` 之后不再编译源码（`buildScriptAst`
+与 `installScript` 都挡住），脚本替换会把阶段退回 `Loading` 并整表重跑 `applyTypes`。
+未定型节点（运行期由 `runtimeExpression` / `runtimeForm` 解析的临时 AST、装载期合成的节点）
+保持 `AccessKind::Dynamic` 默认值。所以「不是 `Const` 也不是 `Dynamic`」与「这个名字在本段
+不是常数」是同一份事实。
+
+### 实测（`bench_script_flow`，`taskset -c 5`，每侧 3 轮取中位数）
+
+基准脚本临时加一条**不被引用**的 `#DIM CONST PROBE_CONST = 7`——只为把 `mayHaveConst()`
+打开，让探针真的跑起来；期望值不变，两侧同一份基准源码。g0 = 本节改动前，g1 = 改动后，
+交替执行、每轮 8 次取中位数（ms）：
+
+| 场景 | g0 | g1 | 变化 |
+|---|---:|---:|---:|
+| `BENCH_BRANCHES` | 65.5 | 66.0 | 噪声 |
+| `BENCH_DYNAMIC` | 66.0 | 63.5 | −3.8% |
+| `BENCH_MELDED` | 161.9 | 158.3 | −2.2% |
+| `BENCH_SELECT` | 163.8 | 155.8 | −4.9% |
+| `BENCH_LINEAR` | 68.0 | 65.6 | −3.5% |
+| `BENCH_CONCAT` | 202.1 | 195.3 | −3.4% |
+
+读取密度越高收益越明显，`BENCH_BRANCHES` 只有分支与两三次写入，落在噪声里。本轮机器不空闲
+（同机另有长测试在跑），只做同机交替对比，不跨机比绝对值。
+
+### 判据的边界（行为会变的三处）
+
+`Param` / `System` / `Chara` / `Pseudo` 四类此前也会被探针命中，改动后不再探。三处行为不同：
+
+1. 形参名与广域 `#DIM CONST` 同名 → 读形参值（此前读常量）。与「私有 token 优先」一致。
+2. `#DIM CONST <系统变量名>`（如 `#DIM CONST FLAG = 3`）→ 读系统槽（此前读常量）。
+   装载期定型把 `systemStorageNames()` 判在声明之前（`resolveVariableAccess`），所以
+   `accessKind == System` 与「声明是常量」本来就不同源；要按 C# 对齐需单独定案。
+3. `#DIM CONST RAND` 之类伪变量名 → 读伪变量（此前读常量）。
+
+三条都不出现在五种语料里；若将来要支持，应改 `resolveVariableAccess` 的判定顺序，
+而不是把探针加回去。
+
+### 验证
+
+`cmake --build build/gcc-release` 无 error / warning（`-Werror`）。
+`ctest --test-dir build/gcc-release -j` 8/9 通过，`test_unified`（含 `suite_flow`、
+`suite_language` 与五种语料）通过；`test_qml_console` 在并行负载下失败（35 s），
+单独重跑通过（20.7 s），与本节改动无关（该用例不触碰表达式求值）。

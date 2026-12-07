@@ -1189,11 +1189,11 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
     DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
                                             /*withAlias=*/!keyed && !boundSystem, scope);
     QVariant out;
-    // Declaration lookup is authoritative even when this AST was parsed before
-    // declarations were finalized (notably FORM interpolation children). Try the
-    // shared scoped CONST resolver before storage dispatch; non-CONST names simply
-    // fall through and retain their classified fast path.
-    if (readConst(ctx, out)) return out;
+    // 常数探测只在装载期没有定出类别的节点上有意义（Const 的值只存在于常数表，
+    // Dynamic 是判不出类别的兜底）。已定型 kind 的「不是常数」与 accessKind 是
+    // 同一份事实，跳过按名查表——这条探针此前在每次变量读上都要跑一遍
+    // constantValue（constInt + constStr，两次按名查表）。
+    if (execution::Variable::mayBeConstant(access) && readConst(ctx, out)) return out;
     if (keyed || boundSystem) {
         if (!node.binding && (access == AK::LocalStr || access == AK::ArgStr)) readKeyedLocalArgStr(ctx, out);
         else readStorageVariable(ctx, out);

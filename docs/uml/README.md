@@ -20,7 +20,7 @@
 | [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合 |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
 | [06-expression-ast](06-expression-ast.puml) | 表达式AST结构与共享编译契约（含函数绑定、单行校验） |
-| [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、整数/字符串名字解析与locus |
+| [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、常数探测、整数/字符串名字解析与locus |
 | [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何、角色CSV模板快照与映射 |
 | [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
 | [10-static-checks](10-static-checks.puml) | 装载期检查 Pass 目录与诊断汇聚 |
@@ -61,7 +61,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | --- | --- |
 | `loadpass::parseExpressionSource` / `parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeForm` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
 | `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
-| `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
+| `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`ExecutionEngine::LhsRef` / `readLhs` / `writeLhs`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
 | `ErbLoader::loadDirectory` / `loadDirectoryAsync`、`buildScriptAst`、`loadScript` | [12-load-pipeline](12-load-pipeline.puml) 文件读入、声明就绪与 AST 安装 |

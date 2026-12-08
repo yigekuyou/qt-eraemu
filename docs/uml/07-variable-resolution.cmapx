@@ -1,5 +1,0 @@
-<map id="07-variable-resolution_map" name="07-variable-resolution_map">
-<area shape="rect" id="id1" href="09-diagnostics.puml" title="09-diagnostics.puml" alt="" coords="1794,491,1918,506"/>
-<area shape="rect" id="id2" href="12-load-pipeline.puml" title="12-load-pipeline.puml" alt="" coords="1758,459,1891,475"/>
-<area shape="rect" id="id3" href="08-variable-storage.puml" title="08-variable-storage.puml" alt="" coords="1767,475,1921,491"/>
-</map>

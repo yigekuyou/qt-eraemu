@@ -47,9 +47,6 @@ public:
     QSharedPointer<ExpressionNode> parseSource(const QString& text);
     void keepFormReferences() { m_keepFormReferences = true; }
 
-    // 解析诊断输出开关（默认关闭；装载期批量解析时避免噪音）。
-    void setVerbose(bool verbose) { m_verbose = verbose; }
-
     // 静默模式：仍返回同样的 AST，但不打印「表达式语法错误」。
     // 用于**赋值右值的临时解析**——装载期变量类型尚未定稿，字符串赋值的右值
     // （含 %…%/{…}/? 的文本）必然解析失败，随后 applyStringAssignments() 会用
@@ -111,7 +108,6 @@ private:
     int m_depth = 0;
     bool m_ignoreTripleSymbols = false;
     bool m_keepFormReferences = false;
-    bool m_verbose = false;
     bool m_quiet = false;
     FunctionTypeProvider m_functionTypeProvider;
     FunctionTypeProvider m_variableTypeProvider;

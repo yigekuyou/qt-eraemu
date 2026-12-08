@@ -179,9 +179,8 @@ ExpressionToken ExpressionLexer::readNextToken() {
         if (next == '>') return two(TokenType::SHIFT_RIGHT, ">>");
         return one(TokenType::GREATER_THAN, ">");
     case '\'':
-        // "'=" 字符串赋值；否则是单引号字符串字面量
+        // "'=" 字符串赋值；其余单引号（含 '...'）不在表达式里成立，交给调用方判定。
         if (next == '=') return two(TokenType::ASSIGN_STR, "'=");
-        if (m_allowSingleQuotation) return readString();
         return one(TokenType::UNKNOWN, "'");
     case '"':
         return readString();
@@ -246,8 +245,8 @@ ExpressionToken ExpressionLexer::readNumber() {
 }
 
 ExpressionToken ExpressionLexer::readString() {
-    // 打开引号可以是 " 或 '？C# 中 "..." 是普通字符串；'...' 另作 StrForm，
-    // 此处统一按字符串字面量读取，并支持转义（\n \t \s \\ \"）。
+    // 只有 " 会走到这里（' 在 readNextToken 里只识别 "'="，其余单引号是 UNKNOWN，
+    // 不会被当作字符串字面量）。按 quote 配对读取，并支持转义（\n \t \s \\ \"）。
     const QChar quote = m_input[m_position];
     ++m_position;   // skip opening quote
     ++m_column;

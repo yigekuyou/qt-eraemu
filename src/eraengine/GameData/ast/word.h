@@ -286,7 +286,6 @@ struct Word {
         : kind(k), text(t), raw(r.isEmpty() ? t : r), quoted(q) {}
 
     bool isOperator() const { return kind == WordKind::Operator; }
-    bool isSymbol() const { return kind == WordKind::Symbol; }
     bool isIdentifier() const { return kind == WordKind::Identifier; }
 };
 
@@ -318,16 +317,6 @@ public:
             return Word();
         }
         return m_words.at(m_cursor++);
-    }
-
-    // 剩余文本（原始 token 以空格连接），用于把整行还原为可求值表达式。
-    QString remainingText() const {
-        QString out;
-        for (int i = m_cursor; i < m_words.size(); ++i) {
-            if (!out.isEmpty()) out += ' ';
-            out += m_words.at(i).raw;
-        }
-        return out;
     }
 
 private:

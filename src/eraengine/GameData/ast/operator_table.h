@@ -46,9 +46,6 @@ struct BinarySignature {
 struct OperatorDef {
     TokenType   op = TokenType::UNKNOWN;
     int         precedence = 0;               // 0 表示不是二元运算符
-    // 结合性：false = 左结合（EraBasic 全部运算符的默认，对齐 C# TermStack 的
-    // 「栈顶优先级 ≥ 新优先级即归约」）；true = 右结合（本表预留，见 operatorBindingPower）。
-    bool        rightAssoc = false;
     std::uint8_t unaryArity = 0;              // 0/1：是否可作一元
     OperandType  unaryOperand = OperandType::Unknown;
     OperandType  unaryResult = OperandType::Unknown;
@@ -88,12 +85,6 @@ constexpr OperatorDef asUnary(OperatorDef d, OperandType operand, OperandType re
     d.unaryArity = 1;
     d.unaryOperand = operand;
     d.unaryResult = result;
-    return d;
-}
-
-// 标记为右结合（EraBasic 原生运算符都是左结合，本表预留）
-constexpr OperatorDef asRightAssoc(OperatorDef d) {
-    d.rightAssoc = true;
     return d;
 }
 
@@ -183,7 +174,9 @@ struct BindingPower {
 [[nodiscard]] constexpr BindingPower operatorBindingPower(TokenType op) noexcept {
     const OperatorDef* d = findOperator(op);
     if (!d || d->precedence == 0) return BindingPower{0, 0};
-    return BindingPower{d->precedence, d->precedence + (d->rightAssoc ? 0 : 1)};
+    // EraBasic 的二元运算符全部左结合（对齐 C# TermStack：栈顶优先级 ≥ 新优先级即归约）；
+    // right 恒为 left + 1，即右算子必须严格更高优先级才继续吸收。
+    return BindingPower{d->precedence, d->precedence + 1};
 }
 
 // 二元结果类型推断：返回 nullopt 表示类型不匹配（解析期类型错误）

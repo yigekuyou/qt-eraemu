@@ -30,7 +30,3 @@ public:
     static bool restore(VariableStorage& owner,
                         const QList<EraBinaryData::Extension>& extensions);
 };
-
-// Registers the built-in MAP/XML/DataTable codecs through the public registrar.
-// Their object stores remain private to the engine implementation.
-void registerExtensionSaveCodecs(emuera::extension::Registrar& registrar);

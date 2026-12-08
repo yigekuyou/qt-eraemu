@@ -152,7 +152,6 @@ public:
     void stopForReload();
     void clearForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
-    bool pacingEnabled() const { return m_pacingEnabled; }
     void prioritizeInputContinuation();
     void setInteractiveSliceFinished(std::function<void()> callback) { m_interactiveSliceFinished = std::move(callback); }
     QJsonObject sliceTiming() const { return m_sliceTiming.report(); }

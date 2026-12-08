@@ -75,7 +75,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parse(const QList<ExpressionTok
     QSharedPointer<ExpressionNode> ast = parseExpression();
     // 容忍尾随的 END_OF_FILE；其余多余 token 视为解析失败。
     if (ast && !isAtEnd() && !check(TokenType::END_OF_FILE)) {
-        if (m_verbose) qDebug() << "Parse error: unexpected trailing token" << peek().value();
         return nullptr;
     }
     return ast;
@@ -269,7 +268,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
         advance();
         QSharedPointer<ExpressionNode> expr = parseExpression();
         if (!check(TokenType::RIGHT_PAREN)) {
-            if (m_verbose) qDebug() << "Parse error: Expected )";
             return nullptr;
         }
         advance();
@@ -382,7 +380,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseIndexTerm() {
         advance();
         QSharedPointer<ExpressionNode> expr = parseExpression();
         if (!check(TokenType::RIGHT_PAREN)) {
-            if (m_verbose) qDebug() << "Parse error: Expected ) in variable index";
             return nullptr;
         }
         advance();
@@ -413,7 +410,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFormSource(const QString& 
 QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
     const ExpressionToken token = consume(TokenType::IDENTIFIER, "Expected function name");
     if (!match(TokenType::LEFT_PAREN)) {
-        if (m_verbose) qDebug() << "Parse error: Expected ( after function name";
         return nullptr;
     }
 
@@ -443,7 +439,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
     }
 
     if (!match(TokenType::RIGHT_PAREN)) {
-        if (m_verbose) qDebug() << "Parse error: Expected )";
         return nullptr;
     }
 

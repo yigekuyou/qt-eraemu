@@ -29,10 +29,10 @@ group Optional mouse extras for value-taking input
     B -> B : submitAnyKey() before button classification
     ref over B,M : Preserve results: [[20-wait-result-contract.puml]]
   else accepted button, mouse-input wait, button 1..3
-    B -> E : mouseButtonClicked(button, recordedBits, text, true, hasModifierState)
+    B -> E : mouseButtonClicked(button, modifierBits, text, true, hasModifierState)
     E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text
-    opt hasModifierState (also true when recordedBits=0)
-      E -> E : RESULT:2=recordedBits
+    opt hasModifierState (also true when modifierBits=0)
+      E -> E : RESULT:2=modifierBits
     end
     B -> B : submitButton(): integer wait -> integer\nstring wait -> text (integer buttons become decimal)
     ref over B,M : Primary RESULT:0 / RESULTS:0: [[20-wait-result-contract.puml]]

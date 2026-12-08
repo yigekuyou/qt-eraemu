@@ -34,7 +34,7 @@ package "GameData/Variable" {
 
   class VariableTable {
     + declarations()
-    + saveDeclarations()
+    + declarationsRef()
     + privateScopeTable()
   }
 

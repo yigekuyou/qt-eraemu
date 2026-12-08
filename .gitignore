@@ -37,6 +37,7 @@ prd.md
 # 体积随历史线性膨胀，且与源码必然不同步。渲染见 docs/uml/README.md
 docs/uml/*.png
 docs/uml/*.svg
+docs/uml/*.cmapx
 
 # ---- 本地参考游戏 / 第三方源码（只在本机，不入库）----
 # 这些是**运行/对照用**的外部资源，不是本项目的源码：

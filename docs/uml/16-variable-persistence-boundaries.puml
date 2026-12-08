@@ -8,11 +8,11 @@
 package "名字与访问身份" {
   component "VariableNode\naccessKind / accessKey" as Node
   component "NameInterner\nScopeId / NameId" as Names
-  component "resolveIntLocus" as IntResolver
-  component "resolveStrLocus\nName / ResolvedKey" as StrResolver
+  component "VariableStorage::resolveIntLocus\naccess.kind switch" as IntResolver
+  component "VariableStorage::resolveStrLocus\nKey / ResolvedKey" as StrResolver
   Node --> Names : 装载期绑定身份
-  Node --> IntResolver : 整数按名入口（未定型读 / 语句级 LhsRef）
-  Node --> StrResolver : 字符串按名 / raw-key 入口
+  Node --> IntResolver : readIntByName / writeIntByName / LhsRef（Dynamic 分支）
+  Node --> StrResolver : getStringSlot / setStringSlot / getStringSlotRaw
 }
 package "运行期存储" {
   component "VariableStorage\nIntLocus / StrLocus\nArrayShape / runtime character slots" as Storage

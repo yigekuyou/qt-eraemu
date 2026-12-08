@@ -51,10 +51,7 @@ package "GameProc" {
     + setSystemState(state)
     + getExecState() : ExecState
     + requestWaitSystemInput()
-    + requestWaitInput()
     + requestResume()
-    + intoFunction(label, position)
-    + returnF()
     .. execStateChanged(state) ..
     .. continueExecution() ..
   }

@@ -66,12 +66,19 @@ package "GameProc" {
     .. consolePrint / requestAnyKey ..
   }
 
+  class EraParseTable {
+    + instructionAt(script, pc) : const Instruction*
+    + currentIr() : const SsaIr*
+    + callLabel(label) / callLabelWithReturn(label, returnLine)
+    + callLabelAt(script, line, returnScript, returnLine)
+    + returnFromCall() : bool
+    + setPosition(script, line, forceEmit) / advance()
+  }
+
   class ProcessState {
     + getExecState() : ExecState
     + requestResume()
-    + requestWaitInput()
-    + intoFunction(label, position)
-    + returnF()
+    + requestWaitSystemInput()
     + currentMin() : int
     + functionCount() : int
     .. execStateChanged(state) / continueExecution() ..
@@ -126,21 +133,22 @@ package "GameProc/execution（可执行 IR）" {
   }
 }
 
-class EraParseTable
 class VariableStorage
-class "图像操作 FIFO" as ImageQueue
+class ExpressionEvaluator
 class GraphicsStore
+class "imageops FIFO\nsubmit / invoke / complete" as ImageQueue
 
 EraEngine *-- ExecutionEngine
 EraEngine *-- ScriptRunner
 EraEngine *-- ProcessState
 ScriptRunner --> ExecutionEngine : executeInstruction(line, scope)
-ScriptRunner --> EraParseTable : currentIr / instructionAt(script, pc)
+ScriptRunner --> EraParseTable : currentIr() / instructionAt(script, pc)
+ScriptRunner --> EraParseTable : callLabel / callLabelWithReturn / returnFromCall
 ScriptRunner --> SsaIr : 当前 PC 所在段
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
 ScriptRunner --> ExpressionEvaluator : 条件与用户函数回调
-ScriptRunner ..> ImageQueue : 切片末提交
+ScriptRunner ..> ImageQueue : 每切片 Batch；边界 complete()
 ScriptRunner *-- LoopFrame
 ScriptRunner *-- CallContext
 SsaIr *-- Instruction : 一行一个 PC
@@ -150,7 +158,7 @@ Exit ..> LoopPolicy : detail
 Exit ..> IfConversion : detail
 ExecutionEngine --> SsaIr : exit / expression 求值
 ExecutionEngine --> VariableStorage : 槽位读写
-ExecutionEngine ..> ImageQueue : 图像副作用
-ImageQueue --> GraphicsStore : FIFO 执行画布操作
+ExpressionEvaluator --> GraphicsStore : G / SPRITE 内建
+GraphicsStore ..> ImageQueue : submit 画布操作
 ProcessState --> ExecState : 状态契约见 03-runtime-system
 @enduml

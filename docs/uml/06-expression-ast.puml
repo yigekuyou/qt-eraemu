@@ -79,9 +79,9 @@ package "GameData/ast" {
   class EraParseTable {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
-    + lineAt(script, line) : LogicalLine*
+    + lineAt(script, line) : const LogicalLine*
     + runtimeExpression(text, diagnostics) : QSharedPointer<ExpressionNode>
-    + runtimeForm(text, diagnostics) : QSharedPointer<ExpressionNode>
+    + runtimePrintForm(text, diagnostics, error) : ExprPtr
     + runtimeVariableReference(text) : QSharedPointer<ExpressionNode>
     + runtimeCommand(text, diagnostics) : LogicalLine
   }

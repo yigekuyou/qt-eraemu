@@ -24,7 +24,7 @@ else system value-taking input
   S -> S : commit WaitSystemInput
   S -> E : inputKindRequested(kind, defaultValue)
 end
-E -> B : notifyInputRequested(..., pendingWaitGeneration)
+E -> B : notifyInputRequested(..., timedWait = pendingTimedWait())
 B -> B : commit nonempty print buffer and advance input generation
 alt threaded presenter
   B -> G : output publication with input snapshot and wait generation

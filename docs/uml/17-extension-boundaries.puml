@@ -25,16 +25,10 @@ package "装配" {
     + storage
     + evaluateNode
     + runtimeError
-    + audio
-      SK controls / EE playback
-      AudioPipelinePool -> QML callbacks
+    + audio：SK controls / EE playback
+    + rendering：bitmapCacheEnabled / textBackground
+    + textDrawingMode / skiaQuality / strictFontFallback
     + requestUpdateCheck(url, versionName)
-    + rendering
-      bitmapCacheEnabled : bool = false
-      textBackground
-      textDrawingMode
-      skiaQuality
-      strictFontFallback
   }
 }
 
@@ -53,7 +47,7 @@ package "解析期声明" {
   class "function_types / system_variables" as Facts
 }
 
-package "运行期" {
+package "运行期分派" {
   class ExtensionDispatcher {
     + runStatement(name, line)
     + runExpression(name, args, nodes)
@@ -68,9 +62,13 @@ package "运行期" {
     - m_readers
   }
   artifact "sav/sql/<name>.db" as SqlDatabase
-  class EraEngine {
-    + updateCheckRequested(url, versionName) : signal
+  class ConstantTable {
+    + csvNoByName(field, name)
+    - CSV character name indexes
   }
+}
+
+package "宿主能力对象" {
   class AudioPipelinePool {
     + BGM channel 0 / SK BGM channel -1
     + SE channels 1..N / SK channels 0..N-1
@@ -86,14 +84,10 @@ package "运行期" {
     + strictFontFallback
     + imageLayers: viewport and row-relative sprites
   }
-  class ConstantTable {
-    + csvNoByName(field, name)
-    - CSV character name indexes
-  }
   class ResourceImageProvider {
-    + decodedCache
-    + spriteCache
-    + pinnedCache
+    + pinImage(id, retain) / hasPinnedImage(id)
+    + intrinsicSize(id, width, height)
+    - s_atlas / s_pinnedImages
   }
   class QMLConsole {
     + line delegates
@@ -102,7 +96,10 @@ package "运行期" {
   }
 }
 
-package "存档恢复" {
+package "引擎与存档恢复" {
+  class EraEngine {
+    + updateCheckRequested(url, versionName) : signal
+  }
   class ExtensionSaveAdapter {
     + capture(owner, config, type)
     + validate(extensions)
@@ -120,29 +117,32 @@ ExtensionCatalog --> ExtensionContext : host capabilities
 ExtensionAstAdapter --> Directory : append declarations
 Directory --> AstBuilder : instruction / opaque / form facts
 Directory --> Facts : function / variable / name table facts
+
 ExecutionEngine *-- ExtensionRegistry
 ExecutionEngine *-- ExtensionContext
 ExecutionEngine *-- ExtensionDispatcher
 ExecutionEngine *-- SqlProvider
 EraEngine --> ExecutionEngine : injects storage root
-ExtensionContext --> SqlProvider : SQL callbacks
-SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
+ExtensionContext --> SqlProvider : SQL callbacks
+SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
+ExtensionContext --> ConstantTable : GETCSVNOBY queries
 EraEngine --> ExtensionContext : inject host callbacks
 ExtensionContext --> EraEngine : UPDATECHECK notification
-ExtensionContext --> ConsoleBackend : rendering state and SK image layers
-ExtensionContext --> ConstantTable : GETCSVNOBY queries
-ExtensionContext --> AudioPipelinePool : audio callbacks
+
 EraEngine *-- AudioPipelinePool : owns audio state
-AudioPipelinePool --> QMLConsole : QML AudioPlayers / MediaPlayer
+ExtensionContext --> AudioPipelinePool : audio callbacks
+ExtensionContext --> ConsoleBackend : rendering state and SK image layers
 ConsoleBackend --> ResourceImageProvider : IMG retention flag
+AudioPipelinePool --> QMLConsole : QML AudioPlayers / MediaPlayer
 ConsoleBackend --> QMLConsole : line roles / rendering state / image layers
 ResourceImageProvider --> QMLConsole : image:// provider
-ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
+
 EraEngine *-- VariableStorage
 VariableStorage *-- Stores : owns mutable objects
 ExtensionContext --> VariableStorage : storage selects runtime owner
 ExtensionSaveAdapter --> VariableStorage : explicit capture / restore owner
 ExtensionSaveAdapter --> Stores : restore by owner, tag and key
+ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
 @enduml

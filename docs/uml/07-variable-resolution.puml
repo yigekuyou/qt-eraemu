@@ -1,59 +1,44 @@
 @startuml 07-variable-resolution
 !pragma layout smetana
-' Sources: GameData/Variable/variable_storage.cpp:1115-1163;
-' GameData/ast/expression_evaluator.cpp; GameData/ast/name_interner.h;
-' GameProc/execution_engine.cpp (LhsRef / readLhs / writeLhs)
- title 变量访问：节点分派与按名入口
+' Sources: GameData/Variable/variable_storage.cpp (resolveVariableAccess / resolveSlot / resolve*Locus);
+' GameData/ast/variable_table.cpp (computeVariableAccess);
+' GameData/ast/expression_evaluator.cpp; GameData/ast/expression_parser.cpp; GameProc/execution_engine.cpp
+ title 变量访问：装载期分类与运行期分派
 
-rectangle "ExpressionEvaluator\nVariableNode.accessKind" as Node
-rectangle "常数探测\nreadConst / constantValue\n名字 + 段作用域查表" as Const
-rectangle "键自足访问\naccessKey / VariableKey\n直接访问已定型存储" as Keyed
-rectangle "按名整数入口\nreadIntByName / writeIntByName" as IntEntry
-rectangle "按名字符串入口\ngetStringSlot / setStringSlot" as StrEntry
-rectangle "语句级名字入口\nExecutionEngine::LhsRef(name, indices)\nreadLhs / writeLhs" as Lhs
-Node --> Const : Const / Dynamic
-Const --> Keyed : 未命中：按原 kind 继续
-Node --> Keyed : keyed kind\n（不经常数探测）
-Node --> IntEntry : 未定型整数读
-Node --> StrEntry : 未定型字符串读
-Lhs --> IntEntry : TIMES / POWER / VARSET / BIT 族 / SAVENOS
-Lhs --> StrEntry : 字符串目标
-
-package "resolveIntLocus(name, indices, ScopeId)" {
-  rectangle "1. hasParameter(name) -> Parameter" as I1
-  rectangle "2. storageName(name, scope)\n角色变量 -> CharaStrAsInt / CharaInt1D / CharaInt2D" as I2
-  rectangle "3. ARG -> Arg\n4. LOCAL -> Local" as I3
-  rectangle "5. ARGS / LOCALS / RESULTS -> StringSlot" as I4
-  rectangle "6. hasSystemVariable(name) -> System" as I5
-  rectangle "7. 声明维数与实参下标均足够 -> Global2D / Global3D\n8. 否则 -> Global1D" as I6
-  I1 --> I2 : no match
-  I2 --> I3 : no character match
-  I3 --> I4 : no match
-  I4 --> I5 : no match
-  I5 --> I6 : no match
+package "装载期：名字 -> 访问描述符（每次装载一次）" {
+  rectangle "定型趟\ncomputeVariableAccess(node, table, function, paramNames)" as Compute
+  rectangle "VariableStorage::resolveVariableAccess\n(name, declaration, parameter, characterData, readOnly)" as Classify
+  rectangle "VariableNode\n+ accessKind : AccessKind\n+ accessKey : VariableKey{scope, name}" as Node
+  Compute --> Classify : 名字 + 声明 + 形参表
+  Classify --> Node : kind + 键（键自足的节点不再按名解析）
 }
-IntEntry --> I1
 
-package "resolveStrLocus(nameOrKey, indices, scope, keyState)" {
-  rectangle "1. Name -> storageName(name, scope)\nResolvedKey -> 直接保留传入的键" as S1
-  rectangle "2. 任一下标为负 -> NegativeIndex" as S2
-  rectangle "3. LOCALS -> LocalStr\n4. ARGS -> ArgStr" as S3
-  rectangle "5. SAVEDATA_TEXT -> SavedataText（单槽）" as S4
-  rectangle "6. 角色字符串名 / 已解析目标键 -> CharaStr" as S5
-  rectangle "7. 其余 -> GlobalStr\n1D / 多维共用扁平字符串槽" as S6
-  S1 --> S2
-  S2 --> S3 : nonnegative
-  S3 --> S4 : no match
-  S4 --> S5 : no match
-  S5 --> S6 : no match
+package "装载期分类顺序（resolveVariableAccess 行序即语义）" {
+  rectangle "1 形参 -> Param\n2 函数私有声明 -> Chara / 已声明 kind\n3 LOCAL / ARG 槽 -> LocalSlot·LocalStr / ArgSlot·ArgStr\n4 GAMEBASE_* 与伪变量 -> Pseudo\n5 角色数据 -> Chara\n6 系统变量 -> System\n7 已声明 -> 声明类型 + 维数\n8 readOnly -> Const\n9 纯字符串系统数组 -> GlobalStr1（带键）\n10 其余 -> Dynamic / GlobalInt1" as Order
+  Classify ..> Order
 }
-StrEntry --> S1
-Keyed ..> S1 : 字符串 raw-key 入口使用 ResolvedKey
+
+package "运行期：节点或名字 -> 存储槽" {
+  rectangle "ExpressionEvaluator::evaluateVariable\nreadConst 常量探测先行" as Eval
+  rectangle "VariableStorage::resolveSlot / resolveCell\nbinding->kind｜compiled->access｜accessForStorageKey(key)\n键自足 -> storageKeyFor(key) + kGlobalScope\nDynamic -> storageName(name, scope) 后走同一定序" as Resolve
+  rectangle "resolveIntLocus(name, key, indices, access, boundRank)\nswitch(access.kind)\nChara -> CharaInt1D/2D・CharaStrAsInt\nArgSlot・LocalSlot・ArgStr·LocalStr -> 槽\nSystem -> System；Pseudo -> LASTLOAD_NO/VERSION 归 System，RESULTS 归 StringSlot\n私有别名 -> Local；维数与下标 -> Global2D/3D；否则 Global1D" as IntLocus
+  rectangle "resolveStrLocus(key, indices, access)\n负下标 -> NegativeIndex（先于 kind）\nLocalStr / ArgStr\nPseudo -> WINDOW_TITLE 归 WindowTitle，SAVEDATA_TEXT 归 SavedataText\nChara 字符串 -> CharaStr；其余 -> GlobalStr（1D 与多维共用扁平序列）" as StrLocus
+  Eval --> Resolve : 节点路径（键自足）
+  Resolve --> IntLocus : OperandType::Int
+  Resolve --> StrLocus : OperandType::Str
+}
+
+rectangle "ExecutionEngine::LhsRef(name, indices)\nreadLhs / writeLhs" as Lhs
+rectangle "readIntByName / writeIntByName\ngetStringSlot / setStringSlot" as Named
+Node --> Resolve : 定型后的键
+Lhs --> Named : TIMES / POWER / VARSET / BIT 族 / SAVENOS；字符串目标
+Named --> Resolve : 名字 + 下标
+
 rectangle "ExpressionParser::parseVariable\n收齐完整下标列表" as Parser
 rectangle "ConstantTable::indexForVariable\n(variable, keyword, argumentPosition, argumentCount)" as Keywords
-Parser --> Keywords : 裸标识符候选；已知用户/内置变量优先
-Parser --> Node : 仅命中的候选转换为字符串 LiteralNode
-Node --> Keywords : resolveIndex：求得字符串下标时查表
 rectangle "parsecheck::checkStaticValues\n字面字符串下标" as Static
+Parser --> Keywords : 裸标识符候选；已知用户/内置变量优先
+Parser ..> Node : 命中的候选转为字符串 LiteralNode
+Node ..> Keywords : 求得字符串下标时查表
 Static --> Keywords : 同一位置与实参总数
 @enduml

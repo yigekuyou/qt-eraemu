@@ -18,8 +18,8 @@ package "Content" {
     + loadErdDirectory(erbDir, csvDir, declarations, enabled) : bool
     + indexForVariable(variable, name, argumentPosition, argumentCount) : int
   }
-  class SourceText
-  class DeclarationScan
+  class "ErbPreprocessed" as SourceText
+  class "declscan::Scan" as DeclarationScan
 }
 
 package "GameData/ast" {
@@ -51,8 +51,8 @@ package "GameProc" {
     + ssaIr : optional<SsaIr>
     + irFragments : QMap<int, IrFragment>
   }
-  class LoadPass
-  class ParseChecks
+  class "loadpass" as LoadPass
+  class "parsecheck" as ParseChecks
   class ExtensionAstAdapter {
     + declareStatement(name)
     + declareExpression(name, type, min, max)

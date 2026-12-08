@@ -43,21 +43,23 @@ package "GameData/ast" {
 
 package "GameProc" {
   class EraParseTable {
-    + runCheckStructures()
-    + runCheckStaticValues()
+    + checkStructures()
+    + checkStaticValues()
     + resolveStaticTargets()
     + diagnostics() : ParseDiagnostics
   }
-  class "LoadPass[1..7]" as Pass {
+  class "DiagnosticPass (bindingPasses 1-3 / boundChecks 4-7)" as Pass {
+    + label : const char*
+    + run(view, sink)
     + origin : Pass1..Pass7
-    + gate : Always / NotCalledWarning
-    + phaseAfter : Loading / Bound / Finalized
-    + run(ctx, sink)
+    + phaseAfter : Loading / Bound
+    + requiresNotCalledWarning : bool
+    + reportOnly : bool
   }
 }
 
 EraParseTable *-- ParseDiagnostics
-EraParseTable *-- Pass : fixed ordered pass table
+EraParseTable *-- Pass : 两张有序表（LoadContext / ParseIrView）
 Pass --> ParseDiagnostics : independent sink -> replaceOrigin
 ParseDiagnostics --> ScriptDiagnostic
 EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: remove old Load files once

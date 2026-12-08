@@ -29,11 +29,11 @@
 #include "mcp_server.h"
 
 // 引擎侧（同一份夹具的对照物）：段身份的唯一构造点 + 解析表/变量表。
-#include "ast/ast_builder.h"
-#include "ast/logical_line.h"
-#include "ast/name_interner.h"
-#include "ast/operand_type.h"
-#include "ast/variable_table.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/logical_line.h"
+#include "ast/model/name_interner.h"
+#include "ast/model/operand_type.h"
+#include "ast/tables/variable_table.h"
 #include "era_parse_table.h"
 #include "process_state.h"
 

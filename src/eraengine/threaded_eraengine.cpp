@@ -4,7 +4,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QKeyEvent>
-#include "ast/name_pool.h"
+#include "ast/model/name_pool.h"
 #include <QMetaMethod>
 #include <QMetaProperty>
 

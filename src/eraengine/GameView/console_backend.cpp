@@ -18,13 +18,13 @@
 #include "console_backend.h"
 #include "image_operation_queue.h"
 #include "graphics_store.h"
-#include "ExtensionApi/extension_api.h"
+#include "Extension/extension_api.h"
 #include "button_string_creator.h"
 #include "resource_image_provider.h"
 #include "key_map.h"
-#include "GameData/ast/ast_builder.h"
-#include "GameData/ast/print_template.h"
-#include "GameData/ast/print_lines.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/print_template.h"
+#include "ast/model/print_lines.h"
 #include "eraengine_log.h"   // eraTrace（文本框/输入裁决留痕）
 
 #include <algorithm>

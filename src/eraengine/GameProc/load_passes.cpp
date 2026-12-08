@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "ast/name_pool.h"
+#include "ast/model/name_pool.h"
 #include "load_passes.h"
 
 #include <QCoreApplication>
@@ -30,18 +30,18 @@
 
 #include "eraengine_log.h"   // eraTrace（2/6 各子步耗时）
 
-#include "ast/argument_parser.h"
-#include "ast/ast_builder.h"
-#include "ast/expression_ast.h"
-#include "ast/expression_evaluator.h"
-#include "ast/expression_lexer.h"
-#include "ast/expression_parser.h"
-#include "ast/function_types.h"
-#include "ast/index_bounds.h"
-#include "ast/name_interner.h"
-#include "ast/print_template.h"
-#include "ast/strform_parser.h"
-#include "ast/variable_table.h"
+#include "ast/syntax/argument_parser.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/expression_ast.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/syntax/expression_lexer.h"
+#include "ast/syntax/expression_parser.h"
+#include "ast/tables/function_types.h"
+#include "ast/eval/index_bounds.h"
+#include "ast/model/name_interner.h"
+#include "ast/model/print_template.h"
+#include "ast/syntax/strform_parser.h"
+#include "ast/tables/variable_table.h"
 #include "constant_table.h"
 #include "position_state.h"
 #include "variable_storage.h"

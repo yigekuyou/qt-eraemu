@@ -2,7 +2,7 @@
  * emuera —— EM extension save bridge
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include "extension_save_adapter.h"
+#include "Extension/extension_save_adapter.h"
 
 #include <QSet>
 #include <algorithm>

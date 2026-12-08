@@ -4,6 +4,6 @@
  */
 #pragma once
 
-#include "ExtensionApi/extension_api.h"
+#include "Extension/extension_api.h"
 
 void registerSkExtensions(emuera::extension::Registrar& registrar);

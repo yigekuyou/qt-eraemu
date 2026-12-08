@@ -1708,7 +1708,7 @@ perf report --stdio --percent-limit 0.3 -g none
 
 ### 变更
 
-`src/eraengine/GameData/ast/variable_table.cpp` 的 `findScopedConst()` 开头加
+`src/eraengine/GameData/ast/tables/variable_table.cpp` 的 `findScopedConst()` 开头加
 `if (store.isEmpty()) return nullptr;`。四类常量表
 （`m_constInt` / `m_constStr` / `m_constArray` / `m_constStrArray`）按 `#DIM CONST` 的
 **类型**各自独立登记，`store` 是其中的**一张**：它为空时后面那条链无论怎么走都只能

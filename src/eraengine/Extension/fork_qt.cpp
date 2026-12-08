@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // fork_qt —— Qt 移植专有的扩展。
-#include "fork_qt.h"
+#include "Extension/fork_qt.h"
 
 #include <QElapsedTimer>
 #include <atomic>

@@ -5,7 +5,7 @@
 ## 查证入口
 
 - 经典 C# 的语句看 `Emuera/GameProc/Function/FunctionIdentifier.cs` 中的 `addFunction` 和生成的 PRINT 族。式中函数看 `Emuera/GameData/Function/Creator.cs` 的 `methodList`。EM 和 SK 使用 `Emuera/Runtime/Script/Statements/FunctionIdentifier.cs` 和相邻的 `Function/Creator.cs`。三棵树都会把没有同名显式指令的 `methodList` 条目补为语句形式。两种形式应分别核对签名和行为。
-- EraEmu 的核心语句以 `AstBuilder::isCoreInstructionName` 为准，核心式中函数以 `kBuiltinFunctions` 为准。扩展按 `ExtensionCatalog::install` 设定的 EE、EM、SK 或 Qt 组登记。语法词头、参数规格和执行位置可以由引擎提供，命令的可用性仍可由扩展注册控制。运行时对两种调用形式分别查询。 [核心语句](../src/eraengine/GameData/ast/ast_builder.cpp) · [核心式中函数](../src/eraengine/GameData/ast/function_types.h) · [扩展装配](../src/eraengine/GameProc/extension_catalog.cpp)
+- EraEmu 的核心语句以 `AstBuilder::isCoreInstructionName` 为准，核心式中函数以 `kBuiltinFunctions` 为准。扩展按 `ExtensionCatalog::install` 设定的 EE、EM、SK 或 Qt 组登记。语法词头、参数规格和执行位置可以由引擎提供，命令的可用性仍可由扩展注册控制。运行时对两种调用形式分别查询。 [核心语句](../src/eraengine/GameData/ast/build/ast_builder.cpp) · [核心式中函数](../src/eraengine/GameData/ast/tables/function_types.h) · [扩展装配](../src/eraengine/Extension/extension_catalog.cpp)
 - `emuera_standard_cmds.txt`、`emuera_standard_funcs.txt` 和 `emuera_ee_cmds.txt` 服务于覆盖统计。函数清单合并了经典和 EM 等树的 `Creator.cs`。`sk_docs.tsv` 记录文档的来源与用法，`ext_commands.tsv` 记录兼容性和场景覆盖。 [覆盖表导出器](../test/export_command_tables.py) · [扩展参考表](../test/扩展/README.md)
 
 ## 调用归属
@@ -28,6 +28,6 @@
 
 ## 变量冲突与装载
 
-注册器在写入扩展语句、桩或式中函数前检查两张核心表。变量命名也保留核心命令名和核心函数名，内部赋值规格 `SET` 兼容经典 C#，仍可用作变量名。ERH/ERB 预扫描发现合法变量声明与可停用的扩展语句同名时，会为本次装载停用语句所属组。若同名式中函数独立登记在另一组，预扫描也会停用该组。停用贯穿装载解析、运行期解析和扩展回调查询，下一次装载重新选择。 [声明预扫描](../src/eraengine/GameProc/declaration_scan.cpp) · [变量命名检查](../src/eraengine/GameData/ast/variable_table.cpp) · [扩展注册](../src/eraengine/GameProc/extension_registry.h)
+注册器在写入扩展语句、桩或式中函数前检查两张核心表。变量命名也保留核心命令名和核心函数名，内部赋值规格 `SET` 兼容经典 C#，仍可用作变量名。ERH/ERB 预扫描发现合法变量声明与可停用的扩展语句同名时，会为本次装载停用语句所属组。若同名式中函数独立登记在另一组，预扫描也会停用该组。停用贯穿装载解析、运行期解析和扩展回调查询，下一次装载重新选择。 [声明预扫描](../src/eraengine/GameProc/declaration_scan.cpp) · [变量命名检查](../src/eraengine/GameData/ast/tables/variable_table.cpp) · [扩展注册](../src/eraengine/Extension/extension_registry.h)
 
 `#DIM FLOOR` 会停用 SK 的 `CEIL`、`SIN()`、SQL 和 `CALLSTR` 等入口。核心的 `TINPUTNF` 和 EM 的 `EXISTVAR` 仍可用。`#DIM EXISTVAR` 单独停用 EM，此时 `BITMAP_CACHE_ENABLE 0` 仍可用。`#DIM BITMAP_CACHE_ENABLE` 同时停用 SK 语句和 EM 式中函数所在的组。

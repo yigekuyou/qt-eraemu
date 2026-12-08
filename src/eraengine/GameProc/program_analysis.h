@@ -19,7 +19,7 @@
 #define ERAENGINE_GAMEPROC_PROGRAM_ANALYSIS_H
 
 #include "ast_analysis.h"
-#include "ast/index_bounds.h"
+#include "ast/eval/index_bounds.h"
 #include <QSet>
 
 class ParseDiagnostics;

@@ -3,9 +3,9 @@
 #define ERAENGINE_GAMEPROC_SSA_IR_H
 
 #include "instruction_ir.h"
-#include "ast/expression_lexer.h"
-#include "ast/name_interner.h"
-#include "ast/operand_type.h"
+#include "ast/syntax/expression_lexer.h"
+#include "ast/model/name_interner.h"
+#include "ast/model/operand_type.h"
 
 #include <QHash>
 #include <QList>

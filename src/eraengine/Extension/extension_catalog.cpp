@@ -21,15 +21,15 @@
 // 这里是整个扩展体系里**唯一**知道「有哪些扩展模块」的地方。扩展模块的
 // 头文件只在本文件（和它们自己的 .cpp）里出现，注册表/引擎看不到它们。
 // ---------------------------------------------------------------------------
-#include "extension_catalog.h"
-#include "extension_api_adapter.h"
-#include "extension_save_adapter.h"
+#include "Extension/extension_catalog.h"
+#include "Extension/extension_api_adapter.h"
+#include "Extension/extension_save_adapter.h"
 
-#include "ee_extension.h"       // registerEeExtensions
-#include "fork_extension.h"     // registerForkExtensions
-#include "fork_qt.h"
-#include "fork_sk.h"
-#include "fork_sql.h"
+#include "Extension/ee_extension.h"       // registerEeExtensions
+#include "Extension/fork_extension.h"     // registerForkExtensions
+#include "Extension/fork_qt.h"
+#include "Extension/fork_sk.h"
+#include "Extension/fork_sql.h"
 
 void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
                                ExtensionContext& context)

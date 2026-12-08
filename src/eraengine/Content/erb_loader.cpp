@@ -1,4 +1,4 @@
-#include "ast/name_pool.h"
+#include "ast/model/name_pool.h"
 #include "../GameData/game_paths.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
@@ -25,8 +25,8 @@
 #include "era_parse_table.h"
 #include "GameData/file_system_io.h"   // FileSystem::resolvePathCase（加载前还原真实大小写）
 #include "load_passes.h"
-#include "ast/function_types.h"
-#include "ast/strform_parser.h"
+#include "ast/tables/function_types.h"
+#include "ast/syntax/strform_parser.h"
 #include "constant_table.h"
 #include "text_encoding.h"
 

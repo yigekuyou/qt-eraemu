@@ -40,7 +40,7 @@
 #include "process_state.h"
 #include "system_state_machine.h"
 #include "system_status_manager.h"
-#include "ast/logical_line.h"
+#include "ast/model/logical_line.h"
 #include "config_loader.h"
 #include "script_processor.h"
 

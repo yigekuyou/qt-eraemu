@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
-#include "GameData/ast/ast_builder.h"
-#include "GameData/ast/print_template.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/print_template.h"
 #include "command_id.h"
 #include <QCoreApplication>
 #include <algorithm>

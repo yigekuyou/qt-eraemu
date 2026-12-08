@@ -19,8 +19,8 @@
 
 #include <QList>
 
-#include "ExtensionApi/extension_api.h"
-#include "extension_context.h"
+#include "Extension/extension_api.h"
+#include "Extension/extension_context.h"
 #include "GameData/era_binary_data.h"
 
 class VariableStorage;

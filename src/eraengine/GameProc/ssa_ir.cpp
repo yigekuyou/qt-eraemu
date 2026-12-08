@@ -17,8 +17,8 @@
  */
 #include "ssa_ir.h"
 
-#include "ast/expression_evaluator.h"
-#include "ast/string_compare.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/model/string_compare.h"
 
 #include "jump_markings.h"
 #include "position_state.h"

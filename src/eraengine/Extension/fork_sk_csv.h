@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "ExtensionApi/extension_api.h"
+#include "Extension/extension_api.h"
 
 #include <stdexcept>
 

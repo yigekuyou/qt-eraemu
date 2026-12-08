@@ -27,7 +27,7 @@
 #include <memory>
 #include "process_state.h"
 #include "variable_storage.h"
-#include "ast/logical_line.h"
+#include "ast/model/logical_line.h"
 #include "era_parse_table.h"   // LabelRef（CALLEVENT 事件链）
 
 class EraParseTable;

@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "jump_markings.h"
-#include "ast/ast_builder.h"
+#include "ast/build/ast_builder.h"
 
 namespace jumpmark {
 

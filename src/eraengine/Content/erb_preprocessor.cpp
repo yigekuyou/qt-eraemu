@@ -16,8 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "erb_preprocessor.h"
-#include "ast/strform_parser.h"
-#include "ast/ast_builder.h"
+#include "ast/syntax/strform_parser.h"
+#include "ast/build/ast_builder.h"
 
 namespace {
 

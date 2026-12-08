@@ -18,7 +18,7 @@
  */
 #include "audio_pipeline_pool.h"
 #include "../GameData/file_system_io.h"
-#include "../GameProc/fork_sk_audio.h"
+#include "Extension/fork_sk_audio.h"
 
 #include <QDir>
 #include <QFileInfo>

@@ -30,11 +30,11 @@
 #include <span>
 #include <vector>
 
-#include "ast/ast_builder.h"
-#include "ast/system_variables.h"
+#include "ast/build/ast_builder.h"
+#include "ast/tables/system_variables.h"
 #include "variable_config.h"
 #include "variable_storage.h"
-#include "ast/variable_table.h"
+#include "ast/tables/variable_table.h"
 
 namespace astanalysis::detail {
 namespace {

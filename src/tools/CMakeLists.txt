@@ -30,8 +30,14 @@ target_include_directories(eproto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/eproto)
 target_include_directories(eproto PRIVATE
     ${CMAKE_SOURCE_DIR}/src/eraengine/Content
     ${CMAKE_SOURCE_DIR}/src/eraengine/Content/encoding
+    ${CMAKE_SOURCE_DIR}/src/eraengine/Extension
     ${CMAKE_SOURCE_DIR}/src/eraengine/GameData
-    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/model
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/syntax
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/build
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/eval
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/tables
+    ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/diag
     ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/Variable
     ${CMAKE_SOURCE_DIR}/src/eraengine/GameProc
 )
@@ -87,8 +93,14 @@ if(BUILD_TESTING)
             target_include_directories(${test} PRIVATE
                 ${CMAKE_SOURCE_DIR}/src/eraengine/Content
                 ${CMAKE_SOURCE_DIR}/src/eraengine/Content/encoding
+                ${CMAKE_SOURCE_DIR}/src/eraengine/Extension
                 ${CMAKE_SOURCE_DIR}/src/eraengine/GameData
-                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/model
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/syntax
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/build
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/eval
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/tables
+                ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/ast/diag
                 ${CMAKE_SOURCE_DIR}/src/eraengine/GameData/Variable
                 ${CMAKE_SOURCE_DIR}/src/eraengine/GameProc
             )

@@ -25,8 +25,8 @@
 // ---------------------------------------------------------------------------
 #include "position_state.h"
 
-#include "ast/name_interner.h"   // eravar::internName / kGlobalScope
-#include "ast/string_compare.h"
+#include "ast/model/name_interner.h"   // eravar::internName / kGlobalScope
+#include "ast/model/string_compare.h"
 
 namespace position {
 

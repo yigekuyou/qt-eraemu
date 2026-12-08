@@ -26,19 +26,19 @@
 #include "Config/config_loader.h"           // declaredEncodingName（读游戏配置声明）
 #include "Content/encoding/text_encoding.h" // TextCodecUtil::fromName/fromLanguageName
 #include "Content/erb_preprocessor.h"       // ErbPreprocessor / ErbSourceLine
-#include "GameData/ast/argument_parser.h"   // kInstructionSpecs / findInstructionSpec
-#include "GameData/ast/ast_builder.h"       // AstBuilder::build
-#include "GameData/ast/function_types.h"    // kBuiltinFunctions / builtinFunction*()
-#include "GameData/ast/logical_line.h"      // LogicalLine / LineKind / ScriptPosition
-#include "GameData/ast/name_interner.h"     // eravar::segmentKeyText（段身份唯一构造点）
-#include "GameData/ast/operand_type.h"      // operandTypeName
-#include "GameData/ast/parse_diagnostic.h"  // ParseDiagnostics / DiagCode
+#include "ast/syntax/argument_parser.h"   // kInstructionSpecs / findInstructionSpec
+#include "ast/build/ast_builder.h"       // AstBuilder::build
+#include "ast/tables/function_types.h"    // kBuiltinFunctions / builtinFunction*()
+#include "ast/model/logical_line.h"      // LogicalLine / LineKind / ScriptPosition
+#include "ast/model/name_interner.h"     // eravar::segmentKeyText（段身份唯一构造点）
+#include "ast/model/operand_type.h"      // operandTypeName
+#include "ast/diag/parse_diagnostic.h"  // ParseDiagnostics / DiagCode
 #include "GameData/file_system_io.h"        // FileSystem::collectTree / listFilesFromTree（复用引擎文件 IO）
 #include "GameProc/era_parse_table.h"
-#include "GameProc/extension_ast_adapter.h"
-#include "GameProc/extension_catalog.h"
-#include "GameProc/extension_context.h"
-#include "GameProc/extension_registry.h"    // 扩展语句/函数表（解析期的「已知指令集」）
+#include "Extension/extension_ast_adapter.h"
+#include "Extension/extension_catalog.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"    // 扩展语句/函数表（解析期的「已知指令集」）
 
 namespace eproto {
 namespace {

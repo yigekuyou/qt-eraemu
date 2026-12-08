@@ -35,12 +35,12 @@
 #include <QDebug>
 #include <functional>
 
-#include "ast/expression_lexer.h"
-#include "ast/expression_parser.h"
-#include "ast/expression_ast.h"
-#include "ast/expression_evaluator.h"
-#include "ast/strform_parser.h"
-#include "ast/operand_type.h"
+#include "ast/syntax/expression_lexer.h"
+#include "ast/syntax/expression_parser.h"
+#include "ast/model/expression_ast.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/syntax/strform_parser.h"
+#include "ast/model/operand_type.h"
 #include "Variable/variable_storage.h"
 
 int main(int argc, char* argv[]) {

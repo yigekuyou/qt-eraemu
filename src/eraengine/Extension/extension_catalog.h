@@ -17,9 +17,9 @@
  */
 #pragma once
 
-#include "extension_ast_adapter.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/extension_ast_adapter.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 
 // ---------------------------------------------------------------------------
 // ExtensionCatalog —— 「装哪些扩展」的唯一装配点

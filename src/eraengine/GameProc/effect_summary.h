@@ -2,8 +2,8 @@
 #ifndef ERAENGINE_GAMEPROC_EFFECT_SUMMARY_H
 #define ERAENGINE_GAMEPROC_EFFECT_SUMMARY_H
 
-#include "ast/ast_builder.h"
-#include "ast/logical_line.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/logical_line.h"
 
 #include <QSet>
 

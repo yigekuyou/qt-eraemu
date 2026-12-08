@@ -38,10 +38,10 @@
 #include <QStringList>
 #include <stdexcept>
 
-#include "fork_extension.h"
-#include "ExtensionApi/extension_api.h"
-#include "fork_support.h"
-#include "extension_api_adapter.h"
+#include "Extension/fork_extension.h"
+#include "Extension/extension_api.h"
+#include "Extension/fork_support.h"
+#include "Extension/extension_api_adapter.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
 #include "GameData/era_binary_data.h"

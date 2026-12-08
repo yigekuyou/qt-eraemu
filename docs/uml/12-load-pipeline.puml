@@ -9,7 +9,7 @@ participant "EraEngine / caller" as User
 participant "Content::ErbLoader" as Loader
 participant "declaration scan" as Scan
 participant "Content::ConstantTable" as Constants
-participant "GameData/ast::AstBuilder" as Builder
+participant "GameData/ast/build::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
 User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Loader : read each ERH/ERB once (reuse ERH text for macros)

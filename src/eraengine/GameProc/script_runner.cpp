@@ -1,4 +1,4 @@
-#include "ast/print_template.h"
+#include "ast/model/print_template.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
  * Copyright (C) 2026  yigekuyou
@@ -30,10 +30,10 @@
 #include "execution_engine.h"
 #include "variable_storage.h"
 #include "system_state_machine.h"
-#include "ast/expression_evaluator.h"
-#include "ast/string_compare.h"
-#include "ast/ast_builder.h"
-#include "ast/strform_parser.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/model/string_compare.h"
+#include "ast/build/ast_builder.h"
+#include "ast/syntax/strform_parser.h"
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QMetaMethod>

@@ -10,8 +10,8 @@
 #include <cstdio>
 #include <vector>
 
-#include "ast/ast_builder.h"
-#include "ast/expression_evaluator.h"
+#include "ast/build/ast_builder.h"
+#include "ast/eval/expression_evaluator.h"
 #include "console_backend.h"
 #include "era_parse_table.h"
 #include "execution_engine.h"

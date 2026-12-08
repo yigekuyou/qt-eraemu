@@ -25,10 +25,10 @@
 #include <functional>
 #include <utility>
 
-#include "ast/function_types.h"   // isBuiltinFunction（核心名 fail-fast）
+#include "ast/tables/function_types.h"   // isBuiltinFunction（核心名 fail-fast）
 #include "instruction_ir.h"     // LogicalLine / Operand
 
-#include "extension_ast_adapter.h"
+#include "Extension/extension_ast_adapter.h"
 
 namespace execution { class Expr; }
 

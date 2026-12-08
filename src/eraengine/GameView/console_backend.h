@@ -43,7 +43,7 @@
 #include "console_types.h"
 #include "console_command.h"
 #include "key_map.h"
-#include "GameData/ast/logical_line.h"
+#include "ast/model/logical_line.h"
 #include "console_buffer.h"
 #include "console_layout.h"
 #include "GameProc/timing_samples.h"

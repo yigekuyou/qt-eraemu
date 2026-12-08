@@ -24,7 +24,7 @@
 #include <bit>
 #include <utility>
 #include "operand_type.h"
-#include "ExtensionApi/ast_token.h"
+#include "Extension/ast_token.h"
 
 // ---------------------------------------------------------------------------
 // Word / WordCollection —— 词法 token 模型

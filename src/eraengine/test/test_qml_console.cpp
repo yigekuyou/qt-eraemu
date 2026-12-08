@@ -44,7 +44,7 @@
 #include "console_backend.h"
 #include "gui_manager.h"
 #include "eraengine.h"
-#include "ast/ast_builder.h"
+#include "ast/build/ast_builder.h"
 #include "era_parse_table.h"
 #include "variable_storage.h"
 #include "system_state_machine.h"

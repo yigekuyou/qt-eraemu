@@ -19,10 +19,10 @@
 
 #include "ast_optimizer.h"
 
-#include "ast/ast_builder.h"
-#include "ast/parse_diagnostic.h"
-#include "ast/print_template.h"
-#include "ast/variable_table.h"
+#include "ast/build/ast_builder.h"
+#include "ast/diag/parse_diagnostic.h"
+#include "ast/model/print_template.h"
+#include "ast/tables/variable_table.h"
 #include "save_variable_map.h"
 
 #include <algorithm>

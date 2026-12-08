@@ -2,7 +2,7 @@
 !pragma layout smetana
 allowmixing
 ' 音频扩展与播放后端的唯一责任图。
-' 来源：GameProc/fork_sk.cpp, ee_extension.cpp, extension_api_adapter.cpp,
+' 来源：src/eraengine/Extension/{fork_sk,ee_extension,extension_api_adapter}.cpp,
 '       GameView/audio_pipeline_pool.{h,cpp}, qml/AudioPlayers.qml
 
 title 音频扩展：SK 控制、管线池与 QML 播放边界

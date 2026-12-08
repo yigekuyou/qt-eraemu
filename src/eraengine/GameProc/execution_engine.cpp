@@ -34,20 +34,20 @@
 #include <algorithm>
 #include <cmath>
 #include "expression_evaluator.h"
-#include "extension_save_adapter.h"   // ExtensionSaveAdapter::restore（读档恢复 EM 扩展段）
-#include "ast/expression_ast.h"
-#include "ast/name_interner.h"
-#include "ast/script_time.h"
-#include "ast/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
+#include "Extension/extension_save_adapter.h"   // ExtensionSaveAdapter::restore（读档恢复 EM 扩展段）
+#include "ast/model/expression_ast.h"
+#include "ast/model/name_interner.h"
+#include "ast/model/script_time.h"
+#include "ast/tables/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
 #include "era_parse_table.h"
-#include "extension_catalog.h"
-#include "extension_registry.h"
+#include "Extension/extension_catalog.h"
+#include "Extension/extension_registry.h"
 #include "constant_table.h"
 #include "eraengine_log.h"
 #include "GameView/graphics_store.h"
 #include "GameView/audio_pipeline_pool.h"
 #include "GameView/console_types.h"
-#include "../GameData/ast/text_path.h"
+#include "ast/model/text_path.h"
 #include <QCoreApplication>
 
 namespace {

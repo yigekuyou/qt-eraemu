@@ -43,10 +43,10 @@
 #include <algorithm>
 #include <climits>
 
-#include "fork_support.h"
-#include "ExtensionApi/extension_api.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/fork_support.h"
+#include "Extension/extension_api.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 #include "expression_ast.h"
 #include "logical_line.h"
 #include "variable_storage.h"

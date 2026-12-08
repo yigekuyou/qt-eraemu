@@ -32,9 +32,9 @@
 #include "variable_storage.h"
 #include "variable_table.h"
 #include "variable_config.h"
-#include "../../GameView/graphics_store.h"
-#include "../../GameView/console_types.h"
-#include "../../GameView/resource_image_provider.h"
+#include "GameView/graphics_store.h"
+#include "GameView/console_types.h"
+#include "GameView/resource_image_provider.h"
 #include "game_base_data.h"
 #include <QDir>
 #include <QFileInfo>

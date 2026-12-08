@@ -1,8 +1,8 @@
 @startuml 19-undeclared-names
 !pragma layout smetana
 !pragma useVerticalIf on
-' Sources: GameProc/load_passes.cpp; GameData/ast/ast_builder.cpp;
-' GameData/ast/variable_table.cpp; GameData/ast/expression_evaluator.cpp
+' Sources: GameProc/load_passes.cpp; GameData/ast/build/ast_builder.cpp;
+' GameData/ast/tables/variable_table.cpp; GameData/ast/eval/expression_evaluator.cpp
  title 名字解析：语法位置决定检查时机
 start
 :构建语句与装载期 AST;

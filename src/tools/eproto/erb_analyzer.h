@@ -27,10 +27,10 @@
 #include "eproto_export.h"
 
 // ---------------------------------------------------------------------------
-// ErbAnalyzer —— 语义**只**来自 eraemu 自己的前端（GameData/ast/AstBuilder +
+// ErbAnalyzer —— 语义**只**来自 eraemu 自己的前端（GameData/ast/build/ast_builder.h +
 // Content/ErbPreprocessor），本头文件因此**不**包含任何引擎头文件。
 //
-// 为什么刻意把引擎类型挡在 .cpp 里：引擎的 AST 头（GameData/ast/logical_line.h）
+// 为什么刻意把引擎类型挡在 .cpp 里：引擎的 AST 头（GameData/ast/model/logical_line.h）
 // 直接 `#include <QColor>`，一旦在公共头里出现，任何消费者（编辑器插件、别的
 // QML/C++ 应用）都被迫链接 QtGui —— 一个「LSP/MCP 前端」不该拖一整个 GUI 库。
 // 这里只对外暴露**派生数据**（诊断/标签/行数），引擎的 LogicalLine 留在实现里。

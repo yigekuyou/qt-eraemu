@@ -24,8 +24,8 @@
 
 #include "instruction_ir.h"
 
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 
 namespace execution { class Expr; }
 

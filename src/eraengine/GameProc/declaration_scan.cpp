@@ -26,13 +26,13 @@
 #include <stdexcept>
 #include <utility>
 
-#include "ast/ast_builder.h"          // labelNameEnd（@标签名的唯一判据）
-#include "ast/expression_evaluator.h"
-#include "ast/strform_parser.h"
-#include "ast/name_interner.h"        // eravar::segmentKeyText
-#include "ast/parse_diagnostic.h"
+#include "ast/build/ast_builder.h"          // labelNameEnd（@标签名的唯一判据）
+#include "ast/eval/expression_evaluator.h"
+#include "ast/syntax/strform_parser.h"
+#include "ast/model/name_interner.h"        // eravar::segmentKeyText
+#include "ast/diag/parse_diagnostic.h"
 #include "user_defined_variable_data.h"
-#include "ast/variable_table.h"
+#include "ast/tables/variable_table.h"
 #include "load_passes.h"              // shared expression parser / parseScopedVarArguments
 #include "variable_storage.h"
 

@@ -31,8 +31,8 @@
 #include "GameProc/expression_ir.h"
 #include "print_template.h"
 #include "variable_storage.h"
-#include "../game_base_data.h"
-#include "../mt19937.h"
+#include "GameData/game_base_data.h"
+#include "GameData/mt19937.h"
 #include "text_encoding.h"
 
 struct UserFunctionDecl;

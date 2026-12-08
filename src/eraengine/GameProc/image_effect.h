@@ -2,7 +2,7 @@
 #ifndef ERAENGINE_GAMEPROC_IMAGE_EFFECT_H
 #define ERAENGINE_GAMEPROC_IMAGE_EFFECT_H
 
-#include "ast/logical_line.h"
+#include "ast/model/logical_line.h"
 
 namespace execution {
 

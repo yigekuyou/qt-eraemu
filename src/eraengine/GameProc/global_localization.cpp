@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ast_optimizer.h"
 
-#include "ast/ast_builder.h"
-#include "ast/variable_table.h"
+#include "ast/build/ast_builder.h"
+#include "ast/tables/variable_table.h"
 #include "program_analysis.h"
 
 #include <algorithm>

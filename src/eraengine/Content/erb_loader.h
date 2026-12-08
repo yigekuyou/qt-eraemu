@@ -35,11 +35,11 @@
 #include <optional>
 #include "text_encoding.h"
 #include "GameData/file_system_io.h"
-#include "ast/logical_line.h"
-#include "ast/ast_builder.h"
-#include "ast/operand_type.h"
+#include "ast/model/logical_line.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/operand_type.h"
 #include "erb_preprocessor.h"
-#include "ast/parse_diagnostic.h"
+#include "ast/diag/parse_diagnostic.h"
 #include "GameProc/script_data.h"
 #include "declaration_scan.h"   // declscan::Scan：一次扫描，随文件数据传递
 

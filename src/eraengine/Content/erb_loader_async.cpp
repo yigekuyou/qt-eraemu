@@ -18,7 +18,7 @@
 #include "erb_loader.h"
 #include "../GameProc/era_parse_table.h"
 #include "GameData/game_paths.h"
-#include "GameData/ast/name_pool.h"
+#include "ast/model/name_pool.h"
 
 #include <QCoreApplication>
 #include <QDebug>

@@ -24,7 +24,7 @@
 #include <cmath>
 
 #include "Content/encoding/text_encoding.h"
-#include "GameData/ast/parse_diagnostic.h"   // DiagCode::kEncoding
+#include "ast/diag/parse_diagnostic.h"   // DiagCode::kEncoding
 
 namespace eproto {
 namespace {

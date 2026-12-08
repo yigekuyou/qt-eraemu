@@ -17,8 +17,8 @@
  */
 #include "ast_analysis.h"
 
-#include "ast/expression_ast.h"
-#include "ast/name_pool.h"
+#include "ast/model/expression_ast.h"
+#include "ast/model/name_pool.h"
 #include "ast_optimizer.h"
 #include "era_parse_table.h"
 #include "game_base_data.h"

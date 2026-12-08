@@ -31,7 +31,7 @@
 //   · str HTML_SUBSTRING(str, int)                 —— 按行宽切一行（写 RESULTS）
 //   · int HTML_STRINGLINES(str, int)               —— 按行宽折行后的行数
 //
-// 这一族**不在核心表**（GameData/ast/function_types.h 只放 C# 原版方法）——
+// 这一族**不在核心表**（GameData/ast/tables/function_types.h 只放 C# 原版方法）——
 // 它们是 fork 扩展，实参形态/求值全部经 ExtensionRegistry::regExpr 登记，
 // 需要的能力（解析变量名、变量存在性、写回变量、游戏目录、字体）由
 // ExtensionContext 提供（见 extension_context.h 的分组说明）。
@@ -40,7 +40,7 @@
 // HTML_STRINGLEN 的宽度与取整对照 emuera.sk 的同名实现，其他细节另见
 // test/data/functions/{EXISTFILE,ISDEFINED,REGEXPMATCH,HTML_STRINGLEN,
 // HTML_SUBSTRING,HTML_STRINGLINES}.md。路径规范化（`Utils.GetValidPath`）
-// 与 LOADTEXT/SAVETEXT 共用一处实现：GameData/ast/text_path.h。
+// 与 LOADTEXT/SAVETEXT 共用一处实现：GameData/ast/model/text_path.h。
 //
 // 与 C# 的已知差异（都在**度量**这一层，语义/接口一致）：
 //   · HTML_STRINGLEN 使用 Qt 字体度量像素；无 GUI 时回退到半角/全角列宽。
@@ -58,11 +58,11 @@
 #include <QStringList>
 #include <optional>
 
-#include "fork_extension.h"
-#include "ExtensionApi/extension_api.h"
-#include "fork_support.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/fork_extension.h"
+#include "Extension/extension_api.h"
+#include "Extension/fork_support.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 #include "expression_ast.h"
 #include "array_operations.h"
 #include "text_path.h"

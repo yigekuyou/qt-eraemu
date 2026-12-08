@@ -39,201 +39,234 @@ set_target_properties(eraengine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 qt_add_qml_module(eraengine
     URI io.yigekuoyou.eraengine
     VERSION 1.0
-    SOURCES eraengine.cpp
-threaded_eraengine.cpp
-threaded_eraengine.h
-GameView/publication_mailbox.h eraengine.h eraengine_log.cpp eraengine_log.h
-Config/config_loader.cpp
-Config/config_loader.h
-Config/config_spec.cpp
-Config/config_spec.h
-Config/i18n.cpp
-Config/i18n.h
-Content/csv_loader.cpp
-Content/csv_loader_chara.cpp
-Content/csv_loader.h
-Content/erb_loader.cpp
-Content/erb_loader_async.cpp
-Content/erb_loader.h
-Content/encoding/text_encoding.cpp
-Content/encoding/encoding_probe.cpp
-Content/encoding/encoding_probe.h
-Content/encoding/text_encoding.h
-Content/constant_table.cpp
-Content/constant_table.h
-Content/csv_text_table.cpp
-Content/csv_text_table.h
-Content/erb_preprocessor.cpp
-Content/erb_preprocessor.h
+    SOURCES
+    # 引擎根：应用门面 + 线程包装 + 日志
+    eraengine.cpp
+    eraengine.h
+    eraengine_log.cpp
+    eraengine_log.h
+    threaded_eraengine.cpp
+    threaded_eraengine.h
 
-GameData/era_binary_data.cpp
-GameData/era_binary_data.h
-GameData/era_save_1808.cpp
-GameData/era_save_1808.h
-GameData/game_paths.cpp
-GameData/resource_pack.cpp
-GameData/game_paths.h
-GameData/file_system_io.cpp
-GameData/file_system_io.h
-GameData/game_base_data.cpp
-GameData/game_base_data.h
-GameData/mt19937.cpp
-GameData/mt19937.h
+    # 配置与本地化
+    Config/config_loader.cpp
+    Config/config_loader.h
+    Config/config_spec.cpp
+    Config/config_spec.h
+    Config/i18n.cpp
+    Config/i18n.h
 
-GameData/ast/expression_ast.cpp
-GameData/ast/expression_ast.h
-GameData/ast/variable_access.h
-GameData/ast/csharp_identifier_names.h
-GameData/ast/index_bounds.cpp
-GameData/ast/index_bounds.h
-GameData/ast/expression_evaluator.cpp
-GameData/ast/expression_evaluator.h
-GameData/ast/expression_lexer.cpp
-GameData/ast/expression_lexer.h
-GameData/ast/name_interner.cpp
-GameData/ast/name_interner.h
-GameData/ast/name_pool.h
-GameData/ast/expression_parser.cpp
-GameData/ast/expression_parser.h
-GameData/ast/operand_type.h
-GameData/ast/operator_table.h
-GameData/ast/string_compare.h
-GameData/ast/function_types.h
-GameData/ast/parse_diagnostic.cpp
-GameData/ast/parse_diagnostic.h
-GameData/ast/strform_parser.cpp
-GameData/ast/strform_parser.h
-GameData/ast/argument_parser.cpp
-GameData/ast/argument_parser.h
-GameData/ast/variable_table.cpp
-GameData/ast/variable_table.h
-GameData/ast/user_function.cpp
-GameData/ast/user_function.h
-GameData/ast/word.h
-GameData/ast/logical_line.h
-GameData/ast/print_lines.h
-GameData/ast/print_template.cpp
-GameData/ast/print_template.h
-GameData/ast/ast_builder.cpp
-GameData/ast/ast_builder.h
-GameData/ast/text_path.h
+    # 内容装载：ERB/CSV/名字表/编码
+    Content/constant_table.cpp
+    Content/constant_table.h
+    Content/csv_loader.cpp
+    Content/csv_loader.h
+    Content/csv_loader_chara.cpp
+    Content/csv_text_table.cpp
+    Content/csv_text_table.h
+    Content/erb_loader.cpp
+    Content/erb_loader.h
+    Content/erb_loader_async.cpp
+    Content/erb_preprocessor.cpp
+    Content/erb_preprocessor.h
 
+    # 编码探测与转换
+    Content/encoding/encoding_probe.cpp
+    Content/encoding/encoding_probe.h
+    Content/encoding/text_encoding.cpp
+    Content/encoding/text_encoding.h
 
-GameData/Variable/save_variable_map.cpp
-GameData/Variable/save_variable_map.h
+    # 游戏数据：路径/文件/存档二进制/随机数/资源包
+    GameData/era_binary_data.cpp
+    GameData/era_binary_data.h
+    GameData/era_save_1808.cpp
+    GameData/era_save_1808.h
+    GameData/file_system_io.cpp
+    GameData/file_system_io.h
+    GameData/game_base_data.cpp
+    GameData/game_base_data.h
+    GameData/game_paths.cpp
+    GameData/game_paths.h
+    GameData/mt19937.cpp
+    GameData/mt19937.h
+    GameData/resource_pack.cpp
+
+    # AST · 数据模型（表达式树 / 逻辑行 / 词 / 名字表 / 打印模板）
+    GameData/ast/model/expression_ast.cpp
+    GameData/ast/model/expression_ast.h
+    GameData/ast/model/logical_line.h
+    GameData/ast/model/name_interner.cpp
+    GameData/ast/model/name_interner.h
+    GameData/ast/model/name_pool.h
+    GameData/ast/model/operand_type.h
+    GameData/ast/model/print_lines.h
+    GameData/ast/model/print_template.cpp
+    GameData/ast/model/print_template.h
+    GameData/ast/model/string_compare.h
+    GameData/ast/model/text_path.h
+    GameData/ast/model/user_function.cpp
+    GameData/ast/model/user_function.h
+    GameData/ast/model/variable_access.h
+    GameData/ast/model/word.h
+
+    # AST · 词法与语法（lexer / parser / strform / 实参解析）
+    GameData/ast/syntax/argument_parser.cpp
+    GameData/ast/syntax/argument_parser.h
+    GameData/ast/syntax/expression_lexer.cpp
+    GameData/ast/syntax/expression_lexer.h
+    GameData/ast/syntax/expression_parser.cpp
+    GameData/ast/syntax/expression_parser.h
+    GameData/ast/syntax/operator_table.h
+    GameData/ast/syntax/strform_parser.cpp
+    GameData/ast/syntax/strform_parser.h
+
+    # AST · 由逻辑行构建 AST
+    GameData/ast/build/ast_builder.cpp
+    GameData/ast/build/ast_builder.h
+
+    # AST · 表达式求值与下标检查
+    GameData/ast/eval/expression_evaluator.cpp
+    GameData/ast/eval/expression_evaluator.h
+    GameData/ast/eval/index_bounds.cpp
+    GameData/ast/eval/index_bounds.h
+
+    # AST · 内建名表（函数签名 / 系统变量 / 符号常量 / 声明表）
+    GameData/ast/tables/csharp_identifier_names.h
+    GameData/ast/tables/function_types.h
+    GameData/ast/tables/variable_table.cpp
+    GameData/ast/tables/variable_table.h
+
+    # AST · 诊断
+    GameData/ast/diag/parse_diagnostic.cpp
+    GameData/ast/diag/parse_diagnostic.h
+
+    # 变量：类型/配置/存储/存档映射
+    GameData/Variable/save_variable_map.cpp
+    GameData/Variable/save_variable_map.h
     GameData/Variable/variable_config.cpp
-GameData/Variable/variable_config.h
-GameData/Variable/variable_storage.cpp
-GameData/Variable/variable_storage.h
-GameData/Variable/variable_types.cpp
-GameData/Variable/variable_types.h
+    GameData/Variable/variable_config.h
+    GameData/Variable/variable_storage.cpp
+    GameData/Variable/variable_storage.h
+    GameData/Variable/variable_storage_array.cpp
+    GameData/Variable/variable_storage_chara.cpp
+    GameData/Variable/variable_storage_detail.h
+    GameData/Variable/variable_storage_locus.cpp
+    GameData/Variable/variable_storage_reset.cpp
+    GameData/Variable/variable_storage_scope.cpp
+    GameData/Variable/variable_types.cpp
+    GameData/Variable/variable_types.h
 
-GameProc/era_parse_table.cpp
-GameProc/era_parse_table.h
-GameProc/script_data.h
-GameProc/ast_analysis.cpp
-GameProc/ast_optimizer.cpp
-GameProc/global_localization.cpp
-GameProc/ast_analysis.h
-GameProc/program_analysis.h
-GameProc/program_analysis.cpp
-GameProc/ssa_ir.h
-GameProc/expression_ir.cpp
-GameProc/expression_ir.h
-GameProc/instruction_ir.cpp
-GameProc/instruction_ir.h
-GameProc/ssa_ir.cpp
-GameProc/ssa_values.cpp
-GameProc/program_values.cpp
-GameProc/program_strings.cpp
-GameProc/declaration_scan.cpp
-GameProc/declaration_scan.h
-GameProc/parse_checks.cpp
-GameProc/parse_checks.h
-GameProc/load_passes.cpp
-GameProc/load_passes.h
-GameProc/jump_markings.cpp
-GameProc/jump_markings.h
-GameProc/position_state.cpp
-GameProc/position_state.h
-GameProc/execution_engine.cpp
-GameProc/print_execution.cpp
-GameProc/execution_engine.h
-# 扩展体系：五个单一职责组件 + 目录装配点
-ExtensionApi/extension_api.h
-ExtensionApi/ast_token.h
-GameProc/extension_context.h
-GameProc/extension_registry.h
-GameProc/extension_ast_adapter.h
-GameProc/extension_ast_adapter.cpp
-GameProc/extension_dispatcher.h
-GameProc/extension_dispatcher.cpp
-GameProc/extension_save_adapter.h
-GameProc/extension_save_adapter.cpp
-GameProc/extension_catalog.h
-GameProc/extension_catalog.cpp
-GameProc/extension_api_adapter.h
-GameProc/extension_api_adapter.cpp
-GameProc/ee_extension.h
-GameProc/ee_extension.cpp
-GameProc/fork_extension.h
-GameProc/fork_support.h
-GameProc/fork_extension.cpp
-GameProc/fork_em.cpp
-GameProc/fork_qt.h
-GameProc/fork_qt.cpp
-GameProc/fork_sk.h
-GameProc/fork_sk.cpp
-GameProc/fork_sk_graphics.h
-GameProc/fork_sk_method.h
-GameProc/fork_sql.h
-GameProc/fork_sql.cpp
-GameProc/sql_provider.h
-GameProc/sql_provider.cpp
-GameProc/fork_xml.cpp
-GameProc/fork_datatable.cpp
-GameProc/script_runner.cpp
-GameProc/script_runner.h
-GameProc/process_state.cpp
-GameProc/process_state.h
-GameProc/script_processor.cpp
-GameProc/script_processor.h
-GameProc/system_state_machine.cpp
-GameProc/system_state_machine.h
-GameProc/timing_samples.h
-GameProc/runtime_domain.h
-GameProc/system_status_manager.cpp
-GameProc/system_status_manager.h
-GameProc/user_defined_variable_data.cpp
-GameProc/user_defined_variable_data.h
+    # 过程：装载流水线 / IR / 执行 / 运行期状态
+    GameProc/ast_analysis.cpp
+    GameProc/ast_analysis.h
+    GameProc/ast_optimizer.cpp
+    GameProc/declaration_scan.cpp
+    GameProc/declaration_scan.h
+    GameProc/era_parse_table.cpp
+    GameProc/era_parse_table.h
+    GameProc/execution_engine.cpp
+    GameProc/execution_engine.h
+    GameProc/expression_ir.cpp
+    GameProc/expression_ir.h
+    GameProc/global_localization.cpp
+    GameProc/instruction_ir.cpp
+    GameProc/instruction_ir.h
+    GameProc/jump_markings.cpp
+    GameProc/jump_markings.h
+    GameProc/load_passes.cpp
+    GameProc/load_passes.h
+    GameProc/parse_checks.cpp
+    GameProc/parse_checks.h
+    GameProc/position_state.cpp
+    GameProc/position_state.h
+    GameProc/print_execution.cpp
+    GameProc/process_state.cpp
+    GameProc/process_state.h
+    GameProc/program_analysis.cpp
+    GameProc/program_analysis.h
+    GameProc/program_strings.cpp
+    GameProc/program_values.cpp
+    GameProc/runtime_domain.h
+    GameProc/script_data.h
+    GameProc/script_processor.cpp
+    GameProc/script_processor.h
+    GameProc/script_runner.cpp
+    GameProc/script_runner.h
+    GameProc/sql_provider.cpp
+    GameProc/sql_provider.h
+    GameProc/ssa_ir.cpp
+    GameProc/ssa_ir.h
+    GameProc/ssa_values.cpp
+    GameProc/system_state_machine.cpp
+    GameProc/system_state_machine.h
+    GameProc/system_status_manager.cpp
+    GameProc/system_status_manager.h
+    GameProc/timing_samples.h
+    GameProc/user_defined_variable_data.cpp
+    GameProc/user_defined_variable_data.h
 
-GameView/key_map.h
-GameView/console_types.h
-GameView/console_buffer.h
-GameView/console_layout.cpp
-GameView/console_layout.h
-GameView/button_string_creator.cpp
-GameView/button_string_creator.h
-GameView/console_plane.cpp
-GameView/console_plane.h
-GameView/console_backend.cpp
-GameView/console_backend.h
-GameView/console_command.h
-GameView/effect_controller.cpp
-GameView/effect_controller.h
-GameView/dbus_debug.cpp
-GameView/dbus_debug_semantics.cpp
-GameView/dbus_debug_csv.cpp
-GameView/dbus_debug.h
-GameView/gui_manager.cpp
-GameView/gui_manager.h
-GameView/resource_image_provider.cpp
-GameView/resource_image_provider.h
-GameView/graphics_store.cpp
-GameView/image_operation_queue.cpp
-GameView/graphics_store.h
-GameView/audio_pipeline_pool.cpp
-GameView/audio_pipeline_pool.h
+    # 视图：控制台 / 图形 / 音频 / 调试 D-Bus
+    GameView/audio_pipeline_pool.cpp
+    GameView/audio_pipeline_pool.h
+    GameView/button_string_creator.cpp
+    GameView/button_string_creator.h
+    GameView/console_backend.cpp
+    GameView/console_backend.h
+    GameView/console_buffer.h
+    GameView/console_command.h
+    GameView/console_layout.cpp
+    GameView/console_layout.h
+    GameView/console_plane.cpp
+    GameView/console_plane.h
+    GameView/console_types.h
+    GameView/dbus_debug.cpp
+    GameView/dbus_debug.h
+    GameView/dbus_debug_csv.cpp
+    GameView/dbus_debug_semantics.cpp
+    GameView/effect_controller.cpp
+    GameView/effect_controller.h
+    GameView/graphics_store.cpp
+    GameView/graphics_store.h
+    GameView/gui_manager.cpp
+    GameView/gui_manager.h
+    GameView/image_operation_queue.cpp
+    GameView/key_map.h
+    GameView/publication_mailbox.h
+    GameView/resource_image_provider.cpp
+    GameView/resource_image_provider.h
+
+    # 扩展：对外 API、装配骨架、EE/EM/SK/Qt/SQL 族指令实现
+    Extension/ast_token.h
+    Extension/ee_extension.cpp
+    Extension/ee_extension.h
+    Extension/extension_api.h
+    Extension/extension_api_adapter.cpp
+    Extension/extension_api_adapter.h
+    Extension/extension_ast_adapter.cpp
+    Extension/extension_ast_adapter.h
+    Extension/extension_catalog.cpp
+    Extension/extension_catalog.h
+    Extension/extension_context.h
+    Extension/extension_dispatcher.cpp
+    Extension/extension_dispatcher.h
+    Extension/extension_registry.h
+    Extension/extension_save_adapter.cpp
+    Extension/extension_save_adapter.h
+    Extension/fork_datatable.cpp
+    Extension/fork_em.cpp
+    Extension/fork_extension.cpp
+    Extension/fork_extension.h
+    Extension/fork_qt.cpp
+    Extension/fork_qt.h
+    Extension/fork_sk.cpp
+    Extension/fork_sk.h
+    Extension/fork_sk_graphics.h
+    Extension/fork_sk_method.h
+    Extension/fork_sql.cpp
+    Extension/fork_sql.h
+    Extension/fork_support.h
+    Extension/fork_xml.cpp
+
 )
 
 # Add QtConcurrent and OpenMP after the library is defined
@@ -268,9 +301,14 @@ target_include_directories(eraengine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Config
     ${CMAKE_CURRENT_SOURCE_DIR}/Content
     ${CMAKE_CURRENT_SOURCE_DIR}/Content/encoding
+    ${CMAKE_CURRENT_SOURCE_DIR}/Extension
     ${CMAKE_CURRENT_SOURCE_DIR}/GameData
-    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast
-    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/Function
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/model
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/syntax
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/build
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/eval
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/tables
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/diag
     ${CMAKE_CURRENT_SOURCE_DIR}/GameData/Variable
     ${CMAKE_CURRENT_SOURCE_DIR}/GameProc
     ${CMAKE_CURRENT_SOURCE_DIR}/GameView
@@ -317,9 +355,9 @@ install(TARGETS eraengine
 
 # Public extension ABI. Internal GameProc headers stay private to the engine.
 install(FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/ExtensionApi/extension_api.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ExtensionApi/ast_token.h"
-    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/eraengine/ExtensionApi")
+    "${CMAKE_CURRENT_SOURCE_DIR}/Extension/extension_api.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Extension/ast_token.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/eraengine/Extension")
 
 # ② 插件库：与 qmldir 同目录（QML 引擎在这一层找 plugin）
 if(module_plugin_target AND NOT module_plugin_target STREQUAL eraengine)

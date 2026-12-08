@@ -2,11 +2,10 @@
 !pragma layout smetana
 allowmixing
 ' 扩展体系责任边界：声明目录是进程级只追加事实，运行期实现按引擎实例装配。
-' 来源：GameProc/extension_catalog.h, extension_ast_adapter.h,
-'       extension_registry.h, extension_context.h, extension_dispatcher.h,
-'       extension_save_adapter.h
+' 来源：src/eraengine/Extension/{catalog,ast_adapter,registry,context,dispatcher,save_adapter}.h
+'       （目录名：Extension/extension_*.h）
 
-title GameProc：扩展装配、声明、分派与恢复边界
+title Extension：扩展装配、声明、分派与恢复边界
 
 package "装配" {
   class ExtensionCatalog {

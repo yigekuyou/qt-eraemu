@@ -3,9 +3,9 @@
 #include "era_parse_table.h"
 #include "expression_evaluator.h"
 #include "instruction_ir.h"
-#include "ast/print_lines.h"
-#include "ast/print_template.h"
-#include "ast/strform_parser.h"
+#include "ast/model/print_lines.h"
+#include "ast/model/print_template.h"
+#include "ast/syntax/strform_parser.h"
 #include "GameView/console_types.h"
 #include "text_encoding.h"
 #include <stdexcept>

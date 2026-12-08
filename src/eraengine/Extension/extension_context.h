@@ -26,7 +26,7 @@
 #include <functional>
 #include <optional>
 
-#include "ast/operand_type.h"
+#include "ast/model/operand_type.h"
 
 // ---------------------------------------------------------------------------
 // ExtensionContext —— 扩展的**运行期能力**（唯一通道）

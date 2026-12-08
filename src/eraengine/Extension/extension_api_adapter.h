@@ -1,8 +1,8 @@
 #pragma once
 
-#include "ExtensionApi/extension_api.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/extension_api.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 
 // Internal bridge for the public extension ABI.  It is the only place where
 // public Call/Runtime values are translated to AST-backed engine objects.

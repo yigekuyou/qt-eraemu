@@ -28,8 +28,8 @@
 #include <optional>
 
 #include "era_parse_table.h"        // ScriptData / LabelRef / UserFunctionInfo
-#include "ast/parse_diagnostic.h"   // ParseDiagnostics
-#include "ast/operand_type.h"       // OperandType
+#include "ast/diag/parse_diagnostic.h"   // ParseDiagnostics
+#include "ast/model/operand_type.h"       // OperandType
 
 class ConstantTable;
 class ExpressionEvaluator;

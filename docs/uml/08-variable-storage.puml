@@ -2,7 +2,7 @@
 !pragma layout smetana
 ' 运行期变量容器与存档条目映射。解析顺序见 07-variable-resolution。
 ' 来源：GameData/Variable/variable_storage.h, save_variable_map.h,
-'       GameData/ast/variable_table.h, ast/name_interner.h
+'       GameData/ast/tables/variable_table.h, GameData/ast/model/name_interner.h
 
 title GameData/Variable：变量存储与存档条目
 

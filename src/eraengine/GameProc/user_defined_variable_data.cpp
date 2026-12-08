@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "user_defined_variable_data.h"
-#include "ast/strform_parser.h"
+#include "ast/syntax/strform_parser.h"
 #include <QRegularExpression>
 #include <stdexcept>
 #include <QCoreApplication>

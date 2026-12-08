@@ -1,8 +1,8 @@
 @startuml 16-variable-persistence-boundaries
 !pragma layout smetana
-' Sources: GameData/ast/{name_interner,variable_table}.h;
+' Sources: GameData/ast/model/name_interner.h, GameData/ast/tables/variable_table.h;
 ' GameData/Variable/{variable_storage,save_variable_map}.cpp;
-' GameData/era_binary_data.h; GameProc/extension_save_adapter.cpp
+' GameData/era_binary_data.h; src/eraengine/Extension/extension_save_adapter.cpp
  title 变量：解析、存储、映射与持久化边界
 
 package "名字与访问身份" {

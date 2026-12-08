@@ -39,8 +39,8 @@
 #include "variable_config.h"
 #include "era_binary_data.h"
 #include "save_variable_map.h"
-#include "ast/variable_table.h"
-#include "ast/print_template.h"
+#include "ast/tables/variable_table.h"
+#include "ast/model/print_template.h"
 
 // perf：变量名（eraTW/MUGEN 惯例）几乎都是大写，QString::toUpper() 即使无变化
 // 也会 detach + 逐字符大小写转换。这里先扫一遍：**确实含小写字母**时才真正

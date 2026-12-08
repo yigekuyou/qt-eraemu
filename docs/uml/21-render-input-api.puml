@@ -2,7 +2,7 @@
 !pragma layout smetana
 allowmixing
 ' 来源：src/eraengine/GameView/console_backend.*, src/eraengine/eraengine.cpp,
-'       GameData/ast/expression_evaluator.cpp, src/qml/{Console,ConsoleBlock}.qml
+'       GameData/ast/eval/expression_evaluator.cpp, src/qml/{Console,ConsoleBlock}.qml
 title 指针查询、输入框定位与 HOTKEY_STATE
 class "ExpressionEvaluator" as Eval {
   MOUSEB() : QString

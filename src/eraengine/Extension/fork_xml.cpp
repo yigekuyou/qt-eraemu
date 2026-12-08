@@ -39,10 +39,10 @@
 #include <memory>
 #include <stdexcept>
 
-#include "fork_support.h"
-#include "ExtensionApi/extension_api.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "Extension/fork_support.h"
+#include "Extension/extension_api.h"
+#include "Extension/extension_context.h"
+#include "Extension/extension_registry.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
 #include "era_binary_data.h"

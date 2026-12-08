@@ -16,8 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "constant_table.h"
-#include "ast/variable_table.h"
-#include "ast/index_bounds.h"
+#include "ast/tables/variable_table.h"
+#include "ast/eval/index_bounds.h"
 #include "save_variable_map.h"
 #include <limits>
 #include "csv_text_table.h"           // 同一份 CSV 字节只读一次

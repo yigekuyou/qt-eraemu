@@ -21,7 +21,7 @@
 // 从 extension_registry.h 原样搬来，只把 data 来源从「注册类自己的字段」
 // 换成「Registry 的只读查询 + Context 的运行时能力」。
 // ---------------------------------------------------------------------------
-#include "extension_dispatcher.h"
+#include "Extension/extension_dispatcher.h"
 
 #include <QDebug>
 #include <stdexcept>

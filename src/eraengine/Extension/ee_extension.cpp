@@ -36,9 +36,9 @@
 #include <QEvent>
 #include <limits>
 
-#include "ee_extension.h"
-#include "extension_ast_adapter.h"
-#include "extension_context.h"
+#include "Extension/ee_extension.h"
+#include "Extension/extension_ast_adapter.h"
+#include "Extension/extension_context.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
 
 namespace {

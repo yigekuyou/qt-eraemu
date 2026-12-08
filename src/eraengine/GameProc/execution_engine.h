@@ -29,10 +29,10 @@
 #include <span>
 #include <memory>
 #include "variable_storage.h"
-#include "ast/logical_line.h"
-#include "ast/name_interner.h"
+#include "ast/model/logical_line.h"
+#include "ast/model/name_interner.h"
 #include "erb_loader.h"
-#include "extension_dispatcher.h"   // 含 Registry（函数表）+ Context（运行期能力）
+#include "Extension/extension_dispatcher.h"   // 含 Registry（函数表）+ Context（运行期能力）
 #include "sql_provider.h"
 #include "process_state.h"
 #include "game_base_data.h"

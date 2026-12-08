@@ -23,7 +23,7 @@
 #include <QList>
 #include <QMap>
 #include <QString>
-#include "ast/logical_line.h"
+#include "ast/model/logical_line.h"
 #include "structure_issue.h"
 #include "ssa_ir.h"
 

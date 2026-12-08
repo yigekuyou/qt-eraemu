@@ -4,6 +4,6 @@
  */
 #pragma once
 
-#include "ExtensionApi/extension_api.h"
+#include "Extension/extension_api.h"
 
 void registerSqlExtensions(emuera::extension::Registrar& registrar);

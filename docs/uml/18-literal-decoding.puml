@@ -1,7 +1,7 @@
 @startuml 18-literal-decoding
 !pragma layout smetana
-' Sources: GameData/ast/{string_literal.h,expression_lexer.cpp,ast_builder.cpp,
-' strform_parser.cpp}; GameProc/execution_engine.cpp
+' Sources: GameData/ast/model/string_literal.h, GameData/ast/syntax/{expression_lexer,strform_parser}.cpp,
+' GameData/ast/build/ast_builder.cpp; GameProc/execution_engine.cpp
  title 字面量：装载期解码与运行期消费
 
 rectangle "源码中的带引号字面量\n去掉定界符后的内容" as Source

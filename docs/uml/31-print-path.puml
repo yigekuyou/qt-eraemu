@@ -1,7 +1,8 @@
 @startuml 31-print-path
 !pragma layout smetana
 ' 来源：src/eraengine/GameProc/{script_runner,execution_engine,print_execution,era_parse_table}.cpp,
-'       GameData/ast/{ast_builder,print_template}.cpp, GameProc/{program_strings,instruction_ir}.cpp,
+'       GameData/ast/build/ast_builder.cpp, GameData/ast/model/print_template.cpp,
+'       GameProc/{program_strings,instruction_ir}.cpp,
 '       GameView/{console_backend,console_layout}.cpp,
 '       GameView/console_types.h, src/eraengine/eraengine.cpp,
 '       src/qml/{Console,ConsoleBlock}.qml

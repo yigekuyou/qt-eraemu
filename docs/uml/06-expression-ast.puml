@@ -1,7 +1,7 @@
 @startuml 06-expression-ast
 !pragma layout smetana
 ' 装载后的表达式结构。变量解析与容器布局分别见 07-variable-resolution、08-variable-storage。
-' 来源：GameData/ast/logical_line.h, expression_ast.h, ast_builder.h
+' 来源：GameData/ast/model/{logical_line,expression_ast}.h, GameData/ast/build/ast_builder.h
 
 title GameData/ast：表达式 AST
 

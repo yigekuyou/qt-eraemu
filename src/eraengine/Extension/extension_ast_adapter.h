@@ -19,7 +19,7 @@
 
 #include <QSet>
 #include <QString>
-#include "ExtensionApi/ast_token.h"
+#include "Extension/ast_token.h"
 
 #include "function_types.h"   // OperandType / isBuiltinFunction
 

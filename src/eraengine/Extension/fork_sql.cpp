@@ -2,7 +2,7 @@
  * emuera - SQL extension registration on the public extension ABI.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include "fork_sql.h"
+#include "Extension/fork_sql.h"
 
 #include <cmath>
 #include <limits>

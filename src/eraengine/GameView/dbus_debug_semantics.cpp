@@ -5,9 +5,9 @@
  */
 #include "dbus_debug.h"
 #include "eraengine.h"
-#include "ast/ast_builder.h"
-#include "ast/expression_ast.h"
-#include "ast/print_template.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/expression_ast.h"
+#include "ast/model/print_template.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

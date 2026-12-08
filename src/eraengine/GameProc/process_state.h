@@ -23,7 +23,7 @@
 #include <QList>
 #include <QMap>
 #include <QMetaType>
-#include "ast/logical_line.h"
+#include "ast/model/logical_line.h"
 #include "era_parse_table.h"
 
 // Forward declarations

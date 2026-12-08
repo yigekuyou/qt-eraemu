@@ -23,9 +23,9 @@
 #include <QString>
 
 #include "era_parse_table.h"   // ScriptData
-#include "ast/logical_line.h"  // LogicalLine（checkCallStatementArgs 的形参）
-#include "ast/parse_diagnostic.h"
-#include "ast/user_function.h"
+#include "ast/model/logical_line.h"  // LogicalLine（checkCallStatementArgs 的形参）
+#include "ast/diag/parse_diagnostic.h"
+#include "ast/model/user_function.h"
 
 class ConstantTable;
 class VariableStorage;

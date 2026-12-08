@@ -277,7 +277,7 @@ findExtensionSystemVariable(std::string_view name) {
 //     AccessKind::System**而不是**按静态声明表判「私有/全局槽位」——即便脚本
 //     里又有 #DIM/VARI 的同名声明也遮蔽不了系统槽。类别在此定死，只剩
 //     「取哪个槽」留给运行期，否则读写两侧的槽位会对不上。
-// **新增系统变量必须同步这里**（此前注释在 variable_storage.cpp，两处不同源）。
+// **新增系统变量必须同步这里**（此前注释写在变量存储实现里，与这里不同源）。
 // 扩展声明表本身是只追加的进程级目录；所有注册接口均为 first-wins 幂等操作。
 inline const QSet<QString>& systemStorageNames()
 {

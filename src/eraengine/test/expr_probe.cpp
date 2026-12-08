@@ -19,12 +19,12 @@
 // 打印每个表达式的 tokens、AST kind、valueType，便于定位解析缺口。
 #include <QCoreApplication>
 #include <QDebug>
-#include "ast/expression_lexer.h"
-#include "ast/expression_parser.h"
-#include "ast/expression_ast.h"
-#include "ast/operand_type.h"
-#include "ast/strform_parser.h"
-#include "ast/variable_table.h"
+#include "ast/syntax/expression_lexer.h"
+#include "ast/syntax/expression_parser.h"
+#include "ast/model/expression_ast.h"
+#include "ast/model/operand_type.h"
+#include "ast/syntax/strform_parser.h"
+#include "ast/tables/variable_table.h"
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);

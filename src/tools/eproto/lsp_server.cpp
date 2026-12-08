@@ -21,7 +21,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include "Content/encoding/text_encoding.h"
-#include "GameData/ast/parse_diagnostic.h"   // DiagCode::kEncoding
+#include "ast/diag/parse_diagnostic.h"   // DiagCode::kEncoding
 #include <QUrl>
 #include <QSet>
 #include <algorithm>

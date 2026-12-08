@@ -21,9 +21,13 @@ package "GameProc" {
   [ScriptRunner 步进] as Runner
   [SystemStateMachine 系统状态] as System
   [ExecutionEngine 指令语义] as Execution
+}
+
+package "Extension" {
   [ExtensionCatalog / Registry] as Extensions
   [ExtensionAstAdapter 声明] as ExtensionFacts
   [ExtensionDispatcher 分派] as ExtensionDispatch
+  [EE / EM / SK / Qt / SQL 各族指令] as ExtensionFamilies
 }
 
 package "GameData/Variable" {
@@ -53,6 +57,7 @@ Engine --> System
 Engine --> Extensions
 Extensions --> ExtensionFacts : load-time declarations
 Extensions --> ExtensionDispatch : runtime callbacks
+Extensions --> ExtensionFamilies : 装配各族实现
 ExtensionDispatch --> Execution : instruction / expression bridge
 Runner --> Execution
 Runner --> System : frame-floor handoff

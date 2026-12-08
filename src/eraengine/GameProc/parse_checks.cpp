@@ -32,7 +32,7 @@
 // 不依赖 EraParseTable：EraParseTable 只留同名 forwarder。诊断的 code/severity/
 // effect/message 与产生顺序都与改造前逐条相同（sortForOutput 只是事后定序）。
 // ---------------------------------------------------------------------------
-#include "ast/name_pool.h"
+#include "ast/model/name_pool.h"
 #include "parse_checks.h"
 
 #include <QCoreApplication>
@@ -46,16 +46,16 @@
 #include <QtConcurrent>
 #include <algorithm>
 
-#include "ast/expression_ast.h"     // walkExpression / LiteralNode / BinaryOpNode / VariableNode
-#include "ast/function_types.h"     // OperandType / isKnown / operandTypeName
-#include "ast/index_bounds.h"       // 下标/尺寸判定与处置表（3/6 共用的唯一一份）
-#include "ast/system_variables.h"   // sysvar::systemVariableMetadataDyn / systemStorageNames
+#include "ast/model/expression_ast.h"     // walkExpression / LiteralNode / BinaryOpNode / VariableNode
+#include "ast/tables/function_types.h"     // OperandType / isKnown / operandTypeName
+#include "ast/eval/index_bounds.h"       // 下标/尺寸判定与处置表（3/6 共用的唯一一份）
+#include "ast/tables/system_variables.h"   // sysvar::systemVariableMetadataDyn / systemStorageNames
 #include "constant_table.h"
 #include "jump_markings.h"   // 配对记录（structureIssues）与词汇表
 #include "position_state.h"   // firstGotoLabel：GOTO 目标的**唯一**择一规则（与运行期同一函数）
 #include "user_defined_variable_data.h"   // VariableConfig
 #include "variable_storage.h"
-#include "ast/variable_table.h"
+#include "ast/tables/variable_table.h"
 
 namespace parsecheck {
 namespace {

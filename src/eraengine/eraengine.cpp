@@ -1,6 +1,6 @@
-#include "ast/name_pool.h"
+#include "ast/model/name_pool.h"
 #include "GameData/game_paths.h"
-#include "GameData/ast/text_path.h"
+#include "ast/model/text_path.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
  * Copyright (C) 2026  yigekuyou

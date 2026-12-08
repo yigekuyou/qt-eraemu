@@ -2,11 +2,11 @@
  * emuera - Skia/SK extension family implemented on the public extension ABI.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include "fork_sk.h"
-#include "fork_sk_audio.h"
-#include "fork_sk_csv.h"
-#include "fork_sk_graphics.h"
-#include "fork_sk_method.h"
+#include "Extension/fork_sk.h"
+#include "Extension/fork_sk_audio.h"
+#include "Extension/fork_sk_csv.h"
+#include "Extension/fork_sk_graphics.h"
+#include "Extension/fork_sk_method.h"
 
 #include <cmath>
 #include <cstdint>

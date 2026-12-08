@@ -24,7 +24,7 @@
 #include <QString>
 #include <QStringList>
 
-#include "../game_paths.h"
+#include "GameData/game_paths.h"
 
 // ---------------------------------------------------------------------------
 // emuera.em 私family 的**路径规范化**（`Utils.GetValidPath`）与

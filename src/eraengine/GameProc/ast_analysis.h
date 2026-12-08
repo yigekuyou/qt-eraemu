@@ -19,7 +19,7 @@
 #define ERAENGINE_GAMEPROC_AST_ANALYSIS_H
 
 #include "script_data.h"
-#include "ast/user_function.h"
+#include "ast/model/user_function.h"
 
 #include <any>
 #include <functional>

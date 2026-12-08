@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ast_optimizer.h"
 
-#include "ast/ast_builder.h"
-#include "ast/expression_evaluator.h"
-#include "ast/string_compare.h"
+#include "ast/build/ast_builder.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/model/string_compare.h"
 #include "script_data.h"
 
 #include <QScopedValueRollback>

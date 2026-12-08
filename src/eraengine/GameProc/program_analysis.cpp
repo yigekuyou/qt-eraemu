@@ -17,9 +17,9 @@
  */
 #include "program_analysis.h"
 
-#include "ast/ast_builder.h"
-#include "ast/name_pool.h"
-#include "ast/variable_table.h"
+#include "ast/build/ast_builder.h"
+#include "ast/model/name_pool.h"
+#include "ast/tables/variable_table.h"
 #include "jump_markings.h"
 
 #include <QThreadPool>

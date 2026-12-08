@@ -8,7 +8,7 @@
 #include <QString>
 
 #include "GameData/era_binary_data.h"
-#include "ExtensionApi/extension_api.h"
+#include "Extension/extension_api.h"
 
 class VariableConfig;
 class VariableStorage;

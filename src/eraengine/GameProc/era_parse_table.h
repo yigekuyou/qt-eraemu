@@ -25,11 +25,11 @@
 #include <QMetaType>
 #include <QSharedPointer>
 #include <utility>
-#include "ast/logical_line.h"
-#include "ast/variable_table.h"
+#include "ast/model/logical_line.h"
+#include "ast/tables/variable_table.h"
 #include "declaration_scan.h"   // declscan::DeclarationSite / SourceLine（声明唯一判据）
-#include "ast/user_function.h"
-#include "ast/parse_diagnostic.h"
+#include "ast/model/user_function.h"
+#include "ast/diag/parse_diagnostic.h"
 #include "ast_analysis.h"
 #include "script_data.h"
 

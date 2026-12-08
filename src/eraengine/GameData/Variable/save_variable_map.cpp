@@ -18,8 +18,8 @@
 #include "save_variable_map.h"
 
 #include "variable_config.h"
-#include "ast/variable_table.h"
-#include "ast/system_variables.h"
+#include "ast/tables/variable_table.h"
+#include "ast/tables/system_variables.h"
 
 #include <algorithm>
 

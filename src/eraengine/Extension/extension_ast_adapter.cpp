@@ -22,7 +22,7 @@
 //   · ExtensionRegistry 只保存「名字 -> 实现」；
 //   · 本类负责把声明交给解析层（AstBuilder / sysvar / CoreArgWiden）。
 // ---------------------------------------------------------------------------
-#include "extension_ast_adapter.h"
+#include "Extension/extension_ast_adapter.h"
 
 #include <QDebug>
 

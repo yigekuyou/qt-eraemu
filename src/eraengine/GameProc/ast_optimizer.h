@@ -2,8 +2,8 @@
 #ifndef ERAENGINE_GAMEPROC_AST_OPTIMIZER_H
 #define ERAENGINE_GAMEPROC_AST_OPTIMIZER_H
 
-#include "ast/logical_line.h"
-#include "ast/name_interner.h"
+#include "ast/model/logical_line.h"
+#include "ast/model/name_interner.h"
 #include <QSet>
 #include <QSharedPointer>
 #include <functional>

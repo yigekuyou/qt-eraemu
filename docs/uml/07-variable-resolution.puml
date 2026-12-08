@@ -1,8 +1,8 @@
 @startuml 07-variable-resolution
 !pragma layout smetana
 ' Sources: GameData/Variable/variable_storage.cpp (resolveVariableAccess / resolveSlot / resolve*Locus);
-' GameData/ast/variable_table.cpp (computeVariableAccess);
-' GameData/ast/expression_evaluator.cpp; GameData/ast/expression_parser.cpp; GameProc/execution_engine.cpp
+' GameData/ast/tables/variable_table.cpp (computeVariableAccess);
+' GameData/ast/eval/expression_evaluator.cpp; GameData/ast/syntax/expression_parser.cpp; GameProc/execution_engine.cpp
  title 变量访问：装载期分类与运行期分派
 
 package "装载期：名字 -> 访问描述符（每次装载一次）" {

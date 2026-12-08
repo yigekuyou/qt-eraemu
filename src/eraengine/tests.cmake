@@ -5,9 +5,14 @@ set(ERAENGINE_TEST_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/Config
     ${CMAKE_CURRENT_SOURCE_DIR}/Content
     ${CMAKE_CURRENT_SOURCE_DIR}/Content/encoding
+    ${CMAKE_CURRENT_SOURCE_DIR}/Extension
     ${CMAKE_CURRENT_SOURCE_DIR}/GameData
-    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast
-    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/Function
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/model
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/syntax
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/build
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/eval
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/tables
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameData/ast/diag
     ${CMAKE_CURRENT_SOURCE_DIR}/GameData/Variable
     ${CMAKE_CURRENT_SOURCE_DIR}/GameProc
     ${CMAKE_CURRENT_SOURCE_DIR}/GameView

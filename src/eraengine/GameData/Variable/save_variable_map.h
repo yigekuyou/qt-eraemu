@@ -23,7 +23,7 @@
 #include <QString>
 
 #include "era_binary_data.h"
-#include "ast/name_interner.h"
+#include "ast/model/name_interner.h"
 
 class VariableConfig;
 class VariableTable;
@@ -49,7 +49,7 @@ class VariableTable;
 //     名字 -> 行 的解析**只**在这张表里做，解码器不碰名字。
 // 新增一类变量 = 表里加一行；只有「新的容器形态」才需要新增 Slot 值
 // （容器类型不同，取值/写值的实现必然要分开，那一处 switch 在
-//  variable_storage.cpp 的 readSaveEntry/writeSaveCell）。
+//  variable_storage_array.cpp 的 readSaveEntry/writeSaveCell）。
 // ---------------------------------------------------------------------------
 namespace erasave {
 

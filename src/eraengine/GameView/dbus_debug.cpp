@@ -116,10 +116,9 @@ QString EraDBusDebug::state() {
 
 QString EraDBusDebug::stack() {
     if (!m_engine) return QStringLiteral("no engine");
-    // C# 的栈来自 ProcessState.CalledFunction；移植侧的 ProcessState::pushFunction()
-    // 从来没被调用过（frames 恒为 0），真实调用栈只有 ScriptRunner 的
-    // m_callContexts 记着 —— 这里直接取它，深度与 EraParseTable::depth() 同源，
-    // 不再与 state() 的 depth 打架。
+    // C# 的栈来自 ProcessState.CalledFunction；移植侧状态里不再另存一份函数栈
+    //（ProcessState 只留调用深度），真实调用栈由 ScriptRunner 的 m_callContexts
+    // 记着 —— 这里直接取它，深度与 EraParseTable::depth() 同源。
     const QList<ScriptRunner::StackFrame> frames = m_engine->getScriptRunner()->callStack();
     const auto* table = m_engine->getParseTable();
     QString out;

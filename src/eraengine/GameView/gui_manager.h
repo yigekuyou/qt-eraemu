@@ -101,7 +101,6 @@ public:
     // ---- 配置读写（键名对齐 C# ConfigData；英文别名也接受）----
     void loadFromConfig(const ConfigLoader& cfg);
     QHash<QString, QString> configValues() const;
-    int  saveToConfig(ConfigLoader& cfg) const;   // 返回写入的键数
 
     // ---- 访问器 ----
     [[nodiscard]] QString fontName() const { return m_fontName; }
@@ -175,8 +174,6 @@ signals:
     void gameDirectoryChanged();
     void startDirectoryChanged();
     void postEffectModeChanged();
-    void logSaved(const QString& path);
-    void logSaveFailed(const QString& path, const QString& reason);
 
 private:
     static QColor parseColor(const QString& text, const QColor& fallback);

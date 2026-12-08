@@ -148,18 +148,6 @@ bool ConsolePlane::isAmbiguousWidth(QChar c) {
     return u >= 0x2000 && u <= 0x2BFF;
 }
 
-QString ConsolePlane::toTerminalSafe(const QString& text) {
-    QString out;
-    out.reserve(text.size());
-    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
-    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
-        const QChar c = text.at(start);
-        if (isAmbiguousWidth(c)) out += terminalSubstitute(c, ConsoleText::glyphColumns(QStringView(text).sliced(start, end - start)));
-        else out += QStringView(text).sliced(start, end - start);
-    }
-    return out;
-}
-
 // ---------------------------------------------------------------------------
 // 平面 = 网格本身
 //

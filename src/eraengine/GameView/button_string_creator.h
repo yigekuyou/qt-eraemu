@@ -54,8 +54,6 @@ public:
     // 主入口：把一整行文本切成段
     [[nodiscard]] static QList<ButtonPrimitive> split(const QString& lineText);
 
-    // 便利：只要段文本
-    [[nodiscard]] static QStringList splitText(const QString& lineText);
 };
 
 #endif // BUTTON_STRING_CREATOR_H

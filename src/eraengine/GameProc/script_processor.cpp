@@ -98,25 +98,6 @@ QString ScriptProcessor::findSystemTitleEntry() const
     return "";  // Return empty if not found
 }
 
-QStringList ScriptProcessor::findEventEntries() const
-{
-    return m_eventEntries;
-}
-
-QStringList ScriptProcessor::findAllEntryPoints() const
-{
-    QStringList result;
-    for (const ScriptEntryPoint& entry : m_entryPoints) {
-        result.append(entry.name);
-    }
-    return result;
-}
-
-QList<ScriptEntryPoint> ScriptProcessor::getEntryPoints() const
-{
-    return m_entryPoints;
-}
-
 void ScriptProcessor::registerEventsWithManager(EventManager* manager)
 {
     if (!manager) {
@@ -206,9 +187,4 @@ QStringList EventManager::getRegisteredEvents() const
 bool EventManager::isEventExecuted(const QString& eventName) const
 {
     return m_executedEvents.value(eventName, false);
-}
-
-void EventManager::setEventExecuted(const QString& eventName, bool executed)
-{
-    m_executedEvents[eventName] = executed;
 }

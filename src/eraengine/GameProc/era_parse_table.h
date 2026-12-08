@@ -313,8 +313,6 @@ public:
     // 诊断/测试用：某脚本内**第一份**同名 @函数的段身份文本（名字 -> 段身份）。
     // 同名 @F 的第二份会歧义，因此**运行期路径绝不使用**本函数（变量作用域
     // 一律读行上的 scopeKey）。
-    [[nodiscard]] QString segmentKeyOfLabel(const QString& scriptName,
-                                            const QString& labelName) const;
 
     // GOTO 的 $ 标签解析：本脚本内、**同一函数段**（段起点行 == functionSegmentLine）
     // 的 $ 标签里取行号最小的一条；找不到返回 -1。
@@ -389,8 +387,6 @@ public:
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeExpression(const QString& text,
                                                                  ParseDiagnostics& diagnostics,
                                                                  bool foldConstants = true);
-    [[nodiscard]] QSharedPointer<ExpressionNode> runtimeForm(const QString& text,
-        ParseDiagnostics& diagnostics, QString* error = nullptr);
     // Compile dynamic PRINTFORMS source to executable IR in the current segment.
     [[nodiscard]] execution::ExprPtr runtimePrintForm(const QString& text,
         ParseDiagnostics& diagnostics, QString* error);
@@ -562,7 +558,6 @@ public:
 signals:
     void entryPointReached(const QString& label);
     void jumpRequested(const QString& targetScript, const QString& label, int targetPosition);
-    void parseCompleted(const QString& scriptName);
     void memorySpaceChanged(const QString& scriptName);
     void positionChanged(const QString& script, int line);
     void callStackChanged(int depth);
@@ -664,9 +659,6 @@ private:
     //（唯一实现在 declaration_scan.cpp —— 预登记 / loadScript / 构建期视图共用）
     // 文本版（预扫描「先登记 #DIM/#DIMS 再构造 AST」用）：直接按声明文本登记。
     // scopeKey 为空 = 广域声明；非空 = 该段身份的私有域（唯一键）。
-    void parseVariableDeclarationText(const QString& rawLine, const ScriptPosition& position,
-                                      const QString& currentFunction, const QString& scopeKey,
-                                      bool isHeaderFile);
 
     // ---- 收尾写步骤（1/2/3 号 pass）只有自由函数实现 ----------------------
     // 实现已整体搬到 load_passes.cpp（自由函数，输入是可写的 LoadContext）；

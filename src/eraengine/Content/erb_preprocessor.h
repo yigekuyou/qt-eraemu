@@ -83,10 +83,6 @@ public:
     }
     [[nodiscard]] QString textAt(int i) const { return textViewAt(i).toString(); }
 
-    // 需要「每行一个 QString」的消费者（单测 / 工具 / 一次性投影）用它：
-    // 这是一份**投影**，不是第二份事实 —— 常驻形态始终是 text_ + spans_。
-    [[nodiscard]] QList<ErbSourceLine> materialize() const;
-
     // 构建（= 预处理）用：追加一行（length == 0 的行不占文本空间）
     void appendLine(int physicalLine, const QString& text);
     void reserve(int lineCount, int charCount);

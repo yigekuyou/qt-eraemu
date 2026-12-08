@@ -174,10 +174,4 @@ void splitPrivateStorageKey(const QString& storageKey, QString& scopeOut, QStrin
     nameOut = storageKey.mid(separator + 1);
 }
 
-QString VariableKey::debugKeyText() const
-{
-    if (scope == 0) return nameOf(name);
-    return makePrivateStorageKey(nameOf(scope), nameOf(name));
-}
-
 } // namespace eravar

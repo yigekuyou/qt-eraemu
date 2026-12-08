@@ -310,11 +310,6 @@ int ConfigLoader::configIntDefault(const QString& key)
     return item ? item->defaultValue.toInt() : 0;
 }
 
-bool ConfigLoader::isErbConfigKey(const QString& key)
-{
-    return findErbConfigSpec(key) != nullptr;
-}
-
 void ConfigLoader::rebuildValues()
 {
     m_values.clear();
@@ -554,21 +549,6 @@ bool ConfigLoader::setConfigValueInFile(const QString& filePath, const QString& 
              << key << "->" << value << "于" << QFileInfo(filePath).fileName()
              << "编码:" << TextCodecUtil::name(writeEnc);
     return true;
-}
-
-int ConfigLoader::saveAll()
-{
-    int n = 0;
-    for (const ConfigFile& f : m_configFiles) {
-        if (f.filePath.isEmpty()) continue;
-        if (saveConfigFile(f.filePath, m_writeEncoding)) ++n;
-    }
-    return n;
-}
-
-QList<ConfigFile> ConfigLoader::getConfigFiles() const
-{
-    return m_configFiles;
 }
 
 TextEncoding ConfigLoader::encodingOf(const QString& filePath) const

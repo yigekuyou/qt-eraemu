@@ -116,17 +116,6 @@ QHash<QString, QString> GuiManager::configValues() const
     };
 }
 
-int GuiManager::saveToConfig(ConfigLoader& cfg) const
-{
-    int count = 0;
-    const auto values = configValues();
-    for (auto it = values.cbegin(); it != values.cend(); ++it) {
-        if (!cfg.isLocked(it.key()) && (!cfg.hasConfig(it.key()) || cfg.getConfig(it.key()) != it.value())
-            && cfg.setConfig(it.key(), it.value())) ++count;
-    }
-    return count;
-}
-
 // 网格字体使用本机登记的字体族名，缺失时选等宽族。SETFONT 的逐段覆盖由 ConsoleBackend 管理。
 QString GuiManager::consoleFontName() const {
     // 只有 QCoreApplication 的核心测试无法访问 QFontDatabase。
@@ -277,7 +266,6 @@ bool GuiManager::saveLog(const QString& path) {
     }
     QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        emit logSaveFailed(target, file.errorString());
         return false;
     }
     QTextStream out(&file);
@@ -288,12 +276,7 @@ bool GuiManager::saveLog(const QString& path) {
             out << line.plainText() << '\n';
         }
     }
-    if (!file.commit()) {
-        emit logSaveFailed(target, file.errorString());
-        return false;
-    }
-    emit logSaved(target);
-    return true;
+    return file.commit();
 }
 
 QStringList GuiManager::availableFontFamilies() const {

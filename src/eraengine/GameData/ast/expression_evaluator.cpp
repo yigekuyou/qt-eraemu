@@ -1504,16 +1504,6 @@ QString ExpressionEvaluator::timeupLabel() const {
     return displayConfig(QStringLiteral("時間切れ表示"), QStringLiteral("時間切れ"));
 }
 
-void ExpressionEvaluator::setMoneyLabel(const QString &label, bool moneyFirst) {
-    m_moneyLabel = label;
-    m_moneyFirst = moneyFirst;
-}
-
-void ExpressionEvaluator::setBarChars(QChar filled, QChar empty) {
-    m_barFilled = filled;
-    m_barEmpty = empty;
-}
-
 QString ExpressionEvaluator::createBar(qint64 value, qint64 maxValue, qint64 length) const {
     if (maxValue <= 0 || length <= 0 || length >= 100) {
         return QString();

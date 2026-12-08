@@ -80,9 +80,6 @@ GameData/game_base_data.h
 GameData/mt19937.cpp
 GameData/mt19937.h
 
-GameData/identifier_dictionary.cpp
-GameData/identifier_dictionary.h
-
 GameData/ast/expression_ast.cpp
 GameData/ast/expression_ast.h
 GameData/ast/variable_access.h
@@ -210,8 +207,6 @@ GameProc/system_status_manager.h
 GameProc/user_defined_variable_data.cpp
 GameProc/user_defined_variable_data.h
 
-GameView/input_handler.cpp
-GameView/input_handler.h
 GameView/key_map.h
 GameView/console_types.h
 GameView/console_buffer.h

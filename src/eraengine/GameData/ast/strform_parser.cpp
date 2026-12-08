@@ -122,15 +122,6 @@ int StrFormParser::interpolationEnd(const QString& text, int start) {
     return findTopLevel(text, text[start] == '%' ? QChar('%') : QChar('}'), start + 1, -1);
 }
 
-bool StrFormParser::hasForm(const QString& text) {
-    if (text.contains(QLatin1String("\\@"))) return true;
-    if (text.contains(QLatin1Char('{')) && text.contains(QLatin1Char('}'))) return true;
-    // %...% 形式：结束的 % 位于顶层（括号外）即可 —— 对齐 C# AnalyseFormattedString，
-    // 引号在格式串里**不是**特殊字符（`"a%X%b"` 里的 %X% 照样展开）
-    const int first = text.indexOf(QLatin1Char('%'));
-    return first >= 0 && findPercentEnd(text, first + 1) > 0;
-}
-
 bool StrFormParser::isPlainText(QStringView text) {
     for (qsizetype i = 0; i < text.size(); ++i) {
         const QChar ch = text.at(i);

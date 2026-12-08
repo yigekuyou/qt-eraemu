@@ -66,7 +66,6 @@ public:
     bool isRunning() const;
     int getCurrentLine() const;
     QString getCurrentScript() const;
-    int getTotalInstructionsExecuted() const;
 
     // Load scripts
     bool loadScripts(const QString& scriptDir);
@@ -386,7 +385,6 @@ private:
     // 依据声明维度写入（1D/2D/3D）
     void writeLhs(const LhsRef& ref, qint64 value);
     [[nodiscard]] qint64 readLhs(const LhsRef& ref);
-    [[nodiscard]] int lhsDimension(const QString& name) const;
     
     // Helper methods
     void setError(const QString& message);

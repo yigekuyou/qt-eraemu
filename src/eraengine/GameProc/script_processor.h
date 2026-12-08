@@ -60,7 +60,6 @@ public:
 
     // Event state
     bool isEventExecuted(const QString& eventName) const;
-    void setEventExecuted(const QString& eventName, bool executed = true);
 
     // Event types
     enum EventType { EVENT_TURN_END, EVENT_TRADE, EVENT_SHOP, EVENT_LOAD, EVENT_FIRST };
@@ -100,11 +99,6 @@ public:
     // 入口点标签名（如 "SYSTEM" / "SYSTEM_TITLE"）；由 collectFromParseTable 填充
     [[nodiscard]] QString findSystemLabel() const { return m_systemLabel; }
     [[nodiscard]] QString findSystemTitleLabel() const { return m_systemTitleLabel; }
-    QStringList findEventEntries() const;
-    QStringList findAllEntryPoints() const;
-    
-    // Get all detected entry points
-    QList<ScriptEntryPoint> getEntryPoints() const;
     
     // Event registration (for event manager)
     void registerEventsWithManager(EventManager* manager);

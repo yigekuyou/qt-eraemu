@@ -211,15 +211,10 @@ public:
     // Access loaded AST lines
     QHash<QString, QList<LogicalLine>> getLoadedScripts() const;
 
-    bool scriptExists(const QString& scriptName) const;
     QString resolveScriptName(const QString& scriptName) const;
-    QHash<QString, QList<LogicalLine>> getLoadedScriptsCI() const;
 
-    QList<LogicalLine> getLogicalLines(const QString& scriptName);
     QList<LogicalLine> getLogicalLinesCI(const QString& scriptName);
 
-    int getScriptLineCount(const QString& scriptName) const;
-    QString getScriptPath(const QString& scriptName) const;
     // 已合并进解析表的 ERB/ERH 文件数（含成功读取的空文件，= ScriptData 条目数）。
     // 没有第二份「脚本清单」：装载表里有多少条 ScriptData，这里就是多少，
     // 日志/入口检查/DBus 统计都读它。独立装载器（未接解析表）退回行存储
@@ -227,9 +222,6 @@ public:
     [[nodiscard]] int loadedFileCount() const;
 
 signals:
-    void parseLineReady(const QString& scriptName, int lineNumber, const QString& lineContent);
-    void parseError(const QString& errorMessage);
-
     // 异步装载进度（processed / total 文件数）与完成
     void loadProgress(int processed, int total);
     // 装载心跳快照（主线程每秒一次，驱动 UI 的「正在装载」显示）：
@@ -388,7 +380,7 @@ private:
     // 主线程合并（确定性顺序）
     bool mergeParsedFile(ParsedErbFile&& pf);
 
-    // 逐行构建完整 AST（串行路径；会 emit parseLineReady）
+    // 逐行构建完整 AST（串行路径）
     //
     // 一趟构建的**三样产物一起交回**（而不是「返回值是行 + 两个 out 指针」）：
     //   * lines    —— AST 行（这一趟的产物）；

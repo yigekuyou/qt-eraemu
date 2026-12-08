@@ -147,7 +147,6 @@ public:
 		// ================= 全局整型 (支持 1D/2D/3D) =================
 		// 无 scope 的形态**只**叫 *InCurrentFrame：名字里就写着「用当前帧」。
 		// 生产代码一律走下面的显式 scope 重载（scope 必须给，没有默认参数）。
-		Q_INVOKABLE void setGlobalInt1DInCurrentFrame(const QString &name, int x, qint64 val);
 		Q_INVOKABLE qint64 getGlobalInt1DInCurrentFrame(const QString &name, int x) const;
 		Q_INVOKABLE void setGlobalInt1D(const QString& name, int x, qint64 val, eravar::ScopeId scope);
 		Q_INVOKABLE qint64 getGlobalInt1D(const QString& name, int x, eravar::ScopeId scope) const;
@@ -156,10 +155,7 @@ public:
         void applyDeclaredDefault(const QString& storageKey, OperandType type, int ensureSize,
                                   const QList<qint64>& integers, const QList<double>& floats,
                                   const QStringList& strings);
-		Q_INVOKABLE void setGlobalInt2DInCurrentFrame(const QString &name, int x, int y, qint64 val);
 		Q_INVOKABLE qint64 getGlobalInt2DInCurrentFrame(const QString &name, int x, int y) const;
-		Q_INVOKABLE void setGlobalInt3DInCurrentFrame(const QString &name, int x, int y, int z, qint64 val);
-		Q_INVOKABLE qint64 getGlobalInt3DInCurrentFrame(const QString &name, int x, int y, int z) const;
 		Q_INVOKABLE void setGlobalInt2D(const QString& name, int x, int y, qint64 val, eravar::ScopeId scope);
 		Q_INVOKABLE qint64 getGlobalInt2D(const QString& name, int x, int y, eravar::ScopeId scope) const;
 		Q_INVOKABLE void setGlobalInt3D(const QString& name, int x, int y, int z, qint64 val,
@@ -193,8 +189,8 @@ public:
 		void writeIntByName(const QString& name, const QList<int>& indices, qint64 value,
 		                    eravar::ScopeId scope);
 
-		// 用户数组声明维数（1/2/3）：由 ExpressionEvaluator（与旧 lhsDimension
-		// 同源：VariableTable::find(name, ownerFunction)）注入。
+		// 用户数组声明维数（1/2/3）：由 ExpressionEvaluator 注入
+		//（取值来源 VariableTable::find(name, ownerFunction)）。
 		using IntDimProvider = std::function<int(const QString&)>;
 		void setIntDimProvider(IntDimProvider p) { m_intDimProvider = std::move(p); }
 		[[nodiscard]] int intDimension(const QString& name) const;
@@ -268,11 +264,9 @@ public:
         struct CharacterEntry { int number = 0; bool special = false; };
         using CharacterSnapshot = QList<CharacterEntry>;
         CharacterSnapshot captureCharacterSnapshot(const QList<int>& indexes = {}) const;
-        static bool decodeCharacterSnapshot(const QString& text, CharacterSnapshot& snapshot);
         static QString serializeCharacterSnapshot(const CharacterSnapshot& snapshot);
         void appendCharacterSnapshot(const CharacterSnapshot& snapshot);
 		[[nodiscard]] QString dumpCharaList() const;
-		void appendCharaList(const QString& text);
 		[[nodiscard]] int charaNum() const { return m_charaList.size(); }
 		[[nodiscard]] int charaCsvNo(int index) const { return m_charaList.value(index, -1); }
 		// Compatibility helper: expose the runtime slot's CSV number to callers that
@@ -337,7 +331,6 @@ public:
 		void setArgInt(int index, qint64 value);
 		[[nodiscard]] qint64 getArgInt(int index) const;
 		void setArgStr(int index, const QString& value);
-		[[nodiscard]] QString getArgStr(int index) const;
 
 		// #LOCALSIZE：把当前函数的 LOCAL/LOCALS 扩到 n（只扩不缩，保留静态值）
 		void ensureLocalSize(int n);
@@ -347,11 +340,9 @@ public:
 		int  localAliasIndex(const QString &name) const;
 		void clearLocalAliases() { m_localAliases.clear(); noteFrameNamesChanged(); }
 
-        [[nodiscard]] FlatStringValue getStringSlotInCurrentFrame(const QString& name, const QList<int>& indices = {}) const;
         // 显式作用域版本：Dynamic 解析用（名字 -> 该函数的私有槽）。
         [[nodiscard]] FlatStringValue getStringSlot(const QString& name, const QList<int>& indices,
                                                     eravar::ScopeId scope) const;
-        bool setStringSlotInCurrentFrame(const QString& name, const QList<int>& indices, const FlatStringValue& value);
         bool setStringSlot(const QString& name, const QList<int>& indices,
                            const FlatStringValue& value, eravar::ScopeId scope);
 
@@ -606,7 +597,6 @@ public:
         // 无形状返回 0；脚本 VARSIZE 与 arrayLengths 必须先验证变量身份。
         // 单参重载 = **当前帧**（旧语义，等价于 explicit 的 privateScopeId）；要按
         // 某个段问私有变量就传 scope。
-        [[nodiscard]] int arraySizeInCurrentFrame(const QString& name) const;
         [[nodiscard]] int arraySize(const QString& name, eravar::ScopeId scope) const;
         // Actual bounds of a dedicated system integer vector, if it has one.
         [[nodiscard]] std::optional<int> fixedSystemIntSize(const QString& uppercaseName) const;
@@ -618,7 +608,6 @@ public:
         [[nodiscard]] int allocatedSlots(const QString& storageKey) const;
         [[nodiscard]] QList<int> arrayLengthsInCurrentFrame(const QString& name) const;
         [[nodiscard]] QList<int> arrayLengths(const QString& name, eravar::ScopeId scope) const;
-        void ensureArraySizeInCurrentFrame(const QString& name, int size, bool stringArray);
         // 显式作用域版本（装载期按声明自己的段身份扩容私有数组）。
         void ensureArraySize(const QString& name, int size, bool stringArray, eravar::ScopeId scope);
 
@@ -641,8 +630,6 @@ public:
         void installMultiDimArray(const QString& storageKey, const QList<int>& lengths,
                                   const QList<int>& strides, bool stringArray,
                                   bool allocate = true, bool floatArray = false);
-        // 声明各维长度的**唯一运行时视图**（装载期从 VariableDecl 拷入）。未登记返回空。
-        [[nodiscard]] QList<int> multiDimLengths(const QString& storageKey) const;
         // 扁平槽位序列实际占用的元素数 / 字节数（装载期诊断用：确认「真实分配」
         // 的量级与 VmHWM 的增量对得上）。
         [[nodiscard]] qint64 multiDimAllocatedElements() const;
@@ -735,14 +722,8 @@ public:
 		Q_INVOKABLE qint64 getC(int index) const;
 
 		// ================= Variable type checking methods =================
-		Q_INVOKABLE bool isVariableInteger(const QString &name) const;
-		Q_INVOKABLE bool isVariableString(const QString &name) const;
-		Q_INVOKABLE bool isVariableLocal(const QString &name) const;
-		Q_INVOKABLE bool isVariableGlobal(const QString &name) const;
-		Q_INVOKABLE bool isVariableCharacterData(const QString &name) const;
 
 		// ================= Variable dimension checking methods =================
-		Q_INVOKABLE bool isVariable1D(const QString &name) const;
 		Q_INVOKABLE bool isVariable2D(const QString &name) const;
 		Q_INVOKABLE bool isVariable3D(const QString &name) const;
 
@@ -757,8 +738,6 @@ public:
         [[nodiscard]] QString getGlobalStr1DRaw(const QString& storageKey, int x) const;
         // 键已解析的 getStringSlot：返回值**带 markup 分片**（HTML 累积/打印模板靠它）
         [[nodiscard]] FlatStringValue getStringSlotRaw(const QString& storageKey, const QList<int>& indices) const;
-        bool setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
-                              const FlatStringValue& value);
         // Raw 访问族（装载期「变量分词」的运行期直取路径用）：键是收尾期算好的
         // 静态存储键（私有名 = 段身份\x1fNAME 复合键）。越界/缺槽返回 0/空串，
         // 写入侧按需扩容 —— 与按名访问的 get/setGlobal*D 语义一致，只是省掉
@@ -792,8 +771,6 @@ public:
         { setGlobalInt2DRaw(storageKeyFor(k), x, y, value); }
         void setGlobalInt3DRaw(const eravar::VariableKey& k, int x, int y, int z, qint64 value)
         { setGlobalInt3DRaw(storageKeyFor(k), x, y, z, value); }
-		Q_INVOKABLE void setGlobalStr2DInCurrentFrame(const QString &name, int x, int y, const QString &value);
-		Q_INVOKABLE QString getGlobalStr2DInCurrentFrame(const QString &name, int x, int y) const;
 		Q_INVOKABLE void setGlobalStr2D(const QString& name, int x, int y, const QString& value,
 		                                eravar::ScopeId scope);
 		Q_INVOKABLE QString getGlobalStr2D(const QString& name, int x, int y,
@@ -831,12 +808,8 @@ public:
 		void setStrElement1D(const QString& name, int x, const QString& value, eravar::ScopeId scope);
 
 		// ================= Character variable type checking methods =================
-		Q_INVOKABLE bool isCharaVariableInteger(const QString &name) const;
-		Q_INVOKABLE bool isCharaVariableString(const QString &name) const;
-		Q_INVOKABLE bool isCharaVariable1D(const QString &name) const;
 
 		// ================= Save/Load methods =================
-		Q_INVOKABLE bool saveVariables(const QString &filePath) const;
 		Q_INVOKABLE bool loadVariables(const QString &filePath);
 		
 		// ================= Expression Evaluation =================
@@ -1052,8 +1025,6 @@ private:
 		void swapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime, int a, int b);
 		template <typename Cell>
 		void remapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime, const QList<int>& oldForNew);
-		template <typename Cell>
-		QHash<QString, CharaArena<Cell>> makeCsvSnapshot(const QHash<QString, CharaArena<Cell>>& runtime) const;
 		void seedCharaInstance(int instance, int csvNo);
         void seedRelation(int instance, int csvNo,
                           const QHash<QString, CharaArena<qint64>>& templates);

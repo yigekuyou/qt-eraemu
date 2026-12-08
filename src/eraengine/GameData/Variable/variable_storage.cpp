@@ -657,12 +657,6 @@ qint64 VariableStorage::multiDimAllocatedBytes() const
     return bytes;
 }
 
-QList<int> VariableStorage::multiDimLengths(const QString& storageKey) const
-{
-    const auto it = m_geometries.constFind(storageKey);
-    return it == m_geometries.constEnd() ? QList<int>() : it.value().lengths;
-}
-
 void VariableStorage::clearForReload()
 {
     // Full script/game teardown, not C# ResetData/ResetGlobalData. A newly
@@ -972,11 +966,6 @@ VariableStorage::ArrayShape VariableStorage::shapeOfKey(const QString& storageKe
         return declaredShapeOfKey(storageKey);
 }
 
-int VariableStorage::arraySizeInCurrentFrame(const QString& name) const
-{
-        return arraySize(name, m_privateScopeId);   // 当前帧（旧语义）
-}
-
 int VariableStorage::arraySize(const QString& name, eravar::ScopeId scope) const
 {
         // C# LocalVariableToken.GetLength(), VariableToken.cs:555-563: frame size.
@@ -1039,11 +1028,6 @@ QList<int> VariableStorage::arrayLengths(const QString& name, eravar::ScopeId sc
     return shapeOfKey(key).lengths;
 }
 
-void VariableStorage::ensureArraySizeInCurrentFrame(const QString& name, int size, bool stringArray)
-{
-		ensureArraySize(name, size, stringArray, m_privateScopeId);
-}
-
 void VariableStorage::ensureArraySize(const QString& name, int size, bool stringArray,
                                       eravar::ScopeId scope)
 {
@@ -1102,15 +1086,6 @@ void VariableStorage::initialize(int maxCharacters, int localSize)
 }
 
 // ================= 全局整型 3D 实现示例 =================
-void VariableStorage::setGlobalInt3DInCurrentFrame(const QString &name, int x, int y, int z, qint64 val)
-{
-		setGlobalInt3DRaw(storageNameInCurrentFrame(name), x, y, z, val);
-}
-
-qint64 VariableStorage::getGlobalInt3DInCurrentFrame(const QString &name, int x, int y, int z) const
-{
-		return getGlobalInt3DRaw(storageNameInCurrentFrame(name), x, y, z);
-}
 
 VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
     const QString& name, const VariableDecl* declaration, bool parameter,
@@ -2365,24 +2340,6 @@ void VariableStorage::swapCharaInstances(QHash<QString, CharaArena<Cell>>& runti
 }
 
 template <typename Cell>
-QHash<QString, VariableStorage::CharaArena<Cell>> VariableStorage::makeCsvSnapshot(
-    const QHash<QString, CharaArena<Cell>>& runtime) const
-{
-    QHash<QString, CharaArena<Cell>> result;
-    for (auto it = runtime.constBegin(); it != runtime.constEnd(); ++it) {
-        const auto geometry = charaGeometry(it.key());
-        auto& target = result[it.key()];
-        for (auto baseIt = it.value().bases.constBegin(); baseIt != it.value().bases.constEnd(); ++baseIt) {
-            const qint64 base = target.ensureBlock(baseIt.key(), geometry.elementCount);
-            if (base < 0) continue;
-            for (qint64 i = 0; i < geometry.elementCount; ++i)
-                target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(baseIt.value() + i));
-        }
-    }
-    return result;
-}
-
-template <typename Cell>
 void VariableStorage::remapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime,
                                            const QList<int>& oldForNew)
 {
@@ -2584,22 +2541,6 @@ VariableStorage::CharacterSnapshot VariableStorage::captureCharacterSnapshot(con
     return result;
 }
 
-bool VariableStorage::decodeCharacterSnapshot(const QString& text, CharacterSnapshot& snapshot)
-{
-    const auto fields = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    if (fields.size() % 2) return false;
-    CharacterSnapshot next;
-    for (int i = 0; i < fields.size(); i += 2) {
-        bool okNumber = false, okSpecial = false;
-        const int number = fields.at(i).toInt(&okNumber);
-        const int special = fields.at(i + 1).toInt(&okSpecial);
-        if (!okNumber || number < 0 || !okSpecial || (special != 0 && special != 1)) return false;
-        next.append({number, special != 0});
-    }
-    snapshot = std::move(next);
-    return true;
-}
-
 QString VariableStorage::serializeCharacterSnapshot(const CharacterSnapshot& snapshot)
 {
     QStringList fields;
@@ -2658,12 +2599,6 @@ void VariableStorage::appendCharacterSnapshot(const CharacterSnapshot& snapshot)
 QString VariableStorage::dumpCharaList() const
 {
     return serializeCharacterSnapshot(captureCharacterSnapshot());
-}
-
-void VariableStorage::appendCharaList(const QString& text)
-{
-    CharacterSnapshot snapshot;
-    if (decodeCharacterSnapshot(text, snapshot)) appendCharacterSnapshot(snapshot);
 }
 
 void VariableStorage::resetGlobals()
@@ -3126,11 +3061,6 @@ void VariableStorage::setArgStr(int index, const QString& value)
 		m_argStrVars[index] = FlatStringValue(value);
 }
 
-QString VariableStorage::getArgStr(int index) const
-{
-		return (index >= 0 && index < m_argStrVars.size()) ? m_argStrVars.at(index).text : QString();
-}
-
 void VariableStorage::setLocalAlias(const QString &name, int index){
 		if (!name.isEmpty() && index >= 0) {
 				m_localAliases.insert(eraUpperKey(name), index);
@@ -3256,41 +3186,6 @@ void VariableStorage::setC(int index, qint64 value) { if (index >= 0 && index < 
 qint64 VariableStorage::getC(int index) const { return (index >= 0 && index < m_c.size()) ? m_c.at(index) : 0; }
 
 // ================= Type checking implementations =================
-bool VariableStorage::isVariableInteger(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().isInteger() : false;
-}
-
-bool VariableStorage::isVariableString(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().isString() : false;
-}
-
-bool VariableStorage::isVariableLocal(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().isLocal() : false;
-}
-
-bool VariableStorage::isVariableGlobal(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().isGlobal() : false;
-}
-
-bool VariableStorage::isVariableCharacterData(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().isCharacterData() : false;
-}
-
-bool VariableStorage::isVariable1D(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? it.value().is1D() : false;
-}
 
 bool VariableStorage::isVariable2D(const QString &name) const
 {
@@ -3305,32 +3200,10 @@ bool VariableStorage::isVariable3D(const QString &name) const
 }
 
 // ================= Character variable type checking implementations =================
-bool VariableStorage::isCharaVariableInteger(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? (it.value().isInteger() && it.value().isCharacterData()) : false;
-}
-
-bool VariableStorage::isCharaVariableString(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? (it.value().isString() && it.value().isCharacterData()) : false;
-}
-
-bool VariableStorage::isCharaVariable1D(const QString &name) const
-{
-		auto it = m_variableIdentifiers.constFind(eraUpperKey(name));
-		return (it != m_variableIdentifiers.constEnd()) ? (it.value().is1D() && it.value().isCharacterData()) : false;
-}
 
 // ================= 全局整型 / 字符串 1D/2D/3D =================
 // 三种维数、名字访问与 Raw 访问都是同一对原语（readIntSlot / writeIntSlot、
 // readStrSlot / writeStrSlot）的薄包装：维数只体现在 indices 的个数上。
-void VariableStorage::setGlobalInt1DInCurrentFrame(const QString &name, int x, qint64 val)
-{
-		if (x < 0) return;
-		setGlobalInt1DRaw(storageNameInCurrentFrame(name), x, val);
-}
 
 void VariableStorage::setGlobalStr1DInCurrentFrame(const QString &name, int x, const QString &value)
 {
@@ -3360,18 +3233,6 @@ QString VariableStorage::getGlobalStr1DRaw(const QString& storageKey, int x) con
 {
         if (x < 0) return QString();
         return readStrSlot(storageKey, {x}).text;
-}
-
-void VariableStorage::setGlobalStr2DInCurrentFrame(const QString &name, int x, int y, const QString &value)
-{
-		if (x < 0 || y < 0) return;
-		writeStrSlot(storageNameInCurrentFrame(name), {x, y}, FlatStringValue(value), "写");
-}
-
-QString VariableStorage::getGlobalStr2DInCurrentFrame(const QString &name, int x, int y) const
-{
-		if (x < 0 || y < 0) return QString();
-		return readStrSlot(storageNameInCurrentFrame(name), {x, y}).text;
 }
 
 void VariableStorage::setWindowTitle(const QString& title)
@@ -3518,11 +3379,6 @@ QString VariableStorage::getGlobalStr2D(const QString& name, int x, int y,
 		return readStrSlot(storageName(name, scope), {x, y}).text;
 }
 
-void VariableStorage::setGlobalInt2DInCurrentFrame(const QString &name, int x, int y, qint64 val)
-{
-		setGlobalInt2DRaw(storageNameInCurrentFrame(name), x, y, val);
-}
-
 qint64 VariableStorage::getGlobalInt2DInCurrentFrame(const QString &name, int x, int y) const
 {
 		if (x < 0 || y < 0) return 0;
@@ -3543,13 +3399,6 @@ qint64 VariableStorage::getCharaInt3D(const QString &name, int charaId, int x, i
 }
 
 // ================= Save/Load Methods =================
-bool VariableStorage::saveVariables(const QString &path) const
-{
-		qWarning() << QCoreApplication::translate("LoadWarnings", "[var] saveVariables 是未实现的占位（Phase 6）:") << path;
-		// Implementation will be added in Phase 6
-		// For now, just return true to indicate it's a placeholder
-		return true;
-}
 
 bool VariableStorage::loadVariables(const QString &path)
 {
@@ -4069,10 +3918,6 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
     applyList(document.variables,variableMap,-1);
 }
 
-FlatStringValue VariableStorage::getStringSlotInCurrentFrame(const QString& name, const QList<int>& indices) const {
-    return getStringSlot(name, indices, m_privateScopeId);
-}
-
 FlatStringValue VariableStorage::getStringSlot(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope) const {
     return readString(resolveCell(name, indices, scope, OperandType::Str));
@@ -4086,28 +3931,6 @@ FlatStringValue VariableStorage::getStringSlotRaw(const QString& storageKey, con
     // 键已解析：同一个判定链，但第 1 步跳过 storageName（不按 scope 重新解析）。
     const StrLocus locus = resolveStrLocus(storageKey, indices);
     return readStrLocus(locus, indices);
-}
-
-bool VariableStorage::setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
-                                       const FlatStringValue& value) {
-    const StrLocus locus = resolveStrLocus(storageKey, indices);
-    switch (locus.kind) {
-    case StrLocusKind::NegativeIndex: return false;
-    case StrLocusKind::GlobalStr:
-        writeStrSlot(locus.key, indices, value, "写");
-        return true;
-    case StrLocusKind::LocalStr:
-    case StrLocusKind::ArgStr:
-    case StrLocusKind::WindowTitle:
-    case StrLocusKind::SavedataText:
-    case StrLocusKind::CharaStr:
-        return setStringSlot(storageKey, indices, value, eravar::kGlobalScope);
-    }
-    return false;
-}
-
-bool VariableStorage::setStringSlotInCurrentFrame(const QString& name, const QList<int>& indices, const FlatStringValue& value) {
-    return setStringSlot(name, indices, value, m_privateScopeId);
 }
 
 bool VariableStorage::setStringSlot(const QString& name, const QList<int>& indices,

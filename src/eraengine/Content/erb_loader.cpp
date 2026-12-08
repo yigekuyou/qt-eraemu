@@ -966,8 +966,6 @@ ErbLoader::BuiltAst ErbLoader::buildAst(const QString& content, const QString& f
         m_parseTable->buildScriptAst(scriptName, lines, isHeaderFile, diagnostics,
                                      scanned ? &scanned->scan : nullptr);
     out.scan = std::move(built.scan);
-    for (int i = 0; i < built.lines.size() && i < source.size(); ++i)
-        emit parseLineReady(scriptName, source.physicalLineAt(i), source.textAt(i));
     out.lines = std::move(built.lines);
     return out;
 }
@@ -988,11 +986,6 @@ QHash<QString, QList<LogicalLine>> ErbLoader::getLoadedScripts() const {
     return m_logicalLines;
 }
 
-bool ErbLoader::scriptExists(const QString& scriptName) const {
-    if (m_parseTable && m_parseTable->scriptNames().contains(scriptName)) return true;
-    return m_logicalLines.contains(scriptName);
-}
-
 QString ErbLoader::resolveScriptName(const QString& scriptName) const {
     if (m_parseTable) {
         if (m_parseTable->script(scriptName)) return scriptName;
@@ -1008,22 +1001,6 @@ QString ErbLoader::resolveScriptName(const QString& scriptName) const {
         if (it.key().toLower() == lowerName) return it.key();
     }
     return QString();
-}
-
-QHash<QString, QList<LogicalLine>> ErbLoader::getLoadedScriptsCI() const {
-    QHash<QString, QList<LogicalLine>> result;
-    for (auto it = m_logicalLines.constBegin(); it != m_logicalLines.constEnd(); ++it) {
-        result.insert(it.key().toLower(), it.value());
-    }
-    return result;
-}
-
-QList<LogicalLine> ErbLoader::getLogicalLines(const QString& scriptName) {
-    if (m_parseTable) {
-        if (const ScriptData* sd = m_parseTable->script(scriptName)) return sd->lines;
-        return QList<LogicalLine>();
-    }
-    return m_logicalLines.value(scriptName, QList<LogicalLine>());
 }
 
 QList<LogicalLine> ErbLoader::getLogicalLinesCI(const QString& scriptName) {
@@ -1043,21 +1020,6 @@ QList<LogicalLine> ErbLoader::getLogicalLinesCI(const QString& scriptName) {
         if (it.key().toLower() == lowerName) return it.value();
     }
     return QList<LogicalLine>();
-}
-
-int ErbLoader::getScriptLineCount(const QString& scriptName) const {
-    // 行数只有一个来源：ScriptData::lines.size()（无解析表时 = 行存储条目数）。
-    if (m_parseTable) return m_parseTable->scriptLineCount(scriptName);
-    return m_logicalLines.value(scriptName).size();
-}
-
-QString ErbLoader::getScriptPath(const QString& scriptName) const {
-    if (m_parseTable) return m_parseTable->scriptPath(scriptName);
-    // 独立装载器没有 ScriptData：路径取自行上的文件身份（buildAst 把 filePath
-    // 逐行写进 position.filename），不另存一份「脚本名 -> 路径」。
-    const auto it = m_logicalLines.constFind(scriptName);
-    if (it == m_logicalLines.constEnd() || it.value().isEmpty()) return QString();
-    return it.value().first().position.filename;
 }
 
 int ErbLoader::loadedFileCount() const {

@@ -47,8 +47,6 @@ public:
                                                                   const ExprResolver& resolve, bool ignoreTripleSymbols = false,
                                                                   QString* error = nullptr);
 
-    // 是否含有内嵌表达式（用于判断要不要走 StrForm）
-    [[nodiscard]] static bool hasForm(const QString& text);
     // True if the text can bypass FORM parsing under either triple-symbol setting.
     [[nodiscard]] static bool isPlainText(QStringView text);
 

@@ -899,11 +899,6 @@ ConsoleDisplayLine ConsoleBackend::buildLine() const {
     return line;
 }
 
-QString ConsoleBackend::currentLineText() const {
-    ConsoleDisplayLine line = buildLine();
-    return line.plainText();
-}
-
 bool ConsoleBackend::lastLineIsEmpty() const {
     if (m_buffer.isEmpty())
         return buildLine().plainText().isEmpty();
@@ -2023,11 +2018,6 @@ void ConsoleBackend::printButtonCell(const QString& text, const QVariant& value,
 // 区块生成时记录图像引用；解析不到就把**资源名**交给上层（EraEngine 用当前执行
 // 位置落一条可定位诊断）。空名字不算「缺资源」（`<img>` 没写 src 是排版问题，
 // 不是资源问题）。
-void ConsoleBackend::reportMissingImage(const QString& resourceName) {
-    if (resourceName.isEmpty()) return;
-    if (!ResourceImageProvider::pinImage(resourceName, m_bitmapCacheEnabled))
-        emit imageResolutionFailed(resourceName);
-}
 
 bool ConsoleBackend::hasPinnedImage(const QString& resourceName) const {
     return ResourceImageProvider::hasPinnedImage(resourceName);
@@ -2058,10 +2048,6 @@ void ConsoleBackend::printImage(const QString& resourceName, int width, int heig
     part.style = m_style;
     appendPart(part);
     markDirty();
-}
-
-void ConsoleBackend::printShape(const QString& type, const QList<int>& params) {
-    appendShape(type, params, type == QLatin1String("space"));
 }
 
 void ConsoleBackend::printGraphicShape(PrintGraphicKind kind, const QList<int>& params) {
@@ -3000,7 +2986,6 @@ void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString&
     // The UI snapshot is published after this script turn. REDRAW 0 still
     // needs one forced frame for the input prompt.
     if (!framePacingAttached()) requestRefresh(!m_autoRedraw);
-    emit inputRequested(kind);
     emit waitingInputChanged();
     if (framePacingAttached()) {
         ++m_presentationGeneration;

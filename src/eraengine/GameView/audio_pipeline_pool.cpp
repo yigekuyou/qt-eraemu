@@ -210,7 +210,6 @@ void AudioPipelinePool::setBgmVolume(int volume) {
     m_bgmVolume = v;
     m_buses[Bgm].volume = v;
     refreshMixer();
-    emit channelVolume(kBgmChannel, v);
     emit volumeChanged();
 }
 
@@ -221,7 +220,6 @@ void AudioPipelinePool::setSoundVolume(int volume) {
     m_soundVolume = v;
     m_buses[Se].volume = v;
     refreshMixer();
-    for (quint32 ch = 1; ch <= m_soundPipelines; ++ch) emit channelVolume(ch, v);
     emit volumeChanged();
 }
 
@@ -355,11 +353,6 @@ void AudioPipelinePool::Ramp::retarget(qreal target, qint64 now, qint64 ms, Curv
     start = now;
     duration = from == to ? 0 : ms;
     curve = shape;
-}
-
-void AudioPipelinePool::setSkCapabilities(SkCapabilities capabilities) {
-    m_skCapabilities = capabilities;
-    resetSkAudio();
 }
 
 void AudioPipelinePool::resetSkAudio() {

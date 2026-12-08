@@ -85,12 +85,6 @@ const Entry* Map::findLegacyName(const QString& saveName) const
     return it == m_byLegacyName.constEnd() ? nullptr : &m_entries.at(it.value());
 }
 
-const Entry* Map::findByKey(const eravar::VariableKey& key) const
-{
-    const auto it = m_byKey.constFind(key.packed());
-    return it == m_byKey.constEnd() ? nullptr : &m_entries.at(it.value());
-}
-
 // ---------------------------------------------------------------------------
 // 建表收尾：排序 + 重建索引。
 //

@@ -16,7 +16,6 @@ class VariableStorage;
 class ExtensionSaveAdapter {
 public:
     static void registerCodec(emuera::extension::SaveCodec codec);
-    static void clearCodecs();
     static void installDefaultCodecs();
 
     static QList<EraBinaryData::Extension> capture(

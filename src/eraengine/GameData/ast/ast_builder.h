@@ -226,8 +226,6 @@ public:
     // 公开：finalizeValidation 用它把 CALL 族的「整数组实参」也列入变量槽豁免。
     [[nodiscard]] static bool isCallFamilyInstruction(InstructionToken token);
 private:
-    // 赋值左值的形状检查：单个变量引用（无顶层空白）。
-    static bool isBareVariableLhs(const QString& lhs);
 
     // 顶层赋值切分（"="/"+="/...，含 "'="）。命中返回 true 并输出 lhs/op/rhs。
     static bool splitAssignment(const QString& line, QString& lhs, QString& op, QString& rhs);
@@ -238,8 +236,6 @@ private:
 
     // 指令是否使用整行操作数作为条件表达式。
     static bool isConditionInstruction(const QString& upperName);
-
-    static PrintArgMode classifyPrintArg(const QString& upperName);
 
     // 指令的操作数是否为格式化串（StrForm）：整行按文本 + {expr}/%expr% 解析。
     static bool isCoreFormArg(InstructionToken token) {

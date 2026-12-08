@@ -182,11 +182,6 @@ void ExtensionSaveAdapter::registerCodec(emuera::extension::SaveCodec codec)
     codecList().append(std::move(codec));
 }
 
-void ExtensionSaveAdapter::clearCodecs()
-{
-    codecList().clear();
-}
-
 bool ExtensionSaveAdapter::validate(const QList<EraBinaryData::Extension>& extensions)
 {
     installDefaults();

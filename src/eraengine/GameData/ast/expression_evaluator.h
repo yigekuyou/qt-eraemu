@@ -158,10 +158,6 @@ public:
         m_spCharaEnabledProvider = std::move(provider);
     }
 
-    // MONEYSTR / BARSTR 的显示参数（对齐 C# Config.MoneyLabel/MoneyFirst/BarChar1/BarChar2）
-    void setMoneyLabel(const QString& label, bool moneyFirst);
-    void setBarChars(QChar filled, QChar empty);
-
     // BAR / BARL 指令与 BARSTR(...) 函数共用的进度条串（C# ExpressionMediator.CreateBar）：
     // "[" + BarChar1×n + BarChar2×(length-n) + "]"，n = var*length/max（clamp 0..length）。
     // max<=0 / length<=0 / length>=100 在 C# 里是 CodeEE（脚本错误）；这里返回空串，

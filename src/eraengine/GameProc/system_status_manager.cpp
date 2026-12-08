@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "system_status_manager.h"
-#include <QDateTime>
 #include <QDebug>
 
 SystemStatusManager::SystemStatusManager(QObject* parent)
@@ -25,18 +24,8 @@ SystemStatusManager::SystemStatusManager(QObject* parent)
       m_inGame(false),
       m_systemState(SystemStateCode::Title_Begin),
       m_beginType(BeginType::NONE),
-      m_currentScript(""),
-      m_executionStartTime(0),
-      m_totalExecutionTime(0),
-      m_maxEventHistory(50)
+      m_currentScript("")
 {
-    // Initialize execution timer
-    m_executionTimer = new QTimer(this);
-    connect(m_executionTimer, &QTimer::timeout, this, [this]() {
-        m_totalExecutionTime += 100;  // 100ms intervals
-        emit statusChanged();
-    });
-    
     // Initialize status descriptions
     m_statusDescriptions[SystemStateCode::Title_Begin] = "Title Screen - Ready";
     m_statusDescriptions[SystemStateCode::Openning] = "Opening Sequence";
@@ -83,37 +72,8 @@ SystemStatusManager::SystemStatusManager(QObject* parent)
     m_statusDescriptions[SystemStateCode::First_Begin] = "First System - Begin";
 }
 
-SystemStatusManager::~SystemStatusManager() {
-    if (m_executionTimer) {
-        m_executionTimer->stop();
-        delete m_executionTimer;
-        m_executionTimer = nullptr;
-    }
-}
-
-// Status management
-void SystemStatusManager::setRunning(bool running) {
-    if (m_running != running) {
-        m_running = running;
-        if (m_running) {
-            startTimer();
-        } else {
-            stopTimer();
-        }
-        emit statusChanged();
-    }
-}
-
 bool SystemStatusManager::isRunning() const {
     return m_running;
-}
-
-// Game state management
-void SystemStatusManager::setInGame(bool inGame) {
-    if (m_inGame != inGame) {
-        m_inGame = inGame;
-        emit statusChanged();
-    }
 }
 
 bool SystemStatusManager::isInGame() const {
@@ -145,17 +105,8 @@ QString SystemStatusManager::getCurrentScript() const {
 void SystemStatusManager::setCurrentScript(const QString& script) {
     if (m_currentScript != script) {
         m_currentScript = script;
-        emit scriptChanged(script);
         emit statusChanged();
     }
-}
-
-// Execution time
-qint64 SystemStatusManager::getExecutionTime() const {
-    if (m_running && m_executionStartTime > 0) {
-        return m_totalExecutionTime + (QDateTime::currentMSecsSinceEpoch() - m_executionStartTime);
-    }
-    return m_totalExecutionTime;
 }
 
 // System state management
@@ -182,57 +133,6 @@ QString SystemStatusManager::getStatusDescription(SystemStateCode state) const {
     return "Unknown State";
 }
 
-QMap<QString, QString> SystemStatusManager::getStatusInfo() const {
-    QMap<QString, QString> info;
-    info["status"] = getCurrentStatus();
-    info["running"] = m_running ? "true" : "false";
-    info["inGame"] = m_inGame ? "true" : "false";
-    info["currentScript"] = m_currentScript;
-    info["executionTime"] = QString::number(getExecutionTime()) + " ms";
-    info["systemState"] = QString::number(static_cast<int>(m_systemState));
-    info["beginType"] = QString::number(static_cast<int>(m_beginType));
-    info["eventHistory"] = m_eventHistory.join(", ");
-    return info;
-}
-
-// Event tracking
-void SystemStatusManager::trackEvent(const QString& event) {
-    QString timestamp = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
-    QString entry = QString("[%1] %2").arg(timestamp).arg(event);
-    
-    m_eventHistory.append(entry);
-    
-    // Keep only the last N events
-    while (m_eventHistory.size() > m_maxEventHistory) {
-        m_eventHistory.removeFirst();
-    }
-}
-
-QStringList SystemStatusManager::getEventHistory(int limit) const {
-    int actualLimit = qMin(limit, m_eventHistory.size());
-    return m_eventHistory.last(actualLimit);
-}
-
-// Timer management
-void SystemStatusManager::startTimer() {
-    m_executionStartTime = QDateTime::currentMSecsSinceEpoch();
-    m_executionTimer->start(100);  // Update every 100ms
-}
-
-void SystemStatusManager::stopTimer() {
-    m_executionTimer->stop();
-    if (m_executionStartTime > 0) {
-        m_totalExecutionTime += (QDateTime::currentMSecsSinceEpoch() - m_executionStartTime);
-        m_executionStartTime = 0;
-    }
-}
-
-void SystemStatusManager::resetTimer() {
-    stopTimer();
-    m_totalExecutionTime = 0;
-    m_executionStartTime = 0;
-}
-
 // State transitions
 void SystemStatusManager::transitionToTitle() {
     m_systemState = SystemStateCode::Title_Begin;
@@ -242,80 +142,18 @@ void SystemStatusManager::transitionToTitle() {
     emit statusChanged();
 }
 
-void SystemStatusManager::transitionToGame() {
-    m_systemState = SystemStateCode::Normal;
-    m_beginType = BeginType::TRAIN;
-    m_inGame = true;
-    emit stateChanged(SystemStateCode::Normal);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToState(SystemStateCode state) {
-    m_systemState = state;
-    emit stateChanged(state);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToTrain() {
-    m_systemState = SystemStateCode::Train_Begin;
-    m_beginType = BeginType::TRAIN;
-    emit stateChanged(SystemStateCode::Train_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToAblup() {
-    m_systemState = SystemStateCode::Ablup_Begin;
-    m_beginType = BeginType::ABLUP;
-    emit stateChanged(SystemStateCode::Ablup_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToShop() {
-    m_systemState = SystemStateCode::Shop_Begin;
-    m_beginType = BeginType::SHOP;
-    emit stateChanged(SystemStateCode::Shop_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToSaveGame() {
-    m_systemState = SystemStateCode::SaveGame_Begin;
-    emit stateChanged(SystemStateCode::SaveGame_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToLoadGame() {
-    m_systemState = SystemStateCode::LoadGame_Begin;
-    emit stateChanged(SystemStateCode::LoadGame_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToAfterTrain() {
-    m_systemState = SystemStateCode::AfterTrain_Begin;
-    emit stateChanged(SystemStateCode::AfterTrain_Begin);
-    emit statusChanged();
-}
-
-void SystemStatusManager::transitionToTurnEnd() {
-    m_systemState = SystemStateCode::Turnend_Begin;
-    emit stateChanged(SystemStateCode::Turnend_Begin);
-    emit statusChanged();
-}
-
 // Slots
 void SystemStatusManager::onScriptStarted(const QString& scriptName) {
     setCurrentScript(scriptName);
-    trackEvent("Script started: " + scriptName);
     emit statusChanged();
 }
 
 void SystemStatusManager::onScriptFinished() {
-    trackEvent("Script finished: " + m_currentScript);
     // Don't clear current script immediately - keep it for reference
     emit statusChanged();
 }
 
 void SystemStatusManager::onError(const QString& errorMessage) {
-    trackEvent("Error: " + errorMessage);
     emit errorOccurred(errorMessage);
     emit statusChanged();
 }

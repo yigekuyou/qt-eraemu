@@ -127,7 +127,6 @@ private:
     ExpressionToken readNumber();
     ExpressionToken readString();
     ExpressionToken readIdentifier();
-    ExpressionToken readCurlyBracedIdentifier();
     ExpressionToken readStrFormAt();
     ExpressionToken readYenAt();
     bool isAtEnd() const;

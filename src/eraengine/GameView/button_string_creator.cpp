@@ -230,9 +230,3 @@ QList<ButtonPrimitive> ButtonStringCreator::split(const QString& lineText) {
     reduce();
     return ret;
 }
-
-QStringList ButtonStringCreator::splitText(const QString& lineText) {
-    QStringList out;
-    for (const ButtonPrimitive& b : split(lineText)) out.append(b.str);
-    return out;
-}

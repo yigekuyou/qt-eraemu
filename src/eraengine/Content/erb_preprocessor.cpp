@@ -412,18 +412,6 @@ QString ErbPreprocessor::expandMacros(const QString& line, MacroAbort* abort) co
     return text;
 }
 
-QList<ErbSourceLine> ErbPreprocessed::materialize() const {
-    QList<ErbSourceLine> out;
-    out.reserve(spans_.size());
-    for (int i = 0; i < spans_.size(); ++i) {
-        ErbSourceLine line;
-        line.physicalLine = spans_.at(i).physicalLine;
-        if (spans_.at(i).length > 0) line.text = text_.mid(spans_.at(i).offset, spans_.at(i).length);
-        out.append(line);
-    }
-    return out;
-}
-
 void ErbPreprocessed::appendLine(int physicalLine, const QString& text) {
     ErbLineSpan span;
     span.physicalLine = physicalLine;

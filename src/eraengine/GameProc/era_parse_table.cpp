@@ -324,12 +324,6 @@ QString printFormsSource(QStringView text) {
 }
 } // namespace
 
-QSharedPointer<ExpressionNode> EraParseTable::runtimeForm(const QString& text,
-                                                         ParseDiagnostics& diagnostics,
-                                                         QString* error) {
-    return compileScopedForm(text, executionScopeKey(), ignoreTripleSymbols(), diagnostics, error);
-}
-
 QSharedPointer<ExpressionNode> EraParseTable::compileScopedForm(const QString& text, const QString& scope,
     bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error, const LogicalLine* source) {
     const AstResolver resolve = [this, &scope](const QString& expression) {
@@ -1193,7 +1187,6 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 
     qCDebug(eraTrace) << "[parse] 脚本" << scriptName << (isHeaderFile ? "(头文件)" : "")
              << "逻辑行" << installed->lines.size() << "标签" << labelNames.size();
-    emit parseCompleted(scriptName);
     return true;
 }
 
@@ -1387,14 +1380,6 @@ int EraParseTable::getLabelPosition(const QString& scriptName, const QString& la
     const LabelRef* ref = position::firstLabel(makeScriptView(), labelName,
                                                /*callableOnly=*/false, scriptName);
     return ref ? ref->line : -1;
-}
-
-QString EraParseTable::segmentKeyOfLabel(const QString& scriptName,
-                                        const QString& labelName) const {
-    const int line = getLabelPosition(scriptName, labelName);
-    if (line < 0) return QString();
-    const auto* row = instructionAt(scriptName, line);
-    return row ? row->scopeKey : QString();
 }
 
 int EraParseTable::firstGotoLabelPosition(const QString& scriptName, int functionSegmentLine,
@@ -1725,16 +1710,6 @@ void EraParseTable::registerScriptDeclarations(const QString& scriptName,
     // 独立 ERH 也跑同一批处理（批次仅含本文件）。VARI/VARS 的预登记
     // 只写明确定型所需的声明；函数外及其他不合法的命令由 AST 装载诊断。
     declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);
-}
-
-void EraParseTable::parseVariableDeclarationText(const QString& rawLine, const ScriptPosition& position,
-                                                const QString& currentFunction, const QString& scopeKey,
-                                                bool isHeaderFile) {
-
-    // 唯一实现：declaration_scan.cpp（预登记 / loadScript / 构建期视图共用）。
-    declscan::registerDeclarationText(m_variables, m_diagnostics, m_variableStorage, rawLine,
-                                      position, currentFunction, scopeKey, isHeaderFile, {}, m_constantTable);
-
 }
 
 // ---------------------------------------------------------------------------

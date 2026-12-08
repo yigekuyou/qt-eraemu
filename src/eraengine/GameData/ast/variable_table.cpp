@@ -660,10 +660,6 @@ const T* VariableTable::findScopedConst(const QHash<QString, QHash<QString, T>>&
     return nullptr;
 }
 
-void VariableTable::setConstInt(const QString& name, qint64 value, const QString& owner) {
-    if (!name.isEmpty()) m_constInt[nk(owner)][nk(name)] = value;
-}
-
 void VariableTable::setConstStr(const QString& name, const QString& value, const QString& owner) {
     if (!name.isEmpty()) m_constStr[nk(owner)][nk(name)] = value;
 }

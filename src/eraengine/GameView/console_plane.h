@@ -88,8 +88,6 @@ public:
     // 便捷：把 Issue 转成 "第 N 行: …" 文本
     [[nodiscard]] static QStringList issueTexts(const QList<Issue>& issues);
 
-    // 终端安全化：宽度有歧义的符号 → 等列数的 ASCII 字符
-    [[nodiscard]] static QString toTerminalSafe(const QString& text);
     // East-Asian Ambiguous：终端按 1 格显示的可能性很高
     [[nodiscard]] static bool isAmbiguousWidth(QChar c);
 };

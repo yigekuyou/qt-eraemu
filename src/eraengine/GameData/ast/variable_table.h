@@ -211,7 +211,6 @@ public:
     // 此前常数表只有一张扁平的 name→value 映射，运行期求值按名字直接命中 ——
     // 于是任何一处 `#DIM CONST 削除行数` 都会盖住别处同名的私有变量
     // （eraTW 的 `SETCOLOR 色_RED7` / `CLEARLINE 削除行数 + 1` 都读成了常量的值）。
-    void setConstInt(const QString& name, qint64 value, const QString& owner = QString());
     // `#DIM CONST NAME, N = v0, v1, …`：常数**数组**（下标访问用）
     void setConstArray(const QString& name, const QList<qint64>& values, const QString& owner = QString());
     [[nodiscard]] bool constArrayAt(const QString& name, int index, qint64& out,

@@ -45,11 +45,6 @@ void ExpressionParser::stampSpan(const QSharedPointer<ExpressionNode>& node, int
     node->setSpan(SourceSpan{begin, end});
 }
 
-int ExpressionParser::binaryPrecedence(TokenType type) {
-    // 单一来源：运算符表（operator_table.h）
-    return operatorPrecedence(type);
-}
-
 BindingPower ExpressionParser::binaryBindingPower(TokenType type) {
     // 单一来源：运算符表（operator_table.h）—— 左结合 {p, p+1}、右结合 {p, p}
     return operatorBindingPower(type);

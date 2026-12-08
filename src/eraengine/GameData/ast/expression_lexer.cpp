@@ -283,25 +283,6 @@ ExpressionToken ExpressionLexer::readIdentifier() {
     return ExpressionToken(TokenType::IDENTIFIER, value, m_line, m_column);
 }
 
-ExpressionToken ExpressionLexer::readCurlyBracedIdentifier() {
-    m_position++;  // Skip the opening {
-    m_column++;
-    
-    int start = m_position;
-    while (m_position < m_input.length() && m_input[m_position] != '}') {
-        m_position++;
-        m_column++;
-    }
-    
-    if (m_position < m_input.length()) {
-        m_position++;  // Skip the closing }
-        m_column++;
-    }
-    
-    QString value = m_input.mid(start, m_position - start - 1);
-    return ExpressionToken(TokenType::IDENTIFIER, value, m_line, m_column);
-}
-
 // @"..." —— 终止引号由「顶层」的引号决定：括号/引号内出现的 " 不算（如 @"%A+(" "*(B))%"）
 ExpressionToken ExpressionLexer::readStrFormAt() {
     const int start = m_position + 2;

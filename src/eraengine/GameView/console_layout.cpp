@@ -119,11 +119,6 @@ QString ConsoleLayout::fillLine(const QString& pattern, const ConsoleStyle& styl
     return pattern.repeated(low);
 }
 
-int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
-    const int cell = columnWidthPx();
-    return qRound(measureText(text, startColumn * qreal(cell), textColumnWidthPx({})) / cell);
-}
-
 int ConsoleLayout::maxCols() const {
     // The ERB logical grid is fixed. Window pixels are a QML presentation
     // concern and must not change script wrapping or span coordinates.

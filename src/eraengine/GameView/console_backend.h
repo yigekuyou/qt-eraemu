@@ -561,11 +561,6 @@ public:
     Q_INVOKABLE bool hasPinnedImage(const QString& resourceName) const;
     Q_INVOKABLE QRectF spritePaintRect(const QString& resourceName, qreal width, qreal height) const;
     Q_INVOKABLE void printImage(const QString& resourceName, int width = 0, int height = 0, int ypos = 0);
-    // 资源名解析不到（<img src>/PRINTIMG 打了不存在或拼错的资源）时的留痕。
-    // 名字之外**不**携带位置：位置是引擎的事实（EraEngine 从 m_parseTable 取）。
-    void reportMissingImage(const QString& resourceName);
-    // 图形（C# PrintShape / <shape>）：type ∈ space/rect/polygon，param 为百分比
-    Q_INVOKABLE void printShape(const QString& type, const QList<int>& params);
     void printGraphicShape(PrintGraphicKind kind, const QList<int>& params);
     // OUTPUTLOG（C# Console.OutputLog）：把全部显示行文本写进 path
     Q_INVOKABLE bool outputLog(const QString& path) const;
@@ -737,7 +732,6 @@ public:
     ConsoleBuffer& buffer() { return m_buffer; }
     const ConsoleBuffer& buffer() const { return m_buffer; }
     [[nodiscard]] const ConsoleLayout& layout() const { return m_layout; }
-    [[nodiscard]] QString currentLineText() const;   // 未 flush 的当前行文本（调试）
     // C# EmueraConsole.LastLineIsTemporary：尾部已提交行是否为一时行。
     [[nodiscard]] bool lastLineIsTemporary() const;
     // C# EmueraConsole.LastLineIsEmpty：已提交末行没有可见文本。
@@ -763,7 +757,6 @@ signals:
     // 可点击世代变化（新按钮 / BREAKBUTTON / 换输入点）。QML 的 clickable 绑定它。
     void clickableGenerationChanged();
     void stageChanged();
-    void inputRequested(const QString& kind);
     void consoleCommandEntered(console_command::Action action, const QString& command);
     // 一次**鼠标**点击的变量交付：mouseButton 1=左 2=右 3=中；
     // modifierBits 是 C# 的修饰位（见 KeyMap::emuModifierBits）；

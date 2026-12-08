@@ -58,8 +58,6 @@ void EraEngine::adoptRuntimeObjects(QObject* guiHost, ConsoleBackend* viewConsol
     m_variableStorage.setParent(this);
     m_expressionEvaluator.setParent(this);
     m_fileSystem.setParent(this);
-    m_binaryIo.setParent(this);
-    m_inputSystem.setParent(this);
     m_executionEngine.setParent(this);
     m_processState.setParent(this);
     m_systemStateMachine.setParent(this);
@@ -70,10 +68,8 @@ void EraEngine::adoptRuntimeObjects(QObject* guiHost, ConsoleBackend* viewConsol
     m_guiManager.setParent(this);
     m_effects.setParent(this);
     m_audio.setParent(this);
-    m_identifierDictionary.setParent(this);
     m_configLoader.setParent(this);
     m_scriptProcessor.setParent(this);
-    m_inputHandler.setParent(this);
     m_eventManager.setParent(this);
     m_rootScanWatcher.setParent(this);
     m_csvPrepWatcher.setParent(this);
@@ -115,7 +111,6 @@ void EraEngine::stopAsyncLoad() {
 				m_csvPrepWatcher.waitForFinished();
 		}
         auto& loader = m_executionEngine.getErbLoader();
-        if (m_loadProgressConn) disconnect(m_loadProgressConn);
         if (m_loadHeartbeatConn) disconnect(m_loadHeartbeatConn);
         if (m_loadCompletedConn) disconnect(m_loadCompletedConn);
         loader.cancelAndWait();
@@ -197,8 +192,6 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			m_variableStorage(),
 			m_expressionEvaluator(),
 			m_fileSystem(),
-			m_binaryIo(),
-			m_inputSystem(),
 			m_executionEngine(&m_variableStorage, &m_gameBaseData),
 			m_processState(),
 			m_systemStateMachine(&m_processState),
@@ -207,10 +200,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			m_scriptRunner(&m_parseTable, &m_executionEngine, &m_processState, &m_variableStorage),
 			m_console(),
 			m_guiManager(),
-			m_identifierDictionary(),
 			m_configLoader(),
 			m_scriptProcessor(),
-			m_inputHandler(),
 			m_eventManager()
 {
 		// 告警/诊断文本的 i18n：装载期在**解析之前**把翻译器装好，之后所有
@@ -1019,8 +1010,6 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
                 this, [this](const QString& message) {
                     if (!m_scriptRunner.captureDiagnosticError(message)) m_statusManager.onError(message);
                 });
-		connect(&m_executionEngine.getErbLoader(), &ErbLoader::parseError,
-				this, [](const QString& err) { qWarning().noquote() << "[parse] error:" << err; });
 		connect(&m_systemStateMachine, &SystemStateMachine::inputKindRequested, this,
 				[this](const QString& kind, const QVariant& def, InstructionToken token) {
 					m_console.notifyInputRequested(token, kind, def);
@@ -1749,7 +1738,6 @@ bool EraEngine::executeConsoleAction(console_command::Action action, const QStri
     case Action::Empty:
         return true;
     case Action::Config:
-        emit consoleCommandRequested(QStringLiteral("CONFIG"));
         emit configDialogRequested();
         return true;
     case Action::Quit:
@@ -1771,7 +1759,6 @@ bool EraEngine::executeConsoleAction(console_command::Action action, const QStri
             m_console.newline();
             return false;
         }
-        emit consoleCommandRequested(QStringLiteral("DEBUG"));
         emit debugDialogRequested();
         return true;
     case Action::Unknown:
@@ -2049,11 +2036,8 @@ void EraEngine::reloadAsync(bool startSystem)
 		};
 		// loader 是引擎的成员（生命周期 ≥ 本回调），按值捕获指针即可
 		ErbLoader* const loaderPtr = &loader;
-		if (m_loadProgressConn) disconnect(m_loadProgressConn);
 		if (m_loadHeartbeatConn) disconnect(m_loadHeartbeatConn);
 		if (m_loadCompletedConn) disconnect(m_loadCompletedConn);
-		m_loadProgressConn = connect(&loader, &ErbLoader::loadProgress,
-		                             this, &EraEngine::scriptsLoadProgress);
 		// UI 的唯一数据源：心跳快照 → loadStage/loadProcessed/loadTotal/loadElapsedMs/
 		// loadStalled 五个属性（同步连接：心跳在主线程发）。
 		m_loadHeartbeatConn = connect(&loader, &ErbLoader::loadHeartbeat,
@@ -2418,7 +2402,6 @@ void EraEngine::runSystem()
 
 		if (m_parseTable.scriptNames().isEmpty()) {
 				qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 未装载脚本，无法启动系统");
-				emit systemFinished();
 				return;
 		}
 
@@ -2437,14 +2420,12 @@ void EraEngine::runSystem()
 
 		m_processState.setSystemState(SystemStateCode::Title_Begin);
 
-		emit systemStarted();
 		const ExecState st = m_systemStateMachine.run();
 		if (st == ExecState::WaitInput || st == ExecState::WaitSystemInput) {
 				qDebug() << "[EraEngine] execution suspended, waiting for input";
 		} else {
 				qDebug() << "[EraEngine] execution finished, state=" << static_cast<int>(st);
 		}
-		emit systemFinished();
 }
 
 void EraEngine::provideInput(qint64 value)

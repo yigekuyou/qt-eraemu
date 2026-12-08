@@ -67,7 +67,7 @@ public:
     void mergeConfig(const QString& filePath, int precedence = 0);
 
     // 游戏提供的只读覆盖层：仅接收 C# replaceArray 中的项，分隔符为 ',' / ':'。
-    // 独立于普通配置文件，saveAll/setConfig 不会把界面设置写入 CSV。
+    // 独立于普通配置文件，setConfig 不会把界面设置写入 CSV。
     bool loadReplaceFile(const QString& filePath);
 
     // Config access
@@ -107,8 +107,6 @@ public:
     // ——_fixed.config 是最高优先级，且 Emuera 会忽略不认识的键。
     bool setConfigValueInFile(const QString& filePath, const QString& key, const QString& value,
                              TextEncoding enc = TextEncoding::Auto);
-    // 便捷：写回全部已加载文件（保持各自路径）
-    int saveAll();
 
     // 清空已加载文件（供「用新的回退编码重读配置」使用）
     void clearFiles() { m_configFiles.clear(); m_replaceValues.clear(); m_edits.clear(); rebuildValues(); }
@@ -127,11 +125,6 @@ public:
     bool integerConfigValueInErb(const QString& key, qint64& out) const;
     [[nodiscard]] bool configValueInErb(const QString& key, QString& out) const;
 
-    // 该键是否属于 GETCONFIG/GETCONFIGS 可读的键集（用于 GETCONFIGS 的类型校验提示）
-    [[nodiscard]] static bool isErbConfigKey(const QString& key);
-
-    // 已加载文件（含嗅探到的编码）
-    QList<ConfigFile> getConfigFiles() const;
     // 某个文件嗅探到的编码（未加载返回 Auto）
     [[nodiscard]] TextEncoding encodingOf(const QString& filePath) const;
 

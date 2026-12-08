@@ -163,48 +163,6 @@ QMap<QString, int> ParseDiagnostics::countByCode() const {
     return byCode;
 }
 
-QString ParseDiagnostics::summarize() const {
-    if (m_items.isEmpty()) {
-        return QCoreApplication::translate("ParseDiagnostics", "无");
-    }
-    QStringList head;
-    if (const int e = count(DiagSeverity::Error); e > 0) {
-        head << QCoreApplication::translate("ParseDiagnostics", "错误 %1").arg(e);
-    }
-    if (const int w = count(DiagSeverity::Warning); w > 0) {
-        head << QCoreApplication::translate("ParseDiagnostics", "警告 %1").arg(w);
-    }
-    if (const int i = count(DiagSeverity::Info); i > 0) {
-        head << QCoreApplication::translate("ParseDiagnostics", "提示 %1").arg(i);
-    }
-
-    // 按类计数：数量降序，取前 5 类，其余并入「其它」
-    QList<QPair<int, QString>> ranked;
-    const QMap<QString, int> byCode = countByCode();
-    for (auto it = byCode.constBegin(); it != byCode.constEnd(); ++it) {
-        ranked.append({it.value(), it.key()});
-    }
-    std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
-        if (a.first != b.first) return a.first > b.first;
-        return a.second < b.second;
-    });
-    QStringList cats;
-    int shown = 0;
-    int rest = 0;
-    for (const auto& r : ranked) {
-        if (shown < 5) {
-            cats << QStringLiteral("%1 %2").arg(r.second).arg(r.first);
-            ++shown;
-        } else {
-            rest += r.first;
-        }
-    }
-    if (rest > 0) cats << QCoreApplication::translate("ParseDiagnostics", "其它 %1").arg(rest);
-
-    return QCoreApplication::translate("ParseDiagnostics", "%1（%2）").arg(head.join(QStringLiteral(" / ")),
-                                          cats.join(QStringLiteral(" / ")));
-}
-
 #include "expression_lexer.h"
 
 void diagnoseIntegerLiterals(const QString& expression, const QString& file, int line,

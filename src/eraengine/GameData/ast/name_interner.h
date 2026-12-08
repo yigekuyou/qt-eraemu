@@ -60,7 +60,6 @@ struct VariableKey {
     // 调试/测试渲染：私有 -> "段身份文本\x1fNAME"，无私有作用域 -> **只有名字文本**
     // （不是某个固定字面量；name 也为 0 时得到空串）。
     // 只用于诊断与断言 —— 运行期判定一律走 id 比较。
-    [[nodiscard]] QString debugKeyText() const;
 };
 
 // ---- 名字 intern 表 ----

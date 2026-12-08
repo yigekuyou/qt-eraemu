@@ -133,9 +133,6 @@ public:
     [[nodiscard]] int isPlayingSound(int channelId = -1) const;
     [[nodiscard]] int isPlayingBgm() const { return m_bgm.playing && !m_bgm.paused ? 1 : 0; }
 
-    // The in-process QML transport offers v1 by default. A host can set the
-    // negotiated subset before starting a session.
-    void setSkCapabilities(SkCapabilities capabilities);
     void resetSkAudio();
     [[nodiscard]] qint64 skCommand(SkAudio::Command command, const QList<QVariant>& args);
 
@@ -159,7 +156,6 @@ signals:
     void channelStop(quint32 channel, const QString& token);
     void channelPause(quint32 channel, const QString& token, bool paused);
     void channelRate(quint32 channel, const QString& token, int speed, bool preservePitch);
-    void channelVolume(quint32 channel, int volume);
 
     void legacyGainChanged(quint32 channel, const QString& token, qreal gain);
 

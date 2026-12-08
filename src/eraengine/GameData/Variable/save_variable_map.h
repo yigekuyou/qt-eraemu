@@ -93,7 +93,6 @@ public:
     // 或私有名与广域名撞名）在旧格式里本来就不可区分 —— 这里取**排序后第一条**
     // （数据决定的全序，见 finalize），保证同档同结果。
     [[nodiscard]] const Entry* findLegacyName(const QString& saveName) const;
-    [[nodiscard]] const Entry* findByKey(const eravar::VariableKey& key) const;
 
 private:
     void append(Entry entry);

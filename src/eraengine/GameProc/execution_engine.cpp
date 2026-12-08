@@ -275,10 +275,6 @@ void ExecutionEngine::executeLogicalLine(const execution::Instruction& line) {
 // FOR loop control - handles FOR LOCAL, start, end
 // NEXT loop control - handles NEXT variable
 // LOOP control - handles LOOP [condition]
-int ExecutionEngine::lhsDimension(const QString& name) const
-{
-    return m_expressionEvaluator ? m_expressionEvaluator->variableDimension(name) : 1;
-}
 
 // 消费装载期变量节点，统一求值数值/CSV字符串下标。
 ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const execution::Expr* ast)
@@ -634,10 +630,6 @@ int ExecutionEngine::getCurrentLine() const {
 
 QString ExecutionEngine::getCurrentScript() const {
     return m_currentScript;
-}
-
-int ExecutionEngine::getTotalInstructionsExecuted() const {
-    return m_totalInstructionsExecuted;
 }
 
 bool ExecutionEngine::loadScripts(const QString& scriptDir) {

@@ -89,17 +89,13 @@ signals:
     void loadFailureChanged();
     void replacementDisplayChanged();
     void scriptsLoadStarted();
-    void scriptsLoadProgress(int processed, int total);
     void scriptsLoaded(bool ok);
-    void systemStarted();
-    void systemFinished();
     void quitRequested();
     void restartRequested();
     void updateCheckRequested(const QString& url, const QString& version);
     void screenshotRequested(const QString& path);
     void frameCaptureRequested(const QString& prefix, int limit);
     void frameCaptureStopRequested();
-    void consoleCommandRequested(const QString& command);
     void configDialogRequested();
     void debugDialogRequested();
     void configEditsFinished(bool ok);

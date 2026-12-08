@@ -214,7 +214,6 @@ public:
     // force=true 即 EE FORCE_BEGIN（跳过 __CAN_BEGIN__ 检查；关键字合法性仍校验）
     bool beginWithKeyword(const QString& keyword, QString* error = nullptr,
                           bool force = false);
-    bool beginWithType(BeginType type, QString* error = nullptr);
 
     // ---- CALLTRAIN / STOPCALLTRAIN / DOTRAIN 指令钩子 ----
     void setCommands(qint64 count);      // CALLTRAIN
@@ -236,9 +235,6 @@ public:
 
     // ---- 静态元信息 ----
     [[nodiscard]] static QString stateName(SystemStateCode state);
-    [[nodiscard]] static QString stateDescription(SystemStateCode state);
-    [[nodiscard]] static bool isSavePermitted(SystemStateCode state);
-    [[nodiscard]] static bool isBeginPermitted(SystemStateCode state);
 
 signals:
     void timedInputCommitted(const QString& text); // default echo, without clearing textbox

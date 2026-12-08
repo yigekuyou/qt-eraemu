@@ -70,10 +70,6 @@ bool ProcessState::isRunning() const {
     return m_execState == ExecState::Continue;
 }
 
-void ProcessState::requestWaitInput() {
-    setExecState(ExecState::WaitInput);
-}
-
 void ProcessState::requestWaitSystemInput() {
     setExecState(ExecState::WaitSystemInput);
 }
@@ -225,7 +221,6 @@ void ProcessState::setBegin(const QString& keyword) {
 }
 
 bool ProcessState::calledWhenNormal() const { return m_calledWhenNormal; }
-void ProcessState::setCalledWhenNormal(bool value) { m_calledWhenNormal = value; }
 
 int ProcessState::currentMin() const { return m_currentMin; }
 void ProcessState::setCurrentMin(int value) { m_currentMin = value; }
@@ -235,82 +230,8 @@ LogicalLine* ProcessState::getCurrentLine() const {
     return m_currentLine;
 }
 
-void ProcessState::setCurrentLine(LogicalLine* line) {
-    m_currentLine = line;
-}
-
-LogicalLine* ProcessState::getErrorLine() const {
-    return m_errorLine ? m_errorLine : m_currentLine;
-}
-
-void ProcessState::setErrorLine(LogicalLine* line) {
-    m_errorLine = line;
-}
-
-void ProcessState::pushFunction(const QString& label, const ScriptPosition& pos) {
-    m_functionList.append(CalledFunction(label, pos));
-}
-
-void ProcessState::popFunction() {
-    if (!m_functionList.isEmpty()) {
-        m_functionList.removeLast();
-    }
-}
-
-// IntoFunction: Push function to stack and set current line for execution
-void ProcessState::intoFunction(const QString& label, const ScriptPosition& pos) {
-    m_functionList.append(CalledFunction(label, pos));
-    // Note: We don't set m_currentLine here because the ExecutionEngine
-    // manages its own execution queue. This is for state tracking only.
-}
-
-// ReturnF: Pop function from stack and return to caller
-void ProcessState::returnF() {
-    if (!m_functionList.isEmpty()) {
-        m_functionList.removeLast();
-    }
-}
-
-// Get the position of the current function (top of stack)
-ScriptPosition ProcessState::getCurrentFunctionPosition() const {
-    if (m_functionList.isEmpty()) {
-        return ScriptPosition();
-    }
-    return m_functionList.last().getPosition();
-}
-
-// Get label name of current function
-QString ProcessState::getCurrentFunctionLabel() const {
-    if (m_functionList.isEmpty()) {
-        return "";
-    }
-    return m_functionList.last().getLabelName();
-}
-
-int ProcessState::getFunctionCount() const {
-    return m_functionList.count();
-}
-
-int ProcessState::getLineCount() const {
-    return m_lineCount;
-}
-
-void ProcessState::setLineCount(int count) {
-    m_lineCount = count;
-}
-
-bool ProcessState::isScriptEnd() const {
-    // 对齐 C#：ScriptEnd = (functionList.Count == currentMin)
-    return m_functionList.size() == m_currentMin;
-}
-
 bool ProcessState::isBegun() const {
     return m_beginType != BeginType::NONE;
-}
-
-void ProcessState::setEntryPointScript(const QString& scriptName) {
-    m_entryPointScript = scriptName;
-    qDebug() << "Set entry point script:" << scriptName;
 }
 
 ProcessState::Snapshot ProcessState::snapshot(const EraParseTable* table) const {

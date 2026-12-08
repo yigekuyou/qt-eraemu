@@ -59,7 +59,6 @@ public:
 
     // ---- 单位（网格）换算 ----
     [[nodiscard]] QString fillLine(const QString& pattern, const ConsoleStyle& style, int columns) const;
-    [[nodiscard]] int measureUnits(const QString& text, int startColumn = 0) const;
 
     void setButtonWrap(bool on) { m_buttonWrap = on; }
     void setCompatiLinefeedAs1739(bool on) { m_compatiLinefeed = on; }

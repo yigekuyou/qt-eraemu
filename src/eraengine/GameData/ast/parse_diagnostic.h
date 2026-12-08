@@ -329,9 +329,6 @@ public:
     [[nodiscard]] int count(DiagSeverity sev) const;
     [[nodiscard]] QMap<QString, int> countByCode() const;
 
-    // 一行摘要："警告 105（unknown-instruction 40 / preprocess 20 / …）"
-    [[nodiscard]] QString summarize() const;
-
 private:
     void addLocated(DiagSeverity sev, const QString& code, const QString& file, int line,
                     int column, int length, const QString& message, const QString& snippet,

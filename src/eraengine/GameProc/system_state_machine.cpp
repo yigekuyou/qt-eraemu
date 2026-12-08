@@ -107,21 +107,6 @@ QString SystemStateMachine::stateName(SystemStateCode state) {
     return QStringLiteral("Unknown(%1)").arg(static_cast<int>(state));
 }
 
-QString SystemStateMachine::stateDescription(SystemStateCode state) {
-    for (const StateInfo& info : kStateInfos) {
-        if (info.code == state) return QString::fromUtf8(info.description);
-    }
-    return QString();
-}
-
-bool SystemStateMachine::isSavePermitted(SystemStateCode state) {
-    return (static_cast<int>(state) & static_cast<int>(SystemStateCode::__CAN_SAVE__)) != 0;
-}
-
-bool SystemStateMachine::isBeginPermitted(SystemStateCode state) {
-    return (static_cast<int>(state) & static_cast<int>(SystemStateCode::__CAN_BEGIN__)) != 0;
-}
-
 // ---------------------------------------------------------------------------
 // 构造 / 初始化
 // ---------------------------------------------------------------------------
@@ -488,11 +473,6 @@ bool SystemStateMachine::beginWithKeyword(const QString& keyword, QString* error
     // 错误消息里带上发起 BEGIN 的函数名（对齐 C# functionList[0].FunctionName）
     const QString funcName = m_table ? m_table->currentFrame().callLabel : QString();
     return m_state->setBeginKeyword(keyword, error, funcName, force);
-}
-
-bool SystemStateMachine::beginWithType(BeginType type, QString* error) {
-    const QString funcName = m_table ? m_table->currentFrame().callLabel : QString();
-    return m_state->processBegin(type, error, funcName);
 }
 
 void SystemStateMachine::setCommands(qint64 count) {

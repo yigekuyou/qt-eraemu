@@ -78,9 +78,6 @@ public:
     using FormProvider = std::function<QSharedPointer<ExpressionNode>(const QString&, bool yenAt)>;
     void setFormProvider(FormProvider provider) { m_formProvider = std::move(provider); }
 
-    // 二元运算符优先级（0 表示非二元运算符）；供测试与调试。
-    static int binaryPrecedence(TokenType type);
-
     // 二元结合性：(left, right) 绑定力，来自运算符表（operator_table.h）。
     static BindingPower binaryBindingPower(TokenType type);
 private:

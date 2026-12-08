@@ -213,42 +213,18 @@ public:
     
     // Line management
     LogicalLine* getCurrentLine() const;
-    void setCurrentLine(LogicalLine* line);
     
-    LogicalLine* getErrorLine() const;
-    void setErrorLine(LogicalLine* line);
-    
-    // Function call stack
-    void pushFunction(const QString& label, const ScriptPosition& pos);
-    void popFunction();
-    int getFunctionCount() const;
-
     // 函数栈快照（诊断用）：自底向上，每帧 = 标签名 + 返回位置。
     // 错误消息只带最终位置（`WndMgr_SetPropertyNum` 里 THROW 的那一行），
     // 「谁把 -1 传进来的」只能靠这条链看出来 —— 见 ScriptRunner::reportError
     // 与 D-Bus 的 stack()。
     QList<CalledFunction> functionStack() const { return m_functionList; }
     
-    // Into function and return (for CALL/GOTO/RETURN flow control)
-    // IntoFunction: Push function to stack and set current line
-    void intoFunction(const QString& label, const ScriptPosition& pos);
-    // ReturnF: Pop function from stack and return to caller
-    void returnF();
-    
-    // Line counting
-    int getLineCount() const;
-    void setLineCount(int count);
-    
-    // Function stack getters
-    ScriptPosition getCurrentFunctionPosition() const;
-    QString getCurrentFunctionLabel() const;
-    
     // State queries
     //
     // 对齐 C# ProcessState.ScriptEnd = (functionList.Count == currentMin)。
     // currentMin 是「帧底」：0 表示系统层可以调用脚本函数，函数返回后
     // functionList 缩回 currentMin 即视为「脚本执行结束」，由系统状态机接管。
-    bool isScriptEnd() const;
     bool isBegun() const;
 
     // 帧底（C# currentMin）与函数栈规模（C# functionCount）
@@ -274,7 +250,6 @@ public:
     // C# Process.calledWhenNormal：本次 BEGIN 是否从 Normal 状态发起
     // （自动存档只在 Normal 发起 SHOP 时才做）
     bool calledWhenNormal() const;
-    void setCalledWhenNormal(bool value);
     
     // =======================================================================
     // 中心执行状态 (Execution state) —— 由状态控制器设置，执行链查询
@@ -285,8 +260,6 @@ public:
     // 是否允许执行链继续推进（等价 C# console.IsRunning）
     bool isRunning() const;
 
-    // 请求挂起等待用户输入 / 恢复 / 停止
-    void requestWaitInput();
     void requestWaitSystemInput();
     void requestHalt();
     void clearForReload();
@@ -332,9 +305,6 @@ public:
     [[nodiscard]] bool flowInputString() const { return m_flowInputString; }
     [[nodiscard]] QString flowInputDefString() const { return m_flowInputDefString; }
 
-    // Set the entry point script name for state tracking
-    void setEntryPointScript(const QString& scriptName);
-    
     bool m_quitRequested = false;
     bool m_restartRequested = false;   // EE QUIT_AND_RESTART 系的重启标志
 

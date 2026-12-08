@@ -627,10 +627,6 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const LogicalLine& line) {
                      ? tokenizeInstruction(line.functionName) : line.instructionToken);
 }
 
-AstBuilder::PrintArgMode AstBuilder::classifyPrintArg(const QString& upperName) {
-    return printInfo(upperName).mode;
-}
-
 AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
     if (token.keyword != Key::Html || token.mode<HtmlKind>() == HtmlKind::TagSplit) return {};
     if (token.mode<HtmlKind>() == HtmlKind::IslandClear) return {HtmlPrintMode::IslandClear};
@@ -651,25 +647,6 @@ bool AstBuilder::isKnownInstructionName(const QString& upperName) {
     bool knownCommand;
     tokenizeInstruction(upperName, knownCommand);
     return knownCommand;
-}
-
-// 赋值左值必须是「一个变量引用」：以标识符起头，且顶层没有空白
-// （下标里的空白在括号内，如 `ステージ:(ステージ幅 - 1):i`）。
-bool AstBuilder::isBareVariableLhs(const QString& lhs) {
-    if (lhs.isEmpty()) return false;
-    const QChar head = lhs.at(0);
-    if (!(head.isLetter() || head == QLatin1Char('_') || head.unicode() > 127)) return false;
-    int depth = 0;
-    QChar quote;
-    for (const QChar c : lhs) {
-        if (!quote.isNull()) { if (c == quote) quote = QChar(); continue; }
-        if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quote = c; continue; }
-        if (c == QLatin1Char('(') || c == QLatin1Char('[') || c == QLatin1Char('{')) { ++depth; continue; }
-        if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) { if (depth > 0) --depth; continue; }
-        // 顶层空白/逗号 -> 不是单个变量引用（`CALL FOO, 1` 这类不能被当成赋值）
-        if (depth == 0 && (c.isSpace() || c == QLatin1Char(','))) return false;
-    }
-    return true;
 }
 
 // ---------------------------------------------------------------------------

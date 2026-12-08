@@ -43,11 +43,9 @@
 #include "ast/logical_line.h"
 #include "config_loader.h"
 #include "script_processor.h"
-#include "input_handler.h"
 
 #include "variable_types.h"
 #include "game_base_data.h"
-#include "identifier_dictionary.h"
 #include "era_parse_table.h"
 #include "script_runner.h"
 #include "console_backend.h"
@@ -79,9 +77,6 @@ public:
     // QML-exposable properties
 		Q_PROPERTY(QString gameDirectory READ getGameDirectory WRITE setGameDirectory NOTIFY gameDirectoryChanged)
 		Q_PROPERTY(GameBaseData* gameBaseData READ gameBaseData CONSTANT)
-		Q_PROPERTY(EraTetrisInputSystem* inputSystem READ getInputSystem CONSTANT)
-		Q_PROPERTY(InputHandler* inputHandler READ getInputHandler CONSTANT)
-		Q_PROPERTY(SystemStatusManager* statusManager READ getStatusManager CONSTANT)
 		Q_PROPERTY(ExecutionEngine* executionEngine READ getExecutionEngine CONSTANT)
 		Q_PROPERTY(EraParseTable* parseTable READ getParseTable CONSTANT)
 		Q_PROPERTY(ConsoleBackend* console READ getConsole CONSTANT)
@@ -120,9 +115,6 @@ public:
     
     // Constant data (CSV data loading)
     
-    // Identifier dictionary (name collision detection)
-    IdentifierDictionary* getIdentifierDictionary() { return &m_identifierDictionary; }
-    
     // Directory management
     QString getGameDirectory() const;
     void setGameDirectory(const QString& directory);
@@ -138,13 +130,9 @@ public:
 		Q_INVOKABLE void setRandomSeed(quint32 seed);
 		Q_INVOKABLE void randomizeRandom();
 		FileSystem* getFileSystem() { return &m_fileSystem; }
-		BinaryIo* getBinaryIo() { return &m_binaryIo; }
-		EraTetrisInputSystem* getInputSystem() { return &m_inputSystem; }
 		ExecutionEngine* getExecutionEngine() { return &m_executionEngine; }
 		ProcessState* getProcessState() { return &m_processState; }
 		SystemStateMachine* getSystemStateMachine() { return &m_systemStateMachine; }
-		InputHandler* getInputHandler() { return &m_inputHandler; }
-    SystemStatusManager* getStatusManager() { return &m_statusManager; }
     EraParseTable* getParseTable() { return &m_parseTable; }
     void setScriptAstRetention(EraParseTable::AstRetention retention) { m_scriptAstRetention = retention; }
     ScriptRunner* getScriptRunner() { return &m_scriptRunner; }
@@ -325,12 +313,9 @@ public:
 signals:
     void diagnosticReported(const ScriptDiagnostic& diagnostic);
     void gameDirectoryChanged();
-    void systemStarted();
-    void systemFinished();
     void randomSeedChanged();
-    // 异步装载：开始 / 进度（已处理, 总数）/ 完成
+    // 异步装载：开始 / 完成（进度走 loadHeartbeatChanged 的心跳快照）
     void scriptsLoadStarted();
-    void scriptsLoadProgress(int processed, int total);
     void scriptsLoaded(bool ok);
     void hasErrorChanged();
     // 装载心跳快照变化（loadStage/loadProcessed/loadTotal/loadElapsedMs/loadStalled
@@ -351,7 +336,6 @@ signals:
     // D-Bus /debug startFrameCapture：每帧抓取渲染（QML 侧 Item.grabToImage）
     void frameCaptureRequested(const QString& prefix, int limit);
     void frameCaptureStopRequested();
-    void consoleCommandRequested(const QString& command);
     void configDialogRequested();
     void debugDialogRequested();
 
@@ -369,8 +353,6 @@ private:
     VariableStorage m_variableStorage;
     ExpressionEvaluator m_expressionEvaluator;
     FileSystem m_fileSystem;
-    BinaryIo m_binaryIo;
-    EraTetrisInputSystem m_inputSystem;
     ExecutionEngine m_executionEngine;
     ProcessState m_processState;
     SystemStateMachine m_systemStateMachine;
@@ -389,18 +371,12 @@ private:
     EffectController m_effects;
     AudioPipelinePool m_audio;   // 音频播放管线池（扩展登记数量，QML 维护播放）
     
-    // Phase 6: Missing features
-    IdentifierDictionary m_identifierDictionary;
-    
     // Config loader
     bool writeUserConfig(const QHash<QString, QString>& changes);
     ConfigLoader m_configLoader;
     
     // Script processor
     ScriptProcessor m_scriptProcessor;
-    
-    // Input handler
-    InputHandler m_inputHandler;
     
     // Event manager
     EventManager m_eventManager;
@@ -410,7 +386,6 @@ private:
     std::unique_ptr<EraDBusDebug> m_dbusDebug;
 
     // 异步装载：连接句柄（避免重复连接）
-    QMetaObject::Connection m_loadProgressConn;
     QMetaObject::Connection m_loadHeartbeatConn;
     QMetaObject::Connection m_loadCompletedConn;
     // Root scanning only mutates FileSystem data; consumers are configured on the main thread.

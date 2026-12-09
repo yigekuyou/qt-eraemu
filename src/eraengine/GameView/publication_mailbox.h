@@ -13,71 +13,71 @@
 template<class T, std::size_t Capacity = 2>
 class PublicationMailbox {
 public:
-    bool push(T batch) {
-        std::unique_lock lock(m_mutex);
-        m_space.wait(lock, [this] { return m_closed || m_batches.size() < Capacity; });
-        if (m_closed) return false;
-        m_batches.push_back(std::move(batch));
-        m_depth.store(m_batches.size(), std::memory_order_release);
-        auto peak = m_peak.load(std::memory_order_relaxed);
-        while (peak < m_batches.size()
-               && !m_peak.compare_exchange_weak(peak, m_batches.size(), std::memory_order_relaxed)) {}
-        return true;
-    }
+	bool push(T batch) {
+		std::unique_lock lock(m_mutex);
+		m_space.wait(lock, [this] { return m_closed || m_batches.size() < Capacity; });
+		if (m_closed) return false;
+		m_batches.push_back(std::move(batch));
+		m_depth.store(m_batches.size(), std::memory_order_release);
+		auto peak = m_peak.load(std::memory_order_relaxed);
+		while (peak < m_batches.size()
+			   && !m_peak.compare_exchange_weak(peak, m_batches.size(), std::memory_order_relaxed)) {}
+		return true;
+	}
 
-    bool tryPush(T&& batch) {
-        std::unique_lock lock(m_mutex, std::try_to_lock);
-        if (!lock || m_closed || m_batches.size() == Capacity) return false;
-        m_batches.push_back(std::move(batch));
-        m_depth.store(m_batches.size(), std::memory_order_release);
-        auto peak = m_peak.load(std::memory_order_relaxed);
-        while (peak < m_batches.size()
-               && !m_peak.compare_exchange_weak(peak, m_batches.size(), std::memory_order_relaxed)) {}
-        return true;
-    }
+	bool tryPush(T&& batch) {
+		std::unique_lock lock(m_mutex, std::try_to_lock);
+		if (!lock || m_closed || m_batches.size() == Capacity) return false;
+		m_batches.push_back(std::move(batch));
+		m_depth.store(m_batches.size(), std::memory_order_release);
+		auto peak = m_peak.load(std::memory_order_relaxed);
+		while (peak < m_batches.size()
+			   && !m_peak.compare_exchange_weak(peak, m_batches.size(), std::memory_order_relaxed)) {}
+		return true;
+	}
 
-    // A latency-sensitive response supersedes earlier complete snapshots.
-    // Producers may take this lock; consumers always use try_lock.
-    bool replaceLatest(T batch) {
-        std::unique_lock lock(m_mutex);
-        if (m_closed) return false;
-        if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); })
-            for (const auto& earlier : m_batches) batch.merge(earlier);
-        m_batches.clear();
-        m_batches.push_back(std::move(batch));
-        m_depth.store(1, std::memory_order_release);
-        auto peak = m_peak.load(std::memory_order_relaxed);
-        while (peak < 1 && !m_peak.compare_exchange_weak(peak, 1, std::memory_order_relaxed)) {}
-        return true;
-    }
+	// A latency-sensitive response supersedes earlier complete snapshots.
+	// Producers may take this lock; consumers always use try_lock.
+	bool replaceLatest(T batch) {
+		std::unique_lock lock(m_mutex);
+		if (m_closed) return false;
+		if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); })
+			for (const auto& earlier : m_batches) batch.merge(earlier);
+		m_batches.clear();
+		m_batches.push_back(std::move(batch));
+		m_depth.store(1, std::memory_order_release);
+		auto peak = m_peak.load(std::memory_order_relaxed);
+		while (peak < 1 && !m_peak.compare_exchange_weak(peak, 1, std::memory_order_relaxed)) {}
+		return true;
+	}
 
-    std::optional<T> take() {
-        std::unique_lock lock(m_mutex, std::try_to_lock);
-        if (!lock || m_batches.empty()) return {};
-        // Each batch contains a complete immutable state. One GUI application
-        // incorporates all intervening output, including trimming and clears.
-        T batch = std::move(m_batches.back());
-        if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); }) {
-            for (std::size_t i = 0; i + 1 < m_batches.size(); ++i) batch.merge(m_batches[i]);
-        }
-        m_batches.clear();
-        m_depth.store(0, std::memory_order_release);
-        lock.unlock();
-        m_space.notify_one();
-        return batch;
-    }
+	std::optional<T> take() {
+		std::unique_lock lock(m_mutex, std::try_to_lock);
+		if (!lock || m_batches.empty()) return {};
+		// Each batch contains a complete immutable state. One GUI application
+		// incorporates all intervening output, including trimming and clears.
+		T batch = std::move(m_batches.back());
+		if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); }) {
+			for (std::size_t i = 0; i + 1 < m_batches.size(); ++i) batch.merge(m_batches[i]);
+		}
+		m_batches.clear();
+		m_depth.store(0, std::memory_order_release);
+		lock.unlock();
+		m_space.notify_one();
+		return batch;
+	}
 
-    void close() {
-        { std::lock_guard lock(m_mutex); m_closed = true; }
-        m_space.notify_all();
-    }
-    std::size_t depth() const { return m_depth.load(std::memory_order_acquire); }
-    std::size_t peak() const { return m_peak.load(std::memory_order_relaxed); }
+	void close() {
+		{ std::lock_guard lock(m_mutex); m_closed = true; }
+		m_space.notify_all();
+	}
+	std::size_t depth() const { return m_depth.load(std::memory_order_acquire); }
+	std::size_t peak() const { return m_peak.load(std::memory_order_relaxed); }
 private:
-    mutable std::mutex m_mutex;
-    std::condition_variable m_space;
-    std::deque<T> m_batches;
-    bool m_closed = false;
-    std::atomic<std::size_t> m_depth = 0;
-    std::atomic<std::size_t> m_peak = 0;
+	mutable std::mutex m_mutex;
+	std::condition_variable m_space;
+	std::deque<T> m_batches;
+	bool m_closed = false;
+	std::atomic<std::size_t> m_depth = 0;
+	std::atomic<std::size_t> m_peak = 0;
 };

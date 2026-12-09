@@ -2,6 +2,7 @@
 !pragma layout smetana
 ' 运行时责任 4/4：pump 的防重入、帧底交接与执行 owner 转移
 ' 三种挂起的状态契约见 03-runtime-system 与 20-wait-result-contract；重启与重载见 12b-restart。
+' 重入与“离开循环”的两类早退写成 break，主线只保留 script owner / system owner 交替。
 ' 来源：GameProc/{system_state_machine,process_state,script_runner}.cpp
  title pump：防重入、帧底与执行 owner
 participant SystemStateMachine as M
@@ -10,37 +11,38 @@ participant ScriptRunner as R
 participant "Qt event loop / injected scheduler" as Q
 
 M -> M : pump(): initialize()
-alt m_pumpActive
+
+break m_pumpActive
   M -> M : schedulePump(); return current ExecState
-else owner pump
-  M -> M : m_pumpActive = true
-  loop while ProcessState::isRunning(), within guard / slice budget
-    alt !m_atFloor (script owner)
-      M -> R : runSlice(...) when pacing, else runToCompletion()
-      R -> P : execute script / update ExecState
-      alt WaitInput or WaitSystemInput or Error
-        M -> M : leave loop (keep script owner)
-      else script slice still running with pacing
-        M -> M : schedulePump(); leave loop
-      else frame floor / WaitEvent handoff / function Halt
-        M -> M : m_atFloor = true; ExecState = Continue
-      end
-    else m_atFloor (system owner)
-      M -> P : consume pending BEGIN via beginFromType()
-      M -> M : advanceEventCall() before state handler
-      alt true: callLabelRef() selected the next same-name event
-        M -> M : m_atFloor = false; continue (script owner)
-      else false: no next event call
-        M -> M : runSystemProc(); emit stateAdvanced()
-        opt handler called script or restored script context
-          M -> M : m_atFloor = false; next iteration runs script
-        end
-      end
+end
+
+M -> M : m_pumpActive = true
+loop while ProcessState::isRunning(), within guard / slice budget
+  alt !m_atFloor (script owner)
+    M -> R : runSlice(...) when pacing, else runToCompletion()
+    R -> P : execute script / update ExecState
+    break WaitInput or WaitSystemInput or Error
+      M -> M : leave loop (keep script owner)
+    end
+    break script slice still running with pacing
+      M -> M : schedulePump(); leave loop
+    end
+    M -> M : frame floor / WaitEvent handoff / function Halt
+    M -> M : m_atFloor = true; ExecState = Continue
+  else m_atFloor (system owner)
+    M -> P : consume pending BEGIN via beginFromType()
+    M -> M : advanceEventCall() before state handler
+    break callLabelRef() selected the next same-name event
+      M -> M : m_atFloor = false; continue (script owner)
+    end
+    M -> M : runSystemProc(); emit stateAdvanced()
+    opt handler called script or restored script context
+      M -> M : m_atFloor = false; next iteration runs script
     end
   end
-  M -> M : m_pumpActive = false
-  opt continuation scheduled
-    Q -> M : queued pump after owner has unwound
-  end
+end
+M -> M : m_pumpActive = false
+opt continuation scheduled
+  Q -> M : queued pump after owner has unwound
 end
 @enduml

@@ -22,25 +22,25 @@
 // ---------------------------------------------------------------------------
 
 VariableIdentifier::VariableIdentifier(const QString &name, const VariableTypeInfo &typeInfo)
-    : m_name(name), m_typeInfo(typeInfo)
+	: m_name(name), m_typeInfo(typeInfo)
 {
 }
 
 VariableIdentifier VariableIdentifier::fromName(const QString &name)
 {
-    static const QHash<QString, VariableTypeInfo> variableTypeMap = []() {
-        QHash<QString, VariableTypeInfo> map;
-        for (const auto &entry : SYSTEM_VARIABLES) {
-            map[entry.name] = entry.info;
-        }
-        return map;
-    }();
+	static const QHash<QString, VariableTypeInfo> variableTypeMap = []() {
+		QHash<QString, VariableTypeInfo> map;
+		for (const auto &entry : SYSTEM_VARIABLES) {
+			map[entry.name] = entry.info;
+		}
+		return map;
+	}();
 
-    auto it = variableTypeMap.constFind(name);
-    if (it != variableTypeMap.constEnd()) {
-        return VariableIdentifier(name, it.value());
-    }
+	auto it = variableTypeMap.constFind(name);
+	if (it != variableTypeMap.constEnd()) {
+		return VariableIdentifier(name, it.value());
+	}
 
-    // Return null identifier for unknown variables
-    return VariableIdentifier();
+	// Return null identifier for unknown variables
+	return VariableIdentifier();
 }

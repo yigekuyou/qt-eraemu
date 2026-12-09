@@ -12,10 +12,10 @@ namespace imageops {
 
 class Batch {
 public:
-    Batch();
-    ~Batch();
-    Batch(const Batch&) = delete;
-    Batch& operator=(const Batch&) = delete;
+	Batch();
+	~Batch();
+	Batch(const Batch&) = delete;
+	Batch& operator=(const Batch&) = delete;
 };
 
 void complete();
@@ -24,8 +24,8 @@ void complete();
 // operations that must return a value or publish a console effect immediately.
 template<class Operation>
 decltype(auto) invoke(Operation&& operation) {
-    complete();
-    return std::forward<Operation>(operation)();
+	complete();
+	return std::forward<Operation>(operation)();
 }
 
 // A queued operation owns all arguments and has no result or error to deliver
@@ -33,16 +33,16 @@ decltype(auto) invoke(Operation&& operation) {
 void submit(std::function<void()> operation);
 
 struct PrintImage {
-    QString resource;
-    QString alternate;
-    bool retain = false;
-    bool needsIntrinsicSize = false;
+	QString resource;
+	QString alternate;
+	bool retain = false;
+	bool needsIntrinsicSize = false;
 };
 
 struct PrintImageResult {
-    QSize intrinsicSize;
-    bool missingResource = false;
-    bool missingAlternate = false;
+	QSize intrinsicSize;
+	bool missingResource = false;
+	bool missingAlternate = false;
 };
 
 // Ordered image lookup for an output slot. The request owns the operands and

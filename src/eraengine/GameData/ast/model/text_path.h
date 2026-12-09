@@ -60,29 +60,29 @@ namespace erapath {
 // 归一（'\\' -> '/'）+ 删除所有 "../" 片段。与 C# 的
 // `Replace('/', '\\').Replace("..\\", "")` 等价（分隔符换成 '/' 后比较）。
 [[nodiscard]] inline QString normalize(const QString& path) {
-    QString p = path;
-    p.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    // C# 是**无条件删除** "..\" 子串（含 "a..\b" -> "ab" 这种副作用），
-    // 这里保持同一行为：只要出现 "../" 就删除，直到不再出现。
-    const QString escape = QStringLiteral("../");
-    int at = p.indexOf(escape);
-    while (at >= 0) {
-        p.remove(at, escape.size());
-        at = p.indexOf(escape, at);
-    }
-    return p;
+	QString p = path;
+	p.replace(QLatin1Char('\\'), QLatin1Char('/'));
+	// C# 是**无条件删除** "..\" 子串（含 "a..\b" -> "ab" 这种副作用），
+	// 这里保持同一行为：只要出现 "../" 就删除，直到不再出现。
+	const QString escape = QStringLiteral("../");
+	int at = p.indexOf(escape);
+	while (at >= 0) {
+		p.remove(at, escape.size());
+		at = p.indexOf(escape, at);
+	}
+	return p;
 }
 
 // 「有根」判定（对齐 `Path.GetPathRoot(path) != ""`）：POSIX 绝对路径、
 // Windows 盘符（"C:" 之后无论跟不跟分隔符）、UNC（"//srv/share"）。
 [[nodiscard]] inline bool isRooted(const QString& path) {
-    if (path.isEmpty()) return false;
-    if (path.startsWith(QLatin1Char('/'))) return true;                  // "/x"、"//srv/share"
-    if (path.size() >= 2 && path.at(1) == QLatin1Char(':')
-        && ((path.at(0) >= QLatin1Char('A') && path.at(0) <= QLatin1Char('Z'))
-            || (path.at(0) >= QLatin1Char('a') && path.at(0) <= QLatin1Char('z'))))
-        return true;                                                     // "C:" / "C:/x"
-    return false;
+	if (path.isEmpty()) return false;
+	if (path.startsWith(QLatin1Char('/'))) return true;                  // "/x"、"//srv/share"
+	if (path.size() >= 2 && path.at(1) == QLatin1Char(':')
+		&& ((path.at(0) >= QLatin1Char('A') && path.at(0) <= QLatin1Char('Z'))
+			|| (path.at(0) >= QLatin1Char('a') && path.at(0) <= QLatin1Char('z'))))
+		return true;                                                     // "C:" / "C:/x"
+	return false;
 }
 
 // GetValidPath：baseDir 下的合法路径；**空串 = C# 的 null（拒绝）**。
@@ -90,18 +90,18 @@ namespace erapath {
 // `Program.ExeDir + path`（ExeDir 必有值）保持同一形态，不回退成「拒绝」。
 [[nodiscard]] inline QString resolveUnderBase(const QString& baseDir, const QString& path) {
 #ifdef Q_OS_ANDROID
-    // Android 的 ENUMFILES 结果是 provider 返回的完整 URI；只有 Android
-    // 构建允许它进入 LOADTEXT/SAVETEXT/EXISTFILE 路径链。
-    if (GamePaths::isContent(path))
-        return GamePaths::isContent(baseDir) ? path : QString();
+	// Android 的 ENUMFILES 结果是 provider 返回的完整 URI；只有 Android
+	// 构建允许它进入 LOADTEXT/SAVETEXT/EXISTFILE 路径链。
+	if (GamePaths::isContent(path))
+		return GamePaths::isContent(baseDir) ? path : QString();
 #endif
-    const QString p = normalize(path);
-    if (isRooted(p)) return QString();
-    if (baseDir.isEmpty()) return QDir::cleanPath(p);
+	const QString p = normalize(path);
+	if (isRooted(p)) return QString();
+	if (baseDir.isEmpty()) return QDir::cleanPath(p);
 #ifdef Q_OS_ANDROID
-    if (GamePaths::isContent(baseDir)) return GamePaths::join(baseDir, p);
+	if (GamePaths::isContent(baseDir)) return GamePaths::join(baseDir, p);
 #endif
-    return QDir(baseDir).absoluteFilePath(p);
+	return QDir(baseDir).absoluteFilePath(p);
 }
 
 // `Path.GetExtension(filepath).ToLower().Substring(1)`：不带点的小写扩展名。
@@ -109,28 +109,28 @@ namespace erapath {
 // （C# Path.HasExtension 对 ".gitignore" 为 true、GetExtension 为 ".gitignore"
 //  → Substring(1) = "gitignore"；这里按同一规则：点名在段首也算扩展名）。
 [[nodiscard]] inline QString extensionOf(const QString& filepath) {
-    const QString leaf = QFileInfo(filepath).fileName();
-    const int dot = leaf.lastIndexOf(QLatin1Char('.'));
-    if (dot < 0 || dot == leaf.size() - 1) return QString();
-    return leaf.mid(dot + 1).toLower();
+	const QString leaf = QFileInfo(filepath).fileName();
+	const int dot = leaf.lastIndexOf(QLatin1Char('.'));
+	if (dot < 0 || dot == leaf.size() - 1) return QString();
+	return leaf.mid(dot + 1).toLower();
 }
 
 // 扩展名是否在 `Config.ValidExtension` 白名单内（C# `ValidExtension.Contains(tmp)`；
 // 白名单项大小写不敏感地比较，配置里写 "TXT" 也能用）。
 [[nodiscard]] inline bool extensionAllowed(const QStringList& validExtensions,
-                                           const QString& filepath) {
-    const QString ext = extensionOf(filepath);
-    for (const QString& candidate : validExtensions) {
-        if (QString::compare(candidate.trimmed(), ext, Qt::CaseInsensitive) == 0) return true;
-    }
-    return false;
+										   const QString& filepath) {
+	const QString ext = extensionOf(filepath);
+	for (const QString& candidate : validExtensions) {
+		if (QString::compare(candidate.trimmed(), ext, Qt::CaseInsensitive) == 0) return true;
+	}
+	return false;
 }
 
 // 路径解析失败时的基准探针：baseDir 下的某个候选是否存在（EXISTFILE 用）。
 [[nodiscard]] inline bool existsUnderBase(const QString& baseDir, const QString& path) {
-    const QString resolved = resolveUnderBase(baseDir, path);
-    if (resolved.isEmpty()) return false;
-    return QFileInfo::exists(resolved) && !QFileInfo(resolved).isDir();
+	const QString resolved = resolveUnderBase(baseDir, path);
+	if (resolved.isEmpty()) return false;
+	return QFileInfo::exists(resolved) && !QFileInfo(resolved).isDir();
 }
 
 } // namespace erapath

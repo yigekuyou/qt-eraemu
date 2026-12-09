@@ -1,0 +1,71 @@
+@startuml 02b-executable-ir
+!pragma layout smetana
+' 可执行 IR 的程序形态：一行一个 PC，终结符稀疏存放，段由 CFG 构造。
+' 降级与循环候选见 10b-program-analysis，解释执行见 02-runtime-step，片段发布见 12-load-finalization。
+' 来源：GameProc/{instruction_ir,ssa_ir}.h；持有者 GameProc/era_parse_table.h::ScriptData
+
+title 可执行 IR：指令、终结符与段
+
+package "GameProc/execution（可执行 IR）" {
+  class SsaIr {
+    - m_begin / m_end : int
+    - m_instructions : QList<Instruction>
+    - m_exits : QList<Exit>
+    + instructionAt(pc) : const Instruction*
+    + exit(pc) : const Exit&
+    + arms(exit) / ifConversion(exit) / loopPolicy(exit)
+    + buildSegment(script, begin, end) : Segment
+  }
+
+  class Instruction {
+    position : ScriptPosition
+    kind : LineKind
+    functionName / labelName / ownerFunction
+    scopeId : ScopeId
+    runnerInstruction : RunnerInstruction
+    command : BareCommand
+    instructionToken : InstructionToken
+    print : PrintPlan
+    arguments / condition / assignmentValues
+  }
+
+  struct Exit {
+    target / secondary / missingTarget
+    armsBegin / armsCount
+    expression / detail
+    test : Test
+    caseLookup : CaseLookup
+  }
+
+  struct LoopPolicy {
+    maxIterations : optional<quint64>
+    stableCounter : bool
+  }
+
+  struct IfConversion {
+    continuation : int
+    source / values : int[2]
+  }
+
+  class Segment {
+    begin : int
+    lines : QList<Block>
+    uncertain : bool
+  }
+}
+
+class ScriptData
+class "astanalysis::Pipeline (optimizeAst -> lower)" as Pipeline
+class ScriptRunner
+class ExecutionEngine
+
+ScriptData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes）
+Pipeline --> SsaIr : 优化后的 AST 降级（见 10b-program-analysis）
+SsaIr *-- Instruction : 一行一个 PC
+SsaIr *-- Exit : 稀疏终结符
+SsaIr *-- Segment
+Exit ..> LoopPolicy : detail
+Exit ..> IfConversion : detail
+ScriptRunner --> SsaIr : 取当前 PC 所在段（见 02-runtime-step）
+ExecutionEngine --> SsaIr : exit / expression 求值（见 02-runtime-step）
+@enduml

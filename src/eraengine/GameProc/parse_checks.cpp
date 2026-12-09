@@ -62,9 +62,9 @@ namespace {
 
 // EraParseTable::userFunction 的同源实现：m_functions 按大写名字查。
 const UserFunctionInfo* userFunctionIn(const ParseIrView& view, const QString& name) {
-    if (!view.functions) return nullptr;
-    const auto it = view.functions->constFind(name.toUpper());
-    return it == view.functions->constEnd() ? nullptr : &it.value();
+	if (!view.functions) return nullptr;
+	const auto it = view.functions->constFind(name.toUpper());
+	return it == view.functions->constEnd() ? nullptr : &it.value();
 }
 
 // 全库标签名并集（大小写折叠后的键）：唯一标签索引的键就是
@@ -72,12 +72,12 @@ const UserFunctionInfo* userFunctionIn(const ParseIrView& view, const QString& n
 // 键即可，与「逐个脚本 contains(folded)」是同一个成员判定 —— 重复标签只覆盖同键。
 // **只活在一次 pass 调用内**（驱动层建、任务里查）：LSP 会增删脚本，跨调用缓存会过期。
 QSet<QString> collectLabelNames(const ParseIrView& view) {
-    QSet<QString> all;
-    if (!view.labelIndex) return all;
-    all.reserve(view.labelIndex->size());
-    for (auto it = view.labelIndex->constBegin(); it != view.labelIndex->constEnd(); ++it)
-        all.insert(it.key());
-    return all;
+	QSet<QString> all;
+	if (!view.labelIndex) return all;
+	all.reserve(view.labelIndex->size());
+	for (auto it = view.labelIndex->constBegin(); it != view.labelIndex->constEnd(); ++it)
+		all.insert(it.key());
+	return all;
 }
 
 // EraParseTable::hasLabel 的同源判据（全库标签存在性）：
@@ -93,7 +93,7 @@ QSet<QString> collectLabelNames(const ParseIrView& view) {
 //   * GOTO 的 $标签归属要看**段身份**（(script, LabelRef::functionLine)），
 //     由 position::firstGotoLabel 回答（见 resolveStaticTargetsInScript）。
 bool hasLabelInScripts(const QSet<QString>& allLabels, const QString& label) {
-    return allLabels.contains(label.toUpper());
+	return allLabels.contains(label.toUpper());
 }
 
 // ---------------------------------------------------------------------------
@@ -125,37 +125,37 @@ constexpr int kMinScriptsForParallel = 4;
 
 template <class Fn>
 void runPerScript(const ParseIrView& view, ParseDiagnostics& diags, Fn&& fn) {
-    if (!view.scripts) return;   // 旧行为：没有脚本时外层循环体不执行
-    QStringList names = view.scripts->keys();
-    std::sort(names.begin(), names.end());
+	if (!view.scripts) return;   // 旧行为：没有脚本时外层循环体不执行
+	QStringList names = view.scripts->keys();
+	std::sort(names.begin(), names.end());
 
-    // 先把 ScriptData 指针解析出来：任务里就只剩**纯只读**访问，不必让多个线程
-    // 各自去 constFind 同一个 QHash（也顺带省掉每个任务一次哈希查找）。
-    // 名字与数据一起带着走：GOTO 的段身份要 (script, functionLine) 两元组，
-    // 而 ScriptData 里没有自己的名字（position.filename 不是脚本表的键）。
-    QVector<QPair<QString, const ScriptData*>> scripts;
-    scripts.reserve(names.size());
-    for (const QString& n : names) {
-        const auto it = view.scripts->constFind(n);
-        if (it != view.scripts->constEnd()) scripts.append({n, &it.value()});
-    }
+	// 先把 ScriptData 指针解析出来：任务里就只剩**纯只读**访问，不必让多个线程
+	// 各自去 constFind 同一个 QHash（也顺带省掉每个任务一次哈希查找）。
+	// 名字与数据一起带着走：GOTO 的段身份要 (script, functionLine) 两元组，
+	// 而 ScriptData 里没有自己的名字（position.filename 不是脚本表的键）。
+	QVector<QPair<QString, const ScriptData*>> scripts;
+	scripts.reserve(names.size());
+	for (const QString& n : names) {
+		const auto it = view.scripts->constFind(n);
+		if (it != view.scripts->constEnd()) scripts.append({n, &it.value()});
+	}
 
-    if (scripts.size() < kMinScriptsForParallel
-        || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
-        for (const auto& script : scripts) fn(script.first, *script.second, diags);
-        return;
-    }
+	if (scripts.size() < kMinScriptsForParallel
+		|| QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+		for (const auto& script : scripts) fn(script.first, *script.second, diags);
+		return;
+	}
 
-    // blockingMapped 保持输入顺序返回；每个任务一个 local sink。
-    const auto locals = QtConcurrent::blockingMapped(
-        scripts, [pool = eravar::currentNamePool(), &fn](const QPair<QString, const ScriptData*>& script) {
-            eravar::NamePoolScope names(pool);
-            ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
-            fn(script.first, *script.second, local);
-            return local;
-        });
-    for (const ParseDiagnostics& local : locals)
-        for (const ParseDiagnostic& d : local.all()) diags.add(d);
+	// blockingMapped 保持输入顺序返回；每个任务一个 local sink。
+	const auto locals = QtConcurrent::blockingMapped(
+		scripts, [pool = eravar::currentNamePool(), &fn](const QPair<QString, const ScriptData*>& script) {
+			eravar::NamePoolScope names(pool);
+			ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
+			fn(script.first, *script.second, local);
+			return local;
+		});
+	for (const ParseDiagnostics& local : locals)
+		for (const ParseDiagnostic& d : local.all()) diags.add(d);
 }
 
 }  // namespace
@@ -183,110 +183,110 @@ void runPerScript(const ParseIrView& view, ParseDiagnostics& diags, Fn&& fn) {
 //     语义就是「找不到就跳过」，不报（对齐 C# func.Function.IsTry()）
 //   * CALLEVENT / BEGIN / FUNC：C# 不做目标检查（CALLEVENT 缺目标静默），跳过
 void resolveStaticTargets(const ParseIrView& view, ParseDiagnostics& diags) {
-    // 全库标签索引**每个 pass 建一次**（串行、在驱动层）：任务里只做 O(1) 成员判定。
-    const QSet<QString> allLabels = collectLabelNames(view);
-    runPerScript(view, diags, [&view, &allLabels](const QString& name, const ScriptData& script,
-                                                 ParseDiagnostics& local) {
-        resolveStaticTargetsInScript(view, name, script, local, allLabels);
-    });
+	// 全库标签索引**每个 pass 建一次**（串行、在驱动层）：任务里只做 O(1) 成员判定。
+	const QSet<QString> allLabels = collectLabelNames(view);
+	runPerScript(view, diags, [&view, &allLabels](const QString& name, const ScriptData& script,
+												 ParseDiagnostics& local) {
+		resolveStaticTargetsInScript(view, name, script, local, allLabels);
+	});
 }
 
 // 目标名：常量目标返回标签名（去掉 @/$ 前缀）；运行期求值返回空（不判定）。
 static QString staticCallTarget(const LogicalLine& line) {
-    if (line.arguments.isEmpty()) return {};
-    QString name = line.arguments.first().raw.trimmed();
-    if (name.isEmpty()) return {};
-    if (name.startsWith(QLatin1Char('@')) || name.startsWith(QLatin1Char('$')))
-        name.remove(0, 1);
-    if (name.contains(QLatin1Char('%')) || name.contains(QLatin1Char('{'))
-        || name.contains(QLatin1String("[[")))
-        return {};   // FORM 名 / [[Rename]] 占位：运行期才知道
-    return name;
+	if (line.arguments.isEmpty()) return {};
+	QString name = line.arguments.first().raw.trimmed();
+	if (name.isEmpty()) return {};
+	if (name.startsWith(QLatin1Char('@')) || name.startsWith(QLatin1Char('$')))
+		name.remove(0, 1);
+	if (name.contains(QLatin1Char('%')) || name.contains(QLatin1Char('{'))
+		|| name.contains(QLatin1String("[[")))
+		return {};   // FORM 名 / [[Rename]] 占位：运行期才知道
+	return name;
 }
 
 void reportStaticCallSurplus(const ParseIrView& view, const LogicalLine& line, ParseDiagnostics& diags) {
-    switch (line.runnerInstruction) {
-    case RunnerInstruction::CALL: case RunnerInstruction::CALLFORM:
-    case RunnerInstruction::JUMP: case RunnerInstruction::JUMPFORM:
-    case RunnerInstruction::CALLF: case RunnerInstruction::CALLFORMF:
-    case RunnerInstruction::TRYCALL: case RunnerInstruction::TRYCALLFORM:
-    case RunnerInstruction::TRYCCALL: case RunnerInstruction::TRYCCALLFORM:
-    case RunnerInstruction::TRYJUMP: case RunnerInstruction::TRYJUMPFORM:
-    case RunnerInstruction::TRYCJUMP: case RunnerInstruction::TRYCJUMPFORM:
-    case RunnerInstruction::TRYCALLF: case RunnerInstruction::TRYCALLFORMF:
-        break;
-    default:
-        return;
-    }
-    const QString target = staticCallTarget(line);
-    if (target.isEmpty()) return;
-    const auto* decl = userFunctionIn(view, target.toUpper());
-    if (!decl) return;
-    if (line.instructionToken.has(InstructionSuffix::Method) && !decl->isMethod) return;
-    reportUserCallSurplus(*decl, line.arguments.size() - 1, line.position, line.raw, diags);
+	switch (line.runnerInstruction) {
+	case RunnerInstruction::CALL: case RunnerInstruction::CALLFORM:
+	case RunnerInstruction::JUMP: case RunnerInstruction::JUMPFORM:
+	case RunnerInstruction::CALLF: case RunnerInstruction::CALLFORMF:
+	case RunnerInstruction::TRYCALL: case RunnerInstruction::TRYCALLFORM:
+	case RunnerInstruction::TRYCCALL: case RunnerInstruction::TRYCCALLFORM:
+	case RunnerInstruction::TRYJUMP: case RunnerInstruction::TRYJUMPFORM:
+	case RunnerInstruction::TRYCJUMP: case RunnerInstruction::TRYCJUMPFORM:
+	case RunnerInstruction::TRYCALLF: case RunnerInstruction::TRYCALLFORMF:
+		break;
+	default:
+		return;
+	}
+	const QString target = staticCallTarget(line);
+	if (target.isEmpty()) return;
+	const auto* decl = userFunctionIn(view, target.toUpper());
+	if (!decl) return;
+	if (line.instructionToken.has(InstructionSuffix::Method) && !decl->isMethod) return;
+	reportUserCallSurplus(*decl, line.arguments.size() - 1, line.position, line.raw, diags);
 }
 
 // 逐脚本实现：结论只依赖 (view, scriptName, data)，diags 是调用方给的**本线程独占**
 // sink，因而可以被驱动端（runPerScript）并行调用。
 void resolveStaticTargetsInScript(const ParseIrView& view, const QString& scriptName,
-                                  const ScriptData& data, ParseDiagnostics& diags,
-                                  const QSet<QString>& allLabels) {
-    // 段身份（「这一行属于哪个 @函数段」）的**定义**：最近的前置 @函数标签行
-    //（含该行自身）；第一个 @ 之前 = -1。装载期在唯一登记点把同一个值写进
-    // LabelRef::functionLine（era_parse_table.cpp 的 currentFunctionLine）。
-    // 这里不复用名字（ownerFunction）—— 同名函数的第二份声明是另一个段。
-    // 一次前序遍历 + 一个循环变量，与装载期那条状态机同形，不另建表。
-    const ScriptView scriptView{view.scripts, view.labelIndex};
-    int segment = -1;   // 当前行的段起点（见上）
+								  const ScriptData& data, ParseDiagnostics& diags,
+								  const QSet<QString>& allLabels) {
+	// 段身份（「这一行属于哪个 @函数段」）的**定义**：最近的前置 @函数标签行
+	//（含该行自身）；第一个 @ 之前 = -1。装载期在唯一登记点把同一个值写进
+	// LabelRef::functionLine（era_parse_table.cpp 的 currentFunctionLine）。
+	// 这里不复用名字（ownerFunction）—— 同名函数的第二份声明是另一个段。
+	// 一次前序遍历 + 一个循环变量，与装载期那条状态机同形，不另建表。
+	const ScriptView scriptView{view.scripts, view.labelIndex};
+	int segment = -1;   // 当前行的段起点（见上）
 
-    for (int i = 0; i < data.lines.size(); ++i) {
-        const LogicalLine& line = data.lines.at(i);
-        if (line.kind == LineKind::FunctionLabel) segment = i;   // 段从这里开始
-        bool checkFunction = false;
-        bool checkLabel = false;
-        switch (line.runnerInstruction) {
-        case RunnerInstruction::CALL:
-        case RunnerInstruction::CALLFORM:
-        case RunnerInstruction::CALLF:
-        case RunnerInstruction::CALLFORMF:
-        case RunnerInstruction::JUMP:
-        case RunnerInstruction::JUMPFORM:
-            checkFunction = true;
-            break;
-        case RunnerInstruction::GOTO:
-        case RunnerInstruction::GOTOFORM:
-            checkLabel = true;
-            break;
-        default:
-            break;   // TRY* 系（运行期静默跳过）与 CALLEVENT/FUNC 不检查
-        }
-        if (!checkFunction && !checkLabel) {
-            reportStaticCallSurplus(view, line, diags);
-            continue;
-        }
-        const QString target = staticCallTarget(line);
-        if (target.isEmpty()) continue;
-        QString message;
-        if (checkFunction) {
-            // 函数一侧与段无关：CALL/JUMP 的目标是**全库**的 @标签名。
-            if (hasLabelInScripts(allLabels, target)) {
-                // 目标存在 -> 装载期就把实参校验掉（对齐 C# CALL_Instruction.SetJumpTo
-                // 里调用 ConvertArg；C# 只在「常量目标且能找到」时才做这一步）。
-                checkCallStatementArgs(view, line, target, diags);
-                continue;
-            }
-            message = QCoreApplication::translate("ParseDiagnostics",
-                "指定的函数名\"@%1\"不存在（运行到该行会失败）").arg(target);
-        } else {
-            // 标签一侧与运行期**同一个函数**：本脚本 + 本段 + 只认 $标签。
-            if (position::firstGotoLabel(scriptView, target, scriptName, segment))
-                continue;
-            message = QCoreApplication::translate("ParseDiagnostics",
-                "指定的标签名\"$%1\"在当前函数内不存在（运行到该行会失败）").arg(target);
-        }
-        diags.add(DiagSeverity::Error, DiagCode::kLabelNotFound,
-            line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
-    }
+	for (int i = 0; i < data.lines.size(); ++i) {
+		const LogicalLine& line = data.lines.at(i);
+		if (line.kind == LineKind::FunctionLabel) segment = i;   // 段从这里开始
+		bool checkFunction = false;
+		bool checkLabel = false;
+		switch (line.runnerInstruction) {
+		case RunnerInstruction::CALL:
+		case RunnerInstruction::CALLFORM:
+		case RunnerInstruction::CALLF:
+		case RunnerInstruction::CALLFORMF:
+		case RunnerInstruction::JUMP:
+		case RunnerInstruction::JUMPFORM:
+			checkFunction = true;
+			break;
+		case RunnerInstruction::GOTO:
+		case RunnerInstruction::GOTOFORM:
+			checkLabel = true;
+			break;
+		default:
+			break;   // TRY* 系（运行期静默跳过）与 CALLEVENT/FUNC 不检查
+		}
+		if (!checkFunction && !checkLabel) {
+			reportStaticCallSurplus(view, line, diags);
+			continue;
+		}
+		const QString target = staticCallTarget(line);
+		if (target.isEmpty()) continue;
+		QString message;
+		if (checkFunction) {
+			// 函数一侧与段无关：CALL/JUMP 的目标是**全库**的 @标签名。
+			if (hasLabelInScripts(allLabels, target)) {
+				// 目标存在 -> 装载期就把实参校验掉（对齐 C# CALL_Instruction.SetJumpTo
+				// 里调用 ConvertArg；C# 只在「常量目标且能找到」时才做这一步）。
+				checkCallStatementArgs(view, line, target, diags);
+				continue;
+			}
+			message = QCoreApplication::translate("ParseDiagnostics",
+				"指定的函数名\"@%1\"不存在（运行到该行会失败）").arg(target);
+		} else {
+			// 标签一侧与运行期**同一个函数**：本脚本 + 本段 + 只认 $标签。
+			if (position::firstGotoLabel(scriptView, target, scriptName, segment))
+				continue;
+			message = QCoreApplication::translate("ParseDiagnostics",
+				"指定的标签名\"$%1\"在当前函数内不存在（运行到该行会失败）").arg(target);
+		}
+		diags.add(DiagSeverity::Error, DiagCode::kLabelNotFound,
+			line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -306,49 +306,49 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
 //     实际等价于「永远有默认值」，因此这里不下结论；
 //   * 目标带 %…%/{…}/[[…]]（运行期求值）、TRY* 系（语义就是找不到就跳过）。
 void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
-                            const QString& target, ParseDiagnostics& diags) {
-    const UserFunctionDecl* decl = userFunctionIn(view, target.toUpper());
-    if (!decl) return;   // 目标存在但没登记成函数（BEGIN/CALLEVENT 之类）：不判定
+							const QString& target, ParseDiagnostics& diags) {
+	const UserFunctionDecl* decl = userFunctionIn(view, target.toUpper());
+	if (!decl) return;   // 目标存在但没登记成函数（BEGIN/CALLEVENT 之类）：不判定
 
-    // 实参表 = 目标名之后的全部操作数（剔除 "," 独立分隔符，与 ArgumentParser 同口径）
-    QList<const Operand*> actuals;
-    actuals.reserve(line.arguments.size());
-    for (int i = 1; i < line.arguments.size(); ++i) {
-        const Operand& o = line.arguments.at(i);
-        if (!o.isString && (o.raw == QLatin1String(",") || o.raw == QLatin1String(":"))) continue;
-        actuals.append(&o);
-    }
-    reportUserCallSurplus(*decl, actuals.size(), line.position, line.raw, diags);
-    const qsizetype supplied = decl->consumedActualCount(actuals.size());
-    const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : decl->paramCount();
-    const auto report = [&](int index, UserArgumentIssue issue) {
-        diags.add(makeDiagnostic(DiagSeverity::Error, DiagCode::kArgCheck,
-            userArgumentMessage(*decl, index, issue), line.position, line.raw));
-    };
-    for (int i = 0; i < fixedCount; ++i) {
-        const UserParamDecl& formal = decl->params.at(i);
-        // 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。
-        const Operand* actualPtr = i < supplied ? actuals.at(i) : nullptr;
-        const bool omitted = !actualPtr || actualPtr->omitted;
-        const QSharedPointer<ExpressionNode> ast = actualPtr ? actualPtr->ast : QSharedPointer<ExpressionNode>();
-        const auto* var = ast ? dynamic_cast<const VariableNode*>(ast.data()) : nullptr;
-        if (formal.isReference) {
-            // REFBYNAME transports a string lookup, as checkUserCallArgs and
-            // ScriptRunner do; it cannot require a VariableNode actual.
-            if (formal.isReferenceByName) {
-                if (omitted || !ast || ast->valueType() != OperandType::Str)
-                    report(i + 1, UserArgumentIssue::ReferenceByName);
-            } else if (omitted || !var || var->characterData || var->readOnly
-                       || (isKnown(formal.type) && isKnown(var->valueType())
-                           && var->valueType() != formal.type)) {
-                report(i + 1, UserArgumentIssue::ReferenceArray);
-            }
-            continue;
-        }
-        if (!omitted && ast && formal.typeKnown && formal.type == OperandType::Int
-            && ast->valueType() == OperandType::Str)
-            report(i + 1, UserArgumentIssue::StringToInteger);
-    }
+	// 实参表 = 目标名之后的全部操作数（剔除 "," 独立分隔符，与 ArgumentParser 同口径）
+	QList<const Operand*> actuals;
+	actuals.reserve(line.arguments.size());
+	for (int i = 1; i < line.arguments.size(); ++i) {
+		const Operand& o = line.arguments.at(i);
+		if (!o.isString && (o.raw == QLatin1String(",") || o.raw == QLatin1String(":"))) continue;
+		actuals.append(&o);
+	}
+	reportUserCallSurplus(*decl, actuals.size(), line.position, line.raw, diags);
+	const qsizetype supplied = decl->consumedActualCount(actuals.size());
+	const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : decl->paramCount();
+	const auto report = [&](int index, UserArgumentIssue issue) {
+		diags.add(makeDiagnostic(DiagSeverity::Error, DiagCode::kArgCheck,
+			userArgumentMessage(*decl, index, issue), line.position, line.raw));
+	};
+	for (int i = 0; i < fixedCount; ++i) {
+		const UserParamDecl& formal = decl->params.at(i);
+		// 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。
+		const Operand* actualPtr = i < supplied ? actuals.at(i) : nullptr;
+		const bool omitted = !actualPtr || actualPtr->omitted;
+		const QSharedPointer<ExpressionNode> ast = actualPtr ? actualPtr->ast : QSharedPointer<ExpressionNode>();
+		const auto* var = ast ? dynamic_cast<const VariableNode*>(ast.data()) : nullptr;
+		if (formal.isReference) {
+			// REFBYNAME transports a string lookup, as checkUserCallArgs and
+			// ScriptRunner do; it cannot require a VariableNode actual.
+			if (formal.isReferenceByName) {
+				if (omitted || !ast || ast->valueType() != OperandType::Str)
+					report(i + 1, UserArgumentIssue::ReferenceByName);
+			} else if (omitted || !var || var->characterData || var->readOnly
+					   || (isKnown(formal.type) && isKnown(var->valueType())
+						   && var->valueType() != formal.type)) {
+				report(i + 1, UserArgumentIssue::ReferenceArray);
+			}
+			continue;
+		}
+		if (!omitted && ast && formal.typeKnown && formal.type == OperandType::Int
+			&& ast->valueType() == OperandType::Str)
+			report(i + 1, UserArgumentIssue::StringToInteger);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -367,11 +367,11 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
 // 报出来只会淹没真正的问题。
 // ---------------------------------------------------------------------------
 void checkStructures(const ParseIrView& view, ParseDiagnostics& diags) {
-    // 名字用不上（结构检查只看本脚本的行）：段身份只对 GOTO 目标有意义。
-    runPerScript(view, diags, [&view](const QString& /*scriptName*/, const ScriptData& script,
-                                      ParseDiagnostics& local) {
-        checkStructuresInScript(view, script, local);
-    });
+	// 名字用不上（结构检查只看本脚本的行）：段身份只对 GOTO 目标有意义。
+	runPerScript(view, diags, [&view](const QString& /*scriptName*/, const ScriptData& script,
+									  ParseDiagnostics& local) {
+		checkStructuresInScript(view, script, local);
+	});
 }
 
 // 逐脚本实现：结论只依赖 records + 本脚本的行（RETURNF 还要函数表）。
@@ -381,113 +381,113 @@ void checkStructures(const ParseIrView& view, ParseDiagnostics& diags) {
 // 「记录 -> 诊断」的翻译：一个 kind 一个消息模板，名字从记录与行上取。
 // 唯一还需要视图数据的是 RETURNF（返回类型要查函数登记表），但它没有栈。
 void checkStructuresInScript(const ParseIrView& view, const ScriptData& data,
-                             ParseDiagnostics& diags) {
-    const auto add = [&diags](const LogicalLine& line, const QString& text) {
-        diags.add(DiagSeverity::Error, DiagCode::kStructure,
-            line.position.filename, line.position.lineNumber, line.position.column, 0, text);
-    };
-    const auto lineAt = [&data](int index) -> const LogicalLine* {
-        if (index < 0 || index >= data.lines.size()) return nullptr;
-        return &data.lines.at(index);
-    };
+							 ParseDiagnostics& diags) {
+	const auto add = [&diags](const LogicalLine& line, const QString& text) {
+		diags.add(DiagSeverity::Error, DiagCode::kStructure,
+			line.position.filename, line.position.lineNumber, line.position.column, 0, text);
+	};
+	const auto lineAt = [&data](int index) -> const LogicalLine* {
+		if (index < 0 || index >= data.lines.size()) return nullptr;
+		return &data.lines.at(index);
+	};
 
-    for (const StructureIssue& issue : data.structureIssues) {
-        const LogicalLine* line = lineAt(issue.line);
-        if (!line) continue;   // 记录只由本脚本的装载产生；越界 = 数据损坏，跳过
-        switch (issue.kind) {
-        case StructureIssueKind::UnresolvedOpener:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "找不到与 %1 对应的 %2")
-                .arg(issue.name, jumpmark::requiredCloser(issue.name)));
-            break;
-        case StructureIssueKind::OrphanIfBranch:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "在 IF～ENDIF 之外使用了 %1 语句").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanCaseBranch:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "在 SELECTCASE～ENDSELECT 之外使用了 %1 语句").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanCloser:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%2 语句没有对应的 %1").arg(issue.name, line->functionName));
-            break;
-        case StructureIssueKind::OrphanLoop:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 语句没有对应的 REPEAT").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanEndData:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 没有对应的 PRINTDATA 系命令或 STRDATA").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanFunc:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 没有对应的 TRYCALLLIST 系命令").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanData:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 没有对应的 PRINTDATA 系命令").arg(issue.name));
-            break;
-        case StructureIssueKind::OrphanCatch:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "没有对应的 TRYC 系命令"));
-            break;
-        case StructureIssueKind::IllegalInBody:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 语法中包含了不能使用的命令“%2”")
-                .arg(issue.name, line->functionName));
-            break;
-        case StructureIssueKind::IllegalInDataList:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "DATALIST 语法中包含了不能使用的命令“%1”")
-                .arg(line->functionName));
-            break;
-        case StructureIssueKind::IllegalBeforeCase:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "命令“%1”出现在 SELECTCASE 语法分支之外")
-                .arg(line->functionName));
-            break;
-        case StructureIssueKind::LabelInBody:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "不能在 %1 语法中定义 $ 标签").arg(issue.name));
-            break;
-        case StructureIssueKind::BreakOutsideLoop:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句").arg(issue.name));
-            break;
-        case StructureIssueKind::SifNoNextLine:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SIF 语句没有下一行"));
-            break;
-        case StructureIssueKind::SifNextForbidden:
-            add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SIF 语句的下一行不能是 %1 语句").arg(issue.name));
-            break;
-        case StructureIssueKind::Returnf: {
-            // RETURNF：必须在 #FUNCTION(S) 内，且返回类型要一致（判据未动）。
-            const UserFunctionDecl* decl = userFunctionIn(view, line->ownerFunction.toUpper());
-            if (!decl || !decl->isMethod) {
-                add(*line, QCoreApplication::translate("ParseDiagnostics",
-                    "RETURNF 只能用在 #FUNCTION 系函数内"));
-                break;
-            }
-            if (line->arguments.isEmpty()) break;
-            const auto& operand = line->arguments.first();
-            if (!operand.ast) break;
-            const OperandType actual = operand.ast->valueType();
-            if (!isKnown(actual) || !isKnown(decl->returnType)) break;
-            if (actual != decl->returnType) {
-                add(*line,
-                    decl->returnType == OperandType::Int
-                        ? QCoreApplication::translate("ParseDiagnostics",
-                              "以 #FUNCTION 开头的函数返回了字符串型（应为整数）")
-                        : QCoreApplication::translate("ParseDiagnostics",
-                              "以 #FUNCTIONS 开头的函数返回了数值型（应为字符串）"));
-            }
-            break;
-        }
-        }
-    }
+	for (const StructureIssue& issue : data.structureIssues) {
+		const LogicalLine* line = lineAt(issue.line);
+		if (!line) continue;   // 记录只由本脚本的装载产生；越界 = 数据损坏，跳过
+		switch (issue.kind) {
+		case StructureIssueKind::UnresolvedOpener:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"找不到与 %1 对应的 %2")
+				.arg(issue.name, jumpmark::requiredCloser(issue.name)));
+			break;
+		case StructureIssueKind::OrphanIfBranch:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"在 IF～ENDIF 之外使用了 %1 语句").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanCaseBranch:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"在 SELECTCASE～ENDSELECT 之外使用了 %1 语句").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanCloser:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%2 语句没有对应的 %1").arg(issue.name, line->functionName));
+			break;
+		case StructureIssueKind::OrphanLoop:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%1 语句没有对应的 REPEAT").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanEndData:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%1 没有对应的 PRINTDATA 系命令或 STRDATA").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanFunc:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%1 没有对应的 TRYCALLLIST 系命令").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanData:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%1 没有对应的 PRINTDATA 系命令").arg(issue.name));
+			break;
+		case StructureIssueKind::OrphanCatch:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"没有对应的 TRYC 系命令"));
+			break;
+		case StructureIssueKind::IllegalInBody:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"%1 语法中包含了不能使用的命令“%2”")
+				.arg(issue.name, line->functionName));
+			break;
+		case StructureIssueKind::IllegalInDataList:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"DATALIST 语法中包含了不能使用的命令“%1”")
+				.arg(line->functionName));
+			break;
+		case StructureIssueKind::IllegalBeforeCase:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"命令“%1”出现在 SELECTCASE 语法分支之外")
+				.arg(line->functionName));
+			break;
+		case StructureIssueKind::LabelInBody:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"不能在 %1 语法中定义 $ 标签").arg(issue.name));
+			break;
+		case StructureIssueKind::BreakOutsideLoop:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句").arg(issue.name));
+			break;
+		case StructureIssueKind::SifNoNextLine:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"SIF 语句没有下一行"));
+			break;
+		case StructureIssueKind::SifNextForbidden:
+			add(*line, QCoreApplication::translate("ParseDiagnostics",
+				"SIF 语句的下一行不能是 %1 语句").arg(issue.name));
+			break;
+		case StructureIssueKind::Returnf: {
+			// RETURNF：必须在 #FUNCTION(S) 内，且返回类型要一致（判据未动）。
+			const UserFunctionDecl* decl = userFunctionIn(view, line->ownerFunction.toUpper());
+			if (!decl || !decl->isMethod) {
+				add(*line, QCoreApplication::translate("ParseDiagnostics",
+					"RETURNF 只能用在 #FUNCTION 系函数内"));
+				break;
+			}
+			if (line->arguments.isEmpty()) break;
+			const auto& operand = line->arguments.first();
+			if (!operand.ast) break;
+			const OperandType actual = operand.ast->valueType();
+			if (!isKnown(actual) || !isKnown(decl->returnType)) break;
+			if (actual != decl->returnType) {
+				add(*line,
+					decl->returnType == OperandType::Int
+						? QCoreApplication::translate("ParseDiagnostics",
+							  "以 #FUNCTION 开头的函数返回了字符串型（应为整数）")
+						: QCoreApplication::translate("ParseDiagnostics",
+							  "以 #FUNCTIONS 开头的函数返回了数值型（应为字符串）"));
+			}
+			break;
+		}
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -521,206 +521,206 @@ void checkStructuresInScript(const ParseIrView& view, const ScriptData& data,
 // VariableSize 同名条目无关，只查负数。
 // ---------------------------------------------------------------------------
 void checkStaticValues(const ParseIrView& view, ParseDiagnostics& diags) {
-    // 名字用不上（同上）：静态值检查只读本脚本的表达式 AST。
-    runPerScript(view, diags, [&view](const QString& /*scriptName*/, const ScriptData& script,
-                                      ParseDiagnostics& local) {
-        checkStaticValuesInScript(view, script, local);
-    });
+	// 名字用不上（同上）：静态值检查只读本脚本的表达式 AST。
+	runPerScript(view, diags, [&view](const QString& /*scriptName*/, const ScriptData& script,
+									  ParseDiagnostics& local) {
+		checkStaticValuesInScript(view, script, local);
+	});
 }
 
 // 逐脚本实现：结论只依赖 (view, data)，diags 是调用方给的**本线程独占** sink，
 // 因而可以被驱动端（runPerScript）并行调用。
 void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& data,
-                               ParseDiagnostics& diags) {
-    // 尺寸来源：VariableConfig（VariableSize.csv 覆盖 + 构造即就绪的默认表）。
-    const VariableConfig* config =
-        view.storage ? &view.storage->variableConfig() : nullptr;
+							   ParseDiagnostics& diags) {
+	// 尺寸来源：VariableConfig（VariableSize.csv 覆盖 + 构造即就绪的默认表）。
+	const VariableConfig* config =
+		view.storage ? &view.storage->variableConfig() : nullptr;
 
-    // *NAME 名表变量（含 CDFLAGNAME1/2）：尺寸 = 对应 CSV 的行数，不是 VariableSize。
-    const auto isNameTable = [](const QString& upper) {
-        return upper.endsWith(QLatin1String("NAME"))
-            || upper == QLatin1String("CDFLAGNAME1") || upper == QLatin1String("CDFLAGNAME2");
-    };
+	// *NAME 名表变量（含 CDFLAGNAME1/2）：尺寸 = 对应 CSV 的行数，不是 VariableSize。
+	const auto isNameTable = [](const QString& upper) {
+		return upper.endsWith(QLatin1String("NAME"))
+			|| upper == QLatin1String("CDFLAGNAME1") || upper == QLatin1String("CDFLAGNAME2");
+	};
 
-    // 系统/角色变量的**元素**每维尺寸；空 = 未知（不判上界）。角色号位不在内。
-    const auto systemElementSizes = [&](const QString& upper, int elementDim,
-                                        bool characterData) {
-        QVector<int> sizes;
-        // LOCALF may have a #LOCALFSIZE override and ARGF may grow to fit the
-        // signature or VARIADIC arguments. Only the running frame owns that size.
-        if (!config || isNameTable(upper) || elementDim <= 0
-            || sysvar::containsName(sysvar::kFrameFloatNames, upper.toStdString())) return sizes;
-        if (characterData || elementDim == 1) {
-            // 角色变量的 VariableSize 条目就是每角色的元素数（对齐运行期
-            // execution_engine 的 arraySize 口径）
-            sizes.append(config->getSize1D(upper));
-        } else if (elementDim == 2) {
-            const QPair<int, int> s2 = config->getSize2D(upper);
-            sizes.append(s2.first);
-            sizes.append(s2.second);
-        } else {
-            sizes = config->getSize3D(upper);
-        }
-        return sizes;
-    };
+	// 系统/角色变量的**元素**每维尺寸；空 = 未知（不判上界）。角色号位不在内。
+	const auto systemElementSizes = [&](const QString& upper, int elementDim,
+										bool characterData) {
+		QVector<int> sizes;
+		// LOCALF may have a #LOCALFSIZE override and ARGF may grow to fit the
+		// signature or VARIADIC arguments. Only the running frame owns that size.
+		if (!config || isNameTable(upper) || elementDim <= 0
+			|| sysvar::containsName(sysvar::kFrameFloatNames, upper.toStdString())) return sizes;
+		if (characterData || elementDim == 1) {
+			// 角色变量的 VariableSize 条目就是每角色的元素数（对齐运行期
+			// execution_engine 的 arraySize 口径）
+			sizes.append(config->getSize1D(upper));
+		} else if (elementDim == 2) {
+			const QPair<int, int> s2 = config->getSize2D(upper);
+			sizes.append(s2.first);
+			sizes.append(s2.second);
+		} else {
+			sizes = config->getSize3D(upper);
+		}
+		return sizes;
+	};
 
-    // 6/6 的**唯一**写出点：severity / effect / 生产者全部来自 index_bounds
-    // 的处置表。返回 false = 该事实归 3/6（本趟让位，不产生第二条诊断）。
-    const auto emitStaticIssue = [&](indexbounds::Kind kind, const LogicalLine& line,
-                                     const QString& message) {
-        const indexbounds::Policy& policy = indexbounds::issuePolicy(kind);
-        if (policy.producer != DiagOrigin::Pass6) return false;
-        diags.add(policy.severity, DiagCode::kStaticValue, line.position.filename,
-                  line.position.lineNumber, line.position.column, 0, message, {},
-                  policy.effect);
-        return true;
-    };
-    // 常量值识别（字面量 / 负字面量）与「3/6 是否已覆盖纯字面量上界」都走
-    // index_bounds 的唯一一份判定：`-1` 是 UnaryOp(MINUS, Literal)，3/6 的
-    // 纯字面量检查看不见 —— 分工由此成为数据（issuePolicy 的 producer）。
+	// 6/6 的**唯一**写出点：severity / effect / 生产者全部来自 index_bounds
+	// 的处置表。返回 false = 该事实归 3/6（本趟让位，不产生第二条诊断）。
+	const auto emitStaticIssue = [&](indexbounds::Kind kind, const LogicalLine& line,
+									 const QString& message) {
+		const indexbounds::Policy& policy = indexbounds::issuePolicy(kind);
+		if (policy.producer != DiagOrigin::Pass6) return false;
+		diags.add(policy.severity, DiagCode::kStaticValue, line.position.filename,
+				  line.position.lineNumber, line.position.column, 0, message, {},
+				  policy.effect);
+		return true;
+	};
+	// 常量值识别（字面量 / 负字面量）与「3/6 是否已覆盖纯字面量上界」都走
+	// index_bounds 的唯一一份判定：`-1` 是 UnaryOp(MINUS, Literal)，3/6 的
+	// 纯字面量检查看不见 —— 分工由此成为数据（issuePolicy 的 producer）。
 
-    for (const LogicalLine& line : data.lines) {
-        // 6/6 是 3/6 的**残余**：3/6 已判该行失效（RejectLine）时，本趟不再对
-        // 同一行补任何事实 —— 同一行不允许 RejectLine 与 ReportOnly 并存。
-        // 3/6 判不了的形态在 line.isError == false 时照常进入下面的分支。
-        if (line.isError) continue;
-        const auto visit = [&](ExpressionNode& node) {
-            if (node.kind() == NodeKind::BinaryOp) {
-                auto& op = static_cast<BinaryOpNode&>(node);
-                const TokenType t = op.op().type();
-                if (t != TokenType::DIVIDE && t != TokenType::MODULO) return;
-                const auto& right = op.right();
-                if (!right || right->kind() != NodeKind::Literal) return;
-                const auto& lit = static_cast<const LiteralNode&>(*right);
-                if (!lit.isNumericZero()) return;
-                // 常量被除数 -> 3/6 的装载期求值已经产事实（RejectLine）；
-                // 含变量的被除数 -> 只有本趟能看见（ReportOnly）。
-                const indexbounds::Kind kind = indexbounds::isConstantSubtree(node)
-                    ? indexbounds::Kind::ConstantDivisionByZero
-                    : indexbounds::Kind::DynamicDivisionByZero;
-                emitStaticIssue(kind, line, indexbounds::divisionByZeroMessage());
-                return;
-            }
-            // ---- 常量下标边界（步骤 3 看不到尺寸的名字才判）----
-            if (node.kind() != NodeKind::Variable) return;
-            // VARSIZE 只消费数组身份（语言规定其下标被忽略，见 finalizeValidation
-            // 的同款豁免）—— 下标形态（含字符串）不参与运行期求值，不判。
-            if (line.instructionToken.has(InstructionSuffix::Size)) return;
-            const auto& var = static_cast<const VariableNode&>(node);
-            const int n = var.indices().size();
-            if (n <= 0 || n > 3) return;
-            // 常量下标值：**只读**装载期写好的字段（ExpressionNode::constantIndex）。
-            // 不再在这里辨认 LiteralNode / UnaryOp(MINUS,Literal) / 常量名 ——
-            // 形态判定与求值都在收尾定型那一趟完成（index_bounds::
-            // isConstantIndexExpression + 装载期 ExpressionEvaluator），本趟只读值。
-            //   Unknown（含变量/函数/++）-> 跳过；
-            //   Invalid（是常量但求值失败）-> 归 3/6（issuePolicy 的 producer 是
-            //     Pass3，该行已被 RejectLine，本趟在对 line.isError 的守卫处让位）。
-            int constPos[3] = {0, 0, 0};
-            qint64 constVal[3] = {0, 0, 0};
-            int constCount = 0;
-            for (int i = 0; i < n; ++i) {
-                const auto& idx = var.indices().at(i);
-                if (!idx || !idx->constantIndex.isValid()) continue;
-                constPos[constCount] = i;
-                constVal[constCount] = idx->constantIndex.value;
-                ++constCount;
-            }
-            // 字面字符串下标：运行期 resolveIndex 对字符串下标必须经
-            // ConstantTable 映射到列号（CFLAG:0:"攻撃" → 0），映射不到必抛
-            // 「Unknown variable index keyword」—— 与除零同级的「运行必炸」，
-            // 提前到装载期报（C# 侧对应 CSV 名表的 IdentifierNotFound）。
-            // 只认字面量形态：FORM（@"…"）下标的值运行期才知道，不判。
-            if (view.constantTable) {
-                for (int i = 0; i < n; ++i) {
-                    const auto& idx = var.indices().at(i);
-                    if (!idx || idx->kind() != NodeKind::Literal) continue;
-                    const auto* l = static_cast<const LiteralNode*>(idx.data());
-                    if (!l->isString()) continue;
-                    if (view.constantTable->indexForVariable(var.name(), l->strValue(), i, n) >= 0)
-                        continue;
-                    emitStaticIssue(indexbounds::Kind::UnknownStringIndex, line,
-                        indexbounds::unknownStringIndexMessage(var.name(), l->strValue()));
-                }
-            }
-            if (!constCount) return;
+	for (const LogicalLine& line : data.lines) {
+		// 6/6 是 3/6 的**残余**：3/6 已判该行失效（RejectLine）时，本趟不再对
+		// 同一行补任何事实 —— 同一行不允许 RejectLine 与 ReportOnly 并存。
+		// 3/6 判不了的形态在 line.isError == false 时照常进入下面的分支。
+		if (line.isError) continue;
+		const auto visit = [&](ExpressionNode& node) {
+			if (node.kind() == NodeKind::BinaryOp) {
+				auto& op = static_cast<BinaryOpNode&>(node);
+				const TokenType t = op.op().type();
+				if (t != TokenType::DIVIDE && t != TokenType::MODULO) return;
+				const auto& right = op.right();
+				if (!right || right->kind() != NodeKind::Literal) return;
+				const auto& lit = static_cast<const LiteralNode&>(*right);
+				if (!lit.isNumericZero()) return;
+				// 常量被除数 -> 3/6 的装载期求值已经产事实（RejectLine）；
+				// 含变量的被除数 -> 只有本趟能看见（ReportOnly）。
+				const indexbounds::Kind kind = indexbounds::isConstantSubtree(node)
+					? indexbounds::Kind::ConstantDivisionByZero
+					: indexbounds::Kind::DynamicDivisionByZero;
+				emitStaticIssue(kind, line, indexbounds::divisionByZeroMessage());
+				return;
+			}
+			// ---- 常量下标边界（步骤 3 看不到尺寸的名字才判）----
+			if (node.kind() != NodeKind::Variable) return;
+			// VARSIZE 只消费数组身份（语言规定其下标被忽略，见 finalizeValidation
+			// 的同款豁免）—— 下标形态（含字符串）不参与运行期求值，不判。
+			if (line.instructionToken.has(InstructionSuffix::Size)) return;
+			const auto& var = static_cast<const VariableNode&>(node);
+			const int n = var.indices().size();
+			if (n <= 0 || n > 3) return;
+			// 常量下标值：**只读**装载期写好的字段（ExpressionNode::constantIndex）。
+			// 不再在这里辨认 LiteralNode / UnaryOp(MINUS,Literal) / 常量名 ——
+			// 形态判定与求值都在收尾定型那一趟完成（index_bounds::
+			// isConstantIndexExpression + 装载期 ExpressionEvaluator），本趟只读值。
+			//   Unknown（含变量/函数/++）-> 跳过；
+			//   Invalid（是常量但求值失败）-> 归 3/6（issuePolicy 的 producer 是
+			//     Pass3，该行已被 RejectLine，本趟在对 line.isError 的守卫处让位）。
+			int constPos[3] = {0, 0, 0};
+			qint64 constVal[3] = {0, 0, 0};
+			int constCount = 0;
+			for (int i = 0; i < n; ++i) {
+				const auto& idx = var.indices().at(i);
+				if (!idx || !idx->constantIndex.isValid()) continue;
+				constPos[constCount] = i;
+				constVal[constCount] = idx->constantIndex.value;
+				++constCount;
+			}
+			// 字面字符串下标：运行期 resolveIndex 对字符串下标必须经
+			// ConstantTable 映射到列号（CFLAG:0:"攻撃" → 0），映射不到必抛
+			// 「Unknown variable index keyword」—— 与除零同级的「运行必炸」，
+			// 提前到装载期报（C# 侧对应 CSV 名表的 IdentifierNotFound）。
+			// 只认字面量形态：FORM（@"…"）下标的值运行期才知道，不判。
+			if (view.constantTable) {
+				for (int i = 0; i < n; ++i) {
+					const auto& idx = var.indices().at(i);
+					if (!idx || idx->kind() != NodeKind::Literal) continue;
+					const auto* l = static_cast<const LiteralNode*>(idx.data());
+					if (!l->isString()) continue;
+					if (view.constantTable->indexForVariable(var.name(), l->strValue(), i, n) >= 0)
+						continue;
+					emitStaticIssue(indexbounds::Kind::UnknownStringIndex, line,
+						indexbounds::unknownStringIndexMessage(var.name(), l->strValue()));
+				}
+			}
+			if (!constCount) return;
 
-            const QString upper = var.name().toUpper();
-            const sysvar::SystemVariableMetadata meta =
-                sysvar::systemVariableMetadataDyn(var.name().toStdString());
-            // bounds[p]：位置 p 的静态上界（-1 = 未知）。
-            // veCovered[p]：纯字面量在该位置时步骤 3 已按 lengths 报过（不重复）。
-            // charaIdPos[p]：角色号位（运行期角色表决定，装载期不判）。
-            qint64 bounds[3] = {-1, -1, -1};
-            bool veCovered[3] = {false, false, false};
-            bool charaIdPos[3] = {false, false, false};
+			const QString upper = var.name().toUpper();
+			const sysvar::SystemVariableMetadata meta =
+				sysvar::systemVariableMetadataDyn(var.name().toStdString());
+			// bounds[p]：位置 p 的静态上界（-1 = 未知）。
+			// veCovered[p]：纯字面量在该位置时步骤 3 已按 lengths 报过（不重复）。
+			// charaIdPos[p]：角色号位（运行期角色表决定，装载期不判）。
+			qint64 bounds[3] = {-1, -1, -1};
+			bool veCovered[3] = {false, false, false};
+			bool charaIdPos[3] = {false, false, false};
 
-            // 系统变量（含 CFLAG/TALENT/…、DA/TA/…、LOCAL/ARG 槽位）：走系统/
-            // 槽位通道，#DIM 同名声明遮蔽不了（与 computeVariableAccess 同口径）；
-            // lengths 在 walkApply 被清空，正是步骤 3 的盲区。
-            if (sysvar::systemStorageNames().contains(upper)
-                || meta.type != OperandType::Unknown) {
-                const int full = meta.dimension + (meta.characterData ? 1 : 0);
-                if (n != full) return;   // 维数不符：步骤 3 已按 Error 处置
-                const QVector<int> sizes =
-                    systemElementSizes(upper, meta.dimension, meta.characterData);
-                for (int p = 0; p < n; ++p) {
-                    if (meta.characterData && p == 0) {
-                        charaIdPos[p] = true;   // 角色号位：运行期角色表决定
-                        continue;
-                    }
-                    const int dim = indexbounds::elementDimension(p, meta.dimension,
-                                                                 meta.characterData, n);
-                    if (dim >= 0 && dim < sizes.size() && sizes.at(dim) > 0)
-                        bounds[p] = sizes.at(dim);
-                }
-            } else if (const VariableDecl* d =
-                           view.variables->find(var.name(), line.scopeKey)) {
-                // 声明数组：纯字面量 + lengths 已知的位置步骤 3 已报（不重复）；
-                // lengths 缺失（标量 #DIM X / REF）时只剩这里补查。角色号位不判。
-                const int full = d->dimension + (d->isCharaData ? 1 : 0);
-                if (n != full) return;
-                for (int p = 0; p < n; ++p) {
-                    if (d->isCharaData && p == 0) {
-                        charaIdPos[p] = true;
-                        continue;
-                    }
-                    const int dim = indexbounds::elementDimension(p, d->dimension,
-                                                                 d->isCharaData, n);
-                    if (dim >= 0 && dim < d->lengths.size()
-                        && indexbounds::pass3CoversLiteralBounds(d->lengths.at(dim)))
-                        veCovered[p] = true;   // 步骤 3 已按 lengths 报过
-                }
-            }
-            // 其余（未声明裸名）：自动扩容无上界 —— 只剩负数可判。
+			// 系统变量（含 CFLAG/TALENT/…、DA/TA/…、LOCAL/ARG 槽位）：走系统/
+			// 槽位通道，#DIM 同名声明遮蔽不了（与 computeVariableAccess 同口径）；
+			// lengths 在 walkApply 被清空，正是步骤 3 的盲区。
+			if (sysvar::systemStorageNames().contains(upper)
+				|| meta.type != OperandType::Unknown) {
+				const int full = meta.dimension + (meta.characterData ? 1 : 0);
+				if (n != full) return;   // 维数不符：步骤 3 已按 Error 处置
+				const QVector<int> sizes =
+					systemElementSizes(upper, meta.dimension, meta.characterData);
+				for (int p = 0; p < n; ++p) {
+					if (meta.characterData && p == 0) {
+						charaIdPos[p] = true;   // 角色号位：运行期角色表决定
+						continue;
+					}
+					const int dim = indexbounds::elementDimension(p, meta.dimension,
+																 meta.characterData, n);
+					if (dim >= 0 && dim < sizes.size() && sizes.at(dim) > 0)
+						bounds[p] = sizes.at(dim);
+				}
+			} else if (const VariableDecl* d =
+						   view.variables->find(var.name(), line.scopeKey)) {
+				// 声明数组：纯字面量 + lengths 已知的位置步骤 3 已报（不重复）；
+				// lengths 缺失（标量 #DIM X / REF）时只剩这里补查。角色号位不判。
+				const int full = d->dimension + (d->isCharaData ? 1 : 0);
+				if (n != full) return;
+				for (int p = 0; p < n; ++p) {
+					if (d->isCharaData && p == 0) {
+						charaIdPos[p] = true;
+						continue;
+					}
+					const int dim = indexbounds::elementDimension(p, d->dimension,
+																 d->isCharaData, n);
+					if (dim >= 0 && dim < d->lengths.size()
+						&& indexbounds::pass3CoversLiteralBounds(d->lengths.at(dim)))
+						veCovered[p] = true;   // 步骤 3 已按 lengths 报过
+				}
+			}
+			// 其余（未声明裸名）：自动扩容无上界 —— 只剩负数可判。
 
-            for (int c = 0; c < constCount; ++c) {
-                const int p = constPos[c];
-                const qint64 v = constVal[c];
-                if (charaIdPos[p]) continue;
-                // 3/6 已按 lengths 报过「已声明数组 + 非负常量」；负值即使
-                // lengths 已知也归本趟（3/6 只看上界，下界由这里唯一判定）。
-                if (veCovered[p] && v >= 0) continue;
-                if (v < 0) {
-                    emitStaticIssue(indexbounds::Kind::NegativeConstantIndex, line,
-                        indexbounds::negativeIndexMessage(var.name(), v));
-                } else if (bounds[p] >= 0 && v >= bounds[p]) {
-                    emitStaticIssue(indexbounds::Kind::SystemSizeExceeded, line,
-                        indexbounds::beyondSizeMessage(var.name(), v, int(bounds[p])));
-                }
-            }
-        };
-        for (const Operand& op : line.arguments) {
-            if (op.ast) walkExpression(*op.ast, visit);
-        }
-        if (line.condition) walkExpression(*line.condition, visit);
-        for (const auto& ast : line.assignmentAsts) {
-            if (ast) walkExpression(*ast, visit);
-        }
-        for (const auto& ast : line.columnDefaults()) {
-            if (ast) walkExpression(*ast, visit);
-        }
-    }
+			for (int c = 0; c < constCount; ++c) {
+				const int p = constPos[c];
+				const qint64 v = constVal[c];
+				if (charaIdPos[p]) continue;
+				// 3/6 已按 lengths 报过「已声明数组 + 非负常量」；负值即使
+				// lengths 已知也归本趟（3/6 只看上界，下界由这里唯一判定）。
+				if (veCovered[p] && v >= 0) continue;
+				if (v < 0) {
+					emitStaticIssue(indexbounds::Kind::NegativeConstantIndex, line,
+						indexbounds::negativeIndexMessage(var.name(), v));
+				} else if (bounds[p] >= 0 && v >= bounds[p]) {
+					emitStaticIssue(indexbounds::Kind::SystemSizeExceeded, line,
+						indexbounds::beyondSizeMessage(var.name(), v, int(bounds[p])));
+				}
+			}
+		};
+		for (const Operand& op : line.arguments) {
+			if (op.ast) walkExpression(*op.ast, visit);
+		}
+		if (line.condition) walkExpression(*line.condition, visit);
+		for (const auto& ast : line.assignmentAsts) {
+			if (ast) walkExpression(*ast, visit);
+		}
+		for (const auto& ast : line.columnDefaults()) {
+			if (ast) walkExpression(*ast, visit);
+		}
+	}
 }
 
 }  // namespace parsecheck

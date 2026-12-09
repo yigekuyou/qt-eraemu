@@ -38,41 +38,41 @@
 // ---------------------------------------------------------------------------
 class Mt19937 {
 public:
-    static constexpr int N = 624;        // 状态字数
-    static constexpr int M = 397;
-    static constexpr int StateLength = N + 1;   // RANDDATA 的长度（含下标）
+	static constexpr int N = 624;        // 状态字数
+	static constexpr int M = 397;
+	static constexpr int StateLength = N + 1;   // RANDDATA 的长度（含下标）
 
-    Mt19937();                            // 启动时随机种子
-    explicit Mt19937(quint32 seed);
+	Mt19937();                            // 启动时随机种子
+	explicit Mt19937(quint32 seed);
 
-    // 启动种子：取系统随机源（每次进程启动不同）
-    [[nodiscard]] static quint32 randomSeed();
+	// 启动种子：取系统随机源（每次进程启动不同）
+	[[nodiscard]] static quint32 randomSeed();
 
-    void reseed(quint32 seed);
-    [[nodiscard]] quint32 seedUsed() const { return m_seed; }
+	void reseed(quint32 seed);
+	[[nodiscard]] quint32 seedUsed() const { return m_seed; }
 
-    [[nodiscard]] quint32 nextU32();
-    [[nodiscard]] quint64 nextU64();
-    // [0, max) —— 对齐 C# MTRandom::NextInt64(max)
-    [[nodiscard]] qint64 nextInt(qint64 max);
-    // RANDOM(a, b) -> [a, b]
-    [[nodiscard]] qint64 range(qint64 minValue, qint64 maxValue);
+	[[nodiscard]] quint32 nextU32();
+	[[nodiscard]] quint64 nextU64();
+	// [0, max) —— 对齐 C# MTRandom::NextInt64(max)
+	[[nodiscard]] qint64 nextInt(qint64 max);
+	// RANDOM(a, b) -> [a, b]
+	[[nodiscard]] qint64 range(qint64 minValue, qint64 maxValue);
 
-    // RANDDATA（保存/恢复随机状态；长度必须是 StateLength）
-    [[nodiscard]] QList<qint64> state() const;
-    bool setState(const QList<qint64>& state);
+	// RANDDATA（保存/恢复随机状态；长度必须是 StateLength）
+	[[nodiscard]] QList<qint64> state() const;
+	bool setState(const QList<qint64>& state);
 
 private:
-    void generate();
-    // 惰性初始化：把 m_seed 物化进 m_state（m_index = N，下一次取数触发 generate()）。
-    // const（state() 是 const），所以状态字是 mutable —— 构造不 reseed（perf：
-    // 引擎热路径上存在大量临时 ExpressionEvaluator -> Mt19937），首次取数/
-    // 导出 RANDDATA 前才真正填 624 字。
-    void fillStateFromSeed() const;
+	void generate();
+	// 惰性初始化：把 m_seed 物化进 m_state（m_index = N，下一次取数触发 generate()）。
+	// const（state() 是 const），所以状态字是 mutable —— 构造不 reseed（perf：
+	// 引擎热路径上存在大量临时 ExpressionEvaluator -> Mt19937），首次取数/
+	// 导出 RANDDATA 前才真正填 624 字。
+	void fillStateFromSeed() const;
 
-    mutable quint32 m_state[N];
-    mutable int     m_index = N + 1;   // N+1 = 未初始化；N = 需要重生成；<N = 可取数
-    quint32 m_seed = 0;
+	mutable quint32 m_state[N];
+	mutable int     m_index = N + 1;   // N+1 = 未初始化；N = 需要重生成；<N = 可取数
+	quint32 m_seed = 0;
 };
 
 #endif // MT19937_H

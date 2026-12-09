@@ -36,508 +36,508 @@ namespace {
 using Op = RunnerInstruction;
 
 struct Names {
-    int winner = -1;
-    bool method = false;
-    QList<int> events;
+	int winner = -1;
+	bool method = false;
+	QList<int> events;
 };
 
 bool entryName(const QString& name) {
-    // SystemStateMachine dispatches fixed names as well as numbered COM/ABLUP hooks.
-    return name.startsWith(u"SYSTEM") || name.startsWith(u"SHOW_") || name.startsWith(u"USER")
-        || name.startsWith(u"COM") || name.startsWith(u"ABLUP") || name == u"SOURCE_CHECK"
-        || name == u"SAVEINFO" || name == u"CALLTRAINEND" || name == u"TITLE_LOADGAME"
-        || name == u"MAIN_LOOP" || name == u"MAIN" || name == u"TITLE";
+	// SystemStateMachine dispatches fixed names as well as numbered COM/ABLUP hooks.
+	return name.startsWith(u"SYSTEM") || name.startsWith(u"SHOW_") || name.startsWith(u"USER")
+		|| name.startsWith(u"COM") || name.startsWith(u"ABLUP") || name == u"SOURCE_CHECK"
+		|| name == u"SAVEINFO" || name == u"CALLTRAINEND" || name == u"TITLE_LOADGAME"
+		|| name == u"MAIN_LOOP" || name == u"MAIN" || name == u"TITLE";
 }
 
 bool startupRoot(QStringView name, QStringView directEntry) {
-    return name == u"SYSTEM_TITLE" || name == u"SYSTEM" || name == u"SYSTEM_INIT"
-        || name == u"EVENTFIRST" || name == directEntry;
+	return name == u"SYSTEM_TITLE" || name == u"SYSTEM" || name == u"SYSTEM_INIT"
+		|| name == u"EVENTFIRST" || name == directEntry;
 }
 
 QList<bool> beforeFirstWait(const ScriptData& script, const execution::SsaIr::Segment& segment) {
-    QList<bool> visited(segment.lines.size(), false);
-    QList<int> pending{0};
-    visited[0] = true;
-    for (int index = 0; index < pending.size(); ++index) {
-        const int row = pending.at(index);
-        const auto& line = script.lines.at(segment.begin + row);
-        if (!line.isError && !line.skipDebugExecution) {
-            switch (line.runnerInstruction) {
-            case Op::WaitForKey: case Op::WaitForDuration:
-            case Op::ReadValue: case Op::ReadAnyValue: case Op::ReadButton:
-            case Op::ReadMouseKey: case Op::ReadTimedValue:
-                continue;
-            default:
-                break;
-            }
-        }
-        for (int next : segment.lines.at(row).next) {
-            if (visited.at(next)) continue;
-            visited[next] = true;
-            pending.append(next);
-        }
-    }
-    return visited;
+	QList<bool> visited(segment.lines.size(), false);
+	QList<int> pending{0};
+	visited[0] = true;
+	for (int index = 0; index < pending.size(); ++index) {
+		const int row = pending.at(index);
+		const auto& line = script.lines.at(segment.begin + row);
+		if (!line.isError && !line.skipDebugExecution) {
+			switch (line.runnerInstruction) {
+			case Op::WaitForKey: case Op::WaitForDuration:
+			case Op::ReadValue: case Op::ReadAnyValue: case Op::ReadButton:
+			case Op::ReadMouseKey: case Op::ReadTimedValue:
+				continue;
+			default:
+				break;
+			}
+		}
+		for (int next : segment.lines.at(row).next) {
+			if (visited.at(next)) continue;
+			visited[next] = true;
+			pending.append(next);
+		}
+	}
+	return visited;
 }
 
 std::optional<QString> staticText(const ExpressionNode* expression) {
-    if (!expression || expression->markupTemplate) return {};
-    if (expression->kind() == NodeKind::Literal && expression->isString())
-        return static_cast<const LiteralNode&>(*expression).strValue();
-    if (expression->kind() != NodeKind::StrForm) return {};
-    QString text;
-    for (const auto& part : static_cast<const StrFormNode&>(*expression).parts()) {
-        if (part.type != StrFormPartType::Text) return {};
-        text += part.text;
-    }
-    return text;
+	if (!expression || expression->markupTemplate) return {};
+	if (expression->kind() == NodeKind::Literal && expression->isString())
+		return static_cast<const LiteralNode&>(*expression).strValue();
+	if (expression->kind() != NodeKind::StrForm) return {};
+	QString text;
+	for (const auto& part : static_cast<const StrFormNode&>(*expression).parts()) {
+		if (part.type != StrFormPartType::Text) return {};
+		text += part.text;
+	}
+	return text;
 }
 
 void scanCalls(const LogicalLine& line, Op listOp, const QHash<QString, Names>& names,
-               FunctionFacts& function) {
-    const auto target = [&](const QString& name, bool method = false) {
-        const auto it = names.constFind(name.toUpper());
-        if (it == names.cend() || it->winner < 0 || (method && !it->method)) return;
-        function.callees.append(it->winner);
-    };
-    const auto form = [&] { return line.arguments.isEmpty() ? std::optional<QString>{}
-        : staticText(line.arguments.first().ast.data()); };
-    const QString raw = line.arguments.isEmpty() ? QString{} : line.arguments.first().raw;
-    switch (line.runnerInstruction) {
-    case Op::CALL: case Op::TRYCALL: case Op::TRYCCALL:
-    case Op::JUMP: case Op::TRYJUMP: case Op::TRYCJUMP:
-        target(raw);
-        break;
-    case Op::CALLF: case Op::TRYCALLF: {
-        const auto resolution = resolveFunctionCall(raw, [&](const QString& name) {
-            const auto it = names.constFind(name.toUpper());
-            return it != names.cend() && it->method ? OperandType::Int : OperandType::Unknown;
-        });
-        if (resolution.isUserFunction) target(raw, true);
-        break;
-    }
-    case Op::CALLEVENT: case Op::TRYCALLEVENT: {
-        const auto it = names.constFind(raw.toUpper());
-        if (it != names.cend()) function.callees.append(it->events);
-        break;
-    }
-    case Op::CALLFORM: case Op::TRYCALLFORM: case Op::TRYCCALLFORM:
-    case Op::JUMPFORM: case Op::TRYJUMPFORM: case Op::TRYCJUMPFORM:
-        if (const auto text = form()) target(*text);
-        else function.dynamicCall = true;
-        break;
-    case Op::CALLFORMF: case Op::TRYCALLFORMF:
-        if (const auto text = form()) target(*text, true);
-        else function.dynamicMethodCall = true;
-        break;
-    case Op::StringCall:
-        // The runtime parser also accepts method calls inside the argument string.
-        function.dynamicCall = true;
-        function.dynamicMethodCall = true;
-        break;
-    case Op::FUNC:
-        if (listOp == Op::TRYCALLLIST || listOp == Op::TRYJUMPLIST) {
-            if (auto text = form()) {
-                *text = text->trimmed();
-                if (text->startsWith(u'@') || text->startsWith(u'$')) text->remove(0, 1);
-                target(*text);
-            } else {
-                function.dynamicCall = true;
-            }
-        }
-        break;
-    default:
-        break;
-    }
-    if (AstBuilder::printInfo(line).forms) function.dynamicMethodCall = true;
-    detail::forEachExpression(line, [&](const ExpressionNode& root) {
-        walkExpression(root, [&](const ExpressionNode& node) {
-            if (node.kind() != NodeKind::Function) return;
-            const auto& call = static_cast<const FunctionNode&>(node);
-            if (call.isUserFunction()) target(call.name(), true);
-            else if (call.isBuiltin() && (call.name().compare(u"GETVAR", Qt::CaseInsensitive) == 0
-                || call.name().compare(u"GETVARS", Qt::CaseInsensitive) == 0
-                || call.name().compare(u"SETVAR", Qt::CaseInsensitive) == 0)) {
-                // Name references may contain runtime-parsed index expressions.
-                const auto text = staticText(call.arguments().value(0).data());
-                if (!text || text->contains(u':') || text->contains(u'[')) function.dynamicMethodCall = true;
-            }
-        });
-    });
+			   FunctionFacts& function) {
+	const auto target = [&](const QString& name, bool method = false) {
+		const auto it = names.constFind(name.toUpper());
+		if (it == names.cend() || it->winner < 0 || (method && !it->method)) return;
+		function.callees.append(it->winner);
+	};
+	const auto form = [&] { return line.arguments.isEmpty() ? std::optional<QString>{}
+		: staticText(line.arguments.first().ast.data()); };
+	const QString raw = line.arguments.isEmpty() ? QString{} : line.arguments.first().raw;
+	switch (line.runnerInstruction) {
+	case Op::CALL: case Op::TRYCALL: case Op::TRYCCALL:
+	case Op::JUMP: case Op::TRYJUMP: case Op::TRYCJUMP:
+		target(raw);
+		break;
+	case Op::CALLF: case Op::TRYCALLF: {
+		const auto resolution = resolveFunctionCall(raw, [&](const QString& name) {
+			const auto it = names.constFind(name.toUpper());
+			return it != names.cend() && it->method ? OperandType::Int : OperandType::Unknown;
+		});
+		if (resolution.isUserFunction) target(raw, true);
+		break;
+	}
+	case Op::CALLEVENT: case Op::TRYCALLEVENT: {
+		const auto it = names.constFind(raw.toUpper());
+		if (it != names.cend()) function.callees.append(it->events);
+		break;
+	}
+	case Op::CALLFORM: case Op::TRYCALLFORM: case Op::TRYCCALLFORM:
+	case Op::JUMPFORM: case Op::TRYJUMPFORM: case Op::TRYCJUMPFORM:
+		if (const auto text = form()) target(*text);
+		else function.dynamicCall = true;
+		break;
+	case Op::CALLFORMF: case Op::TRYCALLFORMF:
+		if (const auto text = form()) target(*text, true);
+		else function.dynamicMethodCall = true;
+		break;
+	case Op::StringCall:
+		// The runtime parser also accepts method calls inside the argument string.
+		function.dynamicCall = true;
+		function.dynamicMethodCall = true;
+		break;
+	case Op::FUNC:
+		if (listOp == Op::TRYCALLLIST || listOp == Op::TRYJUMPLIST) {
+			if (auto text = form()) {
+				*text = text->trimmed();
+				if (text->startsWith(u'@') || text->startsWith(u'$')) text->remove(0, 1);
+				target(*text);
+			} else {
+				function.dynamicCall = true;
+			}
+		}
+		break;
+	default:
+		break;
+	}
+	if (AstBuilder::printInfo(line).forms) function.dynamicMethodCall = true;
+	detail::forEachExpression(line, [&](const ExpressionNode& root) {
+		walkExpression(root, [&](const ExpressionNode& node) {
+			if (node.kind() != NodeKind::Function) return;
+			const auto& call = static_cast<const FunctionNode&>(node);
+			if (call.isUserFunction()) target(call.name(), true);
+			else if (call.isBuiltin() && (call.name().compare(u"GETVAR", Qt::CaseInsensitive) == 0
+				|| call.name().compare(u"GETVARS", Qt::CaseInsensitive) == 0
+				|| call.name().compare(u"SETVAR", Qt::CaseInsensitive) == 0)) {
+				// Name references may contain runtime-parsed index expressions.
+				const auto text = staticText(call.arguments().value(0).data());
+				if (!text || text->contains(u':') || text->contains(u'[')) function.dynamicMethodCall = true;
+			}
+		});
+	});
 }
 
 void analyzeCallGraph(ProgramFacts& facts) {
-    const int count = int(facts.functions.size());
-    // Represent the two dynamic dispatch domains once. Entering a domain is a
-    // call edge; leaving it does not add to the call depth.
-    const int total = count + 2;
-    std::vector<QList<int>> edges(total), reverse(total);
-    edges[count] = facts.callableTargets;
-    edges[count + 1] = facts.methodTargets;
-    for (int i = 0; i < count; ++i) {
-        const auto& fn = facts.functions.at(i);
-        edges[i] = fn.callees;
-        if (fn.dynamicCall && !facts.callableTargets.isEmpty()) edges[i].append(count);
-        if (fn.dynamicMethodCall && !facts.methodTargets.isEmpty()) edges[i].append(count + 1);
-    }
-    for (int i = 0; i < total; ++i)
-        for (int to : std::as_const(edges[i])) reverse[to].append(i);
+	const int count = int(facts.functions.size());
+	// Represent the two dynamic dispatch domains once. Entering a domain is a
+	// call edge; leaving it does not add to the call depth.
+	const int total = count + 2;
+	std::vector<QList<int>> edges(total), reverse(total);
+	edges[count] = facts.callableTargets;
+	edges[count + 1] = facts.methodTargets;
+	for (int i = 0; i < count; ++i) {
+		const auto& fn = facts.functions.at(i);
+		edges[i] = fn.callees;
+		if (fn.dynamicCall && !facts.callableTargets.isEmpty()) edges[i].append(count);
+		if (fn.dynamicMethodCall && !facts.methodTargets.isEmpty()) edges[i].append(count + 1);
+	}
+	for (int i = 0; i < total; ++i)
+		for (int to : std::as_const(edges[i])) reverse[to].append(i);
 
-    std::vector<bool> mayWrite(total);
-    std::vector<int> writers;
-    for (int i = 0; i < count; ++i) {
-        const auto& fn = facts.functions.at(i);
-        if (fn.unknownVariableEffects || !fn.globalWrites.isEmpty()) {
-            mayWrite[i] = true;
-            writers.push_back(i);
-        }
-    }
-    for (size_t i = 0; i < writers.size(); ++i) {
-        for (int from : std::as_const(reverse[writers[i]])) {
-            if (mayWrite[from]) continue;
-            mayWrite[from] = true;
-            writers.push_back(from);
-        }
-    }
+	std::vector<bool> mayWrite(total);
+	std::vector<int> writers;
+	for (int i = 0; i < count; ++i) {
+		const auto& fn = facts.functions.at(i);
+		if (fn.unknownVariableEffects || !fn.globalWrites.isEmpty()) {
+			mayWrite[i] = true;
+			writers.push_back(i);
+		}
+	}
+	for (size_t i = 0; i < writers.size(); ++i) {
+		for (int from : std::as_const(reverse[writers[i]])) {
+			if (mayWrite[from]) continue;
+			mayWrite[from] = true;
+			writers.push_back(from);
+		}
+	}
 
-    std::vector<int> distance(total, -1);
-    std::deque<int> pending;
-    for (int i = 0; i < count; ++i) {
-        if (!facts.functions.at(i).entry) continue;
-        distance[i] = 0;
-        pending.push_back(i);
-    }
-    while (!pending.empty()) {
-        const int from = pending.front();
-        pending.pop_front();
-        const int cost = from < count ? 1 : 0;
-        const int nextDistance = distance[from] + cost;
-        for (int to : std::as_const(edges[from])) {
-            if (distance[to] >= 0 && distance[to] <= nextDistance) continue;
-            distance[to] = nextDistance;
-            if (cost == 0) pending.push_front(to);
-            else pending.push_back(to);
-        }
-    }
+	std::vector<int> distance(total, -1);
+	std::deque<int> pending;
+	for (int i = 0; i < count; ++i) {
+		if (!facts.functions.at(i).entry) continue;
+		distance[i] = 0;
+		pending.push_back(i);
+	}
+	while (!pending.empty()) {
+		const int from = pending.front();
+		pending.pop_front();
+		const int cost = from < count ? 1 : 0;
+		const int nextDistance = distance[from] + cost;
+		for (int to : std::as_const(edges[from])) {
+			if (distance[to] >= 0 && distance[to] <= nextDistance) continue;
+			distance[to] = nextDistance;
+			if (cost == 0) pending.push_front(to);
+			else pending.push_back(to);
+		}
+	}
 
-    // Iterative Kosaraju to handle long call chains without native recursion.
-    std::vector<bool> seen(total);
-    std::vector<int> finish;
-    std::vector<std::pair<int, qsizetype>> stack;
-    for (int start = 0; start < total; ++start) {
-        if (seen[start]) continue;
-        seen[start] = true;
-        stack.emplace_back(start, 0);
-        while (!stack.empty()) {
-            auto& [node, next] = stack.back();
-            if (next == edges[node].size()) {
-                finish.push_back(node);
-                stack.pop_back();
-                continue;
-            }
-            const int to = edges[node].at(next++);
-            if (!seen[to]) {
-                seen[to] = true;
-                stack.emplace_back(to, 0);
-            }
-        }
-    }
-    std::vector<bool> recursive(total);
-    std::fill(seen.begin(), seen.end(), false);
-    std::vector<int> component;
-    for (auto it = finish.crbegin(); it != finish.crend(); ++it) {
-        if (seen[*it]) continue;
-        component.assign(1, *it);
-        seen[*it] = true;
-        for (size_t i = 0; i < component.size(); ++i) {
-            for (int from : std::as_const(reverse[component[i]])) {
-                if (seen[from]) continue;
-                seen[from] = true;
-                component.push_back(from);
-            }
-        }
-        if (component.size() > 1 || edges[*it].contains(*it))
-            for (int node : component) recursive[node] = true;
-    }
+	// Iterative Kosaraju to handle long call chains without native recursion.
+	std::vector<bool> seen(total);
+	std::vector<int> finish;
+	std::vector<std::pair<int, qsizetype>> stack;
+	for (int start = 0; start < total; ++start) {
+		if (seen[start]) continue;
+		seen[start] = true;
+		stack.emplace_back(start, 0);
+		while (!stack.empty()) {
+			auto& [node, next] = stack.back();
+			if (next == edges[node].size()) {
+				finish.push_back(node);
+				stack.pop_back();
+				continue;
+			}
+			const int to = edges[node].at(next++);
+			if (!seen[to]) {
+				seen[to] = true;
+				stack.emplace_back(to, 0);
+			}
+		}
+	}
+	std::vector<bool> recursive(total);
+	std::fill(seen.begin(), seen.end(), false);
+	std::vector<int> component;
+	for (auto it = finish.crbegin(); it != finish.crend(); ++it) {
+		if (seen[*it]) continue;
+		component.assign(1, *it);
+		seen[*it] = true;
+		for (size_t i = 0; i < component.size(); ++i) {
+			for (int from : std::as_const(reverse[component[i]])) {
+				if (seen[from]) continue;
+				seen[from] = true;
+				component.push_back(from);
+			}
+		}
+		if (component.size() > 1 || edges[*it].contains(*it))
+			for (int node : component) recursive[node] = true;
+	}
 
-    // Removing sinks computes longest finite paths. Cycles and their callers
-    // stay in the residual graph and have no finite upper bound in this model.
-    std::vector<qsizetype> remaining(total);
-    std::vector<int> depth(total);
-    std::vector<int> sinks;
-    for (int i = 0; i < total; ++i) {
-        remaining[i] = edges[i].size();
-        if (remaining[i] == 0) sinks.push_back(i);
-    }
-    for (size_t i = 0; i < sinks.size(); ++i) {
-        const int node = sinks[i];
-        for (int from : std::as_const(reverse[node])) {
-            depth[from] = std::max(depth[from], depth[node] + (from < count ? 1 : 0));
-            if (--remaining[from] == 0) sinks.push_back(from);
-        }
-    }
-    for (int i = 0; i < count; ++i) {
-        auto& fn = facts.functions[i];
-        fn.mayWriteGlobals = mayWrite[i];
-        fn.entryDepth = distance[i];
-        fn.recursive = recursive[i];
-        if (remaining[i] == 0) fn.callDepth = depth[i];
-    }
+	// Removing sinks computes longest finite paths. Cycles and their callers
+	// stay in the residual graph and have no finite upper bound in this model.
+	std::vector<qsizetype> remaining(total);
+	std::vector<int> depth(total);
+	std::vector<int> sinks;
+	for (int i = 0; i < total; ++i) {
+		remaining[i] = edges[i].size();
+		if (remaining[i] == 0) sinks.push_back(i);
+	}
+	for (size_t i = 0; i < sinks.size(); ++i) {
+		const int node = sinks[i];
+		for (int from : std::as_const(reverse[node])) {
+			depth[from] = std::max(depth[from], depth[node] + (from < count ? 1 : 0));
+			if (--remaining[from] == 0) sinks.push_back(from);
+		}
+	}
+	for (int i = 0; i < count; ++i) {
+		auto& fn = facts.functions[i];
+		fn.mayWriteGlobals = mayWrite[i];
+		fn.entryDepth = distance[i];
+		fn.recursive = recursive[i];
+		if (remaining[i] == 0) fn.callDepth = depth[i];
+	}
 }
 
 void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
-    QList<VariableFacts> locals;
-    QMap<QString, VariableFacts> globals;
-    for (auto& fact : facts.variables) {
-        if (!fact.scope.isEmpty()) {
-            locals.append(std::move(fact));
-            continue;
-        }
-        auto it = globals.find(fact.name);
-        if (it == globals.end()) {
-            const auto key = fact.name;
-            globals.insert(key, std::move(fact));
-            continue;
-        }
-        for (auto type : fact.writtenTypes) {
-            if (!it->writtenTypes.contains(type)) it->writtenTypes.append(type);
-        }
-        if (fact.integerWrite) {
-            if (!it->integerWrite) it->writtenValues = fact.writtenValues;
-            else if (it->writtenValues && fact.writtenValues) {
-                it->writtenValues->min = std::min(it->writtenValues->min, fact.writtenValues->min);
-                it->writtenValues->max = std::max(it->writtenValues->max, fact.writtenValues->max);
-            } else {
-                it->writtenValues.reset();
-            }
-            it->integerWrite = true;
-        }
-    }
-    for (const auto& decl : table.declarationsRef()) {
-        if (decl.scope != VarScope::Global) continue;
-        auto& fact = globals[decl.name.toUpper()];
-        fact.name = decl.name.toUpper();
-        fact.declaredType = decl.type;
-        if (decl.dimension > 1 || decl.lengths.value(0, 1) != 1 || decl.isCharaData
-            || decl.isArg || decl.isReference || decl.isReferenceByName) continue;
-        if (decl.isConst) fact.defaultValue = table.constantValue(decl.name);
-        else if (decl.type == OperandType::Int) fact.defaultValue = QVariant::fromValue(decl.defaultInt.value(0));
-        else if (decl.type == OperandType::Str) fact.defaultValue = decl.defaultStr.value(0);
-        else if (decl.type == OperandType::Float) fact.defaultValue = decl.defaultFloat.value(0);
-        if (decl.isConst && decl.type == OperandType::Int && fact.defaultValue.isValid()) {
-            const auto value = fact.defaultValue.toLongLong();
-            fact.values = indexbounds::IntInterval{value, value};
-        }
-    }
-    for (auto& fact : globals) locals.append(std::move(fact));
-    facts.variables = std::move(locals);
+	QList<VariableFacts> locals;
+	QMap<QString, VariableFacts> globals;
+	for (auto& fact : facts.variables) {
+		if (!fact.scope.isEmpty()) {
+			locals.append(std::move(fact));
+			continue;
+		}
+		auto it = globals.find(fact.name);
+		if (it == globals.end()) {
+			const auto key = fact.name;
+			globals.insert(key, std::move(fact));
+			continue;
+		}
+		for (auto type : fact.writtenTypes) {
+			if (!it->writtenTypes.contains(type)) it->writtenTypes.append(type);
+		}
+		if (fact.integerWrite) {
+			if (!it->integerWrite) it->writtenValues = fact.writtenValues;
+			else if (it->writtenValues && fact.writtenValues) {
+				it->writtenValues->min = std::min(it->writtenValues->min, fact.writtenValues->min);
+				it->writtenValues->max = std::max(it->writtenValues->max, fact.writtenValues->max);
+			} else {
+				it->writtenValues.reset();
+			}
+			it->integerWrite = true;
+		}
+	}
+	for (const auto& decl : table.declarationsRef()) {
+		if (decl.scope != VarScope::Global) continue;
+		auto& fact = globals[decl.name.toUpper()];
+		fact.name = decl.name.toUpper();
+		fact.declaredType = decl.type;
+		if (decl.dimension > 1 || decl.lengths.value(0, 1) != 1 || decl.isCharaData
+			|| decl.isArg || decl.isReference || decl.isReferenceByName) continue;
+		if (decl.isConst) fact.defaultValue = table.constantValue(decl.name);
+		else if (decl.type == OperandType::Int) fact.defaultValue = QVariant::fromValue(decl.defaultInt.value(0));
+		else if (decl.type == OperandType::Str) fact.defaultValue = decl.defaultStr.value(0);
+		else if (decl.type == OperandType::Float) fact.defaultValue = decl.defaultFloat.value(0);
+		if (decl.isConst && decl.type == OperandType::Int && fact.defaultValue.isValid()) {
+			const auto value = fact.defaultValue.toLongLong();
+			fact.values = indexbounds::IntInterval{value, value};
+		}
+	}
+	for (auto& fact : globals) locals.append(std::move(fact));
+	facts.variables = std::move(locals);
 }
 
 } // namespace
 
 QList<LoopCandidate> findLoopCandidates(const ScriptData& script) {
-    QList<LoopCandidate> candidates;
-    for (int pc = 0; pc < script.lines.size(); ++pc) {
-        const auto& line = script.lines.at(pc);
-        if (!line.isInstruction() || !jumpmark::isLoopOpener(line.runnerInstruction)) continue;
-        const int tail = jumpmark::loopEndTarget(&script, pc);
-        const bool paired = tail > pc && tail < script.lines.size()
-            && jumpmark::canCloseLoop(script.lines.at(tail).runnerInstruction, line.runnerInstruction)
-            && script.lines.at(tail).jumpTo == pc;
-        candidates.append({pc, paired});
-    }
-    return candidates;
+	QList<LoopCandidate> candidates;
+	for (int pc = 0; pc < script.lines.size(); ++pc) {
+		const auto& line = script.lines.at(pc);
+		if (!line.isInstruction() || !jumpmark::isLoopOpener(line.runnerInstruction)) continue;
+		const int tail = jumpmark::loopEndTarget(&script, pc);
+		const bool paired = tail > pc && tail < script.lines.size()
+			&& jumpmark::canCloseLoop(script.lines.at(tail).runnerInstruction, line.runnerInstruction)
+			&& script.lines.at(tail).jumpTo == pc;
+		candidates.append({pc, paired});
+	}
+	return candidates;
 }
 
 namespace detail {
 
 void forEachExpression(const LogicalLine& line,
-                       const std::function<void(const ExpressionNode&)>& visitor) {
-    // The same root can appear in the runner's operands, typed argument and template.
-    // A small flat set avoids allocating a hash table for ordinary statements.
-    QVarLengthArray<const ExpressionNode*, 8> seen;
-    const auto visit = [&](const QSharedPointer<ExpressionNode>& expr) {
-        if (!expr || std::find(seen.cbegin(), seen.cend(), expr.data()) != seen.cend()) return;
-        seen.append(expr.data());
-        visitor(*expr);
-    };
-    const auto operands = [&](const QList<Operand>& ops) {
-        for (const auto& op : ops) visit(op.ast);
-    };
-    operands(line.arguments);
-    visit(line.condition);
-    for (const auto& expr : line.assignmentAsts) visit(expr);
-    operands(line.argument.operands);
-    operands(line.argument.params);
-    for (const auto& expr : line.argument.exprs) visit(expr);
-    operands(line.argument.cases);
-    for (const auto& clause : line.caseCache) {
-        visit(clause.astA);
-        visit(clause.astB);
-    }
-    for (const auto& expr : line.columnDefaults()) visit(expr);
-    if (line.printTemplate) {
-        for (const auto& part : line.printTemplate->rawParts) {
-            visit(part.expression);
-            visit(part.width);
-        }
-        for (const auto& part : line.printTemplate->parts) {
-            visit(part.expression);
-            auto keys = part.attributes.keys();
-            std::sort(keys.begin(), keys.end());
-            for (const auto& key : keys) visit(part.attributes.value(key));
-            for (const auto& expr : part.tagHoles) visit(expr);
-        }
-    }
+					   const std::function<void(const ExpressionNode&)>& visitor) {
+	// The same root can appear in the runner's operands, typed argument and template.
+	// A small flat set avoids allocating a hash table for ordinary statements.
+	QVarLengthArray<const ExpressionNode*, 8> seen;
+	const auto visit = [&](const QSharedPointer<ExpressionNode>& expr) {
+		if (!expr || std::find(seen.cbegin(), seen.cend(), expr.data()) != seen.cend()) return;
+		seen.append(expr.data());
+		visitor(*expr);
+	};
+	const auto operands = [&](const QList<Operand>& ops) {
+		for (const auto& op : ops) visit(op.ast);
+	};
+	operands(line.arguments);
+	visit(line.condition);
+	for (const auto& expr : line.assignmentAsts) visit(expr);
+	operands(line.argument.operands);
+	operands(line.argument.params);
+	for (const auto& expr : line.argument.exprs) visit(expr);
+	operands(line.argument.cases);
+	for (const auto& clause : line.caseCache) {
+		visit(clause.astA);
+		visit(clause.astB);
+	}
+	for (const auto& expr : line.columnDefaults()) visit(expr);
+	if (line.printTemplate) {
+		for (const auto& part : line.printTemplate->rawParts) {
+			visit(part.expression);
+			visit(part.width);
+		}
+		for (const auto& part : line.printTemplate->parts) {
+			visit(part.expression);
+			auto keys = part.attributes.keys();
+			std::sort(keys.begin(), keys.end());
+			for (const auto& key : keys) visit(part.attributes.value(key));
+			for (const auto& expr : part.tagHoles) visit(expr);
+		}
+	}
 }
 
 } // namespace detail
 
 void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results,
-                    const VisitSsa& visitSsa) {
-    ProgramFacts facts;
-    const auto directEntry = input.directEntry.toUpper();
-    QHash<QString, Names> names;
-    struct ScriptWork {
-        QString name;
-        const ScriptData* data;
-        qsizetype firstFunction;
-        ProgramFacts output;
-    };
-    QList<ScriptWork> scripts;
-    scripts.reserve(input.scripts.size());
-    input.forEachScript([&](const QString& script, const ScriptData& data) {
-        if (data.lines.isEmpty()) return;
-        scripts.append({script, &data, facts.functions.size(), {}});
-        for (int i = 0; i < data.lines.size(); ++i) {
-            const auto& line = data.lines.at(i);
-            if (line.kind != LineKind::FunctionLabel) continue;
-            const auto name = line.labelName.toUpper();
-            auto& entry = names[name];
-            const auto decl = input.functions.constFind(name);
-            const bool winner = decl != input.functions.cend() && decl->script == script && decl->labelLine == i;
-            const bool event = decl != input.functions.cend() && decl->isEvent;
-            const int id = int(facts.functions.size());
-            if (event) entry.events.append(id);
-            if (winner) {
-                entry.winner = id;
-                entry.method = decl->isMethod;
-                facts.callableTargets.append(id);
-                if (entry.method) facts.methodTargets.append(id);
-            }
-            FunctionFacts fn;
-            fn.label = {script, i};
-            fn.name = line.labelName;
-            fn.entry = event || (winner && (decl->isMethod || decl->isSystem || entryName(name)
-                                                 || name == directEntry));
-            fn.normalCallFrame = winner && !event && !decl->isSystem && !entryName(name)
-                && name != directEntry;
-            facts.functions.append(std::move(fn));
-        }
-    });
+					const VisitSsa& visitSsa) {
+	ProgramFacts facts;
+	const auto directEntry = input.directEntry.toUpper();
+	QHash<QString, Names> names;
+	struct ScriptWork {
+		QString name;
+		const ScriptData* data;
+		qsizetype firstFunction;
+		ProgramFacts output;
+	};
+	QList<ScriptWork> scripts;
+	scripts.reserve(input.scripts.size());
+	input.forEachScript([&](const QString& script, const ScriptData& data) {
+		if (data.lines.isEmpty()) return;
+		scripts.append({script, &data, facts.functions.size(), {}});
+		for (int i = 0; i < data.lines.size(); ++i) {
+			const auto& line = data.lines.at(i);
+			if (line.kind != LineKind::FunctionLabel) continue;
+			const auto name = line.labelName.toUpper();
+			auto& entry = names[name];
+			const auto decl = input.functions.constFind(name);
+			const bool winner = decl != input.functions.cend() && decl->script == script && decl->labelLine == i;
+			const bool event = decl != input.functions.cend() && decl->isEvent;
+			const int id = int(facts.functions.size());
+			if (event) entry.events.append(id);
+			if (winner) {
+				entry.winner = id;
+				entry.method = decl->isMethod;
+				facts.callableTargets.append(id);
+				if (entry.method) facts.methodTargets.append(id);
+			}
+			FunctionFacts fn;
+			fn.label = {script, i};
+			fn.name = line.labelName;
+			fn.entry = event || (winner && (decl->isMethod || decl->isSystem || entryName(name)
+												 || name == directEntry));
+			fn.normalCallFrame = winner && !event && !decl->isSystem && !entryName(name)
+				&& name != directEntry;
+			facts.functions.append(std::move(fn));
+		}
+	});
 
-    // Function IDs and output order come from the serial label scan. Each job
-    // writes only its own function range and accumulates its own ordered facts.
-    const std::span functions(facts.functions.data(), size_t(facts.functions.size()));
-    const auto analyzeScript = [&](ScriptWork& job) {
-        const auto& script = job.name;
-        const auto& data = *job.data;
-        auto& output = job.output;
-        auto functionIndex = job.firstFunction;
-        QHash<const UserFunctionDecl*, bool> frameSafe;
-        std::span<const LoopCandidate> loops;
-        if (const auto it = candidates.constFind(script); it != candidates.cend())
-            loops = {it->constData(), size_t(it->size())};
-        const auto& ir = data.ir();
-        const int lines = int(data.lines.size());
-        for (int begin = 0, end; begin < lines; begin = end) {
-            for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
-            auto segment = ir.buildSegment(data, begin, end);
-            detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
-            const int id = int(functionIndex);
-            FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
-                ? &functions[functionIndex++] : nullptr;
-            const bool startup = fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry);
-            if (startup) output.startupRoots.append(id);
-            // Compute the bounded walk only for segments that actually call another function.
-            std::optional<QList<bool>> beforeWait;
-            size_t count = 0;
-            while (count < loops.size() && loops[count].head < end) ++count;
-            detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
-            loops = loops.subspan(count);
-            QHash<int, Op> listOps;
-            for (int i = begin; i < end; ++i) {
-                const auto op = data.lines.at(i).runnerInstruction;
-                if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
-                for (const auto& member : ir.arms(ir.exit(i)))
-                    listOps.insert(member.source, op);
-            }
-            for (int i = begin; i < end; ++i) {
-                const auto& line = data.lines.at(i);
-                if (line.kind != LineKind::Instruction) continue;
-                const auto& node = segment.lines.at(i - begin);
-                if (fn) {
-                    ++fn->instructionCount;
-                    if (node.reachable) {
-                        ++fn->reachableInstructions;
-                        fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
-                    }
-                    if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
-                        const auto first = fn->callees.size();
-                        scanCalls(line, listOps.value(i), names, *fn);
-                        if (first != fn->callees.size()) {
-                            if (!beforeWait)
-                                beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);
-                            if (beforeWait->isEmpty() || beforeWait->at(i - begin)) {
-                                auto& targets = output.beforeWaitCallees[id];
-                                for (auto n = first; n < fn->callees.size(); ++n)
-                                    targets.append(fn->callees.at(n));
-                            }
-                        }
-                    }
-                }
-                switch (line.runnerInstruction) {
-                case Op::Else: case Op::ElseIf: case Op::EndIf:
-                case Op::Case: case Op::CaseElse: case Op::EndSelect:
-                case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
-                    break; // Structural markers are not reported as dead statements.
-                default:
-                    if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
-                        output.unreachable.append({script, i});
-                }
-            }
-            if (fn) {
-                auto& callees = fn->callees;
-                std::sort(callees.begin(), callees.end());
-                callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
-            }
-        }
-    };
-    // Visitors may own mutable state and observe the order of segment visits.
-    if (visitSsa || scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
-        for (auto& job : scripts) analyzeScript(job);
-    } else {
-        QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &analyzeScript](ScriptWork& job) {
-            eravar::NamePoolScope scope(pool);
-            analyzeScript(job);
-        });
-    }
-    for (auto& job : scripts) {
-        auto& output = job.output;
-        facts.unreachable.append(std::move(output.unreachable));
-        facts.deadStores.append(std::move(output.deadStores));
-        facts.variables.append(std::move(output.variables));
-        facts.values.append(std::move(output.values));
-        facts.stringVariables.append(std::move(output.stringVariables));
-        facts.htmlStrings.append(std::move(output.htmlStrings));
-        facts.indices.append(std::move(output.indices));
-        facts.startupRoots.append(std::move(output.startupRoots));
-        facts.beforeWaitCallees.insert(output.beforeWaitCallees);
-        if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
-    }
-    analyzeCallGraph(facts);
-    mergeGlobalVariables(input.variables, facts);
-    results.set(std::move(facts));
+	// Function IDs and output order come from the serial label scan. Each job
+	// writes only its own function range and accumulates its own ordered facts.
+	const std::span functions(facts.functions.data(), size_t(facts.functions.size()));
+	const auto analyzeScript = [&](ScriptWork& job) {
+		const auto& script = job.name;
+		const auto& data = *job.data;
+		auto& output = job.output;
+		auto functionIndex = job.firstFunction;
+		QHash<const UserFunctionDecl*, bool> frameSafe;
+		std::span<const LoopCandidate> loops;
+		if (const auto it = candidates.constFind(script); it != candidates.cend())
+			loops = {it->constData(), size_t(it->size())};
+		const auto& ir = data.ir();
+		const int lines = int(data.lines.size());
+		for (int begin = 0, end; begin < lines; begin = end) {
+			for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
+			auto segment = ir.buildSegment(data, begin, end);
+			detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
+			const int id = int(functionIndex);
+			FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
+				? &functions[functionIndex++] : nullptr;
+			const bool startup = fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry);
+			if (startup) output.startupRoots.append(id);
+			// Compute the bounded walk only for segments that actually call another function.
+			std::optional<QList<bool>> beforeWait;
+			size_t count = 0;
+			while (count < loops.size() && loops[count].head < end) ++count;
+			detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
+			loops = loops.subspan(count);
+			QHash<int, Op> listOps;
+			for (int i = begin; i < end; ++i) {
+				const auto op = data.lines.at(i).runnerInstruction;
+				if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
+				for (const auto& member : ir.arms(ir.exit(i)))
+					listOps.insert(member.source, op);
+			}
+			for (int i = begin; i < end; ++i) {
+				const auto& line = data.lines.at(i);
+				if (line.kind != LineKind::Instruction) continue;
+				const auto& node = segment.lines.at(i - begin);
+				if (fn) {
+					++fn->instructionCount;
+					if (node.reachable) {
+						++fn->reachableInstructions;
+						fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
+					}
+					if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
+						const auto first = fn->callees.size();
+						scanCalls(line, listOps.value(i), names, *fn);
+						if (first != fn->callees.size()) {
+							if (!beforeWait)
+								beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);
+							if (beforeWait->isEmpty() || beforeWait->at(i - begin)) {
+								auto& targets = output.beforeWaitCallees[id];
+								for (auto n = first; n < fn->callees.size(); ++n)
+									targets.append(fn->callees.at(n));
+							}
+						}
+					}
+				}
+				switch (line.runnerInstruction) {
+				case Op::Else: case Op::ElseIf: case Op::EndIf:
+				case Op::Case: case Op::CaseElse: case Op::EndSelect:
+				case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
+					break; // Structural markers are not reported as dead statements.
+				default:
+					if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
+						output.unreachable.append({script, i});
+				}
+			}
+			if (fn) {
+				auto& callees = fn->callees;
+				std::sort(callees.begin(), callees.end());
+				callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
+			}
+		}
+	};
+	// Visitors may own mutable state and observe the order of segment visits.
+	if (visitSsa || scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+		for (auto& job : scripts) analyzeScript(job);
+	} else {
+		QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &analyzeScript](ScriptWork& job) {
+			eravar::NamePoolScope scope(pool);
+			analyzeScript(job);
+		});
+	}
+	for (auto& job : scripts) {
+		auto& output = job.output;
+		facts.unreachable.append(std::move(output.unreachable));
+		facts.deadStores.append(std::move(output.deadStores));
+		facts.variables.append(std::move(output.variables));
+		facts.values.append(std::move(output.values));
+		facts.stringVariables.append(std::move(output.stringVariables));
+		facts.htmlStrings.append(std::move(output.htmlStrings));
+		facts.indices.append(std::move(output.indices));
+		facts.startupRoots.append(std::move(output.startupRoots));
+		facts.beforeWaitCallees.insert(output.beforeWaitCallees);
+		if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
+	}
+	analyzeCallGraph(facts);
+	mergeGlobalVariables(input.variables, facts);
+	results.set(std::move(facts));
 }
 
 } // namespace astanalysis

@@ -5,4 +5,4 @@
 #include "Extension/extension_api.h"
 
 void registerQtExtensions(emuera::extension::Registrar& registry,
-                          emuera::extension::Runtime& runtime);
+						  emuera::extension::Runtime& runtime);

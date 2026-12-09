@@ -39,43 +39,43 @@ class QSystemTrayIcon;
 // 托盘菜单在 C++ 里构建（QMenu + QAction，原生菜单）。
 // ---------------------------------------------------------------------------
 class TrayController : public QObject {
-    Q_OBJECT
-    QML_ELEMENT
+	Q_OBJECT
+	QML_ELEMENT
 
-    Q_PROPERTY(bool available READ available CONSTANT FINAL)
-    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged FINAL)
-    Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged FINAL)
-    Q_PROPERTY(QString tooltip READ tooltip WRITE setTooltip NOTIFY tooltipChanged FINAL)
+	Q_PROPERTY(bool available READ available CONSTANT FINAL)
+	Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged FINAL)
+	Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged FINAL)
+	Q_PROPERTY(QString tooltip READ tooltip WRITE setTooltip NOTIFY tooltipChanged FINAL)
 
 public:
-    explicit TrayController(QObject* parent = nullptr);
-    ~TrayController() override;
+	explicit TrayController(QObject* parent = nullptr);
+	~TrayController() override;
 
-    [[nodiscard]] bool available() const;
-    [[nodiscard]] bool enabled() const { return m_enabled; }
-    void setEnabled(bool v);
-    [[nodiscard]] bool closeToTray() const { return m_closeToTray; }
-    void setCloseToTray(bool v);
-    [[nodiscard]] QString tooltip() const { return m_tooltip; }
-    void setTooltip(const QString& t);
+	[[nodiscard]] bool available() const;
+	[[nodiscard]] bool enabled() const { return m_enabled; }
+	void setEnabled(bool v);
+	[[nodiscard]] bool closeToTray() const { return m_closeToTray; }
+	void setCloseToTray(bool v);
+	[[nodiscard]] QString tooltip() const { return m_tooltip; }
+	void setTooltip(const QString& t);
 
 Q_SIGNALS:
-    void enabledChanged();
-    void closeToTrayChanged();
-    void tooltipChanged();
-    void showWindowRequested();
-    void hideWindowRequested();
-    void quitRequested();
+	void enabledChanged();
+	void closeToTrayChanged();
+	void tooltipChanged();
+	void showWindowRequested();
+	void hideWindowRequested();
+	void quitRequested();
 
 private:
-    void ensureIcon();
-    void releaseIcon();
+	void ensureIcon();
+	void releaseIcon();
 
-    QSystemTrayIcon* m_icon = nullptr;
-    QMenu* m_menu = nullptr;
-    bool    m_enabled = true;
-    bool    m_closeToTray = false;
-    QString m_tooltip;
+	QSystemTrayIcon* m_icon = nullptr;
+	QMenu* m_menu = nullptr;
+	bool    m_enabled = true;
+	bool    m_closeToTray = false;
+	QString m_tooltip;
 };
 
 #endif // TRAY_CONTROLLER_H

@@ -43,43 +43,43 @@ namespace eproto {
 
 class EPROTO_API LspServer {
 public:
-    LspServer() = default;
+	LspServer() = default;
 
-    [[nodiscard]] QList<QJsonObject> handle(const Message& msg);
+	[[nodiscard]] QList<QJsonObject> handle(const Message& msg);
 
-    [[nodiscard]] bool exitRequested() const { return m_exitRequested; }
-    [[nodiscard]] bool initialized() const { return m_initialized; }
-    [[nodiscard]] int exitCode() const { return m_shutdown ? 0 : 1; }
-    [[nodiscard]] QString rootPath() const { return m_rootPath; }
+	[[nodiscard]] bool exitRequested() const { return m_exitRequested; }
+	[[nodiscard]] bool initialized() const { return m_initialized; }
+	[[nodiscard]] int exitCode() const { return m_shutdown ? 0 : 1; }
+	[[nodiscard]] QString rootPath() const { return m_rootPath; }
 
 private:
-    [[nodiscard]] QJsonObject handleRequest(const Message& msg);
-    void handleNotification(const Message& msg, QList<QJsonObject>& out);
-    void reparse(const QString& uri, const QString& text);
-    void indexWorkspace();
-    void analyzeOpenDocuments(QList<QJsonObject>& out);
-    void publishDiagnostics(const QString& uri, QList<QJsonObject>& out);
+	[[nodiscard]] QJsonObject handleRequest(const Message& msg);
+	void handleNotification(const Message& msg, QList<QJsonObject>& out);
+	void reparse(const QString& uri, const QString& text);
+	void indexWorkspace();
+	void analyzeOpenDocuments(QList<QJsonObject>& out);
+	void publishDiagnostics(const QString& uri, QList<QJsonObject>& out);
 
-    [[nodiscard]] QJsonObject completion(const Message& msg) const;
-    [[nodiscard]] QJsonObject hover(const Message& msg) const;
-    [[nodiscard]] QJsonObject definition(const Message& msg) const;
-    [[nodiscard]] QJsonObject documentSymbol(const Message& msg) const;
+	[[nodiscard]] QJsonObject completion(const Message& msg) const;
+	[[nodiscard]] QJsonObject hover(const Message& msg) const;
+	[[nodiscard]] QJsonObject definition(const Message& msg) const;
+	[[nodiscard]] QJsonObject documentSymbol(const Message& msg) const;
 
-    ErbAnalyzer m_analyzer;
-    QHash<QString, ErbDocument> m_docs;      // uri -> 已解析 AST
-    QHash<QString, QString>     m_paths;     // uri -> 本地路径（供 ScriptPosition）
-    QHash<QString, int>         m_versions; // open buffers
-    QMap<QString, QString> m_diskSources;
-    // uri -> 读取/解码期间的编码问题（DiagCode::kEncoding）。
-    // 读文件层保证「任何编码的文件都能读进来」，但「读干净了没有」必须让编辑器
-    // 看得到 —— 以前 indexWorkspace() 里 `if (ok)` 会把读不出来的文件静默丢掉。
-    QHash<QString, QString> m_encodingIssues;
-    bool    m_initialized = false;
-    bool    m_ready = false;
-    bool    m_shutdown = false;
-    bool    m_hierarchicalSymbols = false;
-    bool    m_exitRequested = false;
-    QString m_rootPath;
+	ErbAnalyzer m_analyzer;
+	QHash<QString, ErbDocument> m_docs;      // uri -> 已解析 AST
+	QHash<QString, QString>     m_paths;     // uri -> 本地路径（供 ScriptPosition）
+	QHash<QString, int>         m_versions; // open buffers
+	QMap<QString, QString> m_diskSources;
+	// uri -> 读取/解码期间的编码问题（DiagCode::kEncoding）。
+	// 读文件层保证「任何编码的文件都能读进来」，但「读干净了没有」必须让编辑器
+	// 看得到 —— 以前 indexWorkspace() 里 `if (ok)` 会把读不出来的文件静默丢掉。
+	QHash<QString, QString> m_encodingIssues;
+	bool    m_initialized = false;
+	bool    m_ready = false;
+	bool    m_shutdown = false;
+	bool    m_hierarchicalSymbols = false;
+	bool    m_exitRequested = false;
+	QString m_rootPath;
 };
 
 }  // namespace eproto

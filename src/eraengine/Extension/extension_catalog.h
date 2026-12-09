@@ -33,7 +33,7 @@
 // ---------------------------------------------------------------------------
 class ExtensionCatalog {
 public:
-    // 幂等性由 Registry 的 first-wins 保证；重复安装不会重复生效。
-    static void install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
-                        ExtensionContext& context);
+	// 幂等性由 Registry 的 first-wins 保证；重复安装不会重复生效。
+	static void install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
+						ExtensionContext& context);
 };

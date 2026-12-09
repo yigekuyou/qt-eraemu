@@ -35,39 +35,39 @@ namespace eravar::detail {
 // 「存储只有一条扁平串序列」的系统字符串数组名（大写）。见 resolveVariableAccess。
 inline bool isPlainSystemStringArray(const QString& upper)
 {
-    static const QSet<QString> names = {
-        QStringLiteral("GLOBALS"), QStringLiteral("STR"),
-        QStringLiteral("TSTR"), QStringLiteral("SAVESTR")
-    };
-    return names.contains(upper);
+	static const QSet<QString> names = {
+		QStringLiteral("GLOBALS"), QStringLiteral("STR"),
+		QStringLiteral("TSTR"), QStringLiteral("SAVESTR")
+	};
+	return names.contains(upper);
 }
 
 // 形状 -> 元素数。元素总数按 erasave::kMaxVariableElements 封顶（与声明预算同一口径）。
 inline bool checkedShapeProduct(const QList<int>& lengths, qint64& product)
 {
-    product = 1;
-    for (const int length : lengths) {
-        if (length <= 0 || product > erasave::kMaxVariableElements / length)
-            return false;
-        product *= length;
-    }
-    return true;
+	product = 1;
+	for (const int length : lengths) {
+		if (length <= 0 || product > erasave::kMaxVariableElements / length)
+			return false;
+		product *= length;
+	}
+	return true;
 }
 
 // 行主序的步长（最后一维连续），按元素预算与 int 步长两个上限校验。
 inline bool checkedShapeStrides(const QList<int>& lengths, QList<int>& strides)
 {
-    strides.fill(1, lengths.size());
-    qint64 acc = 1;
-    for (int d = lengths.size() - 1; d >= 0; --d) {
-        const int length = lengths.at(d);
-        if (length <= 0) return false;
-        if (acc > std::numeric_limits<int>::max()) return false;
-        strides[d] = int(acc);
-        if (acc > erasave::kMaxVariableElements / length) return false;
-        acc *= length;
-    }
-    return true;
+	strides.fill(1, lengths.size());
+	qint64 acc = 1;
+	for (int d = lengths.size() - 1; d >= 0; --d) {
+		const int length = lengths.at(d);
+		if (length <= 0) return false;
+		if (acc > std::numeric_limits<int>::max()) return false;
+		strides[d] = int(acc);
+		if (acc > erasave::kMaxVariableElements / length) return false;
+		acc *= length;
+	}
+	return true;
 }
 
 } // namespace eravar::detail

@@ -44,23 +44,23 @@ namespace eravar {
 //   代价是**命中路径也取锁**：internName() 与 nameOf() 每次都 lock_guard，
 //   运行期热路径按 id 建索引时要先解决它（改成无锁读或 shared_mutex）。
 struct NamePool {
-    std::mutex mutex;
-    QHash<QString, quint32> ids;
-    std::deque<QString> names;
+	std::mutex mutex;
+	QHash<QString, quint32> ids;
+	std::deque<QString> names;
 };
 namespace {
 thread_local NamePoolHandle localPool;
 }
 NamePoolHandle makeNamePool() { return std::make_shared<NamePool>(); }
 NamePoolHandle currentNamePool() {
-    if (localPool) return localPool;
-    // Legacy synchronous C++/CLI hosts retain their process-wide identifiers.
-    static const auto legacy = makeNamePool();
-    return legacy;
+	if (localPool) return localPool;
+	// Legacy synchronous C++/CLI hosts retain their process-wide identifiers.
+	static const auto legacy = makeNamePool();
+	return legacy;
 }
 void setCurrentNamePool(NamePoolHandle pool) { localPool = std::move(pool); }
 NamePoolScope::NamePoolScope(NamePoolHandle pool) : m_previous(currentNamePool()) {
-    setCurrentNamePool(std::move(pool));
+	setCurrentNamePool(std::move(pool));
 }
 NamePoolScope::~NamePoolScope() { setCurrentNamePool(std::move(m_previous)); }
 } // namespace eravar
@@ -72,8 +72,8 @@ InternTable& internTable() { return *eravar::currentNamePool(); }
 // id 0 / 越界的统一返回值（函数内静态，线程安全初始化）
 const QString& emptyName()
 {
-    static const QString kEmpty;
-    return kEmpty;
+	static const QString kEmpty;
+	return kEmpty;
 }
 
 } // namespace
@@ -82,96 +82,96 @@ namespace eravar {
 
 quint32 internName(const QString& name)
 {
-    if (name.isEmpty()) return 0;
-    // ICVariable 语义：标识符大小写不敏感，身份按大写登记。规范化放在这里
-    // （而不是各调用点）—— 这样 computeVariableAccess 与 setPrivateScope 即便
-    // 传入的大小写形态不同，也必然得到同一个 id。
-    const QString upper = name.toUpper();
-    if (upper.isEmpty()) return 0;
-    InternTable& t = internTable();
-    std::lock_guard<std::mutex> lock(t.mutex);
-    const auto it = t.ids.constFind(upper);
-    if (it != t.ids.constEnd()) return it.value();
-    const quint32 id = quint32(t.names.size()) + 1;   // 0 保留给「空名/无作用域」
-    t.names.push_back(upper);
-    t.ids.insert(upper, id);
-    return id;
+	if (name.isEmpty()) return 0;
+	// ICVariable 语义：标识符大小写不敏感，身份按大写登记。规范化放在这里
+	// （而不是各调用点）—— 这样 computeVariableAccess 与 setPrivateScope 即便
+	// 传入的大小写形态不同，也必然得到同一个 id。
+	const QString upper = name.toUpper();
+	if (upper.isEmpty()) return 0;
+	InternTable& t = internTable();
+	std::lock_guard<std::mutex> lock(t.mutex);
+	const auto it = t.ids.constFind(upper);
+	if (it != t.ids.constEnd()) return it.value();
+	const quint32 id = quint32(t.names.size()) + 1;   // 0 保留给「空名/无作用域」
+	t.names.push_back(upper);
+	t.ids.insert(upper, id);
+	return id;
 }
 
 const QString& nameOf(quint32 id)
 {
-    if (id == 0) return emptyName();
-    InternTable& t = internTable();
-    std::lock_guard<std::mutex> lock(t.mutex);
-    if (id > t.names.size()) return emptyName();
-    // deque 元素地址稳定（见 InternTable 注释），锁释放后引用依旧有效。
-    return t.names[id - 1];
+	if (id == 0) return emptyName();
+	InternTable& t = internTable();
+	std::lock_guard<std::mutex> lock(t.mutex);
+	if (id > t.names.size()) return emptyName();
+	// deque 元素地址稳定（见 InternTable 注释），锁释放后引用依旧有效。
+	return t.names[id - 1];
 }
 
 QString segmentKeyText(const QString& script, int functionLine)
 {
-    // 长度前缀让「脚本名里有什么字符」不影响可还原性（长度 + 原文 + 行号）。
-    // 结果含 ':' —— 变量标识符不可能与之相同，见头文件说明。
-    QString key = QString::number(script.size());
-    key += QLatin1Char(':');
-    key += script;
-    key += QLatin1Char(':');
-    key += QString::number(functionLine);
-    return key;
+	// 长度前缀让「脚本名里有什么字符」不影响可还原性（长度 + 原文 + 行号）。
+	// 结果含 ':' —— 变量标识符不可能与之相同，见头文件说明。
+	QString key = QString::number(script.size());
+	key += QLatin1Char(':');
+	key += script;
+	key += QLatin1Char(':');
+	key += QString::number(functionLine);
+	return key;
 }
 
 bool parseSegmentKey(const QString& text, QString& script, int& functionLine)
 {
-    // 与 segmentKeyText 同一份格式：<脚本长度>:<脚本>:<段起点行>
-    const qsizetype first = text.indexOf(QLatin1Char(':'));
-    if (first <= 0) return false;
-    bool lengthOk = false;
-    const qsizetype length = text.left(first).toLongLong(&lengthOk);
-    if (!lengthOk || length < 0) return false;
-    const qsizetype scriptStart = first + 1;
-    if (scriptStart + length >= text.size()) return false;
-    if (text.at(scriptStart + length) != QLatin1Char(':')) return false;
-    const QString lineText = text.mid(scriptStart + length + 1);
-    bool lineOk = false;
-    const int line = lineText.toInt(&lineOk);
-    if (!lineOk) return false;
-    script = text.mid(scriptStart, length);
-    functionLine = line;
-    return true;
+	// 与 segmentKeyText 同一份格式：<脚本长度>:<脚本>:<段起点行>
+	const qsizetype first = text.indexOf(QLatin1Char(':'));
+	if (first <= 0) return false;
+	bool lengthOk = false;
+	const qsizetype length = text.left(first).toLongLong(&lengthOk);
+	if (!lengthOk || length < 0) return false;
+	const qsizetype scriptStart = first + 1;
+	if (scriptStart + length >= text.size()) return false;
+	if (text.at(scriptStart + length) != QLatin1Char(':')) return false;
+	const QString lineText = text.mid(scriptStart + length + 1);
+	bool lineOk = false;
+	const int line = lineText.toInt(&lineOk);
+	if (!lineOk) return false;
+	script = text.mid(scriptStart, length);
+	functionLine = line;
+	return true;
 }
 
 QString makePrivateStorageKey(const QString& scopeUpper, const QString& nameUpper)
 {
-    // 两个参数**两种来源**（VariableTable 的声明 / VariableStorage 的作用域名表）
-    // 都在这里再规范化一次：单一构造点同时是单一规范化点，杜绝「一处 nk()、
-    // 一处 toUpper()」在极端字符（titlecase）上分叉的可能。
-    QString key = scopeUpper.toUpper();
-    key += kScopeSeparator;
-    key += nameUpper.toUpper();
-    return key;
+	// 两个参数**两种来源**（VariableTable 的声明 / VariableStorage 的作用域名表）
+	// 都在这里再规范化一次：单一构造点同时是单一规范化点，杜绝「一处 nk()、
+	// 一处 toUpper()」在极端字符（titlecase）上分叉的可能。
+	QString key = scopeUpper.toUpper();
+	key += kScopeSeparator;
+	key += nameUpper.toUpper();
+	return key;
 }
 
 QString storageKeyOf(const VariableKey& key)
 {
-    if (key.scope == 0) return nameOf(key.name);
-    return makePrivateStorageKey(nameOf(key.scope), nameOf(key.name));
+	if (key.scope == 0) return nameOf(key.name);
+	return makePrivateStorageKey(nameOf(key.scope), nameOf(key.name));
 }
 
 bool isPrivateStorageKey(const QString& storageKey)
 {
-    return storageKey.contains(kScopeSeparator);
+	return storageKey.contains(kScopeSeparator);
 }
 
 void splitPrivateStorageKey(const QString& storageKey, QString& scopeOut, QString& nameOut)
 {
-    const qsizetype separator = storageKey.indexOf(kScopeSeparator);
-    if (separator < 0) {
-        scopeOut.clear();
-        nameOut = storageKey;
-        return;
-    }
-    scopeOut = storageKey.left(separator);
-    nameOut = storageKey.mid(separator + 1);
+	const qsizetype separator = storageKey.indexOf(kScopeSeparator);
+	if (separator < 0) {
+		scopeOut.clear();
+		nameOut = storageKey;
+		return;
+	}
+	scopeOut = storageKey.left(separator);
+	nameOut = storageKey.mid(separator + 1);
 }
 
 } // namespace eravar

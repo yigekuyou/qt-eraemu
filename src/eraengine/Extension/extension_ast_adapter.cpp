@@ -36,40 +36,40 @@
 // ---------------------------------------------------------------------------
 void ExtensionAstAdapter::declareStatement(const QString& name)
 {
-    AstBuilder::registerExtensionStatement(name.toUpper(), m_group);
+	AstBuilder::registerExtensionStatement(name.toUpper(), m_group);
 }
 
 ExtensionGroup ExtensionAstAdapter::statementGroup(const QString& upperName)
 {
-    return AstBuilder::extensionStatementGroup(upperName).value_or(ExtensionGroup::Unspecified);
+	return AstBuilder::extensionStatementGroup(upperName).value_or(ExtensionGroup::Unspecified);
 }
 
 bool ExtensionAstAdapter::isCoreStatement(const QString& upperName)
 {
-    return AstBuilder::isCoreInstructionName(upperName);
+	return AstBuilder::isCoreInstructionName(upperName);
 }
 
 bool ExtensionAstAdapter::declareCompound(emuera::extension::CompoundHead head, bool engineOwned)
 {
-    return AstBuilder::registerExtensionCompound(std::move(head), engineOwned, m_group);
+	return AstBuilder::registerExtensionCompound(std::move(head), engineOwned, m_group);
 }
 
 void ExtensionAstAdapter::declareOpaque(const QString& name)
 {
-    AstBuilder::registerOpaqueStatement(name.toUpper(), m_group);
+	AstBuilder::registerOpaqueStatement(name.toUpper(), m_group);
 }
 
 void ExtensionAstAdapter::declareFormArg(const QString& name)
 {
-    AstBuilder::registerFormArgFunction(name.toUpper());
+	AstBuilder::registerFormArgFunction(name.toUpper());
 }
 
 void ExtensionAstAdapter::declareExpression(const QString& name, OperandType ret,
-                                            int minArgs, int maxArgs, ExtensionArgPatterns patterns,
-                                            bool numericPromotion)
+											int minArgs, int maxArgs, ExtensionArgPatterns patterns,
+											bool numericPromotion)
 {
-    AstBuilder::registerExtensionFunction(name.toUpper(), ret, minArgs, maxArgs, patterns,
-                                           numericPromotion, m_group);
+	AstBuilder::registerExtensionFunction(name.toUpper(), ret, minArgs, maxArgs, patterns,
+										   numericPromotion, m_group);
 }
 
 // ---------------------------------------------------------------------------
@@ -77,19 +77,19 @@ void ExtensionAstAdapter::declareExpression(const QString& name, OperandType ret
 // ---------------------------------------------------------------------------
 void ExtensionAstAdapter::declareVariable(const QString& name, OperandType type, int size1D)
 {
-    const QString upper = name.toUpper();
-    if (sysvar::systemVariableType(upper.toStdString()) != OperandType::Unknown) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name
-                   << QCoreApplication::translate("LoadWarnings", "属原生系统变量（system_variables.h），扩展不得覆盖");
-        return;
-    }
-    if (m_variables.contains(upper)) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
-        return;
-    }
-    m_variables.insert(upper);
-    sysvar::registerExtensionSystemVariable(upper.toStdString(), type,
-                                            std::string_view{}, size1D);
+	const QString upper = name.toUpper();
+	if (sysvar::systemVariableType(upper.toStdString()) != OperandType::Unknown) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name
+				   << QCoreApplication::translate("LoadWarnings", "属原生系统变量（system_variables.h），扩展不得覆盖");
+		return;
+	}
+	if (m_variables.contains(upper)) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
+		return;
+	}
+	m_variables.insert(upper);
+	sysvar::registerExtensionSystemVariable(upper.toStdString(), type,
+											std::string_view{}, size1D);
 }
 
 // ---------------------------------------------------------------------------
@@ -97,19 +97,19 @@ void ExtensionAstAdapter::declareVariable(const QString& name, OperandType type,
 // ---------------------------------------------------------------------------
 void ExtensionAstAdapter::declareNameTable(const QString& variableName, const QString& csvFileName)
 {
-    const QString upper = variableName.toUpper();
-    if (!ConstantTable::coreCsvForVariable(upper).isEmpty()) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
-                   << QCoreApplication::translate("LoadWarnings", "核心已映射（扩展不得改写核心名表）");
-        return;
-    }
-    if (m_nameTables.contains(upper)) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
-                   << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
-        return;
-    }
-    m_nameTables.insert(upper);
-    sysvar::registerExtensionNameTable(upper.toStdString(), csvFileName.toStdString());
+	const QString upper = variableName.toUpper();
+	if (!ConstantTable::coreCsvForVariable(upper).isEmpty()) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
+				   << QCoreApplication::translate("LoadWarnings", "核心已映射（扩展不得改写核心名表）");
+		return;
+	}
+	if (m_nameTables.contains(upper)) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
+				   << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
+		return;
+	}
+	m_nameTables.insert(upper);
+	sysvar::registerExtensionNameTable(upper.toStdString(), csvFileName.toStdString());
 }
 
 // ---------------------------------------------------------------------------
@@ -117,15 +117,15 @@ void ExtensionAstAdapter::declareNameTable(const QString& variableName, const QS
 // ---------------------------------------------------------------------------
 void ExtensionAstAdapter::widenCoreArgs(const QString& name, int minArgs, int maxArgs)
 {
-    const QString upper = name.toUpper();
-    if (!isBuiltinFunction(upper.toStdString())) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "不是核心函数");
-        return;
-    }
-    if (m_argWidens.contains(upper)) {
-        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展登记（first-wins）");
-        return;
-    }
-    m_argWidens.insert(upper);
-    AstBuilder::registerCoreArgWiden(upper, minArgs, maxArgs);
+	const QString upper = name.toUpper();
+	if (!isBuiltinFunction(upper.toStdString())) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "不是核心函数");
+		return;
+	}
+	if (m_argWidens.contains(upper)) {
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展登记（first-wins）");
+		return;
+	}
+	m_argWidens.insert(upper);
+	AstBuilder::registerCoreArgWiden(upper, minArgs, maxArgs);
 }

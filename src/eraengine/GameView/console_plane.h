@@ -40,56 +40,56 @@
 // ---------------------------------------------------------------------------
 
 struct ConsolePlaneOptions {
-    int windowWidth = 760;      // root 宽度（区块越过即判为越界）
-    int maxLines    = 0;        // 0 = 不限（打印多少行）
-    bool withRuler  = false;    // 加一行列标尺
-    // 终端安全：用同列数的 ASCII 文本替换宽度有歧义的符号。
-    bool terminalSafe = true;
-    // 每行末尾附上「本行的单位宽度」（便于核对，不依赖终端字体）
-    bool withWidths = false;
-    // 调试对比模式：用 [ ] 替换方块字符，便于对比两个输出
-    bool debugCompare = false;
-    // 调试颜色模式：用 ANSI 颜色表示矩阵位置
-    bool debugColor = false;
-    // 按 ConsoleSpan.style.color 输出 ANSI 真色；不参与网格宽度计算
-    bool ansiColors = false;
-    QString imageMark;          // 图片占位符（默认 ▨）
-    QString shapeMark;          // 图形占位符（默认 ─）
+	int windowWidth = 760;      // root 宽度（区块越过即判为越界）
+	int maxLines    = 0;        // 0 = 不限（打印多少行）
+	bool withRuler  = false;    // 加一行列标尺
+	// 终端安全：用同列数的 ASCII 文本替换宽度有歧义的符号。
+	bool terminalSafe = true;
+	// 每行末尾附上「本行的单位宽度」（便于核对，不依赖终端字体）
+	bool withWidths = false;
+	// 调试对比模式：用 [ ] 替换方块字符，便于对比两个输出
+	bool debugCompare = false;
+	// 调试颜色模式：用 ANSI 颜色表示矩阵位置
+	bool debugColor = false;
+	// 按 ConsoleSpan.style.color 输出 ANSI 真色；不参与网格宽度计算
+	bool ansiColors = false;
+	QString imageMark;          // 图片占位符（默认 ▨）
+	QString shapeMark;          // 图形占位符（默认 ─）
 
-    ConsolePlaneOptions()
-        : imageMark(QChar(0x25A8)), shapeMark(QChar(0x2500)) {}
+	ConsolePlaneOptions()
+		: imageMark(QChar(0x25A8)), shapeMark(QChar(0x2500)) {}
 };
 
 struct ConsolePlaneIssue {
-    int     line = -1;          // 显示行下标（缓冲内绝对行号）
-    QString message;
+	int     line = -1;          // 显示行下标（缓冲内绝对行号）
+	QString message;
 };
 
 class ConsolePlane {
 public:
-    using Options = ConsolePlaneOptions;
-    using Issue   = ConsolePlaneIssue;
+	using Options = ConsolePlaneOptions;
+	using Issue   = ConsolePlaneIssue;
 
-    // 平面重建：每行一个 QString（列宽 = fontSize / 2）
-    [[nodiscard]] static QStringList render(const ConsoleBuffer& buffer,
-                                            const ConsoleLayout& layout,
-                                            const Options& opt = ConsolePlaneOptions());
+	// 平面重建：每行一个 QString（列宽 = fontSize / 2）
+	[[nodiscard]] static QStringList render(const ConsoleBuffer& buffer,
+											const ConsoleLayout& layout,
+											const Options& opt = ConsolePlaneOptions());
 
-    // 带列标尺的版本（每 10 列一个刻度，便于肉眼对齐）
-    [[nodiscard]] static QStringList renderWithRuler(const ConsoleBuffer& buffer,
-                                                     const ConsoleLayout& layout,
-                                                     const Options& opt = ConsolePlaneOptions());
+	// 带列标尺的版本（每 10 列一个刻度，便于肉眼对齐）
+	[[nodiscard]] static QStringList renderWithRuler(const ConsoleBuffer& buffer,
+													 const ConsoleLayout& layout,
+													 const Options& opt = ConsolePlaneOptions());
 
-    // 几何自检（返回可疑项；空 = 没发现问题）
-    [[nodiscard]] static QList<Issue> inspect(const ConsoleBuffer& buffer,
-                                              const ConsoleLayout& layout,
-                                              const Options& opt = ConsolePlaneOptions());
+	// 几何自检（返回可疑项；空 = 没发现问题）
+	[[nodiscard]] static QList<Issue> inspect(const ConsoleBuffer& buffer,
+											  const ConsoleLayout& layout,
+											  const Options& opt = ConsolePlaneOptions());
 
-    // 便捷：把 Issue 转成 "第 N 行: …" 文本
-    [[nodiscard]] static QStringList issueTexts(const QList<Issue>& issues);
+	// 便捷：把 Issue 转成 "第 N 行: …" 文本
+	[[nodiscard]] static QStringList issueTexts(const QList<Issue>& issues);
 
-    // East-Asian Ambiguous：终端按 1 格显示的可能性很高
-    [[nodiscard]] static bool isAmbiguousWidth(QChar c);
+	// East-Asian Ambiguous：终端按 1 格显示的可能性很高
+	[[nodiscard]] static bool isAmbiguousWidth(QChar c);
 };
 
 #endif // CONSOLE_PLANE_H

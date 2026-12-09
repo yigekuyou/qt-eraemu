@@ -38,14 +38,14 @@
 // 供 AstBuilder 归类与表达式归约使用。
 // ---------------------------------------------------------------------------
 enum class WordKind {
-    Identifier,   // 变量名 / 指令名 / 函数名
-    Number,       // 整数字面量
-    String,       // "..." 字符串字面量
-    Operator,     // + - * / == 等
-    Symbol,       // ( ) [ ] , : 等
-    StrForm,      // '...'/格式化串 { ... }（保留，用于后续 StrForm 解析）
-    Macro,        // 宏展开结果
-    Term          // 无法归类的词（原样保留）
+	Identifier,   // 变量名 / 指令名 / 函数名
+	Number,       // 整数字面量
+	String,       // "..." 字符串字面量
+	Operator,     // + - * / == 等
+	Symbol,       // ( ) [ ] , : 等
+	StrForm,      // '...'/格式化串 { ... }（保留，用于后续 StrForm 解析）
+	Macro,        // 宏展开结果
+	Term          // 无法归类的词（原样保留）
 };
 
 // Compound command head. The source spelling stays available separately.
@@ -61,31 +61,31 @@ using InstructionTokenWord = quint32;
 #endif
 
 enum class InstructionKeyword : InstructionTokenWord {
-    Other, Print, Input, Call, Jump, Goto, Func, Return, Data, DrawLine,
-    Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
-    PrintData, StrData, PrintButton, Html, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
-    PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
-    Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable,
-    Bare, // Exact standalone command. LogicalLine::functionName identifies it;
-          // 降低成 IR 后由 Instruction::command 承载同一判定（GameProc/command_id.h）。
-    Game, Array,
-    Count,
+	Other, Print, Input, Call, Jump, Goto, Func, Return, Data, DrawLine,
+	Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
+	PrintData, StrData, PrintButton, Html, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
+	PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
+	Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable,
+	Bare, // Exact standalone command. LogicalLine::functionName identifies it;
+		  // 降低成 IR 后由 Instruction::command 承载同一判定（GameProc/command_id.h）。
+	Game, Array,
+	Count,
 };
 enum class InstructionPrefix : InstructionTokenWord {
-    None, Debug, Try, TryCatch, Force, Set, Reset, Clear, Invert, Play, Stop, Exist,
-    Add, Del, Copy, Swap, Pickup, Sort, End, Html, Tooltip, Print, Column, Custom,
-    Remove, DataTable, Save, Load, Array, Count,
+	None, Debug, Try, TryCatch, Force, Set, Reset, Clear, Invert, Play, Stop, Exist,
+	Add, Del, Copy, Swap, Pickup, Sort, End, Html, Tooltip, Print, Column, Custom,
+	Remove, DataTable, Save, Load, Array, Count,
 };
 enum class InstructionSuffix : quint32 {
-    None = 0,
-    NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
-    Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
-    PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
-    ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
-    // These suffixes occupy a single choice in the 32-bit layout.
-    Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
-    Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
-    ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22, OneInput = 1 << 23,
+	None = 0,
+	NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
+	Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
+	PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
+	ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
+	// These suffixes occupy a single choice in the 32-bit layout.
+	Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
+	Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
+	ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22, OneInput = 1 << 23,
 };
 inline constexpr char16_t instructionSizeSuffix[] = u"SIZE";
 
@@ -108,220 +108,220 @@ enum class ButtonKind { Break };
 enum class BlockEndKind { If, Select, Catch, Func, Data, List, NoSkip };
 
 struct InstructionToken {
-    static_assert(static_cast<InstructionTokenWord>(InstructionKeyword::Count) <= (1u << 6));
-    static_assert(static_cast<InstructionTokenWord>(InstructionPrefix::Count) <= (1u << 5));
-    static constexpr int suffixBits = EMUERA_INSTRUCTION_TOKEN_BITS - 6 - 5 - 4;
+	static_assert(static_cast<InstructionTokenWord>(InstructionKeyword::Count) <= (1u << 6));
+	static_assert(static_cast<InstructionTokenWord>(InstructionPrefix::Count) <= (1u << 5));
+	static constexpr int suffixBits = EMUERA_INSTRUCTION_TOKEN_BITS - 6 - 5 - 4;
 
-    InstructionKeyword keyword : 6;
-    InstructionPrefix prefix : 5;
-    InstructionTokenWord suffixes : suffixBits;
-    InstructionTokenWord variant : 4;
+	InstructionKeyword keyword : 6;
+	InstructionPrefix prefix : 5;
+	InstructionTokenWord suffixes : suffixBits;
+	InstructionTokenWord variant : 4;
 
-    constexpr InstructionToken()
-        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(static_cast<InstructionTokenWord>(InstructionSuffix::None)), variant(0) {}
+	constexpr InstructionToken()
+		: keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(static_cast<InstructionTokenWord>(InstructionSuffix::None)), variant(0) {}
 
-    static InstructionToken input(InputKind kind = InputKind::Normal, bool string = false) {
-        InstructionToken token;
-        token.keyword = InstructionKeyword::Input;
-        token.variant = static_cast<InstructionTokenWord>(kind);
-        if (string) token.add(InstructionSuffix::String);
-        return token;
-    }
+	static InstructionToken input(InputKind kind = InputKind::Normal, bool string = false) {
+		InstructionToken token;
+		token.keyword = InstructionKeyword::Input;
+		token.variant = static_cast<InstructionTokenWord>(kind);
+		if (string) token.add(InstructionSuffix::String);
+		return token;
+	}
 
-    static InstructionToken keyWait() {
-        InstructionToken token;
-        token.keyword = InstructionKeyword::Wait;
-        token.variant = static_cast<InstructionTokenWord>(WaitKind::Key);
-        return token;
-    }
+	static InstructionToken keyWait() {
+		InstructionToken token;
+		token.keyword = InstructionKeyword::Wait;
+		token.variant = static_cast<InstructionTokenWord>(WaitKind::Key);
+		return token;
+	}
 
-    bool operator==(const InstructionToken&) const = default;
-    template<class T> T mode() const { return static_cast<T>(variant); }
-    bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }
-    bool isDataConsumer() const {
-        return keyword == InstructionKeyword::PrintData || keyword == InstructionKeyword::StrData;
-    }
-    bool isCallList() const {
-        return (keyword == InstructionKeyword::Call || keyword == InstructionKeyword::Jump
-                || keyword == InstructionKeyword::Goto) && has(InstructionSuffix::List);
-    }
-    void add(InstructionSuffix suffix) {
-        const auto flag = static_cast<quint32>(suffix);
-        if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
-            if (flag > independentFlags) {
-                const auto choice = suffixChoice(flag);
-                Q_ASSERT((static_cast<quint32>(suffixes) >> independentBits) == 0 || (static_cast<quint32>(suffixes) >> independentBits) == choice);
-                suffixes = (suffixes & independentFlags) | (choice << independentBits);
-                return;
-            }
-        }
-        suffixes |= flag;
-    }
-    bool has(InstructionSuffix suffix) const {
-        if (suffix == InstructionSuffix::None) return suffixes == 0;
-        const auto flag = static_cast<quint32>(suffix);
-        if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
-            if (flag > independentFlags) return (static_cast<quint32>(suffixes) >> independentBits) == suffixChoice(flag);
-        }
-        return (suffixes & flag) != 0;
-    }
-    [[nodiscard]] InstructionAlignment alignment() const {
-        if (has(InstructionSuffix::PadLeft)) return InstructionAlignment::Right;
-        if (has(InstructionSuffix::PadRight)) return InstructionAlignment::Left;
-        return InstructionAlignment::Default;
-    }
-    bool isFormCallTarget() const { return keyword == InstructionKeyword::Func || has(InstructionSuffix::Form); }
+	bool operator==(const InstructionToken&) const = default;
+	template<class T> T mode() const { return static_cast<T>(variant); }
+	bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }
+	bool isDataConsumer() const {
+		return keyword == InstructionKeyword::PrintData || keyword == InstructionKeyword::StrData;
+	}
+	bool isCallList() const {
+		return (keyword == InstructionKeyword::Call || keyword == InstructionKeyword::Jump
+				|| keyword == InstructionKeyword::Goto) && has(InstructionSuffix::List);
+	}
+	void add(InstructionSuffix suffix) {
+		const auto flag = static_cast<quint32>(suffix);
+		if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
+			if (flag > independentFlags) {
+				const auto choice = suffixChoice(flag);
+				Q_ASSERT((static_cast<quint32>(suffixes) >> independentBits) == 0 || (static_cast<quint32>(suffixes) >> independentBits) == choice);
+				suffixes = (suffixes & independentFlags) | (choice << independentBits);
+				return;
+			}
+		}
+		suffixes |= flag;
+	}
+	bool has(InstructionSuffix suffix) const {
+		if (suffix == InstructionSuffix::None) return suffixes == 0;
+		const auto flag = static_cast<quint32>(suffix);
+		if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
+			if (flag > independentFlags) return (static_cast<quint32>(suffixes) >> independentBits) == suffixChoice(flag);
+		}
+		return (suffixes & flag) != 0;
+	}
+	[[nodiscard]] InstructionAlignment alignment() const {
+		if (has(InstructionSuffix::PadLeft)) return InstructionAlignment::Right;
+		if (has(InstructionSuffix::PadRight)) return InstructionAlignment::Left;
+		return InstructionAlignment::Default;
+	}
+	bool isFormCallTarget() const { return keyword == InstructionKeyword::Func || has(InstructionSuffix::Form); }
 
 private:
-    static constexpr unsigned independentBits = 13;
-    static constexpr quint32 independentFlags = (1u << independentBits) - 1;
-    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::OneInput)) - independentBits + 1 < 16);
-    static constexpr unsigned suffixChoice(quint32 flag) {
-        return std::countr_zero(flag) - independentBits + 1;
-    }
+	static constexpr unsigned independentBits = 13;
+	static constexpr quint32 independentFlags = (1u << independentBits) - 1;
+	static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::OneInput)) - independentBits + 1 < 16);
+	static constexpr unsigned suffixChoice(quint32 flag) {
+		return std::countr_zero(flag) - independentBits + 1;
+	}
 };
 static_assert(sizeof(InstructionToken) * 8 == EMUERA_INSTRUCTION_TOKEN_BITS);
 
 // Known typed families share the S/F spelling rules. A type suffix is only
 // interpreted after the caller has recognized a base keyword.
 [[nodiscard]] inline OperandType operandSuffixType(QStringView suffix) {
-    switch (emuera::extension::typeFromSuffix(suffix)) {
-    case emuera::extension::ValueType::Int: return OperandType::Int;
-    case emuera::extension::ValueType::Float: return OperandType::Float;
-    case emuera::extension::ValueType::Str: return OperandType::Str;
-    case emuera::extension::ValueType::Unknown: return OperandType::Unknown;
-    }
-    return OperandType::Unknown;
+	switch (emuera::extension::typeFromSuffix(suffix)) {
+	case emuera::extension::ValueType::Int: return OperandType::Int;
+	case emuera::extension::ValueType::Float: return OperandType::Float;
+	case emuera::extension::ValueType::Str: return OperandType::Str;
+	case emuera::extension::ValueType::Unknown: return OperandType::Unknown;
+	}
+	return OperandType::Unknown;
 }
 
 struct TypedWordToken {
-    QLatin1StringView base;
-    OperandType type;
+	QLatin1StringView base;
+	OperandType type;
 
-    [[nodiscard]] QString spelling() const {
-        using emuera::extension::ValueType;
-        return emuera::extension::typedSpelling(base.toString(), type == OperandType::Float ? ValueType::Float
-                                              : type == OperandType::Str ? ValueType::Str : ValueType::Int);
-    }
+	[[nodiscard]] QString spelling() const {
+		using emuera::extension::ValueType;
+		return emuera::extension::typedSpelling(base.toString(), type == OperandType::Float ? ValueType::Float
+											  : type == OperandType::Str ? ValueType::Str : ValueType::Int);
+	}
 };
 
 enum class SlotKeyword { Other, Local, Arg, Result };
 struct SlotToken {
-    SlotKeyword keyword = SlotKeyword::Other;
-    OperandType type = OperandType::Unknown;
+	SlotKeyword keyword = SlotKeyword::Other;
+	OperandType type = OperandType::Unknown;
 };
 
 [[nodiscard]] inline SlotToken tokenizeSlot(QStringView name) {
-    for (const auto& [base, keyword] : {
-             std::pair{QLatin1String("LOCAL"), SlotKeyword::Local},
-             std::pair{QLatin1String("ARG"), SlotKeyword::Arg},
-             std::pair{QLatin1String("RESULT"), SlotKeyword::Result}}) {
-        if (!name.startsWith(base, Qt::CaseInsensitive)) continue;
-        const OperandType type = operandSuffixType(name.sliced(base.size()));
-        if (isKnown(type)) return {keyword, type};
-    }
-    return {};
+	for (const auto& [base, keyword] : {
+			 std::pair{QLatin1String("LOCAL"), SlotKeyword::Local},
+			 std::pair{QLatin1String("ARG"), SlotKeyword::Arg},
+			 std::pair{QLatin1String("RESULT"), SlotKeyword::Result}}) {
+		if (!name.startsWith(base, Qt::CaseInsensitive)) continue;
+		const OperandType type = operandSuffixType(name.sliced(base.size()));
+		if (isKnown(type)) return {keyword, type};
+	}
+	return {};
 }
 
 // Sharp directives combine a declaration keyword with the operand type (S/F).
 // Keep the source head and its length for diagnostics and extracting the payload.
 enum class SharpKeyword { Other, Dim, Function, Local, Global, Private, Single, Pri, Later, Only };
 struct SharpToken {
-    SharpKeyword keyword = SharpKeyword::Other;
-    InstructionSuffix suffix = InstructionSuffix::None;
-    OperandType type = OperandType::Unknown;
-    QStringView head;
-    QStringView arguments;
+	SharpKeyword keyword = SharpKeyword::Other;
+	InstructionSuffix suffix = InstructionSuffix::None;
+	OperandType type = OperandType::Unknown;
+	QStringView head;
+	QStringView arguments;
 };
 
 [[nodiscard]] inline SharpToken tokenizeSharp(QStringView text) {
-    text = text.trimmed();
-    if (!text.startsWith(u'#')) return {};
-    text = text.sliced(1);
-    qsizetype end = 0;
-    while (end < text.size() && !text[end].isSpace() && text[end] != u';') ++end;
-    SharpToken token;
-    token.head = text.first(end);
-    token.arguments = text.sliced(end).trimmed();
-    const auto equals = [](QStringView a, QLatin1StringView b) {
-        return a.compare(b, Qt::CaseInsensitive) == 0;
-    };
-    for (const auto& [base, keyword] : {
-             std::pair{QLatin1String("DIM"), SharpKeyword::Dim},
-             std::pair{QLatin1String("FUNCTION"), SharpKeyword::Function},
-             std::pair{QLatin1String("LOCAL"), SharpKeyword::Local},
-             std::pair{QLatin1String("GLOBAL"), SharpKeyword::Global}}) {
-        if (!token.head.startsWith(base, Qt::CaseInsensitive)) continue;
-        QStringView suffix = token.head.sliced(base.size());
-        if (keyword == SharpKeyword::Local) {
-            constexpr QStringView sizeSuffix(instructionSizeSuffix);
-            if (!suffix.endsWith(sizeSuffix, Qt::CaseInsensitive)) continue;
-            suffix = suffix.chopped(sizeSuffix.size());
-        }
-        const OperandType type = operandSuffixType(suffix);
-        if (!isKnown(type) || (keyword == SharpKeyword::Global && type == OperandType::Float)) continue;
-        token.keyword = keyword;
-        token.type = type;
-        if (keyword == SharpKeyword::Local) token.suffix = InstructionSuffix::Size;
-        return token;
-    }
-    if (equals(token.head, QLatin1String("PRIVATE"))) {
-        token.keyword = SharpKeyword::Private;
-        token.type = OperandType::Int;
-    } else if (equals(token.head, QLatin1String("SINGLE"))) token.keyword = SharpKeyword::Single;
-    else if (equals(token.head, QLatin1String("PRI"))) token.keyword = SharpKeyword::Pri;
-    else if (equals(token.head, QLatin1String("LATER"))) token.keyword = SharpKeyword::Later;
-    else if (equals(token.head, QLatin1String("ONLY"))) token.keyword = SharpKeyword::Only;
-    return token;
+	text = text.trimmed();
+	if (!text.startsWith(u'#')) return {};
+	text = text.sliced(1);
+	qsizetype end = 0;
+	while (end < text.size() && !text[end].isSpace() && text[end] != u';') ++end;
+	SharpToken token;
+	token.head = text.first(end);
+	token.arguments = text.sliced(end).trimmed();
+	const auto equals = [](QStringView a, QLatin1StringView b) {
+		return a.compare(b, Qt::CaseInsensitive) == 0;
+	};
+	for (const auto& [base, keyword] : {
+			 std::pair{QLatin1String("DIM"), SharpKeyword::Dim},
+			 std::pair{QLatin1String("FUNCTION"), SharpKeyword::Function},
+			 std::pair{QLatin1String("LOCAL"), SharpKeyword::Local},
+			 std::pair{QLatin1String("GLOBAL"), SharpKeyword::Global}}) {
+		if (!token.head.startsWith(base, Qt::CaseInsensitive)) continue;
+		QStringView suffix = token.head.sliced(base.size());
+		if (keyword == SharpKeyword::Local) {
+			constexpr QStringView sizeSuffix(instructionSizeSuffix);
+			if (!suffix.endsWith(sizeSuffix, Qt::CaseInsensitive)) continue;
+			suffix = suffix.chopped(sizeSuffix.size());
+		}
+		const OperandType type = operandSuffixType(suffix);
+		if (!isKnown(type) || (keyword == SharpKeyword::Global && type == OperandType::Float)) continue;
+		token.keyword = keyword;
+		token.type = type;
+		if (keyword == SharpKeyword::Local) token.suffix = InstructionSuffix::Size;
+		return token;
+	}
+	if (equals(token.head, QLatin1String("PRIVATE"))) {
+		token.keyword = SharpKeyword::Private;
+		token.type = OperandType::Int;
+	} else if (equals(token.head, QLatin1String("SINGLE"))) token.keyword = SharpKeyword::Single;
+	else if (equals(token.head, QLatin1String("PRI"))) token.keyword = SharpKeyword::Pri;
+	else if (equals(token.head, QLatin1String("LATER"))) token.keyword = SharpKeyword::Later;
+	else if (equals(token.head, QLatin1String("ONLY"))) token.keyword = SharpKeyword::Only;
+	return token;
 }
 
 struct Word {
-    WordKind kind = WordKind::Term;
-    QString  text;         // 规范化文本（字符串为去掉引号后的内容）
-    QString  raw;          // 原始文本（含引号 / % 等）
-    bool     quoted = false;   // 是否来自引号字面量
+	WordKind kind = WordKind::Term;
+	QString  text;         // 规范化文本（字符串为去掉引号后的内容）
+	QString  raw;          // 原始文本（含引号 / % 等）
+	bool     quoted = false;   // 是否来自引号字面量
 
-    Word() = default;
-    Word(WordKind k, const QString& t, const QString& r = QString(), bool q = false)
-        : kind(k), text(t), raw(r.isEmpty() ? t : r), quoted(q) {}
+	Word() = default;
+	Word(WordKind k, const QString& t, const QString& r = QString(), bool q = false)
+		: kind(k), text(t), raw(r.isEmpty() ? t : r), quoted(q) {}
 
-    bool isOperator() const { return kind == WordKind::Operator; }
-    bool isIdentifier() const { return kind == WordKind::Identifier; }
+	bool isOperator() const { return kind == WordKind::Operator; }
+	bool isIdentifier() const { return kind == WordKind::Identifier; }
 };
 
 // C# WordCollection：一个可前进游标的 Word 序列。
 class WordCollection {
 public:
-    WordCollection() = default;
-    explicit WordCollection(QList<Word> words) : m_words(std::move(words)) {}
+	WordCollection() = default;
+	explicit WordCollection(QList<Word> words) : m_words(std::move(words)) {}
 
-    void add(const Word& w) { m_words.append(w); }
-    void addWord(WordKind k, const QString& text, const QString& raw = QString(), bool quoted = false) {
-        m_words.append(Word(k, text, raw, quoted));
-    }
+	void add(const Word& w) { m_words.append(w); }
+	void addWord(WordKind k, const QString& text, const QString& raw = QString(), bool quoted = false) {
+		m_words.append(Word(k, text, raw, quoted));
+	}
 
-    const QList<Word>& words() const { return m_words; }
-    int size() const { return m_words.size(); }
-    bool isEmpty() const { return m_words.isEmpty(); }
-    bool hasNext() const { return m_cursor < m_words.size(); }
-    int cursor() const { return m_cursor; }
-    void reset() { m_cursor = 0; }
+	const QList<Word>& words() const { return m_words; }
+	int size() const { return m_words.size(); }
+	bool isEmpty() const { return m_words.isEmpty(); }
+	bool hasNext() const { return m_cursor < m_words.size(); }
+	int cursor() const { return m_cursor; }
+	void reset() { m_cursor = 0; }
 
-    const Word& peek() const {
-        static const Word empty;
-        return (m_cursor < m_words.size()) ? m_words.at(m_cursor) : empty;
-    }
+	const Word& peek() const {
+		static const Word empty;
+		return (m_cursor < m_words.size()) ? m_words.at(m_cursor) : empty;
+	}
 
-    Word next() {
-        if (m_cursor >= m_words.size()) {
-            return Word();
-        }
-        return m_words.at(m_cursor++);
-    }
+	Word next() {
+		if (m_cursor >= m_words.size()) {
+			return Word();
+		}
+		return m_words.at(m_cursor++);
+	}
 
 private:
-    QList<Word> m_words;
-    int m_cursor = 0;
+	QList<Word> m_words;
+	int m_cursor = 0;
 };
 
 #endif // AST_WORD_H

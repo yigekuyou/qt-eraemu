@@ -47,131 +47,131 @@
 namespace sysvar {
 
 struct SystemVariableDef {
-    std::string_view name;
-    OperandType type;
+	std::string_view name;
+	OperandType type;
 };
 
 // 解析期所需的 VariableCode 位属性。dimension 是元素维数；角色变量
 // 额外隐含一个角色参数（因此 CFLAG 是 2 项，CDFLAG 是 3 项）。
 struct SystemVariableMetadata {
-    OperandType type = OperandType::Unknown;
-    int dimension = -1;
-    bool characterData = false;
-    bool readOnly = false;
+	OperandType type = OperandType::Unknown;
+	int dimension = -1;
+	bool characterData = false;
+	bool readOnly = false;
 };
 
 // 数值型系统变量（VariableCode.__INTEGER__）
 inline constexpr std::string_view kIntegerNames[] = {
-    // --- 一般数値変数 ---
-    "DAY", "MONEY", "ITEM", "FLAG", "TFLAG", "UP", "PALAMLV", "EXPLV", "EJAC", "DOWN",
-    "RESULT", "COUNT", "TARGET", "ASSI", "MASTER", "NOITEM", "LOSEBASE", "SELECTCOM",
-    "ASSIPLAY", "PREVCOM", "TIME", "ITEMSALES", "PLAYER", "NEXTCOM", "PBAND", "BOUGHT",
-    "ITEMPRICE", "LOCAL", "ARG", "GLOBAL", "RANDDATA", "NOTUSE_38",
-    // 汎用変数 A–Z（数值型）
-    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-    // --- キャラクタ数値変数（第一引数省略可）---
-    "ISASSI", "NO", "BASE", "MAXBASE", "ABL", "TALENT", "EXP", "MARK", "PALAM", "SOURCE",
-    "EX", "CFLAG", "JUEL", "RELATION", "EQUIP", "TEQUIP", "STAIN", "GOTJUEL", "NOWEX",
-    "DOWNBASE", "CUP", "CDOWN", "TCVAR",
-    // --- 2D / 3D ---
-    "DITEMTYPE", "DA", "DB", "DC", "DD", "DE", "CDFLAG", "TA", "TB",
-    // --- 計算値（CALC）---
-    "RAND", "CHARANUM",
-    "GAMEBASE_GAMECODE", "GAMEBASE_VERSION", "GAMEBASE_ALLOWVERSION",
-    "GAMEBASE_DEFAULTCHARA", "GAMEBASE_NOITEM",
-    "LASTLOAD_VERSION", "LASTLOAD_NO", "__LINE__", "LINECOUNT", "ISTIMEOUT",
-    "__INT_MAX__", "__INT_MIN__",
+	// --- 一般数値変数 ---
+	"DAY", "MONEY", "ITEM", "FLAG", "TFLAG", "UP", "PALAMLV", "EXPLV", "EJAC", "DOWN",
+	"RESULT", "COUNT", "TARGET", "ASSI", "MASTER", "NOITEM", "LOSEBASE", "SELECTCOM",
+	"ASSIPLAY", "PREVCOM", "TIME", "ITEMSALES", "PLAYER", "NEXTCOM", "PBAND", "BOUGHT",
+	"ITEMPRICE", "LOCAL", "ARG", "GLOBAL", "RANDDATA", "NOTUSE_38",
+	// 汎用変数 A–Z（数值型）
+	"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+	"N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+	// --- キャラクタ数値変数（第一引数省略可）---
+	"ISASSI", "NO", "BASE", "MAXBASE", "ABL", "TALENT", "EXP", "MARK", "PALAM", "SOURCE",
+	"EX", "CFLAG", "JUEL", "RELATION", "EQUIP", "TEQUIP", "STAIN", "GOTJUEL", "NOWEX",
+	"DOWNBASE", "CUP", "CDOWN", "TCVAR",
+	// --- 2D / 3D ---
+	"DITEMTYPE", "DA", "DB", "DC", "DD", "DE", "CDFLAG", "TA", "TB",
+	// --- 計算値（CALC）---
+	"RAND", "CHARANUM",
+	"GAMEBASE_GAMECODE", "GAMEBASE_VERSION", "GAMEBASE_ALLOWVERSION",
+	"GAMEBASE_DEFAULTCHARA", "GAMEBASE_NOITEM",
+	"LASTLOAD_VERSION", "LASTLOAD_NO", "__LINE__", "LINECOUNT", "ISTIMEOUT",
+	"__INT_MAX__", "__INT_MIN__",
 };
 
 // 文字列型系统变量（VariableCode.__STRING__）
 inline constexpr std::string_view kStringNames[] = {
-    // --- 文字列変数 ---
-    "SAVESTR", "STR", "RESULTS", "LOCALS", "ARGS", "GLOBALS", "TSTR", "SAVEDATA_TEXT",
-    // --- キャラクタ文字列変数 ---
-    "NAME", "CALLNAME", "NICKNAME", "MASTERNAME", "CSTR",
-    // --- CSV 常数名（～NAME 系）---
-    "ABLNAME", "EXPNAME", "TALENTNAME", "PALAMNAME", "TRAINNAME", "MARKNAME", "ITEMNAME",
-    "BASENAME", "SOURCENAME", "EXNAME", "EQUIPNAME", "TEQUIPNAME", "FLAGNAME", "TFLAGNAME",
-    "CFLAGNAME", "TCVARNAME", "CSTRNAME", "STAINNAME", "CDFLAGNAME1", "CDFLAGNAME2",
-    "STRNAME", "TSTRNAME", "SAVESTRNAME", "GLOBALNAME", "GLOBALSNAME",
-    // DAYNAME/TIMENAME/MONEYNAME 等 fork（EmueraEM+EE）专有 CSV 变量不在此表：
-    // 由扩展（ee_extension.cpp 经 ExtensionAstAdapter::declareVariable）在启动时登记，
-    // 解析期经 systemVariableTypeDyn 与原生表合并（原生 constexpr 表不变）。
-    // --- GAMEBASE 系（CALC/文字列）---
-    "GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE",
-    "WINDOW_TITLE", "__FILE__", "__FUNCTION__", "MONEYLABEL", "DRAWLINESTR",
-    "EMUERA_VERSION", "LASTLOAD_TEXT",
+	// --- 文字列変数 ---
+	"SAVESTR", "STR", "RESULTS", "LOCALS", "ARGS", "GLOBALS", "TSTR", "SAVEDATA_TEXT",
+	// --- キャラクタ文字列変数 ---
+	"NAME", "CALLNAME", "NICKNAME", "MASTERNAME", "CSTR",
+	// --- CSV 常数名（～NAME 系）---
+	"ABLNAME", "EXPNAME", "TALENTNAME", "PALAMNAME", "TRAINNAME", "MARKNAME", "ITEMNAME",
+	"BASENAME", "SOURCENAME", "EXNAME", "EQUIPNAME", "TEQUIPNAME", "FLAGNAME", "TFLAGNAME",
+	"CFLAGNAME", "TCVARNAME", "CSTRNAME", "STAINNAME", "CDFLAGNAME1", "CDFLAGNAME2",
+	"STRNAME", "TSTRNAME", "SAVESTRNAME", "GLOBALNAME", "GLOBALSNAME",
+	// DAYNAME/TIMENAME/MONEYNAME 等 fork（EmueraEM+EE）专有 CSV 变量不在此表：
+	// 由扩展（ee_extension.cpp 经 ExtensionAstAdapter::declareVariable）在启动时登记，
+	// 解析期经 systemVariableTypeDyn 与原生表合并（原生 constexpr 表不变）。
+	// --- GAMEBASE 系（CALC/文字列）---
+	"GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE",
+	"WINDOW_TITLE", "__FILE__", "__FUNCTION__", "MONEYLABEL", "DRAWLINESTR",
+	"EMUERA_VERSION", "LASTLOAD_TEXT",
 };
 
 inline constexpr std::array<std::string_view, 2> kFrameFloatNames{"LOCALF", "ARGF"};
 
 [[nodiscard]] constexpr bool containsName(const auto& table, std::string_view name) noexcept {
-    for (std::string_view n : table) {
-        if (n.size() != name.size()) continue;
-        bool same = true;
-        for (std::size_t i = 0; i < n.size(); ++i) {
-            char a = n[i], b = name[i];
-            if (a >= 'a' && a <= 'z') a = static_cast<char>(a - 'a' + 'A');
-            if (b >= 'a' && b <= 'z') b = static_cast<char>(b - 'a' + 'A');
-            if (a != b) { same = false; break; }
-        }
-        if (same) return true;
-    }
-    return false;
+	for (std::string_view n : table) {
+		if (n.size() != name.size()) continue;
+		bool same = true;
+		for (std::size_t i = 0; i < n.size(); ++i) {
+			char a = n[i], b = name[i];
+			if (a >= 'a' && a <= 'z') a = static_cast<char>(a - 'a' + 'A');
+			if (b >= 'a' && b <= 'z') b = static_cast<char>(b - 'a' + 'A');
+			if (a != b) { same = false; break; }
+		}
+		if (same) return true;
+	}
+	return false;
 }
 
 // 系统变量元数据（大小写不敏感）；未知返回 dimension=-1。
 [[nodiscard]] constexpr SystemVariableMetadata systemVariableMetadata(std::string_view name) noexcept {
-    if (containsName(kFrameFloatNames, name)) return {OperandType::Float, 1, false, false};
-    const auto has = [name](const auto& table) {
-        for (std::string_view n : table) {
-            if (n.size() != name.size()) continue;
-            bool same = true;
-            for (std::size_t i = 0; i < n.size(); ++i) {
-                char a = n[i], b = name[i];
-                if (a >= 'a' && a <= 'z') a = static_cast<char>(a - 'a' + 'A');
-                if (b >= 'a' && b <= 'z') b = static_cast<char>(b - 'a' + 'A');
-                if (a != b) { same = false; break; }
-            }
-            if (same) return true;
-        }
-        return false;
-    };
-    if (has(kIntegerNames)) {
-        if (has(std::array<std::string_view, 2>{"TA", "TB"}))
-            return {OperandType::Int, 3, false, false};
-        if (has(std::array<std::string_view, 1>{"CDFLAG"}))
-            return {OperandType::Int, 2, true, false};
-        if (has(std::array<std::string_view, 6>{"DITEMTYPE", "DA", "DB", "DC", "DD", "DE"}))
-            return {OperandType::Int, 2, false, false};
-        if (has(std::array<std::string_view, 2>{"ISASSI", "NO"}))
-            return {OperandType::Int, 0, true, false};
-        if (has(std::array<std::string_view, 21>{"BASE", "MAXBASE", "ABL", "TALENT", "EXP", "MARK", "PALAM", "SOURCE", "EX", "CFLAG", "JUEL", "RELATION", "EQUIP", "TEQUIP", "STAIN", "GOTJUEL", "NOWEX", "DOWNBASE", "CUP", "CDOWN", "TCVAR"}))
-            return {OperandType::Int, 1, true, false};
-        if (has(std::array<std::string_view, 13>{"CHARANUM", "GAMEBASE_GAMECODE", "GAMEBASE_VERSION", "GAMEBASE_ALLOWVERSION", "GAMEBASE_DEFAULTCHARA", "GAMEBASE_NOITEM", "LASTLOAD_VERSION", "LASTLOAD_NO", "__LINE__", "LINECOUNT", "ISTIMEOUT", "__INT_MAX__", "__INT_MIN__"}))
-            return {OperandType::Int, 0, false, true};
-        return {OperandType::Int, 1, false, has(std::array<std::string_view, 2>{"RAND", "ITEMPRICE"})};
-    }
-    if (has(kStringNames)) {
-        if (has(std::array<std::string_view, 4>{"NAME", "CALLNAME", "NICKNAME", "MASTERNAME"}))
-            return {OperandType::Str, 0, true, false};
-        if (has(std::array<std::string_view, 1>{"CSTR"})) return {OperandType::Str, 1, true, false};
-        if (has(std::array<std::string_view, 2>{"SAVEDATA_TEXT", "WINDOW_TITLE"}))
-            return {OperandType::Str, 0, false, false};
-        if (has(std::array<std::string_view, 12>{"__FILE__", "__FUNCTION__", "GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE", "MONEYLABEL", "DRAWLINESTR", "EMUERA_VERSION", "LASTLOAD_TEXT", "GAMEBASE_VERSIONNAME"}))
-            return {OperandType::Str, 0, false, true};
-        return {OperandType::Str, 1, false, false};
-    }
-    return {};
+	if (containsName(kFrameFloatNames, name)) return {OperandType::Float, 1, false, false};
+	const auto has = [name](const auto& table) {
+		for (std::string_view n : table) {
+			if (n.size() != name.size()) continue;
+			bool same = true;
+			for (std::size_t i = 0; i < n.size(); ++i) {
+				char a = n[i], b = name[i];
+				if (a >= 'a' && a <= 'z') a = static_cast<char>(a - 'a' + 'A');
+				if (b >= 'a' && b <= 'z') b = static_cast<char>(b - 'a' + 'A');
+				if (a != b) { same = false; break; }
+			}
+			if (same) return true;
+		}
+		return false;
+	};
+	if (has(kIntegerNames)) {
+		if (has(std::array<std::string_view, 2>{"TA", "TB"}))
+			return {OperandType::Int, 3, false, false};
+		if (has(std::array<std::string_view, 1>{"CDFLAG"}))
+			return {OperandType::Int, 2, true, false};
+		if (has(std::array<std::string_view, 6>{"DITEMTYPE", "DA", "DB", "DC", "DD", "DE"}))
+			return {OperandType::Int, 2, false, false};
+		if (has(std::array<std::string_view, 2>{"ISASSI", "NO"}))
+			return {OperandType::Int, 0, true, false};
+		if (has(std::array<std::string_view, 21>{"BASE", "MAXBASE", "ABL", "TALENT", "EXP", "MARK", "PALAM", "SOURCE", "EX", "CFLAG", "JUEL", "RELATION", "EQUIP", "TEQUIP", "STAIN", "GOTJUEL", "NOWEX", "DOWNBASE", "CUP", "CDOWN", "TCVAR"}))
+			return {OperandType::Int, 1, true, false};
+		if (has(std::array<std::string_view, 13>{"CHARANUM", "GAMEBASE_GAMECODE", "GAMEBASE_VERSION", "GAMEBASE_ALLOWVERSION", "GAMEBASE_DEFAULTCHARA", "GAMEBASE_NOITEM", "LASTLOAD_VERSION", "LASTLOAD_NO", "__LINE__", "LINECOUNT", "ISTIMEOUT", "__INT_MAX__", "__INT_MIN__"}))
+			return {OperandType::Int, 0, false, true};
+		return {OperandType::Int, 1, false, has(std::array<std::string_view, 2>{"RAND", "ITEMPRICE"})};
+	}
+	if (has(kStringNames)) {
+		if (has(std::array<std::string_view, 4>{"NAME", "CALLNAME", "NICKNAME", "MASTERNAME"}))
+			return {OperandType::Str, 0, true, false};
+		if (has(std::array<std::string_view, 1>{"CSTR"})) return {OperandType::Str, 1, true, false};
+		if (has(std::array<std::string_view, 2>{"SAVEDATA_TEXT", "WINDOW_TITLE"}))
+			return {OperandType::Str, 0, false, false};
+		if (has(std::array<std::string_view, 12>{"__FILE__", "__FUNCTION__", "GAMEBASE_AUTHER", "GAMEBASE_AUTHOR", "GAMEBASE_INFO", "GAMEBASE_YEAR", "GAMEBASE_TITLE", "MONEYLABEL", "DRAWLINESTR", "EMUERA_VERSION", "LASTLOAD_TEXT", "GAMEBASE_VERSIONNAME"}))
+			return {OperandType::Str, 0, false, true};
+		return {OperandType::Str, 1, false, false};
+	}
+	return {};
 }
 
 // 系统变量类型（大小写不敏感）；未知返回 OperandType::Unknown
 [[nodiscard]] constexpr OperandType systemVariableType(std::string_view name) noexcept {
-    if (containsName(kFrameFloatNames, name)) return OperandType::Float;
-    if (containsName(kIntegerNames, name)) return OperandType::Int;
-    if (containsName(kStringNames, name))  return OperandType::Str;
-    return OperandType::Unknown;
+	if (containsName(kFrameFloatNames, name)) return OperandType::Float;
+	if (containsName(kIntegerNames, name)) return OperandType::Int;
+	if (containsName(kStringNames, name))  return OperandType::Str;
+	return OperandType::Unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,82 +190,82 @@ inline constexpr std::array<std::string_view, 2> kFrameFloatNames{"LOCALF", "ARG
 // 变量本身是原生变量，只是它的名表由扩展补齐。
 // ---------------------------------------------------------------------------
 struct ExtensionVariableDef {
-    OperandType type = OperandType::Unknown;
-    std::string nameTableCsv;   // 该变量「名字 -> 下标」用的名表（可空）
-    int size1D = 0;             // 默认一维长度（<=0 不指定）
+	OperandType type = OperandType::Unknown;
+	std::string nameTableCsv;   // 该变量「名字 -> 下标」用的名表（可空）
+	int size1D = 0;             // 默认一维长度（<=0 不指定）
 };
 
 struct ExtensionVariableStore {
-    std::unordered_map<std::string, ExtensionVariableDef> defs;   // 变量名（大写）-> 定义
-    std::unordered_map<std::string, std::string> nameTables;      // 基础变量（大写）-> 名表 CSV
+	std::unordered_map<std::string, ExtensionVariableDef> defs;   // 变量名（大写）-> 定义
+	std::unordered_map<std::string, std::string> nameTables;      // 基础变量（大写）-> 名表 CSV
 };
 
 inline ExtensionVariableStore& extensionVariableStore() {
-    static ExtensionVariableStore store;
-    return store;
+	static ExtensionVariableStore store;
+	return store;
 }
 
 // ASCII 大写（变量名规范：大小写不敏感）
 [[nodiscard]] inline std::string toUpperAscii(std::string_view name) {
-    std::string out(name);
-    for (char& c : out)
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-    return out;
+	std::string out(name);
+	for (char& c : out)
+		if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+	return out;
 }
 
 // 注册扩展系统变量。声明目录是进程级共享事实，因此重复注册必须幂等；
 // 具体的 first-wins 决策由 ExtensionAstAdapter 做，底层也不允许后续调用覆盖。
 inline void registerExtensionSystemVariable(std::string_view name, OperandType type,
-                                            std::string_view nameTableCsv = {},
-                                            int size1D = 0) {
-    auto& defs = extensionVariableStore().defs;
-    const std::string key = toUpperAscii(name);
-    if (defs.contains(key)) return;
-    defs.emplace(key, ExtensionVariableDef{type, std::string(nameTableCsv), size1D});
+											std::string_view nameTableCsv = {},
+											int size1D = 0) {
+	auto& defs = extensionVariableStore().defs;
+	const std::string key = toUpperAscii(name);
+	if (defs.contains(key)) return;
+	defs.emplace(key, ExtensionVariableDef{type, std::string(nameTableCsv), size1D});
 }
 
 // 为（通常是原生）基础变量补名表映射：基础变量 -> 名表 CSV（如 DAY -> DAY.CSV）。
 // 同一声明重复装配时保持原值，避免多个引擎实例互相覆盖。
 inline void registerExtensionNameTable(std::string_view variableName,
-                                       std::string_view csvFileName) {
-    auto& tables = extensionVariableStore().nameTables;
-    const std::string key = toUpperAscii(variableName);
-    if (tables.contains(key)) return;
-    tables.emplace(key, std::string(csvFileName));
+									   std::string_view csvFileName) {
+	auto& tables = extensionVariableStore().nameTables;
+	const std::string key = toUpperAscii(variableName);
+	if (tables.contains(key)) return;
+	tables.emplace(key, std::string(csvFileName));
 }
 
 [[nodiscard]] inline const ExtensionVariableDef*
 findExtensionSystemVariable(std::string_view name) {
-    const ExtensionVariableStore& store = extensionVariableStore();
-    const auto it = store.defs.find(toUpperAscii(name));
-    return it == store.defs.end() ? nullptr : &it->second;
+	const ExtensionVariableStore& store = extensionVariableStore();
+	const auto it = store.defs.find(toUpperAscii(name));
+	return it == store.defs.end() ? nullptr : &it->second;
 }
 
 // 合并查表：原生优先（核心不得被扩展覆盖），其次扩展。
 [[nodiscard]] inline OperandType systemVariableTypeDyn(std::string_view name) noexcept {
-    const OperandType core = systemVariableType(name);
-    if (core != OperandType::Unknown) return core;
-    if (const ExtensionVariableDef* d = findExtensionSystemVariable(name)) return d->type;
-    return OperandType::Unknown;
+	const OperandType core = systemVariableType(name);
+	if (core != OperandType::Unknown) return core;
+	if (const ExtensionVariableDef* d = findExtensionSystemVariable(name)) return d->type;
+	return OperandType::Unknown;
 }
 
 [[nodiscard]] inline SystemVariableMetadata systemVariableMetadataDyn(std::string_view name) noexcept {
-    const SystemVariableMetadata core = systemVariableMetadata(name);
-    if (core.type != OperandType::Unknown) return core;
-    if (const ExtensionVariableDef* d = findExtensionSystemVariable(name))
-        return {d->type, d->size1D > 0 ? 1 : -1, false, false};
-    return {};
+	const SystemVariableMetadata core = systemVariableMetadata(name);
+	if (core.type != OperandType::Unknown) return core;
+	if (const ExtensionVariableDef* d = findExtensionSystemVariable(name))
+		return {d->type, d->size1D > 0 ? 1 : -1, false, false};
+	return {};
 }
 
 [[nodiscard]] inline std::string_view extensionNameTableCsvOf(std::string_view variableName) {
-    const ExtensionVariableStore& store = extensionVariableStore();
-    const auto it = store.nameTables.find(toUpperAscii(variableName));
-    return it == store.nameTables.end() ? std::string_view{} : std::string_view{it->second};
+	const ExtensionVariableStore& store = extensionVariableStore();
+	const auto it = store.nameTables.find(toUpperAscii(variableName));
+	return it == store.nameTables.end() ? std::string_view{} : std::string_view{it->second};
 }
 
 [[nodiscard]] inline int extensionDefault1DSizeOf(std::string_view name) {
-    const ExtensionVariableDef* d = findExtensionSystemVariable(name);
-    return d ? d->size1D : 0;
+	const ExtensionVariableDef* d = findExtensionSystemVariable(name);
+	return d ? d->size1D : 0;
 }
 
 // 「有存储通道」的系统变量名单（大写）。VariableStorage::hasSystemVariable 与
@@ -281,21 +281,21 @@ findExtensionSystemVariable(std::string_view name) {
 // 扩展声明表本身是只追加的进程级目录；所有注册接口均为 first-wins 幂等操作。
 inline const QSet<QString>& systemStorageNames()
 {
-    static const QSet<QString> kNames = {
-        QStringLiteral("DAY"),QStringLiteral("MONEY"),QStringLiteral("TIME"),
-        QStringLiteral("ITEM"),QStringLiteral("ITEMSALES"),QStringLiteral("ITEMPRICE"),
-        QStringLiteral("NOITEM"),QStringLiteral("BOUGHT"),QStringLiteral("PBAND"),
-        QStringLiteral("FLAG"),QStringLiteral("TFLAG"),QStringLiteral("TARGET"),
-        QStringLiteral("MASTER"),QStringLiteral("PLAYER"),QStringLiteral("ASSI"),
-        QStringLiteral("ASSIPLAY"),QStringLiteral("UP"),QStringLiteral("DOWN"),
-        QStringLiteral("LOSEBASE"),QStringLiteral("PALAMLV"),QStringLiteral("EXPLV"),
-        QStringLiteral("EJAC"),QStringLiteral("PREVCOM"),QStringLiteral("SELECTCOM"),
-        QStringLiteral("NEXTCOM"),QStringLiteral("RESULT"),QStringLiteral("COUNT"),
-        QStringLiteral("A"),QStringLiteral("B"),QStringLiteral("C"),
-        QStringLiteral("CHARANUM"),QStringLiteral("LASTLOAD_NO"),
-        QStringLiteral("LASTLOAD_VERSION")
-    };
-    return kNames;
+	static const QSet<QString> kNames = {
+		QStringLiteral("DAY"),QStringLiteral("MONEY"),QStringLiteral("TIME"),
+		QStringLiteral("ITEM"),QStringLiteral("ITEMSALES"),QStringLiteral("ITEMPRICE"),
+		QStringLiteral("NOITEM"),QStringLiteral("BOUGHT"),QStringLiteral("PBAND"),
+		QStringLiteral("FLAG"),QStringLiteral("TFLAG"),QStringLiteral("TARGET"),
+		QStringLiteral("MASTER"),QStringLiteral("PLAYER"),QStringLiteral("ASSI"),
+		QStringLiteral("ASSIPLAY"),QStringLiteral("UP"),QStringLiteral("DOWN"),
+		QStringLiteral("LOSEBASE"),QStringLiteral("PALAMLV"),QStringLiteral("EXPLV"),
+		QStringLiteral("EJAC"),QStringLiteral("PREVCOM"),QStringLiteral("SELECTCOM"),
+		QStringLiteral("NEXTCOM"),QStringLiteral("RESULT"),QStringLiteral("COUNT"),
+		QStringLiteral("A"),QStringLiteral("B"),QStringLiteral("C"),
+		QStringLiteral("CHARANUM"),QStringLiteral("LASTLOAD_NO"),
+		QStringLiteral("LASTLOAD_VERSION")
+	};
+	return kNames;
 }
 
 } // namespace sysvar

@@ -38,66 +38,66 @@ namespace {
 
 // 命令行文本走 QCoreApplication::translate（context = "eramcp"），便于 lupdate 提取。
 QString cmdTr(const char* source) {
-    return QCoreApplication::translate("eramcp", source);
+	return QCoreApplication::translate("eramcp", source);
 }
 
 // QCommandLineParser 不可复制（Q_DISABLE_COPY），所以按引用配置而非按值返回。
 void setupParser(QCommandLineParser& parser) {
-    parser.setApplicationDescription(
-        cmdTr("ERB 的 Model Context Protocol 服务器（stdio 传输）。"));
-    parser.addHelpOption();
-    parser.addVersionOption();
-    parser.addOption(QCommandLineOption(
-        QStringLiteral("stdio"),
-        cmdTr("通过标准输入/输出通信（默认；兼容 MCP 主机的 --stdio 约定）。")));
+	parser.setApplicationDescription(
+		cmdTr("ERB 的 Model Context Protocol 服务器（stdio 传输）。"));
+	parser.addHelpOption();
+	parser.addVersionOption();
+	parser.addOption(QCommandLineOption(
+		QStringLiteral("stdio"),
+		cmdTr("通过标准输入/输出通信（默认；兼容 MCP 主机的 --stdio 约定）。")));
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    QCoreApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("eramcp"));
-    app.setApplicationVersion(QStringLiteral("0.2.0"));
+	QCoreApplication app(argc, argv);
+	app.setApplicationName(QStringLiteral("eramcp"));
+	app.setApplicationVersion(QStringLiteral("0.2.0"));
 
-    // 先解析命令行，再动标准流（openProtocolStdio 会把 stdout 重定向到 stderr）。
-    QCommandLineParser parser;
-    setupParser(parser);
-    const bool parsed = parser.parse(QCoreApplication::arguments());
-    if (parser.isSet(QStringLiteral("help"))) {
-        std::fputs(qPrintable(parser.helpText()), stdout);
-        return 0;
-    }
-    if (parser.isSet(QStringLiteral("version"))) {
-        std::fprintf(stdout, "%s %s\n", qPrintable(app.applicationName()),
-                     qPrintable(app.applicationVersion()));
-        return 0;
-    }
-    if (!parsed) {
-        std::fprintf(stderr, "eramcp: %s\n", qPrintable(parser.errorText()));
-    }
+	// 先解析命令行，再动标准流（openProtocolStdio 会把 stdout 重定向到 stderr）。
+	QCommandLineParser parser;
+	setupParser(parser);
+	const bool parsed = parser.parse(QCoreApplication::arguments());
+	if (parser.isSet(QStringLiteral("help"))) {
+		std::fputs(qPrintable(parser.helpText()), stdout);
+		return 0;
+	}
+	if (parser.isSet(QStringLiteral("version"))) {
+		std::fprintf(stdout, "%s %s\n", qPrintable(app.applicationName()),
+					 qPrintable(app.applicationVersion()));
+		return 0;
+	}
+	if (!parsed) {
+		std::fprintf(stderr, "eramcp: %s\n", qPrintable(parser.errorText()));
+	}
 
-    QFile in;
-    QFile out;
-    if (!eproto::openProtocolStdio(in, out)) return 2;
+	QFile in;
+	QFile out;
+	if (!eproto::openProtocolStdio(in, out)) return 2;
 
-    eproto::McpServer server;
-    for (;;) {
-        eproto::Message msg;
-        QString err;
-        if (!eproto::readMcpMessage(in, msg, &err)) {
-            if (!err.isEmpty()) std::fprintf(stderr, "eramcp: %s\n", qPrintable(err));
-            if (msg.readErrorCode != 0) {
-                eproto::writeMcpMessage(out, eproto::makeError(QJsonValue::Null, msg.readErrorCode, err));
-                out.flush();
-                if (msg.recoverable) continue;
-                return 1;
-            }
-            break;
-        }
-        for (const QJsonObject& message : server.handle(msg)) {
-            eproto::writeMcpMessage(out, message);
-        }
-        out.flush();
-    }
-    return 0;
+	eproto::McpServer server;
+	for (;;) {
+		eproto::Message msg;
+		QString err;
+		if (!eproto::readMcpMessage(in, msg, &err)) {
+			if (!err.isEmpty()) std::fprintf(stderr, "eramcp: %s\n", qPrintable(err));
+			if (msg.readErrorCode != 0) {
+				eproto::writeMcpMessage(out, eproto::makeError(QJsonValue::Null, msg.readErrorCode, err));
+				out.flush();
+				if (msg.recoverable) continue;
+				return 1;
+			}
+			break;
+		}
+		for (const QJsonObject& message : server.handle(msg)) {
+			eproto::writeMcpMessage(out, message);
+		}
+		out.flush();
+	}
+	return 0;
 }

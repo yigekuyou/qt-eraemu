@@ -1,0 +1,53 @@
+@startuml 09b-runtime-diagnostics
+!pragma layout smetana
+' 运行期诊断现场：D-Bus 协议适配、调用栈快照与宿主能力限制（不执行 inspect 目标）。
+' 装载/编译期诊断的单一 sink 见 09-diagnostics。
+' 来源：GameView/{dbus_debug.h,dbus_debug_semantics.cpp,dbus_debug_csv.cpp}, GameProc/script_runner.cpp
+
+title 诊断：运行期现场与 D-Bus 适配
+
+package "GameView" {
+  class EraDBusDebug {
+    + stack() : QString
+    + evalVar(text) : QString
+    + evalExpression(text) : QString
+    + evalFunction(call) : QString
+    + inspectHtml(script, sourceLine) : QString
+    + inspectCommand(text) : QString
+    + executeCommand(text) : QString
+    + csvTables() : QString
+    + csvIndex(table, name) : QString
+    + csvName(table, index) : QString
+    + csvResolve(variable, name, argumentPosition, argumentCount) : QString
+    + csvChara(csvNo, field, index) : QString
+    + csvItemPrice(index) : QString
+    - evaluate(text, functionOnly) : QString
+    - command(text, execute) : QString
+    - inspectionError() : QString
+  }
+}
+
+package "GameProc" {
+  class ScriptRunner {
+    + callStack() : QList<StackFrame>
+    + runDiagnostic(probe, errors, reported) : QVariant
+    + reportDiagnostic(diagnostic)
+    + diagnosticReported(diagnostic)
+    + diagnosticExecutionRestriction(line) : DiagnosticRestriction
+    + diagnosticCommandRestriction(line) : QString
+    + executeDiagnosticCommand(line) : bool
+  }
+}
+
+class EraParseTable
+class ExecutionEngine
+class EraEngine
+class ScriptDiagnostic
+
+EraDBusDebug --> ScriptRunner : 调用栈快照 / 诊断现场保护
+EraDBusDebug --> EraParseTable : 共享编译入口
+EraDBusDebug --> EraEngine : 取得引擎持有的求值器
+ExecutionEngine --> ScriptRunner : diagnosticReported
+ScriptRunner --> EraEngine : diagnosticReported
+ScriptRunner --> ScriptDiagnostic : 报告结构（定义见 09-diagnostics）
+@enduml

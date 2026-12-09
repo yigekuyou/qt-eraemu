@@ -15,17 +15,17 @@ class VariableStorage;
 
 class ExtensionSaveAdapter {
 public:
-    static void registerCodec(emuera::extension::SaveCodec codec);
-    static void installDefaultCodecs();
+	static void registerCodec(emuera::extension::SaveCodec codec);
+	static void installDefaultCodecs();
 
-    static QList<EraBinaryData::Extension> capture(
-        const VariableStorage& owner, const VariableConfig& config,
-        EraBinaryData::FileType type);
+	static QList<EraBinaryData::Extension> capture(
+		const VariableStorage& owner, const VariableConfig& config,
+		EraBinaryData::FileType type);
 
-    enum class ResetGroup { Save, Global, Static };
-    static void clear(VariableStorage& owner, const VariableConfig& config,
-                      ResetGroup group);
-    static bool validate(const QList<EraBinaryData::Extension>& extensions);
-    static bool restore(VariableStorage& owner,
-                        const QList<EraBinaryData::Extension>& extensions);
+	enum class ResetGroup { Save, Global, Static };
+	static void clear(VariableStorage& owner, const VariableConfig& config,
+					  ResetGroup group);
+	static bool validate(const QList<EraBinaryData::Extension>& extensions);
+	static bool restore(VariableStorage& owner,
+						const QList<EraBinaryData::Extension>& extensions);
 };

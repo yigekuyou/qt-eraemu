@@ -35,15 +35,7 @@ package "GameProc" {
   }
 
   struct SystemHost {
-    + waitInput()
-    + readAnyKey()
-    + printSingleLine(text)
-    + printTemporaryLine(text)
-    + lastLineIsTemporary() : bool
-    + lastLineIsEmpty() : bool
-    + saveTo(index, text) : bool
-    + loadFrom(index) : bool
-    + checkData(index, message) : bool
+    .. 全部成员为 std::function；能力分组与可空语义见 14-system-host-capabilities ..
   }
 
   class ProcessState {
@@ -90,7 +82,7 @@ package "GameProc" {
   }
 }
 
-SystemStateMachine *--> SystemHost : callback bundle stored by value
+SystemStateMachine *--> SystemHost : 按值注入的回调束（分组见 14-system-host-capabilities）
 SystemStateMachine --> ProcessState : set state / read floor
 SystemStateMachine --> ScriptRunner : call function / resume
 SystemStateMachine --> SystemStateCode : dispatch handler
@@ -99,5 +91,4 @@ ScriptRunner --> ProcessState : setExecState / request state
 ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
 EraEngine --> SystemStateMachine : provideInput -> resume -> pump
 SystemStateMachine ..> TimerFn : injected scheduler
-SystemStateMachine ..> SystemHost : output / input policy
 @enduml

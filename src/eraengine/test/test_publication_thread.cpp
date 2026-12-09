@@ -15,87 +15,87 @@
 #include <utility>
 
 int main(int argc, char** argv) {
-    QCoreApplication app(argc, argv);
-    (void)GraphicsStore::instance(); // QObject singleton is created before threads.
+	QCoreApplication app(argc, argv);
+	(void)GraphicsStore::instance(); // QObject singleton is created before threads.
 
-    // REDRAW 0 suppresses the document snapshot, but a flush still publishes.
-    // The pending tail row (snapshot = buffer + 1) must not shift the published
-    // base past the consumer's buffer when the next line commits.
-    int directErrors = 0;
-    {
-        ConsoleBackend producer;
-        ConsoleBackend consumer;
-        consumer.setPublicationConsumer(true);
-        producer.setMaxLog(5000);
-        producer.setPublicationSink([&](ConsoleBackend::Publication batch) { batch(consumer); });
-        producer.print(QStringLiteral("a"));
-        producer.flush();
-        producer.setRedraw(0);
-        producer.print(QStringLiteral("b"));
-        producer.newline();
-        producer.flush();
-        if (consumer.lineCount() != 1 || consumer.lineText(0) != QStringLiteral("ab"))
-            ++directErrors;
-    }
+	// REDRAW 0 suppresses the document snapshot, but a flush still publishes.
+	// The pending tail row (snapshot = buffer + 1) must not shift the published
+	// base past the consumer's buffer when the next line commits.
+	int directErrors = 0;
+	{
+		ConsoleBackend producer;
+		ConsoleBackend consumer;
+		consumer.setPublicationConsumer(true);
+		producer.setMaxLog(5000);
+		producer.setPublicationSink([&](ConsoleBackend::Publication batch) { batch(consumer); });
+		producer.print(QStringLiteral("a"));
+		producer.flush();
+		producer.setRedraw(0);
+		producer.print(QStringLiteral("b"));
+		producer.newline();
+		producer.flush();
+		if (consumer.lineCount() != 1 || consumer.lineText(0) != QStringLiteral("ab"))
+			++directErrors;
+	}
 
-    PublicationMailbox<ConsoleBackend::Publication> output;
-    std::mutex inputMutex;
-    std::condition_variable inputReady;
-    int input = -1;
-    std::atomic<int> errors = 0;
-    std::atomic<bool> finished = false;
-    constexpr int rounds = 250;
-    std::thread actor([&] {
-        ConsoleBackend producer;
-        producer.setMaxLog(32);
-        producer.setPublicationSink([&](auto batch) { if (!output.push(std::move(batch))) ++errors; });
-        qint64 accepted = -1;
-        QObject::connect(&producer, &ConsoleBackend::inputSubmitted, &producer,
-                         [&](qint64 value) { accepted = value; }, Qt::DirectConnection);
-        for (int round = 0; round < rounds; ++round) {
-            producer.print(QStringLiteral("prompt-%1").arg(round));
-            producer.newline();
-            producer.notifyInputRequested(QStringLiteral("INPUT"));
-            producer.flush();
-            std::unique_lock lock(inputMutex);
-            if (!inputReady.wait_for(lock, std::chrono::seconds(5), [&] { return input >= 0; })) {
-                ++errors;
-                break;
-            }
-            const int supplied = std::exchange(input, -1);
-            lock.unlock();
-            producer.submitIntegerText(QString::number(supplied));
-            if (accepted != round) ++errors;
-            producer.notifyInputCommitted(QString::number(supplied));
-            producer.print(QStringLiteral("echo-%1").arg(round));
-            producer.newline();
-            producer.flush();
-        }
-        finished.store(true, std::memory_order_release);
-    });
-    ConsoleBackend consumer;
-    consumer.setPublicationConsumer(true);
-    int next = 0;
-    bool gotFinal = false;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (auto batch = output.take()) {
-            (*batch)(consumer);
-            const auto last = consumer.lineText(consumer.lineCount() - 1);
-            if (consumer.waitingInput() && last == QStringLiteral("prompt-%1").arg(next)) {
-                { std::lock_guard lock(inputMutex); input = next++; }
-                inputReady.notify_one();
-            }
-            gotFinal |= last == QStringLiteral("echo-%1").arg(rounds - 1);
-        }
-        if (finished.load(std::memory_order_acquire) && !output.depth()) break;
-        std::this_thread::yield();
-    }
-    output.close();
-    actor.join();
-    const bool ok = directErrors == 0 && errors.load() == 0 && gotFinal && next == rounds
-                    && output.peak() <= 2;
-    std::printf("publication/input rounds=%d final=%d errors=%d direct=%d queuePeak=%zu result=%s\n",
-                next, gotFinal, errors.load(), directErrors, output.peak(), ok ? "PASS" : "FAIL");
-    return ok ? 0 : 1;
+	PublicationMailbox<ConsoleBackend::Publication> output;
+	std::mutex inputMutex;
+	std::condition_variable inputReady;
+	int input = -1;
+	std::atomic<int> errors = 0;
+	std::atomic<bool> finished = false;
+	constexpr int rounds = 250;
+	std::thread actor([&] {
+		ConsoleBackend producer;
+		producer.setMaxLog(32);
+		producer.setPublicationSink([&](auto batch) { if (!output.push(std::move(batch))) ++errors; });
+		qint64 accepted = -1;
+		QObject::connect(&producer, &ConsoleBackend::inputSubmitted, &producer,
+						 [&](qint64 value) { accepted = value; }, Qt::DirectConnection);
+		for (int round = 0; round < rounds; ++round) {
+			producer.print(QStringLiteral("prompt-%1").arg(round));
+			producer.newline();
+			producer.notifyInputRequested(QStringLiteral("INPUT"));
+			producer.flush();
+			std::unique_lock lock(inputMutex);
+			if (!inputReady.wait_for(lock, std::chrono::seconds(5), [&] { return input >= 0; })) {
+				++errors;
+				break;
+			}
+			const int supplied = std::exchange(input, -1);
+			lock.unlock();
+			producer.submitIntegerText(QString::number(supplied));
+			if (accepted != round) ++errors;
+			producer.notifyInputCommitted(QString::number(supplied));
+			producer.print(QStringLiteral("echo-%1").arg(round));
+			producer.newline();
+			producer.flush();
+		}
+		finished.store(true, std::memory_order_release);
+	});
+	ConsoleBackend consumer;
+	consumer.setPublicationConsumer(true);
+	int next = 0;
+	bool gotFinal = false;
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+	while (std::chrono::steady_clock::now() < deadline) {
+		if (auto batch = output.take()) {
+			(*batch)(consumer);
+			const auto last = consumer.lineText(consumer.lineCount() - 1);
+			if (consumer.waitingInput() && last == QStringLiteral("prompt-%1").arg(next)) {
+				{ std::lock_guard lock(inputMutex); input = next++; }
+				inputReady.notify_one();
+			}
+			gotFinal |= last == QStringLiteral("echo-%1").arg(rounds - 1);
+		}
+		if (finished.load(std::memory_order_acquire) && !output.depth()) break;
+		std::this_thread::yield();
+	}
+	output.close();
+	actor.join();
+	const bool ok = directErrors == 0 && errors.load() == 0 && gotFinal && next == rounds
+					&& output.peak() <= 2;
+	std::printf("publication/input rounds=%d final=%d errors=%d direct=%d queuePeak=%zu result=%s\n",
+				next, gotFinal, errors.load(), directErrors, output.peak(), ok ? "PASS" : "FAIL");
+	return ok ? 0 : 1;
 }

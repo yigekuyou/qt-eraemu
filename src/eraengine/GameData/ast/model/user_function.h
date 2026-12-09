@@ -51,83 +51,83 @@ struct ScriptPosition;
 
 // 形参的绑定目标
 enum class UserParamTarget : quint8 {
-    Arg,       // ARG[:k]   —— 整数局部槽
-    Args,      // ARGS[:k]  —— 字符串局部槽
-    Argf,      // ARGF[:k]  —— 浮点局部槽
-    LocalVar,  // 函数私有变量（#DIM/#DIMS 声明）
-    Unknown,   // 无法归类
+	Arg,       // ARG[:k]   —— 整数局部槽
+	Args,      // ARGS[:k]  —— 字符串局部槽
+	Argf,      // ARGF[:k]  —— 浮点局部槽
+	LocalVar,  // 函数私有变量（#DIM/#DIMS 声明）
+	Unknown,   // 无法归类
 };
 
 struct UserParamDecl {
-    QString         name;           // 标签里的原始写法（用于显示/诊断）
-    UserParamTarget target = UserParamTarget::Unknown;
-    int             index = 0;      // ARG:/ARGS:/ARGF: 的下标；LocalVar 时=位置
-    QString         varName;        // LocalVar 时的变量名（`NAME:0` -> NAME）
-    // Emuera 允许形参写成数组元素：`@F(A:0, A:1)` —— 实参直接写进该元素
-    int             fixedIndex = -1;      // >=0 = 固定下标（元素形参）
-    QList<int>      fixedIndices;         // 多维形式（`A:0:1`）
-    OperandType     type = OperandType::Unknown;   // LocalVar 由变量表回填
-    // 类型是否来自真实声明（ARG/ARGS/ARGF 恒为 true；私有变量需要声明）。
-    // 只有 typeKnown 的形参才参与「式中调用」的强类型校验 —— 未声明的名字
-    // 无法定类型，强行按 Int 校验会把真实游戏误报成错误。
-    bool            typeKnown = false;
-    bool            isReference = false;           // 引用型形参（#DIM REF）
-    bool            isReferenceByName = false;     // 引用型形参（#DIM REFBYNAME）
-    int             referenceDimension = 0;
-    bool            hasImplicitDefault = false;
-    bool            hasDefault = false;
-    qint64          defaultInt = 0;
-    QString         defaultStr;
-    double          defaultFloat = 0.0;
+	QString         name;           // 标签里的原始写法（用于显示/诊断）
+	UserParamTarget target = UserParamTarget::Unknown;
+	int             index = 0;      // ARG:/ARGS:/ARGF: 的下标；LocalVar 时=位置
+	QString         varName;        // LocalVar 时的变量名（`NAME:0` -> NAME）
+	// Emuera 允许形参写成数组元素：`@F(A:0, A:1)` —— 实参直接写进该元素
+	int             fixedIndex = -1;      // >=0 = 固定下标（元素形参）
+	QList<int>      fixedIndices;         // 多维形式（`A:0:1`）
+	OperandType     type = OperandType::Unknown;   // LocalVar 由变量表回填
+	// 类型是否来自真实声明（ARG/ARGS/ARGF 恒为 true；私有变量需要声明）。
+	// 只有 typeKnown 的形参才参与「式中调用」的强类型校验 —— 未声明的名字
+	// 无法定类型，强行按 Int 校验会把真实游戏误报成错误。
+	bool            typeKnown = false;
+	bool            isReference = false;           // 引用型形参（#DIM REF）
+	bool            isReferenceByName = false;     // 引用型形参（#DIM REFBYNAME）
+	int             referenceDimension = 0;
+	bool            hasImplicitDefault = false;
+	bool            hasDefault = false;
+	qint64          defaultInt = 0;
+	QString         defaultStr;
+	double          defaultFloat = 0.0;
 
-    [[nodiscard]] bool isString() const { return type == OperandType::Str; }
+	[[nodiscard]] bool isString() const { return type == OperandType::Str; }
 };
 
 // 一个用户自定义函数的完整声明
 struct UserFunctionDecl {
-    QString      name;                 // 大写函数名（C# Config.ICVariable 默认开启）
-    QString      originalName;         // 声明处的原始大小写（EXISTFUNCTION 区分大小写用）
-    QString      script;               // 所在脚本
-    QString      scopeKey;             // declared segment, with original script case
-    eravar::ScopeId scopeId = eravar::kGlobalScope;
-    qint64       loadIndex = -1;       // 目录装载序号；-1 = 直接装载回退路径
-    int          labelLine = -1;       // @label 的行号
-    int          endLine = -1;         // 函数体结束（下一函数标签前一行）
+	QString      name;                 // 大写函数名（C# Config.ICVariable 默认开启）
+	QString      originalName;         // 声明处的原始大小写（EXISTFUNCTION 区分大小写用）
+	QString      script;               // 所在脚本
+	QString      scopeKey;             // declared segment, with original script case
+	eravar::ScopeId scopeId = eravar::kGlobalScope;
+	qint64       loadIndex = -1;       // 目录装载序号；-1 = 直接装载回退路径
+	int          labelLine = -1;       // @label 的行号
+	int          endLine = -1;         // 函数体结束（下一函数标签前一行）
 
-    QList<UserParamDecl> params;       // 形参表（顺序 = 调用实参位置）
-    int          variadicIndex = -1;   // 最后一个 VARIADIC 形参的位置
-    int          maxArgIndex = -1;     // C# ArgLength：ARG:n 的最大 n
-    int          maxArgsIndex = -1;    // C# ArgsLength：ARGS:n 的最大 n
-    int          maxArgFloatIndex = -1; // Highest declared ARGF index
+	QList<UserParamDecl> params;       // 形参表（顺序 = 调用实参位置）
+	int          variadicIndex = -1;   // 最后一个 VARIADIC 形参的位置
+	int          maxArgIndex = -1;     // C# ArgLength：ARG:n 的最大 n
+	int          maxArgsIndex = -1;    // C# ArgsLength：ARGS:n 的最大 n
+	int          maxArgFloatIndex = -1; // Highest declared ARGF index
 
-    // #FUNCTION / #FUNCTIONS —— 是否可作表达式函数 + 返回类型
-    bool         isMethod = false;
-    OperandType  returnType = OperandType::Unknown;   // 非方法 -> Unknown（语句函数）
+	// #FUNCTION / #FUNCTIONS —— 是否可作表达式函数 + 返回类型
+	bool         isMethod = false;
+	OperandType  returnType = OperandType::Unknown;   // 非方法 -> Unknown（语句函数）
 
-    // 事件 / 系统标签
-    bool         isEvent = false;
-    bool         isSystem = false;
+	// 事件 / 系统标签
+	bool         isEvent = false;
+	bool         isSystem = false;
 
-    // #SINGLE / #PRI / #LATER / #ONLY
-    bool         isSingle = false;
-    bool         isPri = false;
-    bool         isLater = false;
-    bool         isOnly = false;
+	// #SINGLE / #PRI / #LATER / #ONLY
+	bool         isSingle = false;
+	bool         isPri = false;
+	bool         isLater = false;
+	bool         isOnly = false;
 
-    // #LOCALSIZE / #LOCALSSIZE / #LOCALFSIZE
-    int          localSize = 0;
-    int          localsSize = 0;
-    int          localFloatSize = 0;
+	// #LOCALSIZE / #LOCALSSIZE / #LOCALFSIZE
+	int          localSize = 0;
+	int          localsSize = 0;
+	int          localFloatSize = 0;
 
-    [[nodiscard]] bool isValid() const { return labelLine >= 0; }
-    [[nodiscard]] int  paramCount() const { return params.size(); }
+	[[nodiscard]] bool isValid() const { return labelLine >= 0; }
+	[[nodiscard]] int  paramCount() const { return params.size(); }
 
-    // Skia ConvertArg consumes the declared prefix for fixed calls and the
-    // full supplied list for variadic calls. Missing slots are bound separately.
-    [[nodiscard]] qsizetype consumedActualCount(qsizetype supplied) const {
-        return variadicIndex >= 0 ? supplied : std::min(supplied, params.size());
-    }
-    [[nodiscard]] bool returnsString() const { return returnType == OperandType::Str; }
+	// Skia ConvertArg consumes the declared prefix for fixed calls and the
+	// full supplied list for variadic calls. Missing slots are bound separately.
+	[[nodiscard]] qsizetype consumedActualCount(qsizetype supplied) const {
+		return variadicIndex >= 0 ? supplied : std::min(supplied, params.size());
+	}
+	[[nodiscard]] bool returnsString() const { return returnType == OperandType::Str; }
 };
 
 // 把一个标签形参名归类到绑定目标（对齐 C# ErbLoader.parseLabel 的变量解析）：
@@ -139,19 +139,19 @@ struct UserFunctionDecl {
 
 enum class UserArgumentIssue { StringToInteger, ReferenceByName, ReferenceArray };
 [[nodiscard]] QString userArgumentMessage(const UserFunctionDecl& decl, qsizetype index,
-                                          UserArgumentIssue issue);
+										  UserArgumentIssue issue);
 
 // Shared ConvertArg validation, before evaluating any actual argument.
 [[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
-    const FunctionNode& call, bool legacyCompatibility = false);
+	const FunctionNode& call, bool legacyCompatibility = false);
 
 namespace execution { class Call; }
 [[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
-    const execution::Call& call, bool legacyCompatibility = false);
+	const execution::Call& call, bool legacyCompatibility = false);
 
 // Shared message for load diagnostics, IDEs and the execution path.
 [[nodiscard]] QString userCallSurplusMessage(const UserFunctionDecl& decl, qsizetype supplied);
 void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
-    const ScriptPosition& position, const QString& source, ParseDiagnostics& diagnostics);
+	const ScriptPosition& position, const QString& source, ParseDiagnostics& diagnostics);
 
 #endif // AST_USER_FUNCTION_H

@@ -53,7 +53,7 @@ void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& c
 // Call and Runtime are borrowed for the callback's duration. Return true on success.
 // Use Runtime::assign for writes to variable arguments.
 [[nodiscard]] bool registerCallSharpMethod(ExtensionContext& context, const QString& name,
-                                          ExtensionContext::CallSharpMethod method);
+										  ExtensionContext::CallSharpMethod method);
 
 namespace forkem {
 void registerBasicForkExtensions(emuera::extension::Registrar& registrar);

@@ -50,110 +50,110 @@ namespace execution { class Expr; }
 class VariableStorage;
 
 struct ExtensionContext {
-    // ---- 值访问（扩展写 RESULT/RESULTS、读存档目录、求值语句实参）--------
-    VariableStorage* storage = nullptr;
-    std::function<QString()> savDirectory;                        // 存档目录（惰性 provider）
-    std::function<QVariant(const execution::Expr*)> evaluateNode;   // 语句形实参求值
-    std::function<QVariant(const QString&, QString&)> evaluateExpression; // 动态表达式求值
-    std::function<int()> variadicArgumentCount;                   // 当前函数的 VARIADIC 实参数量
+	// ---- 值访问（扩展写 RESULT/RESULTS、读存档目录、求值语句实参）--------
+	VariableStorage* storage = nullptr;
+	std::function<QString()> savDirectory;                        // 存档目录（惰性 provider）
+	std::function<QVariant(const execution::Expr*)> evaluateNode;   // 语句形实参求值
+	std::function<QVariant(const QString&, QString&)> evaluateExpression; // 动态表达式求值
+	std::function<int()> variadicArgumentCount;                   // 当前函数的 VARIADIC 实参数量
 
-    std::function<QVariant(const execution::Expr*)> evaluateDeferredNode;
-    std::function<std::optional<QVariant>(const QString&, OperandType,
-                                          const QList<const execution::Expr*>&)> invokeUserMethod;
+	std::function<QVariant(const execution::Expr*)> evaluateDeferredNode;
+	std::function<std::optional<QVariant>(const QString&, OperandType,
+										  const QList<const execution::Expr*>&)> invokeUserMethod;
 
-    // ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
-    std::function<int(const QString&, bool)> functionExists;
-    std::function<QString()> doingFunction;
-    std::function<QString(int)> displayLine;
-    std::function<int(const QString&, const QString&)> csvNoByName;
-    std::function<QStringList()> enumFunctionNames;   // 非事件函数名（原样大小写）
-    std::function<QStringList()> enumVariableNames;   // 系统变量 + 广域用户变量名
-    std::function<QStringList()> enumMacroNames;      // #DEFINE 宏名
-    std::function<QString()> exeDir;                      // 相对路径基准（= 游戏目录）
-    std::function<QString(const QString&)> resolveScriptPath;
-    // 有效目录返回列表（允许为空）；目录不存在或枚举失败返回 nullopt。
-    std::function<std::optional<QStringList>(const QString&, const QString&, bool)> enumFiles;
-    std::function<int()> fontSize;                    // Config.FontSize（HTML_STRINGLEN）
-    std::function<QString()> consoleFontName;
+	// ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
+	std::function<int(const QString&, bool)> functionExists;
+	std::function<QString()> doingFunction;
+	std::function<QString(int)> displayLine;
+	std::function<int(const QString&, const QString&)> csvNoByName;
+	std::function<QStringList()> enumFunctionNames;   // 非事件函数名（原样大小写）
+	std::function<QStringList()> enumVariableNames;   // 系统变量 + 广域用户变量名
+	std::function<QStringList()> enumMacroNames;      // #DEFINE 宏名
+	std::function<QString()> exeDir;                      // 相对路径基准（= 游戏目录）
+	std::function<QString(const QString&)> resolveScriptPath;
+	// 有效目录返回列表（允许为空）；目录不存在或枚举失败返回 nullopt。
+	std::function<std::optional<QStringList>(const QString&, const QString&, bool)> enumFiles;
+	std::function<int()> fontSize;                    // Config.FontSize（HTML_STRINGLEN）
+	std::function<QString()> consoleFontName;
 
-    // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
-    std::function<QSharedPointer<execution::Expr>(const QString&)> parseVariableReference;
-    std::function<int(const QString&)> variableFlags;
-    std::function<bool(const QString&)> canParseExpression;
-    std::function<OperandType(const QString&)> variableType;
-    std::function<bool(const execution::Expr&, const QVariant&)> assignVariable;
+	// ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
+	std::function<QSharedPointer<execution::Expr>(const QString&)> parseVariableReference;
+	std::function<int(const QString&)> variableFlags;
+	std::function<bool(const QString&)> canParseExpression;
+	std::function<OperandType(const QString&)> variableType;
+	std::function<bool(const execution::Expr&, const QVariant&)> assignVariable;
 
-    // ---- 宿主（控制台文本框 / 流程状态 / GameBase / 配置）----------------
-    std::function<QString()> textboxText;                          // GETTEXTBOX
-    std::function<void(const QString&)> setTextbox;                // SETTEXTBOX
-    std::function<void(qint64, bool, bool, bool)> setFlowInput;    // FLOWINPUT(S)
-    std::function<void(bool, const QString&)> setFlowInputString;
-    std::function<int()> animeTimer;
-    std::function<void(const QString&)> sequenceInput;
-    std::function<void(bool enabled)> setInputMacroEnabled;
-    std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
-    std::function<bool()> forbidUpdateCheck;
-    std::function<void(const QString& url, const QString& versionName)> requestUpdateCheck;
+	// ---- 宿主（控制台文本框 / 流程状态 / GameBase / 配置）----------------
+	std::function<QString()> textboxText;                          // GETTEXTBOX
+	std::function<void(const QString&)> setTextbox;                // SETTEXTBOX
+	std::function<void(qint64, bool, bool, bool)> setFlowInput;    // FLOWINPUT(S)
+	std::function<void(bool, const QString&)> setFlowInputString;
+	std::function<int()> animeTimer;
+	std::function<void(const QString&)> sequenceInput;
+	std::function<void(bool enabled)> setInputMacroEnabled;
+	std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
+	std::function<bool()> forbidUpdateCheck;
+	std::function<void(const QString& url, const QString& versionName)> requestUpdateCheck;
 
-    // CALLSHARP host registrations are scoped to this engine.
-    using CallSharpMethod = std::function<bool(const emuera::extension::Call&, emuera::extension::Runtime&)>;
-    QHash<QString, CallSharpMethod> callSharpMethods;
+	// CALLSHARP host registrations are scoped to this engine.
+	using CallSharpMethod = std::function<bool(const emuera::extension::Call&, emuera::extension::Runtime&)>;
+	QHash<QString, CallSharpMethod> callSharpMethods;
 
-    // ---- fork_qt：文字前景/背景 ARGB；background=false/true ----
-    std::function<void(bool, quint32)> setConsoleArgb;
-    std::function<quint32(bool)> consoleArgb; // 未指定文字背景时返回透明黑 0
+	// ---- fork_qt：文字前景/背景 ARGB；background=false/true ----
+	std::function<void(bool, quint32)> setConsoleArgb;
+	std::function<quint32(bool)> consoleArgb; // 未指定文字背景时返回透明黑 0
 
-    // ---- 诊断（扩展内部的 CodeEE 等价物）--------------------------------
-    std::function<void(const QString&)> runtimeError;
-    std::function<void(const QString&)> unsupportedInstruction; // observe skipped stubs without changing normal runtime policy
+	// ---- 诊断（扩展内部的 CodeEE 等价物）--------------------------------
+	std::function<void(const QString&)> runtimeError;
+	std::function<void(const QString&)> unsupportedInstruction; // observe skipped stubs without changing normal runtime policy
 
-    // ---- 渲染（SK/QML 宿主能力）------------------------------------------
-    struct Rendering {
-        std::function<void(bool)> setBitmapCacheEnabled;
-        std::function<bool()> bitmapCacheEnabled;
-        std::function<void(const QColor&)> setTextBackground;
-        std::function<void()> clearTextBackground;
-        std::function<void(int)> setTextDrawingMode;
-        std::function<int()> textDrawingMode;
-        std::function<void(int, int, int)> setSkiaQuality;
-        std::function<int(int)> skiaQuality;
-        std::function<void(bool)> setStrictFontFallback;
-        std::function<bool()> strictFontFallback;
-        std::function<void(const emuera::extension::ImageLayer&)> addImageLayer;
-        std::function<void(std::optional<qint64>)> clearImageLayers;
-        std::function<bool(qint64)> hasImageLayer;
-        std::function<qint64(qint64)> lineY;
-        std::function<QList<float>(const execution::Expr&)> readColorMatrix;
-    } rendering;
+	// ---- 渲染（SK/QML 宿主能力）------------------------------------------
+	struct Rendering {
+		std::function<void(bool)> setBitmapCacheEnabled;
+		std::function<bool()> bitmapCacheEnabled;
+		std::function<void(const QColor&)> setTextBackground;
+		std::function<void()> clearTextBackground;
+		std::function<void(int)> setTextDrawingMode;
+		std::function<int()> textDrawingMode;
+		std::function<void(int, int, int)> setSkiaQuality;
+		std::function<int(int)> skiaQuality;
+		std::function<void(bool)> setStrictFontFallback;
+		std::function<bool()> strictFontFallback;
+		std::function<void(const emuera::extension::ImageLayer&)> addImageLayer;
+		std::function<void(std::optional<qint64>)> clearImageLayers;
+		std::function<bool(qint64)> hasImageLayer;
+		std::function<qint64(qint64)> lineY;
+		std::function<QList<float>(const execution::Expr&)> readColorMatrix;
+	} rendering;
 
-    // ---- SQL provider -----------------------------------------------------
-    struct Sql {
-        std::function<bool(const QString&, const QString&)> connect;
-        std::function<bool(const QString&, const QString&)> openFileConnection;
-        std::function<bool(const QString&)> disconnect;
-        std::function<void()> closeAll;
-        std::function<qint64(const QString&, const QString&)> executeNonQuery;
-        std::function<int(const QString&, const QString&)> executeReader;
-        std::function<QVariant(const QString&, const QString&)> executeScalar;
-        std::function<qint64(const QString&, const QString&, const QList<QVariant>&)> executeParamNonQuery;
-        std::function<int(const QString&, const QString&, const QList<QVariant>&)> executeParamReader;
-        std::function<QVariant(const QString&, const QString&, const QList<QVariant>&)> executeParamScalar;
-        std::function<bool(const QString&, const QString&, const QString&)> importMapXml;
-        std::function<bool(const QString&, const QString&, const QString&, const QString&)> importDataTableXml;
-        std::function<bool(const QString&, const QString&, const QString&)> exportMapXml;
-        std::function<bool(const QString&, const QString&, const QString&, const QString&)> exportDataTableXml;
-        std::function<bool(const QString&, const QString&, const QString&, const QString&, const QString&)> importXmlCustom;
-        std::function<bool(int)> readerRead;
-        std::function<bool(int, int)> readerIsNull;
-        std::function<QVariant(int, int)> readerValue;
-        std::function<bool(int)> readerClose;
-        std::function<QString()> lastError;
-    } sql;
+	// ---- SQL provider -----------------------------------------------------
+	struct Sql {
+		std::function<bool(const QString&, const QString&)> connect;
+		std::function<bool(const QString&, const QString&)> openFileConnection;
+		std::function<bool(const QString&)> disconnect;
+		std::function<void()> closeAll;
+		std::function<qint64(const QString&, const QString&)> executeNonQuery;
+		std::function<int(const QString&, const QString&)> executeReader;
+		std::function<QVariant(const QString&, const QString&)> executeScalar;
+		std::function<qint64(const QString&, const QString&, const QList<QVariant>&)> executeParamNonQuery;
+		std::function<int(const QString&, const QString&, const QList<QVariant>&)> executeParamReader;
+		std::function<QVariant(const QString&, const QString&, const QList<QVariant>&)> executeParamScalar;
+		std::function<bool(const QString&, const QString&, const QString&)> importMapXml;
+		std::function<bool(const QString&, const QString&, const QString&, const QString&)> importDataTableXml;
+		std::function<bool(const QString&, const QString&, const QString&)> exportMapXml;
+		std::function<bool(const QString&, const QString&, const QString&, const QString&)> exportDataTableXml;
+		std::function<bool(const QString&, const QString&, const QString&, const QString&, const QString&)> importXmlCustom;
+		std::function<bool(int)> readerRead;
+		std::function<bool(int, int)> readerIsNull;
+		std::function<QVariant(int, int)> readerValue;
+		std::function<bool(int)> readerClose;
+		std::function<QString()> lastError;
+	} sql;
 
-    // ---- 音频（扩展能力：C# 原版没有音频）--------------------------------
-    // 装配期：扩展登记管线数量、引擎注入播放池；运行期只读。
-    struct Audio {
-        quint32 soundPipelines = 0;        // SE 管线数（EE：Sound[10]）
-        AudioPipelinePool* pool = nullptr; // 播放池（引擎装配后注入）
-    } audio;
+	// ---- 音频（扩展能力：C# 原版没有音频）--------------------------------
+	// 装配期：扩展登记管线数量、引擎注入播放池；运行期只读。
+	struct Audio {
+		quint32 soundPipelines = 0;        // SE 管线数（EE：Sound[10]）
+		AudioPipelinePool* pool = nullptr; // 播放池（引擎装配后注入）
+	} audio;
 };

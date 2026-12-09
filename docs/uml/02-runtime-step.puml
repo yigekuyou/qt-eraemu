@@ -1,8 +1,8 @@
 @startuml 02-runtime-step
 !pragma layout smetana
 ' 运行时责任 1/4：按 PC 取可执行 IR 并逐步执行（调用栈、循环帧、求值入口）
-' 来源：GameProc/{script_runner,execution_engine,instruction_ir,ssa_ir,process_state}.h
-' IR 的发布与按需取用见 12-load-finalization，分析期的降级见 10b-program-analysis。
+' 可执行 IR 的程序形态见 02b-executable-ir；IR 的发布与按需取用见 12-load-finalization。
+' 来源：GameProc/{script_runner,execution_engine,era_parse_table,process_state}.h
 
 title 运行时：IR 执行步进
 
@@ -85,54 +85,7 @@ package "GameProc" {
   }
 }
 
-package "GameProc/execution（可执行 IR）" {
-  class SsaIr {
-    - m_begin / m_end : int
-    - m_instructions : QList<Instruction>
-    - m_exits : QList<Exit>
-    + instructionAt(pc) : const Instruction*
-    + exit(pc) : const Exit&
-    + arms(exit) / ifConversion(exit) / loopPolicy(exit)
-    + buildSegment(script, begin, end) : Segment
-  }
-
-  class Instruction {
-    position : ScriptPosition
-    kind : LineKind
-    functionName / labelName / ownerFunction
-    scopeId : ScopeId
-    runnerInstruction : RunnerInstruction
-    command : BareCommand
-    instructionToken : InstructionToken
-    print : PrintPlan
-    arguments / condition / assignmentValues
-  }
-
-  struct Exit {
-    target / secondary / missingTarget
-    armsBegin / armsCount
-    expression / detail
-    test : Test
-    caseLookup : CaseLookup
-  }
-
-  struct LoopPolicy {
-    maxIterations : optional<quint64>
-    stableCounter : bool
-  }
-
-  struct IfConversion {
-    continuation : int
-    source / values : int[2]
-  }
-
-  class Segment {
-    begin : int
-    lines : QList<Block>
-    uncertain : bool
-  }
-}
-
+class SsaIr
 class VariableStorage
 class ExpressionEvaluator
 class GraphicsStore
@@ -144,18 +97,13 @@ EraEngine *-- ProcessState
 ScriptRunner --> ExecutionEngine : executeInstruction(line, scope)
 ScriptRunner --> EraParseTable : currentIr() / instructionAt(script, pc)
 ScriptRunner --> EraParseTable : callLabel / callLabelWithReturn / returnFromCall
-ScriptRunner --> SsaIr : 当前 PC 所在段
+ScriptRunner --> SsaIr : 当前 PC 所在段（形态见 02b-executable-ir）
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
 ScriptRunner --> ExpressionEvaluator : 条件与用户函数回调
 ScriptRunner ..> ImageQueue : 每切片 Batch；边界 complete()
 ScriptRunner *-- LoopFrame
 ScriptRunner *-- CallContext
-SsaIr *-- Instruction : 一行一个 PC
-SsaIr *-- Exit : 稀疏终结符
-SsaIr *-- Segment
-Exit ..> LoopPolicy : detail
-Exit ..> IfConversion : detail
 ExecutionEngine --> SsaIr : exit / expression 求值
 ExecutionEngine --> VariableStorage : 槽位读写
 ExpressionEvaluator --> GraphicsStore : G / SPRITE 内建

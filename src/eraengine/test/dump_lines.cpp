@@ -45,71 +45,71 @@
 #include "eraengine.h"
 
 int main(int argc, char* argv[]) {
-    QCoreApplication app(argc, argv);
-    if (argc < 2) {
-        qWarning() << "usage: dump_lines <gameDir> [outFile] [--script NAME] [--serial]";
-        return 2;
-    }
-    const QString dir = QString::fromLocal8Bit(argv[1]);
-    const QString outPath = argc > 2 && !QString::fromLocal8Bit(argv[2]).startsWith(QLatin1String("--"))
-                                ? QString::fromLocal8Bit(argv[2]) : QString();
+	QCoreApplication app(argc, argv);
+	if (argc < 2) {
+		qWarning() << "usage: dump_lines <gameDir> [outFile] [--script NAME] [--serial]";
+		return 2;
+	}
+	const QString dir = QString::fromLocal8Bit(argv[1]);
+	const QString outPath = argc > 2 && !QString::fromLocal8Bit(argv[2]).startsWith(QLatin1String("--"))
+								? QString::fromLocal8Bit(argv[2]) : QString();
 
-    QString onlyScript;
-    bool useSerial = false;
-    for (int i = 2; i < argc; ++i) {
-        if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--script")
-            && i + 1 < argc) {
-            onlyScript = QString::fromLocal8Bit(argv[i + 1]);
-        } else if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--serial")) {
-            useSerial = true;
-        }
-    }
+	QString onlyScript;
+	bool useSerial = false;
+	for (int i = 2; i < argc; ++i) {
+		if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--script")
+			&& i + 1 < argc) {
+			onlyScript = QString::fromLocal8Bit(argv[i + 1]);
+		} else if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--serial")) {
+			useSerial = true;
+		}
+	}
 
-    QElapsedTimer timer;
-    timer.start();
+	QElapsedTimer timer;
+	timer.start();
 
-    EraEngine engine;
-    engine.setScriptAstRetention(EraParseTable::AstRetention::Keep);
-    // 串行模式：装载前显式切到非默认值（验证并行拍平与串行拍平结果一致）
-    if (useSerial) engine.getExecutionEngine()->getErbLoader().setParallelLoad(false);
-    engine.setGameDirectory(dir);
+	EraEngine engine;
+	engine.setScriptAstRetention(EraParseTable::AstRetention::Keep);
+	// 串行模式：装载前显式切到非默认值（验证并行拍平与串行拍平结果一致）
+	if (useSerial) engine.getExecutionEngine()->getErbLoader().setParallelLoad(false);
+	engine.setGameDirectory(dir);
 
-    const EraParseTable* table = engine.getParseTable();
-    const QStringList scripts = table->scriptNames();
-    // 确定性顺序：脚本名字典序（scriptNames 应已有序；这里显式排序兜底）
-    QStringList ordered = scripts;
-    std::sort(ordered.begin(), ordered.end());
+	const EraParseTable* table = engine.getParseTable();
+	const QStringList scripts = table->scriptNames();
+	// 确定性顺序：脚本名字典序（scriptNames 应已有序；这里显式排序兜底）
+	QStringList ordered = scripts;
+	std::sort(ordered.begin(), ordered.end());
 
-    qint64 totalLines = 0;
-    QFile out(outPath);
-    const bool toFile = !outPath.isEmpty() && out.open(QIODevice::WriteOnly | QIODevice::Text);
-    // QTextStream(FILE*) 构造器直接接 stdout；文件输出用 QIODevice
-    QTextStream ts(stdout);
-    if (toFile) ts.setDevice(&out);
+	qint64 totalLines = 0;
+	QFile out(outPath);
+	const bool toFile = !outPath.isEmpty() && out.open(QIODevice::WriteOnly | QIODevice::Text);
+	// QTextStream(FILE*) 构造器直接接 stdout；文件输出用 QIODevice
+	QTextStream ts(stdout);
+	if (toFile) ts.setDevice(&out);
 
-    for (const QString& name : ordered) {
-        if (!onlyScript.isEmpty() && name.compare(onlyScript, Qt::CaseInsensitive) != 0) continue;
-        const ScriptData* sd = table->script(name);
-        if (!sd) continue;
-        // 标签数 = 本脚本内**不同**标签名的个数（大小写折叠，与旧 labelPositions
-        // 的键集合逐字一致）。从 lines 数出来，不另存表。
-        QSet<QString> labelNames;
-        for (const LogicalLine& l : sd->lines) {
-            if (l.isLabel()) labelNames.insert(l.labelName.toUpper());
-        }
-        ts << QStringLiteral("== 脚本 %1  (%2)  行 %3  标签 %4\n")
-              .arg(name, sd->path).arg(sd->lines.size()).arg(labelNames.size());
-        for (int i = 0; i < sd->lines.size(); ++i) {
-            const LogicalLine& l = sd->lines.at(i);
-            ts << QStringLiteral("%1\t%2\t%3\t%4\t%5\n")
-                  .arg(name, QString::number(i), QString::number(int(l.kind)),
-                       l.labelName, l.raw.trimmed().left(120));
-            ++totalLines;
-        }
-    }
-    ts.flush();
-    qWarning() << "dump_lines 完成：脚本" << ordered.size() << "个（过滤:"
-               << (onlyScript.isEmpty() ? QStringLiteral("无") : onlyScript)
-               << "）拍平行" << totalLines << "行，耗时" << timer.elapsed() << "ms";
-    return 0;
+	for (const QString& name : ordered) {
+		if (!onlyScript.isEmpty() && name.compare(onlyScript, Qt::CaseInsensitive) != 0) continue;
+		const ScriptData* sd = table->script(name);
+		if (!sd) continue;
+		// 标签数 = 本脚本内**不同**标签名的个数（大小写折叠，与旧 labelPositions
+		// 的键集合逐字一致）。从 lines 数出来，不另存表。
+		QSet<QString> labelNames;
+		for (const LogicalLine& l : sd->lines) {
+			if (l.isLabel()) labelNames.insert(l.labelName.toUpper());
+		}
+		ts << QStringLiteral("== 脚本 %1  (%2)  行 %3  标签 %4\n")
+			  .arg(name, sd->path).arg(sd->lines.size()).arg(labelNames.size());
+		for (int i = 0; i < sd->lines.size(); ++i) {
+			const LogicalLine& l = sd->lines.at(i);
+			ts << QStringLiteral("%1\t%2\t%3\t%4\t%5\n")
+				  .arg(name, QString::number(i), QString::number(int(l.kind)),
+					   l.labelName, l.raw.trimmed().left(120));
+			++totalLines;
+		}
+	}
+	ts.flush();
+	qWarning() << "dump_lines 完成：脚本" << ordered.size() << "个（过滤:"
+			   << (onlyScript.isEmpty() ? QStringLiteral("无") : onlyScript)
+			   << "）拍平行" << totalLines << "行，耗时" << timer.elapsed() << "ms";
+	return 0;
 }

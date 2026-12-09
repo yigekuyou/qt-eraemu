@@ -19,148 +19,148 @@
 #include <QDebug>
 
 SystemStatusManager::SystemStatusManager(QObject* parent)
-    : QObject(parent),
-      m_running(false),
-      m_inGame(false),
-      m_systemState(SystemStateCode::Title_Begin),
-      m_beginType(BeginType::NONE),
-      m_currentScript("")
+	: QObject(parent),
+	  m_running(false),
+	  m_inGame(false),
+	  m_systemState(SystemStateCode::Title_Begin),
+	  m_beginType(BeginType::NONE),
+	  m_currentScript("")
 {
-    // Initialize status descriptions
-    m_statusDescriptions[SystemStateCode::Title_Begin] = "Title Screen - Ready";
-    m_statusDescriptions[SystemStateCode::Openning] = "Opening Sequence";
-    m_statusDescriptions[SystemStateCode::Normal] = "Normal Game Flow";
-    m_statusDescriptions[SystemStateCode::Train_Begin] = "TRAIN System - Begin";
-    m_statusDescriptions[SystemStateCode::Train_CallEventTrain] = "TRAIN System - Event";
-    m_statusDescriptions[SystemStateCode::Train_CallShowStatus] = "TRAIN System - Show Status";
-    m_statusDescriptions[SystemStateCode::Train_CallComAbleXX] = "TRAIN System - Command";
-    m_statusDescriptions[SystemStateCode::Train_CallShowUserCom] = "TRAIN System - User Command";
-    m_statusDescriptions[SystemStateCode::Train_WaitInput] = "TRAIN System - Waiting Input";
-    m_statusDescriptions[SystemStateCode::Train_CallEventCom] = "TRAIN System - Event";
-    m_statusDescriptions[SystemStateCode::Train_CallComXX] = "TRAIN System - Command";
-    m_statusDescriptions[SystemStateCode::Train_CallSourceCheck] = "TRAIN System - Source Check";
-    m_statusDescriptions[SystemStateCode::Train_CallEventComEnd] = "TRAIN System - Event End";
-    m_statusDescriptions[SystemStateCode::Train_DoTrain] = "TRAIN System - Processing";
-    m_statusDescriptions[SystemStateCode::AfterTrain_Begin] = "AFTERTRAIN System - Begin";
-    m_statusDescriptions[SystemStateCode::Ablup_Begin] = "ABLUP System - Begin";
-    m_statusDescriptions[SystemStateCode::Ablup_CallShowJuel] = "ABLUP System - Show Juel";
-    m_statusDescriptions[SystemStateCode::Ablup_CallShowAblupSelect] = "ABLUP System - Select";
-    m_statusDescriptions[SystemStateCode::Ablup_WaitInput] = "ABLUP System - Waiting Input";
-    m_statusDescriptions[SystemStateCode::Ablup_CallAblupXX] = "ABLUP System - Processing";
-    m_statusDescriptions[SystemStateCode::Turnend_Begin] = "TURNEND System - Begin";
-    m_statusDescriptions[SystemStateCode::Shop_Begin] = "SHOP System - Begin";
-    m_statusDescriptions[SystemStateCode::Shop_CallEventShop] = "SHOP System - Event";
-    m_statusDescriptions[SystemStateCode::Shop_CallShowShop] = "SHOP System - Show Shop";
-    m_statusDescriptions[SystemStateCode::Shop_WaitInput] = "SHOP System - Waiting Input";
-    m_statusDescriptions[SystemStateCode::Shop_CallEventBuy] = "SHOP System - Buy Event";
-    m_statusDescriptions[SystemStateCode::SaveGame_Begin] = "Save Game - Begin";
-    m_statusDescriptions[SystemStateCode::SaveGame_WaitInput] = "Save Game - Waiting Input";
-    m_statusDescriptions[SystemStateCode::SaveGame_WaitInputOverwrite] = "Save Game - Overwrite Prompt";
-    m_statusDescriptions[SystemStateCode::SaveGame_CallSaveInfo] = "Save Game - Saving Info";
-    m_statusDescriptions[SystemStateCode::LoadGame_Begin] = "Load Game - Begin";
-    m_statusDescriptions[SystemStateCode::LoadGame_WaitInput] = "Load Game - Waiting Input";
-    m_statusDescriptions[SystemStateCode::LoadGameOpenning_Begin] = "Load Game Opening";
-    m_statusDescriptions[SystemStateCode::LoadGameOpenning_WaitInput] = "Load Game Opening - Waiting";
-    m_statusDescriptions[SystemStateCode::AutoSave_CallSaveInfo] = "Auto Save - Saving Info";
-    m_statusDescriptions[SystemStateCode::AutoSave_CallUniqueAutosave] = "Auto Save - Unique Save";
-    m_statusDescriptions[SystemStateCode::AutoSave_Skipped] = "Auto Save - Skipped";
-    m_statusDescriptions[SystemStateCode::LoadData_DataLoaded] = "Load Data - Data Loaded";
-    m_statusDescriptions[SystemStateCode::LoadData_CallSystemLoad] = "Load Data - System Load";
-    m_statusDescriptions[SystemStateCode::LoadData_CallEventLoad] = "Load Data - Event Load";
-    m_statusDescriptions[SystemStateCode::Openning_TitleLoadgame] = "Opening - Title Load Game";
-    m_statusDescriptions[SystemStateCode::System_Reloaderb] = "System - Reloading Scripts";
-    m_statusDescriptions[SystemStateCode::First_Begin] = "First System - Begin";
+	// Initialize status descriptions
+	m_statusDescriptions[SystemStateCode::Title_Begin] = "Title Screen - Ready";
+	m_statusDescriptions[SystemStateCode::Openning] = "Opening Sequence";
+	m_statusDescriptions[SystemStateCode::Normal] = "Normal Game Flow";
+	m_statusDescriptions[SystemStateCode::Train_Begin] = "TRAIN System - Begin";
+	m_statusDescriptions[SystemStateCode::Train_CallEventTrain] = "TRAIN System - Event";
+	m_statusDescriptions[SystemStateCode::Train_CallShowStatus] = "TRAIN System - Show Status";
+	m_statusDescriptions[SystemStateCode::Train_CallComAbleXX] = "TRAIN System - Command";
+	m_statusDescriptions[SystemStateCode::Train_CallShowUserCom] = "TRAIN System - User Command";
+	m_statusDescriptions[SystemStateCode::Train_WaitInput] = "TRAIN System - Waiting Input";
+	m_statusDescriptions[SystemStateCode::Train_CallEventCom] = "TRAIN System - Event";
+	m_statusDescriptions[SystemStateCode::Train_CallComXX] = "TRAIN System - Command";
+	m_statusDescriptions[SystemStateCode::Train_CallSourceCheck] = "TRAIN System - Source Check";
+	m_statusDescriptions[SystemStateCode::Train_CallEventComEnd] = "TRAIN System - Event End";
+	m_statusDescriptions[SystemStateCode::Train_DoTrain] = "TRAIN System - Processing";
+	m_statusDescriptions[SystemStateCode::AfterTrain_Begin] = "AFTERTRAIN System - Begin";
+	m_statusDescriptions[SystemStateCode::Ablup_Begin] = "ABLUP System - Begin";
+	m_statusDescriptions[SystemStateCode::Ablup_CallShowJuel] = "ABLUP System - Show Juel";
+	m_statusDescriptions[SystemStateCode::Ablup_CallShowAblupSelect] = "ABLUP System - Select";
+	m_statusDescriptions[SystemStateCode::Ablup_WaitInput] = "ABLUP System - Waiting Input";
+	m_statusDescriptions[SystemStateCode::Ablup_CallAblupXX] = "ABLUP System - Processing";
+	m_statusDescriptions[SystemStateCode::Turnend_Begin] = "TURNEND System - Begin";
+	m_statusDescriptions[SystemStateCode::Shop_Begin] = "SHOP System - Begin";
+	m_statusDescriptions[SystemStateCode::Shop_CallEventShop] = "SHOP System - Event";
+	m_statusDescriptions[SystemStateCode::Shop_CallShowShop] = "SHOP System - Show Shop";
+	m_statusDescriptions[SystemStateCode::Shop_WaitInput] = "SHOP System - Waiting Input";
+	m_statusDescriptions[SystemStateCode::Shop_CallEventBuy] = "SHOP System - Buy Event";
+	m_statusDescriptions[SystemStateCode::SaveGame_Begin] = "Save Game - Begin";
+	m_statusDescriptions[SystemStateCode::SaveGame_WaitInput] = "Save Game - Waiting Input";
+	m_statusDescriptions[SystemStateCode::SaveGame_WaitInputOverwrite] = "Save Game - Overwrite Prompt";
+	m_statusDescriptions[SystemStateCode::SaveGame_CallSaveInfo] = "Save Game - Saving Info";
+	m_statusDescriptions[SystemStateCode::LoadGame_Begin] = "Load Game - Begin";
+	m_statusDescriptions[SystemStateCode::LoadGame_WaitInput] = "Load Game - Waiting Input";
+	m_statusDescriptions[SystemStateCode::LoadGameOpenning_Begin] = "Load Game Opening";
+	m_statusDescriptions[SystemStateCode::LoadGameOpenning_WaitInput] = "Load Game Opening - Waiting";
+	m_statusDescriptions[SystemStateCode::AutoSave_CallSaveInfo] = "Auto Save - Saving Info";
+	m_statusDescriptions[SystemStateCode::AutoSave_CallUniqueAutosave] = "Auto Save - Unique Save";
+	m_statusDescriptions[SystemStateCode::AutoSave_Skipped] = "Auto Save - Skipped";
+	m_statusDescriptions[SystemStateCode::LoadData_DataLoaded] = "Load Data - Data Loaded";
+	m_statusDescriptions[SystemStateCode::LoadData_CallSystemLoad] = "Load Data - System Load";
+	m_statusDescriptions[SystemStateCode::LoadData_CallEventLoad] = "Load Data - Event Load";
+	m_statusDescriptions[SystemStateCode::Openning_TitleLoadgame] = "Opening - Title Load Game";
+	m_statusDescriptions[SystemStateCode::System_Reloaderb] = "System - Reloading Scripts";
+	m_statusDescriptions[SystemStateCode::First_Begin] = "First System - Begin";
 }
 
 bool SystemStatusManager::isRunning() const {
-    return m_running;
+	return m_running;
 }
 
 bool SystemStatusManager::isInGame() const {
-    return m_inGame;
+	return m_inGame;
 }
 
 // Current status string
 QString SystemStatusManager::getCurrentStatus() const {
-    QString status = getStatusDescription(m_systemState);
-    
-    if (m_inGame) {
-        status += " (In Game)";
-    } else {
-        status += " (Not In Game)";
-    }
-    
-    if (!m_currentScript.isEmpty()) {
-        status += " - Script: " + m_currentScript;
-    }
-    
-    return status;
+	QString status = getStatusDescription(m_systemState);
+
+	if (m_inGame) {
+		status += " (In Game)";
+	} else {
+		status += " (Not In Game)";
+	}
+
+	if (!m_currentScript.isEmpty()) {
+		status += " - Script: " + m_currentScript;
+	}
+
+	return status;
 }
 
 // Current script
 QString SystemStatusManager::getCurrentScript() const {
-    return m_currentScript;
+	return m_currentScript;
 }
 
 void SystemStatusManager::setCurrentScript(const QString& script) {
-    if (m_currentScript != script) {
-        m_currentScript = script;
-        emit statusChanged();
-    }
+	if (m_currentScript != script) {
+		m_currentScript = script;
+		emit statusChanged();
+	}
 }
 
 // System state management
 SystemStateCode SystemStatusManager::getSystemState() const {
-    return m_systemState;
+	return m_systemState;
 }
 
 void SystemStatusManager::setSystemState(SystemStateCode state) {
-    m_systemState = state;
-    emit stateChanged(state);
-    emit statusChanged();
+	m_systemState = state;
+	emit stateChanged(state);
+	emit statusChanged();
 }
 
 void SystemStatusManager::setBegin(BeginType type) {
-    m_beginType = type;
-    emit statusChanged();
+	m_beginType = type;
+	emit statusChanged();
 }
 
 // Status descriptions
 QString SystemStatusManager::getStatusDescription(SystemStateCode state) const {
-    if (m_statusDescriptions.contains(state)) {
-        return m_statusDescriptions[state];
-    }
-    return "Unknown State";
+	if (m_statusDescriptions.contains(state)) {
+		return m_statusDescriptions[state];
+	}
+	return "Unknown State";
 }
 
 // State transitions
 void SystemStatusManager::transitionToTitle() {
-    m_systemState = SystemStateCode::Title_Begin;
-    m_beginType = BeginType::NONE;
-    m_inGame = false;
-    emit stateChanged(SystemStateCode::Title_Begin);
-    emit statusChanged();
+	m_systemState = SystemStateCode::Title_Begin;
+	m_beginType = BeginType::NONE;
+	m_inGame = false;
+	emit stateChanged(SystemStateCode::Title_Begin);
+	emit statusChanged();
 }
 
 // Slots
 void SystemStatusManager::onScriptStarted(const QString& scriptName) {
-    setCurrentScript(scriptName);
-    emit statusChanged();
+	setCurrentScript(scriptName);
+	emit statusChanged();
 }
 
 void SystemStatusManager::onScriptFinished() {
-    // Don't clear current script immediately - keep it for reference
-    emit statusChanged();
+	// Don't clear current script immediately - keep it for reference
+	emit statusChanged();
 }
 
 void SystemStatusManager::onError(const QString& errorMessage) {
-    emit errorOccurred(errorMessage);
-    emit statusChanged();
+	emit errorOccurred(errorMessage);
+	emit statusChanged();
 }
 
 void SystemStatusManager::onStateChanged(StateCode newState) {
-    // Update the system state
-    m_systemState = newState;
-    emit statusChanged();
-    qDebug() << "[SystemStatusManager] State changed to:" << static_cast<int>(newState);
+	// Update the system state
+	m_systemState = newState;
+	emit statusChanged();
+	qDebug() << "[SystemStatusManager] State changed to:" << static_cast<int>(newState);
 }

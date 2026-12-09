@@ -59,21 +59,21 @@ void buildJumpMarkings(ScriptData& data);
 bool isLoopOpener(const QString& name);       // REPEAT / FOR / WHILE / DO
 
 inline bool isLoopOpener(RunnerInstruction op) {
-    return op == RunnerInstruction::REPEAT || op == RunnerInstruction::FOR || op == RunnerInstruction::WHILE || op == RunnerInstruction::DO;
+	return op == RunnerInstruction::REPEAT || op == RunnerInstruction::FOR || op == RunnerInstruction::WHILE || op == RunnerInstruction::DO;
 }
 
 inline bool isLoopCloser(RunnerInstruction op) {
-    return op == RunnerInstruction::REND || op == RunnerInstruction::NEXT || op == RunnerInstruction::WEND || op == RunnerInstruction::LOOP;
+	return op == RunnerInstruction::REND || op == RunnerInstruction::NEXT || op == RunnerInstruction::WEND || op == RunnerInstruction::LOOP;
 }
 
 inline bool canCloseLoop(RunnerInstruction closer, RunnerInstruction opener) {
-    switch (closer) {
-    case RunnerInstruction::REND: return opener == RunnerInstruction::REPEAT;
-    case RunnerInstruction::NEXT: return opener == RunnerInstruction::FOR;
-    case RunnerInstruction::WEND: return opener == RunnerInstruction::WHILE;
-    case RunnerInstruction::LOOP: return opener == RunnerInstruction::DO || opener == RunnerInstruction::REPEAT;
-    default: return false;
-    }
+	switch (closer) {
+	case RunnerInstruction::REND: return opener == RunnerInstruction::REPEAT;
+	case RunnerInstruction::NEXT: return opener == RunnerInstruction::FOR;
+	case RunnerInstruction::WEND: return opener == RunnerInstruction::WHILE;
+	case RunnerInstruction::LOOP: return opener == RunnerInstruction::DO || opener == RunnerInstruction::REPEAT;
+	default: return false;
+	}
 }
 
 // 收尾指令 -> 它要求的开块名（"" = 不是收尾指令）。LOOP 的特例（DO 或 REPEAT）
@@ -114,8 +114,8 @@ inline constexpr int kNoJumpTarget = -1;
 // 同一个 if 分支成对写入（jump_markings.cpp），契约见 test_jump_markings：
 // 它必须恰好是「收尾指令回边」的逆。
 inline int loopEndTarget(const ScriptData* data, int openerLine) {
-    if (!data) return kNoJumpTarget;
-    return data->loopEndLines.value(openerLine, kNoJumpTarget);
+	if (!data) return kNoJumpTarget;
+	return data->loopEndLines.value(openerLine, kNoJumpTarget);
 }
 
 // 行字段自洽性检查（探针/测试用，运行期不调）：遍历**全部行**，凡
@@ -127,56 +127,56 @@ inline int loopEndTarget(const ScriptData* data, int openerLine) {
 // 返回违例条数；details 里给「源行 -> 目标行」文本。0 违例 = 行字段就是一份
 // 合法且已解析的跳转事实（没有未解析哨兵，也没有越界/跨脚本目标）。
 inline int countBadJumpTargets(const ScriptData& data, QStringList* details = nullptr) {
-    int bad = 0;
-    for (int i = 0; i < data.lines.size(); ++i) {
-        const int t = data.lines.at(i).jumpTo;
-        if (t < 0) continue;
-        bool ok = t <= data.lines.size();
-        if (ok && t < data.lines.size()) {
-            const LogicalLine& target = data.lines.at(t);
-            ok = target.position.filename == data.lines.at(i).position.filename;
-            if (ok && !data.path.isEmpty()) ok = target.position.filename == data.path;
-        }
-        if (!ok) {
-            ++bad;
-            if (details) {
-                details->append(QStringLiteral("lines[%1].jumpTo = %2（lines.size() = %3）")
-                                    .arg(i).arg(t).arg(data.lines.size()));
-            }
-        }
-    }
-    return bad;
+	int bad = 0;
+	for (int i = 0; i < data.lines.size(); ++i) {
+		const int t = data.lines.at(i).jumpTo;
+		if (t < 0) continue;
+		bool ok = t <= data.lines.size();
+		if (ok && t < data.lines.size()) {
+			const LogicalLine& target = data.lines.at(t);
+			ok = target.position.filename == data.lines.at(i).position.filename;
+			if (ok && !data.path.isEmpty()) ok = target.position.filename == data.path;
+		}
+		if (!ok) {
+			++bad;
+			if (details) {
+				details->append(QStringLiteral("lines[%1].jumpTo = %2（lines.size() = %3）")
+									.arg(i).arg(t).arg(data.lines.size()));
+			}
+		}
+	}
+	return bad;
 }
 
 // IF 行 -> 其 ELSEIF/ELSE 分支行列表（C# IfCaseList）；空 = 无分支。
 // SELECTCASE 行走同一张表：行 -> 其 CASE/CASEELSE 行列表。
 inline QList<int> ifBranches(const ScriptData* data, int ifLine) {
-    if (!data) return QList<int>();
-    return data->ifBranches.value(ifLine, QList<int>());
+	if (!data) return QList<int>();
+	return data->ifBranches.value(ifLine, QList<int>());
 }
 
 // TRYC 系异常块：TRYC 行 -> 配对 CATCH 行（失败时跳到它**之后**）；-1 = 无配对。
 inline int catchTarget(const ScriptData* data, int trycLine) {
-    if (!data) return -1;
-    return data->catchLines.value(trycLine, -1);
+	if (!data) return -1;
+	return data->catchLines.value(trycLine, -1);
 }
 
 // CATCH 行 -> 配对 ENDCATCH 行（顺序落入时跳到它之后）；-1 = 无配对。
 inline int endCatchTarget(const ScriptData* data, int catchLine) {
-    if (!data) return -1;
-    return data->endCatchLines.value(catchLine, -1);
+	if (!data) return -1;
+	return data->endCatchLines.value(catchLine, -1);
 }
 
 // TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST：行 -> 体内 FUNC 条目行（按出现顺序）。
 inline QList<int> funcEntryLines(const ScriptData* data, int listLine) {
-    if (!data) return {};
-    return data->funcEntries.value(listLine);
+	if (!data) return {};
+	return data->funcEntries.value(listLine);
 }
 
 // TRY*LIST 行 -> 配对 ENDFUNC 行（全部候选失败时跳到它**之后**）；-1 = 无配对。
 inline int endFuncTarget(const ScriptData* data, int listLine) {
-    if (!data) return -1;
-    return data->endFuncLines.value(listLine, -1);
+	if (!data) return -1;
+	return data->endFuncLines.value(listLine, -1);
 }
 
 }  // namespace jumpmark

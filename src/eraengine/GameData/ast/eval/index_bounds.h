@@ -53,15 +53,15 @@ class ExpressionNode;
 namespace indexbounds {
 
 enum class Kind : quint8 {
-    TooManyIndices,            // 下标项数 > 3
-    DimensionMismatch,         // 与声明维数不符 / 缺少下标
-    DeclaredLiteralOutOfRange, // 已声明数组：纯字面量越过 lengths
-    NegativeConstantIndex,     // 常量下标 < 0（含 -字面量）
-    SystemSizeExceeded,        // 系统/角色系统变量：越过 VariableSize
-    UnknownStringIndex,        // 字面字符串下标不在常数名表
-    ConstantDivisionByZero,    // 常量表达式除以/模 0（装载期求值必失败）
-    DynamicDivisionByZero,     // 除数字面 0、被除数含变量（运行期才知道）
-    ConstantIndexInvalid,      // 下标是常量表达式但装载期求值失败（非除零）
+	TooManyIndices,            // 下标项数 > 3
+	DimensionMismatch,         // 与声明维数不符 / 缺少下标
+	DeclaredLiteralOutOfRange, // 已声明数组：纯字面量越过 lengths
+	NegativeConstantIndex,     // 常量下标 < 0（含 -字面量）
+	SystemSizeExceeded,        // 系统/角色系统变量：越过 VariableSize
+	UnknownStringIndex,        // 字面字符串下标不在常数名表
+	ConstantDivisionByZero,    // 常量表达式除以/模 0（装载期求值必失败）
+	DynamicDivisionByZero,     // 除数字面 0、被除数含变量（运行期才知道）
+	ConstantIndexInvalid,      // 下标是常量表达式但装载期求值失败（非除零）
 };
 
 // 下标表达式在装载期算出的**唯一**一个值。
@@ -71,18 +71,18 @@ enum class Kind : quint8 {
 enum class ConstantIndexState : quint8 { Unknown, Value, Invalid };
 
 struct ConstantIndex {
-    qint64 value = 0;
-    ConstantIndexState state = ConstantIndexState::Unknown;
+	qint64 value = 0;
+	ConstantIndexState state = ConstantIndexState::Unknown;
 
-    [[nodiscard]] bool known() const noexcept { return state != ConstantIndexState::Unknown; }
-    [[nodiscard]] bool isValid() const noexcept { return state == ConstantIndexState::Value; }
-    [[nodiscard]] bool isInvalid() const noexcept { return state == ConstantIndexState::Invalid; }
+	[[nodiscard]] bool known() const noexcept { return state != ConstantIndexState::Unknown; }
+	[[nodiscard]] bool isValid() const noexcept { return state == ConstantIndexState::Value; }
+	[[nodiscard]] bool isInvalid() const noexcept { return state == ConstantIndexState::Invalid; }
 };
 
 struct Policy {
-    DiagSeverity severity;
-    DiagEffect effect;
-    DiagOrigin producer;   // 该事实的唯一生产者
+	DiagSeverity severity;
+	DiagEffect effect;
+	DiagOrigin producer;   // 该事实的唯一生产者
 };
 
 // 表征（唯一一份）。
@@ -94,15 +94,15 @@ struct Policy {
 // 第 indexPos 个下标对应哪个元素维；返回 -1 = 角色号位（没有元素维）。
 // 语义与 3/6 旧实现一致：角色数据只有在下标项数 > 声明维数时才多出号位。
 [[nodiscard]] int elementDimension(int indexPos, int dimension, bool characterData,
-                                   int indexCount) noexcept;
+								   int indexCount) noexcept;
 
 // 下标下界恒为 0。size <= 0 = 尺寸未知 -> 不判上界。
 [[nodiscard]] bool isOutOfRange(qint64 value, int size) noexcept;
 
 struct IntInterval {
-    qint64 min;
-    qint64 max;
-    friend bool operator==(const IntInterval&, const IntInterval&) = default;
+	qint64 min;
+	qint64 max;
+	friend bool operator==(const IntInterval&, const IntInterval&) = default;
 };
 
 enum class IntervalBounds : quint8 { Unknown, InBounds, MayBeOutOfBounds, OutOfBounds };
@@ -118,7 +118,7 @@ enum class IntervalBounds : quint8 { Unknown, InBounds, MayBeOutOfBounds, OutOfB
 // ExpressionEvaluator 完成，保证与运行期结果逐位一致。
 using ConstNameResolver = std::function<std::optional<qint64>(const QString& name)>;
 [[nodiscard]] bool isConstantIndexExpression(const ExpressionNode& node,
-                                             const ConstNameResolver& resolveConst);
+											 const ConstNameResolver& resolveConst);
 
 // 子树里是否有「常量除/模零」节点。调用方负责确认子树本身是常量
 // （含变量/函数调用的子树不在此列）。

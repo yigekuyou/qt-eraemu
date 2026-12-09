@@ -71,7 +71,7 @@ void VariableStorage::updateAfterInputCom()
 
 void VariableStorage::updateAfterSourceCheck()
 {
-        zeroCharaSlots(m_charaIntSlots, storageName(QStringLiteral("SOURCE"), eravar::kGlobalScope));
+		zeroCharaSlots(m_charaIntSlots, storageName(QStringLiteral("SOURCE"), eravar::kGlobalScope));
 }
 
 void VariableStorage::updateInBeginTrain()
@@ -103,19 +103,19 @@ void VariableStorage::updateInBeginTrain()
 		};
 		for (const char* k : kCharaKeys)
 				zeroCharaSlots(m_charaIntSlots, storageName(QString::fromLatin1(k), eravar::kGlobalScope));
-        // The same defaults are used by RESET_STAIN and BEGIN TRAIN.
-        for (int character = 0; character < charaNum(); ++character)
-            resetStain(character);
+		// The same defaults are used by RESET_STAIN and BEGIN TRAIN.
+		for (int character = 0; character < charaNum(); ++character)
+			resetStain(character);
 }
 
 void VariableStorage::resetStain(int character)
 {
-    // VariableEvaluator.setDefaultStain truncates and zero-fills independently
-    // of the initial CharacterData constructor (whose STAIN is all zero).
-    const int size = m_variableConfig.getSize1D(QStringLiteral("STAIN"));
-    if (size <= 0 || size > kMaxMultiDimElements) return;
-    for (int i = 0; i < size; ++i)
-        setCharaInt(QStringLiteral("STAIN"), character, i, m_replaceDefaults.stain.value(i));
+	// VariableEvaluator.setDefaultStain truncates and zero-fills independently
+	// of the initial CharacterData constructor (whose STAIN is all zero).
+	const int size = m_variableConfig.getSize1D(QStringLiteral("STAIN"));
+	if (size <= 0 || size > kMaxMultiDimElements) return;
+	for (int i = 0; i < size; ++i)
+		setCharaInt(QStringLiteral("STAIN"), character, i, m_replaceDefaults.stain.value(i));
 }
 
 qint64 VariableStorage::getCharaInt(const QString &name, int charaId, int index) const
@@ -152,122 +152,122 @@ QString VariableStorage::getCharaStr(const QString &name, int charaId, int index
 // C# 为每次 ADDCHARA 构造新的 CharacterData；CSV 号只是该实例的初始模板。
 template <typename Cell>
 void VariableStorage::seedCharaInstance(QHash<QString, CharaArena<Cell>>& runtime,
-                                        const QHash<QString, CharaArena<Cell>>& csv,
-                                        int instance, int csvNo)
+										const QHash<QString, CharaArena<Cell>>& csv,
+										int instance, int csvNo)
 {
-    for (auto it = csv.constBegin(); it != csv.constEnd(); ++it) {
-        const auto source = it.value().bases.constFind(csvNo);
-        if (source == it.value().bases.constEnd()) continue;
-        const auto geometry = charaGeometry(it.key());
-        if (geometry.elementCount <= 0) continue;
-        auto& target = runtime[it.key()];
-        const qint64 base = target.ensureBlock(instance, geometry.elementCount);
-        if (base < 0) continue;
-        for (qint64 i = 0; i < geometry.elementCount; ++i)
-            target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
-    }
+	for (auto it = csv.constBegin(); it != csv.constEnd(); ++it) {
+		const auto source = it.value().bases.constFind(csvNo);
+		if (source == it.value().bases.constEnd()) continue;
+		const auto geometry = charaGeometry(it.key());
+		if (geometry.elementCount <= 0) continue;
+		auto& target = runtime[it.key()];
+		const qint64 base = target.ensureBlock(instance, geometry.elementCount);
+		if (base < 0) continue;
+		for (qint64 i = 0; i < geometry.elementCount; ++i)
+			target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
+	}
 }
 
 template <typename Cell>
 void VariableStorage::eraseCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, int instance)
 {
-    for (auto it = runtime.begin(); it != runtime.end(); ++it) it.value().bases.remove(instance);
+	for (auto it = runtime.begin(); it != runtime.end(); ++it) it.value().bases.remove(instance);
 }
 
 template <typename Cell>
 void VariableStorage::copyCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, int dst, int src)
 {
-    for (auto it = runtime.begin(); it != runtime.end(); ++it) {
-        const auto source = it.value().bases.constFind(src);
-        if (source == it.value().bases.constEnd()) { it.value().bases.remove(dst); continue; }
-        const auto geometry = charaGeometry(it.key());
-        const qint64 base = it.value().ensureBlock(dst, geometry.elementCount);
-        if (base < 0) continue;
-        for (qint64 i = 0; i < geometry.elementCount; ++i)
-            it.value().cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
-    }
+	for (auto it = runtime.begin(); it != runtime.end(); ++it) {
+		const auto source = it.value().bases.constFind(src);
+		if (source == it.value().bases.constEnd()) { it.value().bases.remove(dst); continue; }
+		const auto geometry = charaGeometry(it.key());
+		const qint64 base = it.value().ensureBlock(dst, geometry.elementCount);
+		if (base < 0) continue;
+		for (qint64 i = 0; i < geometry.elementCount; ++i)
+			it.value().cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
+	}
 }
 
 template <typename Cell>
 void VariableStorage::swapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime, int a, int b)
 {
-    for (auto it = runtime.begin(); it != runtime.end(); ++it) {
-        auto& arena = it.value();
-        const auto ia = arena.bases.constFind(a), ib = arena.bases.constFind(b);
-        const bool hasA = ia != arena.bases.constEnd(), hasB = ib != arena.bases.constEnd();
-        if (hasA && hasB) {
-            const auto geometry = charaGeometry(it.key());
-            for (qint64 i = 0; i < geometry.elementCount; ++i)
-                std::swap(arena.cells[qsizetype(ia.value() + i)], arena.cells[qsizetype(ib.value() + i)]);
-        }
-        if (hasA != hasB) {
-            const qint64 base = hasA ? ia.value() : ib.value();
-            arena.bases.remove(hasA ? a : b);
-            arena.bases.insert(hasA ? b : a, base);
-        }
-    }
+	for (auto it = runtime.begin(); it != runtime.end(); ++it) {
+		auto& arena = it.value();
+		const auto ia = arena.bases.constFind(a), ib = arena.bases.constFind(b);
+		const bool hasA = ia != arena.bases.constEnd(), hasB = ib != arena.bases.constEnd();
+		if (hasA && hasB) {
+			const auto geometry = charaGeometry(it.key());
+			for (qint64 i = 0; i < geometry.elementCount; ++i)
+				std::swap(arena.cells[qsizetype(ia.value() + i)], arena.cells[qsizetype(ib.value() + i)]);
+		}
+		if (hasA != hasB) {
+			const qint64 base = hasA ? ia.value() : ib.value();
+			arena.bases.remove(hasA ? a : b);
+			arena.bases.insert(hasA ? b : a, base);
+		}
+	}
 }
 
 template <typename Cell>
 void VariableStorage::remapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime,
-                                           const QList<int>& oldForNew)
+										   const QList<int>& oldForNew)
 {
-    for (auto it = runtime.begin(); it != runtime.end(); ++it) {
-        CharaArena<Cell> moved;
-        const auto geometry = charaGeometry(it.key());
-        for (int newIndex = 0; newIndex < oldForNew.size(); ++newIndex) {
-            const auto source = it.value().bases.constFind(oldForNew.at(newIndex));
-            if (source == it.value().bases.constEnd()) continue;
-            const qint64 base = moved.ensureBlock(newIndex, geometry.elementCount);
-            if (base < 0) continue;
-            for (qint64 i = 0; i < geometry.elementCount; ++i)
-                moved.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
-        }
-        it.value() = std::move(moved);
-    }
+	for (auto it = runtime.begin(); it != runtime.end(); ++it) {
+		CharaArena<Cell> moved;
+		const auto geometry = charaGeometry(it.key());
+		for (int newIndex = 0; newIndex < oldForNew.size(); ++newIndex) {
+			const auto source = it.value().bases.constFind(oldForNew.at(newIndex));
+			if (source == it.value().bases.constEnd()) continue;
+			const qint64 base = moved.ensureBlock(newIndex, geometry.elementCount);
+			if (base < 0) continue;
+			for (qint64 i = 0; i < geometry.elementCount; ++i)
+				moved.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
+		}
+		it.value() = std::move(moved);
+	}
 }
 
 void VariableStorage::seedCharaInstance(int instance, int csvNo)
 {
-    seedCharaInstance(m_charaIntSlots, m_csvIntSlots, instance, csvNo);
-    seedCharaInstance(m_charaStrSlots, m_csvStrSlots, instance, csvNo);
-    seedRelation(instance, csvNo, m_csvIntSlots);
+	seedCharaInstance(m_charaIntSlots, m_csvIntSlots, instance, csvNo);
+	seedCharaInstance(m_charaStrSlots, m_csvStrSlots, instance, csvNo);
+	seedRelation(instance, csvNo, m_csvIntSlots);
 }
 
 void VariableStorage::seedRelation(int instance, int csvNo,
-                                  const QHash<QString, CharaArena<qint64>>& templates)
+								  const QHash<QString, CharaArena<qint64>>& templates)
 {
-    // CharacterData(constant, tmpl, varData): fill RELATION first, then
-    // overwrite only dictionary entries. Copying a zero-filled template block
-    // alone loses the distinction between an omitted field and explicit zero.
-    const QString key = QStringLiteral("RELATION");
-    ensureCharaGeometry(key);
-    const qint64 count = charaGeometry(key).elementCount;
-    if (count <= 0 || count > kMaxMultiDimElements) return;
-    auto& target = m_charaIntSlots[key];
-    const qint64 base = target.ensureBlock(instance, count);
-    if (base < 0) return;
-    std::fill_n(target.cells.begin() + qsizetype(base), qsizetype(count), m_replaceDefaults.relation);
-    const auto source = templates.constFind(key);
-    const auto indices = m_csvRelationIndices.constFind(csvNo);
-    if (source == templates.constEnd() || indices == m_csvRelationIndices.constEnd()) return;
-    for (const int index : indices.value()) {
-        if (index < 0 || index >= count) continue;
-        const qint64 slot = source.value().slotOf(csvNo, index);
-        if (slot >= 0 && slot < source.value().cells.size())
-            target.cells[qsizetype(base + index)] = source.value().cells.at(qsizetype(slot));
-    }
+	// CharacterData(constant, tmpl, varData): fill RELATION first, then
+	// overwrite only dictionary entries. Copying a zero-filled template block
+	// alone loses the distinction between an omitted field and explicit zero.
+	const QString key = QStringLiteral("RELATION");
+	ensureCharaGeometry(key);
+	const qint64 count = charaGeometry(key).elementCount;
+	if (count <= 0 || count > kMaxMultiDimElements) return;
+	auto& target = m_charaIntSlots[key];
+	const qint64 base = target.ensureBlock(instance, count);
+	if (base < 0) return;
+	std::fill_n(target.cells.begin() + qsizetype(base), qsizetype(count), m_replaceDefaults.relation);
+	const auto source = templates.constFind(key);
+	const auto indices = m_csvRelationIndices.constFind(csvNo);
+	if (source == templates.constEnd() || indices == m_csvRelationIndices.constEnd()) return;
+	for (const int index : indices.value()) {
+		if (index < 0 || index >= count) continue;
+		const qint64 slot = source.value().slotOf(csvNo, index);
+		if (slot >= 0 && slot < source.value().cells.size())
+			target.cells[qsizetype(base + index)] = source.value().cells.at(qsizetype(slot));
+	}
 }
 
 void VariableStorage::eraseCharaInstance(int instance)
 {
-    eraseCharaInstance(m_charaIntSlots, instance);
-    eraseCharaInstance(m_charaStrSlots, instance);
+	eraseCharaInstance(m_charaIntSlots, instance);
+	eraseCharaInstance(m_charaStrSlots, instance);
 }
 void VariableStorage::copyCharaInstance(int dst, int src)
 {
-    copyCharaInstance(m_charaIntSlots, dst, src);
-    copyCharaInstance(m_charaStrSlots, dst, src);
+	copyCharaInstance(m_charaIntSlots, dst, src);
+	copyCharaInstance(m_charaStrSlots, dst, src);
 }
 
 void VariableStorage::addChara(int csvNo)
@@ -287,25 +287,25 @@ void VariableStorage::addChara(int csvNo)
 
 void VariableStorage::addVoidChara()
 {
-    // GetPseudoChara creates a fresh template with NO 0, not CSV template 0.
-    const int index = m_charaList.size();
-    eraseCharaInstance(index);
-    m_charaList.append(0);
-    seedRelation(index, -1, m_csvIntSlots);
-    setCharaIntRaw(QStringLiteral("NO"), index, 0, 0);
+	// GetPseudoChara creates a fresh template with NO 0, not CSV template 0.
+	const int index = m_charaList.size();
+	eraseCharaInstance(index);
+	m_charaList.append(0);
+	seedRelation(index, -1, m_csvIntSlots);
+	setCharaIntRaw(QStringLiteral("NO"), index, 0, 0);
 }
 
 void VariableStorage::delAllChara()
 {
-    clearCharaList();
+	clearCharaList();
 }
 
 void VariableStorage::clearCharaList()
 {
-    m_charaList.clear();
-    m_charaSp.clear();
-    m_charaIntSlots.clear();
-    m_charaStrSlots.clear();
+	m_charaList.clear();
+	m_charaSp.clear();
+	m_charaIntSlots.clear();
+	m_charaStrSlots.clear();
 }
 
 bool VariableStorage::delChara(int index)
@@ -332,7 +332,7 @@ void VariableStorage::addSpChara(int csvNo)
 		const int index = m_charaList.size();
 		m_charaList.append(csvNo);
 		seedCharaInstance(index, csvNo);
-        setCharaIntRaw(QStringLiteral("NO"), index, 0, csvNo);
+		setCharaIntRaw(QStringLiteral("NO"), index, 0, csvNo);
 		m_charaSp.insert(index);
 		qDebug() << "[chara] ADDSPCHARA" << csvNo << "-> index" << index;
 }
@@ -371,117 +371,117 @@ void VariableStorage::addCopyChara(int src)
 
 void VariableStorage::pickupChara(const QList<int>& indexes)
 {
-        QList<int> oldForNew;
-        QSet<int> picked;
-        QList<int> newList;
-        QSet<int> newSp;
-        for (int i : indexes) {
-            if (i < 0 || i >= m_charaList.size() || picked.contains(i)) continue;
-            picked.insert(i);
-            oldForNew.append(i);
-            newList.append(m_charaList.at(i));
-            if (m_charaSp.contains(i)) newSp.insert(newList.size() - 1);
-        }
-        // References follow retained characters; removed characters become -1.
-        const auto remapReference = [&oldForNew](qint64 old) -> qint64 {
-            for (int i = 0; i < oldForNew.size(); ++i)
-                if (oldForNew.at(i) == old) return i;
-            return -1;
-        };
-        setTarget(0, remapReference(getTarget(0)));
-        setAssi(0, remapReference(getAssi(0)));
-        setMaster(0, remapReference(getMaster(0)));
-        remapCharaInstances(m_charaIntSlots, oldForNew);
-        remapCharaInstances(m_charaStrSlots, oldForNew);
-        m_charaList = newList;
-        m_charaSp = newSp;
+		QList<int> oldForNew;
+		QSet<int> picked;
+		QList<int> newList;
+		QSet<int> newSp;
+		for (int i : indexes) {
+			if (i < 0 || i >= m_charaList.size() || picked.contains(i)) continue;
+			picked.insert(i);
+			oldForNew.append(i);
+			newList.append(m_charaList.at(i));
+			if (m_charaSp.contains(i)) newSp.insert(newList.size() - 1);
+		}
+		// References follow retained characters; removed characters become -1.
+		const auto remapReference = [&oldForNew](qint64 old) -> qint64 {
+			for (int i = 0; i < oldForNew.size(); ++i)
+				if (oldForNew.at(i) == old) return i;
+			return -1;
+		};
+		setTarget(0, remapReference(getTarget(0)));
+		setAssi(0, remapReference(getAssi(0)));
+		setMaster(0, remapReference(getMaster(0)));
+		remapCharaInstances(m_charaIntSlots, oldForNew);
+		remapCharaInstances(m_charaStrSlots, oldForNew);
+		m_charaList = newList;
+		m_charaSp = newSp;
 }
 
 VariableStorage::CharacterSnapshot VariableStorage::captureCharacterSnapshot(const QList<int>& indexes) const
 {
-    CharacterSnapshot result;
-    if (indexes.isEmpty()) {
-        for (int i = 0; i < m_charaList.size(); ++i)
-            result.append({m_charaList.at(i), m_charaSp.contains(i)});
-    } else for (int i : indexes) {
-        if (i >= 0 && i < m_charaList.size())
-            result.append({m_charaList.at(i), m_charaSp.contains(i)});
-    }
-    return result;
+	CharacterSnapshot result;
+	if (indexes.isEmpty()) {
+		for (int i = 0; i < m_charaList.size(); ++i)
+			result.append({m_charaList.at(i), m_charaSp.contains(i)});
+	} else for (int i : indexes) {
+		if (i >= 0 && i < m_charaList.size())
+			result.append({m_charaList.at(i), m_charaSp.contains(i)});
+	}
+	return result;
 }
 
 QString VariableStorage::serializeCharacterSnapshot(const CharacterSnapshot& snapshot)
 {
-    QStringList fields;
-    for (const auto& entry : snapshot)
-        fields << QString::number(entry.number) << (entry.special ? QStringLiteral("1") : QStringLiteral("0"));
-    return fields.join(QLatin1Char(' '));
+	QStringList fields;
+	for (const auto& entry : snapshot)
+		fields << QString::number(entry.number) << (entry.special ? QStringLiteral("1") : QStringLiteral("0"));
+	return fields.join(QLatin1Char(' '));
 }
 
 void VariableStorage::appendCharacterSnapshot(const CharacterSnapshot& snapshot)
 {
-    // During CSV/load setup, raw character values may have been written while
-    // no runtime list existed yet. Those blocks are keyed by CSV number. Take
-    // that source before appending any runtime instances: otherwise a later
-    // CSV number equal to an earlier runtime index would copy the wrong block.
-    const bool importingTemplateBlocks = m_charaList.isEmpty();
-    // RESETDATA clears runtime blocks but deliberately keeps CSV templates.
-    // Direct test/load imports may instead have pre-list runtime blocks.
-    const auto sourceInt = importingTemplateBlocks
-        ? (m_charaIntSlots.isEmpty() ? m_csvIntSlots : m_charaIntSlots)
-        : QHash<QString, CharaArena<qint64>>{};
-    const auto sourceStr = importingTemplateBlocks
-        ? (m_charaStrSlots.isEmpty() ? m_csvStrSlots : m_charaStrSlots)
-        : QHash<QString, CharaArena<FlatStringValue>>{};
-    for (const auto& entry : snapshot) {
-        const int index = m_charaList.size();
-        m_charaList.append(entry.number);
-        seedCharaInstance(index, entry.number);
-        if (importingTemplateBlocks) {
-            for (auto it = sourceInt.constBegin(); it != sourceInt.constEnd(); ++it) {
-                const auto source = it.value().bases.constFind(entry.number);
-                if (source == it.value().bases.constEnd()) continue;
-                const auto geometry = charaGeometry(it.key());
-                auto& target = m_charaIntSlots[it.key()];
-                const qint64 base = target.ensureBlock(index, geometry.elementCount);
-                if (base < 0) continue;
-                for (qint64 i = 0; i < geometry.elementCount; ++i)
-                    target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
-            }
-            for (auto it = sourceStr.constBegin(); it != sourceStr.constEnd(); ++it) {
-                const auto source = it.value().bases.constFind(entry.number);
-                if (source == it.value().bases.constEnd()) continue;
-                const auto geometry = charaGeometry(it.key());
-                auto& target = m_charaStrSlots[it.key()];
-                const qint64 base = target.ensureBlock(index, geometry.elementCount);
-                if (base < 0) continue;
-                for (qint64 i = 0; i < geometry.elementCount; ++i)
-                    target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
-            }
-        }
-        if (importingTemplateBlocks) seedRelation(index, entry.number, sourceInt);
-        setCharaIntRaw(QStringLiteral("NO"), index, 0, entry.number);
-        if (entry.special) m_charaSp.insert(index);
-    }
+	// During CSV/load setup, raw character values may have been written while
+	// no runtime list existed yet. Those blocks are keyed by CSV number. Take
+	// that source before appending any runtime instances: otherwise a later
+	// CSV number equal to an earlier runtime index would copy the wrong block.
+	const bool importingTemplateBlocks = m_charaList.isEmpty();
+	// RESETDATA clears runtime blocks but deliberately keeps CSV templates.
+	// Direct test/load imports may instead have pre-list runtime blocks.
+	const auto sourceInt = importingTemplateBlocks
+		? (m_charaIntSlots.isEmpty() ? m_csvIntSlots : m_charaIntSlots)
+		: QHash<QString, CharaArena<qint64>>{};
+	const auto sourceStr = importingTemplateBlocks
+		? (m_charaStrSlots.isEmpty() ? m_csvStrSlots : m_charaStrSlots)
+		: QHash<QString, CharaArena<FlatStringValue>>{};
+	for (const auto& entry : snapshot) {
+		const int index = m_charaList.size();
+		m_charaList.append(entry.number);
+		seedCharaInstance(index, entry.number);
+		if (importingTemplateBlocks) {
+			for (auto it = sourceInt.constBegin(); it != sourceInt.constEnd(); ++it) {
+				const auto source = it.value().bases.constFind(entry.number);
+				if (source == it.value().bases.constEnd()) continue;
+				const auto geometry = charaGeometry(it.key());
+				auto& target = m_charaIntSlots[it.key()];
+				const qint64 base = target.ensureBlock(index, geometry.elementCount);
+				if (base < 0) continue;
+				for (qint64 i = 0; i < geometry.elementCount; ++i)
+					target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
+			}
+			for (auto it = sourceStr.constBegin(); it != sourceStr.constEnd(); ++it) {
+				const auto source = it.value().bases.constFind(entry.number);
+				if (source == it.value().bases.constEnd()) continue;
+				const auto geometry = charaGeometry(it.key());
+				auto& target = m_charaStrSlots[it.key()];
+				const qint64 base = target.ensureBlock(index, geometry.elementCount);
+				if (base < 0) continue;
+				for (qint64 i = 0; i < geometry.elementCount; ++i)
+					target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
+			}
+		}
+		if (importingTemplateBlocks) seedRelation(index, entry.number, sourceInt);
+		setCharaIntRaw(QStringLiteral("NO"), index, 0, entry.number);
+		if (entry.special) m_charaSp.insert(index);
+	}
 }
 
 QString VariableStorage::dumpCharaList() const
 {
-    return serializeCharacterSnapshot(captureCharacterSnapshot());
+	return serializeCharacterSnapshot(captureCharacterSnapshot());
 }
 
 void VariableStorage::resetGlobals()
 {
-    // Private VariableEvaluator.cs:1171-1172: RemoveEMGlobalData(); RemoveEMStaticData();
-    ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Global);
-    ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Static);
-    resetGlobalVariables();
+	// Private VariableEvaluator.cs:1171-1172: RemoveEMGlobalData(); RemoveEMStaticData();
+	ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Global);
+	ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Static);
+	resetGlobalVariables();
 }
 
 void VariableStorage::resetGlobalVariables()
 {
-        ++m_slotRevision;
-        ++m_geometryRevision;
+		++m_slotRevision;
+		++m_geometryRevision;
 		// C# ResetGlobalData：只重置 **GLOBAL/GLOBALS 声明的广域变量**。
 		// 函数私有变量在这里与广域变量同容器存放，键形如 `段身份\x1f变量名`
 		// （段身份 = 脚本名 + 段起点行，见 eravar::segmentKeyText 与 setPrivateScope）——

@@ -2,6 +2,7 @@
 !pragma layout smetana
 allowmixing
 ' 运行时责任 4/4：系统存档画面、指令存档和变量快照
+' 方法表与状态定义归 03、宿主能力归 14、容器归 08、字节布局归 11；本图只画存档这条链。
 ' 来源：GameProc/system_state_machine.h, execution_engine.h,
 '       GameData/Variable/variable_storage.h, GameData/era_binary_data.h, eraengine.cpp
 
@@ -10,26 +11,17 @@ title 运行时：存档与读档集成
 package "GameProc" {
   class ScriptRunner {
     + executeLine(SAVEGAME / LOADGAME)
-    + onInputProvided(value)
   }
 
   class SystemStateMachine {
-    + requestSaveLoad(save)
-    + resume(value)
-    - beginSaveGame()
-    - beginLoadGame()
-    - saveGameWaitInput()
-    - loadGameWaitInput()
-    - m_prevStates : QList<SavedState>
-    .. 完整方法与状态定义见 03-runtime-system ..
+    .. SAVEGAME / LOADGAME 状态处理；方法表与状态定义见 03-runtime-system ..
   }
 
   struct SystemHost {
-    + saveDataNos() : int
-    + checkData(index, message) : bool
-    + saveTo(index, text) : bool
-    + loadFrom(index) : bool
+    .. saveDataNos / checkData / saveTo / loadFrom；能力分组见 14-system-host-capabilities ..
   }
+
+  class "SystemStateCode（定义见 03）" as SystemStateCode
 
   class ExecutionEngine {
     + reloadSaveSnapshots()
@@ -41,17 +33,7 @@ package "GameProc" {
     + SAVEGLOBAL / LOADGLOBAL
     + SAVEDATA / LOADDATA
   }
-  class ExtensionSaveAdapter {
-    + restore(owner, extensions) : bool
-  }
-
-  enum "SystemStateCode (subset; full definition in 03)" as SystemStateCode {
-    SaveGame_Begin
-    SaveGame_WaitInput
-    SaveGame_WaitInputOverwrite
-    LoadGame_Begin
-    LoadGame_WaitInput
-  }
+  class "ExtensionSaveAdapter（结构见 17）" as ExtensionSaveAdapter
 
   class EraEngine {
     + reloadSavedData()
@@ -89,14 +71,14 @@ package "GameData" {
 }
 
 ScriptRunner --> SystemStateMachine : SAVEGAME / LOADGAME
-SystemStateMachine o--> SystemHost : stores injected value
+SystemStateMachine o--> SystemHost : 注入值（可空，见 14）
 EraEngine --> SystemStateMachine : assemble and inject SystemHost
 SystemStateMachine --> ExecutionEngine : save/load snapshot callback
 SystemStateMachine --> SystemStateCode : SaveGame_* / LoadGame_*
 EraEngine --> SystemStateMachine : provide input / run
 EraEngine --> ExecutionEngine : reloadSavedData
 ExecutionEngine --> VariableStorage : capture/apply
-ExecutionEngine --> Document : encode/decode
+ExecutionEngine --> Document : encode/decode（字节布局见 11-save-format）
 ExecutionEngine --> ExtensionSaveAdapter : clear at C# boundary; validate; restore after reset
 ExtensionSaveAdapter --> Document : decoded extensions
 VariableStorage --> SaveMap : entries and loci

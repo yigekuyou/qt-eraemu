@@ -42,24 +42,24 @@
 //   2. 配置里什么都没写时，作为嗅探的回退编码（见 EraEngine::resolveTextConfig）。
 // ---------------------------------------------------------------------------
 struct EncodingProbeCount {
-    TextEncoding encoding = TextEncoding::Auto;
-    int files = 0;
-    qint64 bytes = 0;      // 该编码命中的「非 ASCII 字节数」
+	TextEncoding encoding = TextEncoding::Auto;
+	int files = 0;
+	qint64 bytes = 0;      // 该编码命中的「非 ASCII 字节数」
 };
 
 struct EncodingProbeResult {
-    bool ran = false;
-    TextEncoding dominant = TextEncoding::Utf8;   // 命中文件最多的编码
-    qint64 informativeBytes = 0;
-    int filesScanned = 0;
-    int filesInformative = 0;                     // 含非 ASCII 的文件
-    QList<EncodingProbeCount> counts;             // 按文件数降序
-    QStringList samples;                          // 少量样例："编码 路径"
+	bool ran = false;
+	TextEncoding dominant = TextEncoding::Utf8;   // 命中文件最多的编码
+	qint64 informativeBytes = 0;
+	int filesScanned = 0;
+	int filesInformative = 0;                     // 含非 ASCII 的文件
+	QList<EncodingProbeCount> counts;             // 按文件数降序
+	QStringList samples;                          // 少量样例："编码 路径"
 
-    [[nodiscard]] QString dominantName() const {
-        return QString::fromLatin1(TextCodecUtil::name(dominant));
-    }
-    [[nodiscard]] QString summary() const;
+	[[nodiscard]] QString dominantName() const {
+		return QString::fromLatin1(TextCodecUtil::name(dominant));
+	}
+	[[nodiscard]] QString summary() const;
 };
 
 namespace EncodingProbe {
@@ -74,15 +74,15 @@ namespace EncodingProbe {
 
 // Probe already enumerated files in caller order; no directory traversal.
 [[nodiscard]] EncodingProbeResult probeFiles(const QStringList& paths,
-                                            int maxFiles = 400,
-                                            int sampleSize = 65536);
+											int maxFiles = 400,
+											int sampleSize = 65536);
 
 // 探测给定目录（可多个）
 [[nodiscard]] EncodingProbeResult probe(const QStringList& dirs,
-                                       const QStringList& suffixes = defaultSuffixes(),
-                                       bool recursive = true,
-                                       int maxFiles = 400,
-                                       int sampleSize = 65536);
+									   const QStringList& suffixes = defaultSuffixes(),
+									   bool recursive = true,
+									   int maxFiles = 400,
+									   int sampleSize = 65536);
 
 } // namespace EncodingProbe
 

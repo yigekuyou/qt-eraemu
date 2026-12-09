@@ -51,17 +51,17 @@ namespace parsecheck {
 
 // 只读收尾步骤的输入：装载完成的 IR 视图。全部 const —— 编译期就禁止写。
 struct ParseIrView {
-    const QHash<QString, ScriptData>* scripts = nullptr;
-    // 唯一标签索引（裸名大写折叠 -> 全部声明）。resolveStaticTargets 建「全库
-    // 标签名并集」只读它的键 —— ScriptData 里不再有第二张 name->line 表。
-    const QHash<QString, QList<LabelRef>>* labelIndex = nullptr;
-    const VariableTable* variables = nullptr;
-    const ConstantTable* constantTable = nullptr;
-    const VariableStorage* storage = nullptr;   // 只用于尺寸/名字查询
-    // 用户函数登记表（@label 的 #FUNCTION/#DIM 形参/返回类型）。
-    // 结构检查的 RETURNF 与 CALL 实参校验需要它 —— EraParseTable::userFunction
-    // 读的就是这张表，视图里必须一并给出，否则只能靠传不了的回调。
-    const QHash<QString, UserFunctionInfo>* functions = nullptr;
+	const QHash<QString, ScriptData>* scripts = nullptr;
+	// 唯一标签索引（裸名大写折叠 -> 全部声明）。resolveStaticTargets 建「全库
+	// 标签名并集」只读它的键 —— ScriptData 里不再有第二张 name->line 表。
+	const QHash<QString, QList<LabelRef>>* labelIndex = nullptr;
+	const VariableTable* variables = nullptr;
+	const ConstantTable* constantTable = nullptr;
+	const VariableStorage* storage = nullptr;   // 只用于尺寸/名字查询
+	// 用户函数登记表（@label 的 #FUNCTION/#DIM 形参/返回类型）。
+	// 结构检查的 RETURNF 与 CALL 实参校验需要它 —— EraParseTable::userFunction
+	// 读的就是这张表，视图里必须一并给出，否则只能靠传不了的回调。
+	const QHash<QString, UserFunctionInfo>* functions = nullptr;
 };
 
 // ---- 逐脚本版本 ------------------------------------------------------------
@@ -81,12 +81,12 @@ struct ParseIrView {
 // 本脚本内」要拿它去查唯一标签索引（LabelRef::script 记的正是这个键）。
 // 驱动层本来就按名字遍历，顺手传进来，避免让任务自己反推脚本名。
 void resolveStaticTargetsInScript(const ParseIrView& view, const QString& scriptName,
-                                  const ScriptData& script, ParseDiagnostics& diags,
-                                  const QSet<QString>& allLabels);
+								  const ScriptData& script, ParseDiagnostics& diags,
+								  const QSet<QString>& allLabels);
 void checkStructuresInScript(const ParseIrView& view, const ScriptData& script,
-                             ParseDiagnostics& diags);
+							 ParseDiagnostics& diags);
 void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& script,
-                               ParseDiagnostics& diags);
+							   ParseDiagnostics& diags);
 
 // 收尾步骤 4：静态解析运行期跳转/调用目标（对齐 C# setJumpTo）。
 void resolveStaticTargets(const ParseIrView& view, ParseDiagnostics& diags);
@@ -94,7 +94,7 @@ void resolveStaticTargets(const ParseIrView& view, ParseDiagnostics& diags);
 // CALL 语句的实参校验（对齐 C# ConvertArg 在 setJumpTo 里的装载期调用）。
 // 只在「常量目标且目标存在」时下结论 —— 由 resolveStaticTargets 调用。
 void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
-                            const QString& target, ParseDiagnostics& diags);
+							const QString& target, ParseDiagnostics& diags);
 void reportStaticCallSurplus(const ParseIrView& view, const LogicalLine& line, ParseDiagnostics& diags);
 
 // 收尾步骤 5：结构/配对检查（对齐 C# ErbLoader.nestCheck 的诊断部分）。

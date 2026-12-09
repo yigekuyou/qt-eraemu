@@ -40,49 +40,49 @@
 // 行号；源文件位置由 lines[line].position 取。
 // ---------------------------------------------------------------------------
 enum class StructureIssueKind : quint8 {
-    // 「找不到与 X 对应的 Y」——开块在函数末尾仍未闭合。
-    //   name = 开块名（可能已被改写：TRYC* 配到 CATCH 后，P 语义里名字是 "CATCH"）
-    UnresolvedOpener,
-    // 「在 IF～ENDIF 之外使用了 %1 语句」—— name = ELSEIF / ELSE
-    OrphanIfBranch,
-    // 「在 SELECTCASE～ENDSELECT 之外使用了 %1 语句」—— name = CASE / CASEELSE
-    OrphanCaseBranch,
-    // 「%2 语句没有对应的 %1」—— name = 要求的开块名，closer 名从 lines[line] 取
-    OrphanCloser,
-    // 「%1 语句没有对应的 REPEAT」—— LOOP（对应 DO 或 REPEAT，文案固定 REPEAT）
-    OrphanLoop,
-    // 「%1 没有对应的 PRINTDATA 系命令或 STRDATA」—— ENDDATA
-    OrphanEndData,
-    // 「%1 没有对应的 TRYCALLLIST 系命令」—— FUNC
-    OrphanFunc,
-    // 「%1 没有对应的 PRINTDATA 系命令」—— DATA / DATAFORM / DATALIST
-    OrphanData,
-    // 「没有对应的 TRYC 系命令」—— CATCH
-    OrphanCatch,
-    // 「%1 语法中包含了不能使用的命令“%2”」—— name = 体内开块名
-    IllegalInBody,
-    // 「DATALIST 语法中包含了不能使用的命令“%1”」
-    IllegalInDataList,
-    // 「命令“%1”出现在 SELECTCASE 语法分支之外」
-    IllegalBeforeCase,
-    // 「不能在 %1 语法中定义 $ 标签」—— name = 体内开块名
-    LabelInBody,
-    // 「在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句」—— name = BREAK / CONTINUE
-    BreakOutsideLoop,
-    // 「SIF 语句没有下一行」
-    SifNoNextLine,
-    // 「SIF 语句的下一行不能是 %1 语句」—— name = 次行的指令名
-    SifNextForbidden,
-    // 「RETURNF」行：具体文案（位置/返回类型）由读取侧按函数签名定 —— 见
-    // parse_checks.cpp 的同名分支（那里需要 UserFunctionInfo，是视图数据）。
-    Returnf,
+	// 「找不到与 X 对应的 Y」——开块在函数末尾仍未闭合。
+	//   name = 开块名（可能已被改写：TRYC* 配到 CATCH 后，P 语义里名字是 "CATCH"）
+	UnresolvedOpener,
+	// 「在 IF～ENDIF 之外使用了 %1 语句」—— name = ELSEIF / ELSE
+	OrphanIfBranch,
+	// 「在 SELECTCASE～ENDSELECT 之外使用了 %1 语句」—— name = CASE / CASEELSE
+	OrphanCaseBranch,
+	// 「%2 语句没有对应的 %1」—— name = 要求的开块名，closer 名从 lines[line] 取
+	OrphanCloser,
+	// 「%1 语句没有对应的 REPEAT」—— LOOP（对应 DO 或 REPEAT，文案固定 REPEAT）
+	OrphanLoop,
+	// 「%1 没有对应的 PRINTDATA 系命令或 STRDATA」—— ENDDATA
+	OrphanEndData,
+	// 「%1 没有对应的 TRYCALLLIST 系命令」—— FUNC
+	OrphanFunc,
+	// 「%1 没有对应的 PRINTDATA 系命令」—— DATA / DATAFORM / DATALIST
+	OrphanData,
+	// 「没有对应的 TRYC 系命令」—— CATCH
+	OrphanCatch,
+	// 「%1 语法中包含了不能使用的命令“%2”」—— name = 体内开块名
+	IllegalInBody,
+	// 「DATALIST 语法中包含了不能使用的命令“%1”」
+	IllegalInDataList,
+	// 「命令“%1”出现在 SELECTCASE 语法分支之外」
+	IllegalBeforeCase,
+	// 「不能在 %1 语法中定义 $ 标签」—— name = 体内开块名
+	LabelInBody,
+	// 「在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句」—— name = BREAK / CONTINUE
+	BreakOutsideLoop,
+	// 「SIF 语句没有下一行」
+	SifNoNextLine,
+	// 「SIF 语句的下一行不能是 %1 语句」—— name = 次行的指令名
+	SifNextForbidden,
+	// 「RETURNF」行：具体文案（位置/返回类型）由读取侧按函数签名定 —— 见
+	// parse_checks.cpp 的同名分支（那里需要 UserFunctionInfo，是视图数据）。
+	Returnf,
 };
 
 struct StructureIssue {
-    StructureIssueKind kind = StructureIssueKind::UnresolvedOpener;
-    int     line = -1;      // 诊断落点（0 基）
-    int     related = -1;   // 关联行（0 基），-1 = 无（体内非法指令 -> 开块行）
-    QString name;           // 消息里的名字（语义见各 kind 注释）
+	StructureIssueKind kind = StructureIssueKind::UnresolvedOpener;
+	int     line = -1;      // 诊断落点（0 基）
+	int     related = -1;   // 关联行（0 基），-1 = 无（体内非法指令 -> 开块行）
+	QString name;           // 消息里的名字（语义见各 kind 注释）
 };
 
 #endif  // ERAENGINE_GAMEPROC_STRUCTURE_ISSUE_H

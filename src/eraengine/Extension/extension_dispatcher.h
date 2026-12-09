@@ -45,22 +45,22 @@ namespace execution { class Expr; }
 // ---------------------------------------------------------------------------
 class ExtensionDispatcher {
 public:
-    ExtensionDispatcher(ExtensionRegistry& registry, ExtensionContext& context)
-        : m_registry(registry), m_context(context) {}
+	ExtensionDispatcher(ExtensionRegistry& registry, ExtensionContext& context)
+		: m_registry(registry), m_context(context) {}
 
-    // 式中函数求值入口（ExpressionEvaluator 的 BuiltinOp::Extension 回调转来）。
-    // 未命中的名字返回 false（调用方按求值失败处理）。名字大小写不敏感。
-    bool runExpression(const QString& name, const QList<QVariant>& args,
-                       const QList<const execution::Expr*>& argNodes, QVariant& out);
+	// 式中函数求值入口（ExpressionEvaluator 的 BuiltinOp::Extension 回调转来）。
+	// 未命中的名字返回 false（调用方按求值失败处理）。名字大小写不敏感。
+	bool runExpression(const QString& name, const QList<QVariant>& args,
+					   const QList<const execution::Expr*>& argNodes, QVariant& out);
 
-    // 命中即执行；未命中返回 false（调用方落到通用路径）。
-    bool runStatement(const QString& upperName, const execution::Instruction& line);
-    bool runStatement(const QString& upperName, const LogicalLine& line) {
-        return runStatement(upperName, execution::Instruction::lower(line));
-    }
+	// 命中即执行；未命中返回 false（调用方落到通用路径）。
+	bool runStatement(const QString& upperName, const execution::Instruction& line);
+	bool runStatement(const QString& upperName, const LogicalLine& line) {
+		return runStatement(upperName, execution::Instruction::lower(line));
+	}
 
 private:
-    ExtensionRegistry& m_registry;
-    ExtensionContext& m_context;
-    QSet<QString> m_traced;   // 桩留痕去重（每个名字只一次）
+	ExtensionRegistry& m_registry;
+	ExtensionContext& m_context;
+	QSet<QString> m_traced;   // 桩留痕去重（每个名字只一次）
 };

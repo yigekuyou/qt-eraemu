@@ -50,16 +50,16 @@ inline constexpr ScopeId kInvalidScope = 0xFFFFFFFFu;
 //                  是两个不同的段 id，因此是两份互不相干的私有域）。
 // name == 0 表示「空名字」（不带静态键的节点）。
 struct VariableKey {
-    quint32 scope = 0;
-    quint32 name = 0;
-    [[nodiscard]] bool operator==(const VariableKey&) const = default;
-    [[nodiscard]] bool isPrivate() const noexcept { return scope != 0; }
-    [[nodiscard]] bool isNull() const noexcept { return scope == 0 && name == 0; }
-    // 记忆化用的打包键：(scope << 32) | name
-    [[nodiscard]] quint64 packed() const noexcept { return (quint64(scope) << 32) | name; }
-    // 调试/测试渲染：私有 -> "段身份文本\x1fNAME"，无私有作用域 -> **只有名字文本**
-    // （不是某个固定字面量；name 也为 0 时得到空串）。
-    // 只用于诊断与断言 —— 运行期判定一律走 id 比较。
+	quint32 scope = 0;
+	quint32 name = 0;
+	[[nodiscard]] bool operator==(const VariableKey&) const = default;
+	[[nodiscard]] bool isPrivate() const noexcept { return scope != 0; }
+	[[nodiscard]] bool isNull() const noexcept { return scope == 0 && name == 0; }
+	// 记忆化用的打包键：(scope << 32) | name
+	[[nodiscard]] quint64 packed() const noexcept { return (quint64(scope) << 32) | name; }
+	// 调试/测试渲染：私有 -> "段身份文本\x1fNAME"，无私有作用域 -> **只有名字文本**
+	// （不是某个固定字面量；name 也为 0 时得到空串）。
+	// 只用于诊断与断言 —— 运行期判定一律走 id 比较。
 };
 
 // ---- 名字 intern 表 ----

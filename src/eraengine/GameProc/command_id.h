@@ -25,23 +25,23 @@ namespace execution {
 // 运算符按语义取名。unsigned char 足够（< 256 项）。
 // ---------------------------------------------------------------------------
 enum class BareCommand : unsigned char {
-    Other = 0,
-    // 语句形运算符
-    Assign,             // =
-    FormAssign,         // '=
-    PlusAssign, MinusAssign, MulAssign, DivAssign, ModAssign,
-    BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
-    Inc, Dec, Plus, Minus, Mul, Div, Mod,
-    // 语句命令
-    ADDCHARA, ADDSPCHARA, ADDVOIDCHARA, ADDDEFCHARA, DELCHARA, DELALLCHARA,
-    ALIGNMENT, ARGS, ASSERT, BAR, BARL, CHKDATA, CLEARLINE, CLEARTEXTBOX,
-    CUPCHECK, CVARSET, DATA, DATAFORM, DATALIST, DELDATA, ENCODETOUNI,
-    ENDDATA, ENDLIST, ENDNOSKIP, FORCEKANA, GETTIME, HTML_TAGSPLIT, LOCALS,
-    NOSKIP, OUTPUTLOG, POWER, PRINT_ABL, PRINT_EXP, PRINT_ITEM, PRINT_MARK,
-    PRINT_PALAM, PRINT_SHOPITEM, PRINT_TALENT, PRINTCPERLINE, RANDOMIZE,
-    REDRAW, REF, REFBYNAME, REUSELASTLINE, SAVENOS, SET, SETS, SKIPDISP,
-    SORTCHARA, SPLIT, TIMES, UPCHECK, VARI, VARS, VARSET, VAR_SET,
-    Count,   // 末尾哨兵：id 表按枚举序遍历（见 instruction_ir.cpp 的 bareCommandName）
+	Other = 0,
+	// 语句形运算符
+	Assign,             // =
+	FormAssign,         // '=
+	PlusAssign, MinusAssign, MulAssign, DivAssign, ModAssign,
+	BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
+	Inc, Dec, Plus, Minus, Mul, Div, Mod,
+	// 语句命令
+	ADDCHARA, ADDSPCHARA, ADDVOIDCHARA, ADDDEFCHARA, DELCHARA, DELALLCHARA,
+	ALIGNMENT, ARGS, ASSERT, BAR, BARL, CHKDATA, CLEARLINE, CLEARTEXTBOX,
+	CUPCHECK, CVARSET, DATA, DATAFORM, DATALIST, DELDATA, ENCODETOUNI,
+	ENDDATA, ENDLIST, ENDNOSKIP, FORCEKANA, GETTIME, HTML_TAGSPLIT, LOCALS,
+	NOSKIP, OUTPUTLOG, POWER, PRINT_ABL, PRINT_EXP, PRINT_ITEM, PRINT_MARK,
+	PRINT_PALAM, PRINT_SHOPITEM, PRINT_TALENT, PRINTCPERLINE, RANDOMIZE,
+	REDRAW, REF, REFBYNAME, REUSELASTLINE, SAVENOS, SET, SETS, SKIPDISP,
+	SORTCHARA, SPLIT, TIMES, UPCHECK, VARI, VARS, VARSET, VAR_SET,
+	Count,   // 末尾哨兵：id 表按枚举序遍历（见 instruction_ir.cpp 的 bareCommandName）
 };
 
 // 装载期查一次（每条指令一次哈希）；运行期只读 Instruction::command。

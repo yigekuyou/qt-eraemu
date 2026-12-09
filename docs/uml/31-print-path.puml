@@ -52,12 +52,10 @@ else ERB 脚本执行 HTML_PRINT / HTML_PRINTC / HTML_PRINTLC / HTML_PRINT_ISLAN
       Compiler --> Exec : 复用固定操作并填入动态属性 / 正文 Break
     end
     Exec -> Exec : 检查求值后的操作是否覆盖文本
-    opt 操作未覆盖完整文本
+    opt 操作未覆盖完整文本（候选未命中时重新解析）
       Exec -> IR : 按完整文本匹配 htmlVariants
-      opt 候选未命中
-        Exec -> Compiler : parseRuntimeMarkup(完整文本)
-        Compiler --> Exec : 使用同一编译器生成操作序列
-      end
+      Exec -> Compiler : parseRuntimeMarkup(完整文本)
+      Compiler --> Exec : 使用同一编译器生成操作序列
     end
   end
   Exec -> Host : consolePrintTemplate* / consolePrintHtmlIsland

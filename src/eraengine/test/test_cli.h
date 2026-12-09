@@ -32,77 +32,77 @@ class SystemStateMachine;
 namespace local {
 
 class test_cli : public QObject {
-    Q_OBJECT
+	Q_OBJECT
 public:
-    // 原 main 的选项集合。进程内调用者直接填字段；CLI 由 parseArguments 填。
-    struct Config {
-        QString directory;      // 游戏目录（必须直接包含 CSV 和 ERB）
-        QStringList scripted;   // --script：按序列自动输入
-        bool interactive = true;// 交互（stdin）模式
-        bool openStdin = true;  // 是否挂 QSocketNotifier(STDIN)；进程内宿主须关闭
-        bool appendLog = false;
-        bool withModel = false;
-        bool withPlane = false;
-        bool withDebug = false;
-        bool withColor = false;
-        bool withAnsi = false;
-        bool stderrDebug = true;
-        bool checkMode = false; // 渲染自检：可疑即返回 2
-        int frameLimit = 30;    // 屏幕快照上限（0 = 不限）
-        bool useDBus = false;
-        QString socketPath;
-        int tcpPort = 0;
-        bool paced = false;
-        int frameMs = 16;
-        int runMs = 0;
-        quint32 seed = 0;
-        bool hasSeed = false;
-        bool autoBranch = false;
-        int branchSeed = 0;
-        bool hasBranchSeed = false;
-    };
+	// 原 main 的选项集合。进程内调用者直接填字段；CLI 由 parseArguments 填。
+	struct Config {
+		QString directory;      // 游戏目录（必须直接包含 CSV 和 ERB）
+		QStringList scripted;   // --script：按序列自动输入
+		bool interactive = true;// 交互（stdin）模式
+		bool openStdin = true;  // 是否挂 QSocketNotifier(STDIN)；进程内宿主须关闭
+		bool appendLog = false;
+		bool withModel = false;
+		bool withPlane = false;
+		bool withDebug = false;
+		bool withColor = false;
+		bool withAnsi = false;
+		bool stderrDebug = true;
+		bool checkMode = false; // 渲染自检：可疑即返回 2
+		int frameLimit = 30;    // 屏幕快照上限（0 = 不限）
+		bool useDBus = false;
+		QString socketPath;
+		int tcpPort = 0;
+		bool paced = false;
+		int frameMs = 16;
+		int runMs = 0;
+		quint32 seed = 0;
+		bool hasSeed = false;
+		bool autoBranch = false;
+		int branchSeed = 0;
+		bool hasBranchSeed = false;
+	};
 
-    explicit test_cli(QObject* parent = nullptr);
+	explicit test_cli(QObject* parent = nullptr);
 
-    // argv → Config。返回 std::nullopt 表示继续运行；有值即进程退出码
-    // （--help 为 0，未知参数为 2）。
-    static std::optional<int> parseArguments(int argc, char* argv[], Config& config);
+	// argv → Config。返回 std::nullopt 表示继续运行；有值即进程退出码
+	// （--help 为 0，未知参数为 2）。
+	static std::optional<int> parseArguments(int argc, char* argv[], Config& config);
 
-    Config config;
+	Config config;
 
-    // ---- 外部通道协议（原 ControlObject；D-Bus / socket / 同进程共用）----
-    Q_SCRIPTABLE void input(int value);
-    Q_SCRIPTABLE void inputString(const QString& value);
-    Q_SCRIPTABLE void mouseKey(int type, int r1, int r2, int r3, int r4);
-    Q_SCRIPTABLE void sendCommand(const QString& command);
-    Q_SCRIPTABLE QStringList screen();
-    Q_SCRIPTABLE QStringList debugInfo();
-    Q_SCRIPTABLE QStringList suspects();
-    Q_SCRIPTABLE void quit();
+	// ---- 外部通道协议（原 ControlObject；D-Bus / socket / 同进程共用）----
+	Q_SCRIPTABLE void input(int value);
+	Q_SCRIPTABLE void inputString(const QString& value);
+	Q_SCRIPTABLE void mouseKey(int type, int r1, int r2, int r3, int r4);
+	Q_SCRIPTABLE void sendCommand(const QString& command);
+	Q_SCRIPTABLE QStringList screen();
+	Q_SCRIPTABLE QStringList debugInfo();
+	Q_SCRIPTABLE QStringList suspects();
+	Q_SCRIPTABLE void quit();
 
-    // 跑完一局，返回退出码：0 = 正常收尾，2 = --check 自检可疑。
-    int run();
+	// 跑完一局，返回退出码：0 = 正常收尾，2 = --check 自检可疑。
+	int run();
 
-    // 末帧 / 自检累计（run() 返回后可读）
-    QStringList lastScreen() const { return m_lastScreen; }
-    QStringList checkedSuspects() const { return m_suspects; }
+	// 末帧 / 自检累计（run() 返回后可读）
+	QStringList lastScreen() const { return m_lastScreen; }
+	QStringList checkedSuspects() const { return m_suspects; }
 
 signals:
-    Q_SCRIPTABLE void screenChanged(const QStringList& lines);
-    Q_SCRIPTABLE void debugMessage(const QString& message);
+	Q_SCRIPTABLE void screenChanged(const QStringList& lines);
+	Q_SCRIPTABLE void debugMessage(const QString& message);
 
 private:
-    void debug(const QString& message);
+	void debug(const QString& message);
 
-    EraEngine m_engine;
-    ConsoleBackend* m_console = nullptr;
-    ProcessState* m_state = nullptr;
-    bool m_withModel = false;
-    bool m_withPlane = false;
-    bool m_stderrDebug = true;
-    QList<QString> m_pending;      // 外部命令队列（D-Bus / socket / 同进程）
-    QStringList m_lastScreen;
-    QStringList m_suspects;
+	EraEngine m_engine;
+	ConsoleBackend* m_console = nullptr;
+	ProcessState* m_state = nullptr;
+	bool m_withModel = false;
+	bool m_withPlane = false;
+	bool m_stderrDebug = true;
+	QList<QString> m_pending;      // 外部命令队列（D-Bus / socket / 同进程）
+	QStringList m_lastScreen;
+	QStringList m_suspects;
 };
 
 } // namespace local

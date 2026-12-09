@@ -53,35 +53,35 @@ void VariableStorage::restoreDeclaredDefaults()
 		// key 已经是存储键（私有名 = 段身份\x1fNAME 复合键）：不再按当前帧解析。
 		const QString storageKey = resolvedStorageName(key, eravar::kGlobalScope);
 		const int count = int(declaredCount);
-        const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
-            : d.type == OperandType::Float ? int(d.defaultFloat.size()) : int(d.defaultInt.size());
+		const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
+			: d.type == OperandType::Float ? int(d.defaultFloat.size()) : int(d.defaultInt.size());
 		// 声明过的变量（1D 与多维同一容器）：整条扁平序列 = dims 的乘积。
-        if (d.type == OperandType::Str) {
-            auto& vec = m_strSlots[storageKey];
+		if (d.type == OperandType::Str) {
+			auto& vec = m_strSlots[storageKey];
 			if (vec.size() < count) vec.resize(count);
 			std::fill_n(vec.begin(), count, FlatStringValue{});
 			const int n = qMin(count, defaultCount);
 			for (int i = 0; i < n; ++i) vec[i] = FlatStringValue(d.defaultStr.at(i));
-        } else if (d.type == OperandType::Float) {
-            auto& vec = m_floatSlots[storageKey];
-            if (vec.size() < count) vec.resize(count, 0.0);
-            std::fill(vec.begin(), vec.end(), 0.0);
-            const int n = qMin(count, defaultCount);
-            for (int i = 0; i < n; ++i) vec[i] = d.defaultFloat.at(i);
-        } else {
-            auto& vec = m_intSlots[storageKey];
-            if (vec.size() < count) vec.resize(count, 0);
-            if (count > 0) std::memset(vec.data(), 0, size_t(count) * sizeof(qint64));
-            const int n = qMin(count, defaultCount);
-            for (int i = 0; i < n; ++i) vec[i] = d.defaultInt.at(i);
-        }
+		} else if (d.type == OperandType::Float) {
+			auto& vec = m_floatSlots[storageKey];
+			if (vec.size() < count) vec.resize(count, 0.0);
+			std::fill(vec.begin(), vec.end(), 0.0);
+			const int n = qMin(count, defaultCount);
+			for (int i = 0; i < n; ++i) vec[i] = d.defaultFloat.at(i);
+		} else {
+			auto& vec = m_intSlots[storageKey];
+			if (vec.size() < count) vec.resize(count, 0);
+			if (count > 0) std::memset(vec.data(), 0, size_t(count) * sizeof(qint64));
+			const int n = qMin(count, defaultCount);
+			for (int i = 0; i < n; ++i) vec[i] = d.defaultInt.at(i);
+		}
 	}
 }
 
 void VariableStorage::resetForNewGame()
 {
-        // Private VariableEvaluator.cs:1154: RemoveEMSaveData(); GLOBAL/STATIC survive.
-        ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Save);
+		// Private VariableEvaluator.cs:1154: RemoveEMSaveData(); GLOBAL/STATIC survive.
+		ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Save);
 		// 对齐 C# VariableEvaluator.ResetData：SetDefaultValue(全部变量) + CharacterList.Clear()。
 		// 保留：NAME 表、STR 等 CSV 装载期「默认值」数据、CSV 模板快照（ADDCHARA 重新
 		// 填充角色时仍要用）；清除：全部运行时数值（内建整型数组、用户广域、角色运行时
@@ -94,12 +94,12 @@ void VariableStorage::resetForNewGame()
 				if (d.isGlobal) names.insert(d.name.toUpper());
 			return names;
 		}();
-        const auto keep = [&](const auto& map) {
-            std::decay_t<decltype(map)> result;
-            for (const auto& [key, cells] : map)
-                if (globalNames.contains(key)) result.emplace(key, cells);
-            return result;
-        };
+		const auto keep = [&](const auto& map) {
+			std::decay_t<decltype(map)> result;
+			for (const auto& [key, cells] : map)
+				if (globalNames.contains(key)) result.emplace(key, cells);
+			return result;
+		};
 		const auto keptInt = keep(m_intSlots);
 		const auto keptFloat = keep(m_floatSlots);
 		const auto keptStr = keep(m_strSlots);
@@ -110,10 +110,10 @@ void VariableStorage::resetForNewGame()
 		resetGlobalVariables(); // 仅变量槽；不能触发 RESETGLOBAL 的 EM GLOBAL/STATIC 清理
 		const auto zero = [](QList<qint64>& list) { list.fill(0); };
 		for (QList<qint64>* p : { &m_day, &m_money, &m_time, &m_item, &m_itemsales,
-		     &m_noitem, &m_bought, &m_pband, &m_flag, &m_tflag, &m_target,
-		     &m_master, &m_player, &m_assi, &m_assiplay, &m_up, &m_down,
-		     &m_losebase, &m_palamlv, &m_explv, &m_ejac, &m_prevcom,
-		     &m_selectcom, &m_nextcom, &m_result, &m_count, &m_a, &m_b, &m_c }) {
+			 &m_noitem, &m_bought, &m_pband, &m_flag, &m_tflag, &m_target,
+			 &m_master, &m_player, &m_assi, &m_assiplay, &m_up, &m_down,
+			 &m_losebase, &m_palamlv, &m_explv, &m_ejac, &m_prevcom,
+			 &m_selectcom, &m_nextcom, &m_result, &m_count, &m_a, &m_b, &m_c }) {
 			zero(*p);
 		}
 		// PALAMLV/EXPLV 的默认值表非零 —— SetDefaultValue 语义是恢复默认值
@@ -213,18 +213,18 @@ void VariableStorage::snapshotCharaTemplates()
 				}
 			}
 		}
-        // Compatibility callers can snapshot actual runtime instances. In
-        // that case every cell is an explicit value, rather than sparse CSV.
-        if (!m_charaList.isEmpty()) {
-            m_csvRelationIndices.clear();
-            const auto relation = m_csvIntSlots.constFind(QStringLiteral("RELATION"));
-            if (relation != m_csvIntSlots.constEnd()) {
-                const qint64 count = charaGeometry(QStringLiteral("RELATION")).elementCount;
-                for (auto it = relation.value().bases.constBegin(); it != relation.value().bases.constEnd(); ++it)
-                    for (qint64 i = 0; i < count; ++i)
-                        m_csvRelationIndices[it.key()].insert(int(i));
-            }
-        }
+		// Compatibility callers can snapshot actual runtime instances. In
+		// that case every cell is an explicit value, rather than sparse CSV.
+		if (!m_charaList.isEmpty()) {
+			m_csvRelationIndices.clear();
+			const auto relation = m_csvIntSlots.constFind(QStringLiteral("RELATION"));
+			if (relation != m_csvIntSlots.constEnd()) {
+				const qint64 count = charaGeometry(QStringLiteral("RELATION")).elementCount;
+				for (auto it = relation.value().bases.constBegin(); it != relation.value().bases.constEnd(); ++it)
+					for (qint64 i = 0; i < count; ++i)
+						m_csvRelationIndices[it.key()].insert(int(i));
+			}
+		}
 		m_charaIntSlots.clear();
 		m_charaStrSlots.clear();
 		m_charaTemplatesReady = true;
@@ -258,8 +258,8 @@ QString VariableStorage::csvCharaStr(const QString& name, int charaId, int index
 
 // ================= 角色数据变量（CHARADATA） =================
 void VariableStorage::registerCharaDataVariable(const QString &name, bool isString,
-                                                int elementDimension,
-                                                const QString &sourceScript)
+												int elementDimension,
+												const QString &sourceScript)
 {
 		if (name.isEmpty()) return;
 		qDebug() << "[var] registerCharaData" << name << "str =" << isString
@@ -288,40 +288,40 @@ void VariableStorage::removeCharaDataDeclarationsFrom(const QString &sourceScrip
 }
 
 std::optional<VariableStorage::CharaDataInfo> VariableStorage::charaDataInfo(
-    const QString& nameOrKey) const
+	const QString& nameOrKey) const
 {
-    // A private storage key carries the token's owner. Its declaration, rather
-    // than the last bare-name registration from another function, owns the
-    // character element type and dimension (VariableParser.ReduceVariable).
-    QString owner, name;
-    eravar::splitPrivateStorageKey(eraUpperKey(nameOrKey), owner, name);
-    if (m_saveVariableTable) {
-        if (const auto* declaration = m_saveVariableTable->find(name, owner)) {
-            if (!declaration->isCharaData) return std::nullopt;
-            return CharaDataInfo{declaration->type == OperandType::Str,
-                                 declaration->dimension, declaration->sourceScript};
-        }
-    }
-    const auto it = m_charaDataVars.constFind(eraUpperKey(nameOrKey));
-    if (it == m_charaDataVars.constEnd()) return std::nullopt;
-    return it.value().last();
+	// A private storage key carries the token's owner. Its declaration, rather
+	// than the last bare-name registration from another function, owns the
+	// character element type and dimension (VariableParser.ReduceVariable).
+	QString owner, name;
+	eravar::splitPrivateStorageKey(eraUpperKey(nameOrKey), owner, name);
+	if (m_saveVariableTable) {
+		if (const auto* declaration = m_saveVariableTable->find(name, owner)) {
+			if (!declaration->isCharaData) return std::nullopt;
+			return CharaDataInfo{declaration->type == OperandType::Str,
+								 declaration->dimension, declaration->sourceScript};
+		}
+	}
+	const auto it = m_charaDataVars.constFind(eraUpperKey(nameOrKey));
+	if (it == m_charaDataVars.constEnd()) return std::nullopt;
+	return it.value().last();
 }
 
 bool VariableStorage::isCharaDataVariable(const QString &name) const
 {
-    return charaDataInfo(name).has_value();
+	return charaDataInfo(name).has_value();
 }
 
 bool VariableStorage::isCharaDataString(const QString &name) const
 {
-    const auto info = charaDataInfo(name);
-    return info && info->isString;
+	const auto info = charaDataInfo(name);
+	return info && info->isString;
 }
 
 int VariableStorage::charaDataDimension(const QString &name) const
 {
-    const auto info = charaDataInfo(name);
-    return info ? info->dimension : 0;
+	const auto info = charaDataInfo(name);
+	return info ? info->dimension : 0;
 }
 
 // 实参规约（对齐 C# VariableParser.ReduceVariable）：
@@ -329,7 +329,7 @@ int VariableStorage::charaDataDimension(const QString &name) const
 //   · 参数不足（省略了角色维）→ 角色号取 TARGET，其余是元素下标
 //   · 完全没有参数 → 角色号取 TARGET，元素下标补 0
 void VariableStorage::reduceCharaArgs(const QString &name, const QList<int> &indices,
-                                      int &charaId, QList<int> &elements) const
+									  int &charaId, QList<int> &elements) const
 {
 		const int dim = charaDataDimension(name);
 		const int total = dim + 1;

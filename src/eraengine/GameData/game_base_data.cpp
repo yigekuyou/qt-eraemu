@@ -19,15 +19,15 @@
 #include <QDebug>
 
 GameBaseData::GameBaseData(QObject *parent)
-    : QObject(parent)
+	: QObject(parent)
 {
 }
 
 QString GameBaseData::windowTitle() const
 {
-    if (!m_windowTitle.isNull()) return m_windowTitle;
-    if (m_title.isEmpty()) return QStringLiteral("Emuera");
-    return m_title + QLatin1Char(' ') + m_version;
+	if (!m_windowTitle.isNull()) return m_windowTitle;
+	if (m_title.isEmpty()) return QStringLiteral("Emuera");
+	return m_title + QLatin1Char(' ') + m_version;
 }
 QString GameBaseData::title() const { return m_title; }
 QString GameBaseData::author() const { return m_author; }
@@ -37,14 +37,14 @@ QString GameBaseData::additionalInfo() const { return m_additionalInfo; }
 
 void GameBaseData::clear()
 {
-    m_windowTitle.clear();
-    m_title.clear();
-    m_author.clear();
-    m_version.clear();
-    m_releaseYear.clear();
-    m_additionalInfo.clear();
-    m_extra.clear();
-    emit dataChanged();
+	m_windowTitle.clear();
+	m_title.clear();
+	m_author.clear();
+	m_version.clear();
+	m_releaseYear.clear();
+	m_additionalInfo.clear();
+	m_extra.clear();
+	emit dataChanged();
 }
 
 void GameBaseData::set(const QString& key, const QString& value)
@@ -66,67 +66,67 @@ void GameBaseData::set(const QString& key, const QString& value)
 
 QString GameBaseData::get(const QString& key) const
 {
-    // Map English keys to Japanese keys
-    QString mappedKey = key;
-    if (key == "TITLE") mappedKey = "タイトル";
-    else if (key == "VERSION") mappedKey = "バージョン";
-    else if (key == "AUTHOR") mappedKey = "作者";
-    else if (key == "YEAR") mappedKey = "製作年";
-    else if (key == "INFO") mappedKey = "追加情報";
-    else if (key == "WINDOW_TITLE") mappedKey = "ウィンドウタイトル";
-    else if (key == "GAMEBASE_TITLE") mappedKey = "タイトル";
-    else if (key == "GAMEBASE_VERSION") mappedKey = "バージョン";
-    else if (key == "GAMEBASE_AUTHOR") mappedKey = "作者";
-    else if (key == "GAMEBASE_YEAR") mappedKey = "製作年";
-    else if (key == "GAMEBASE_INFO") mappedKey = "追加情報";
-    else if (key == "GAMEBASE_WINDOW_TITLE") mappedKey = "ウィンドウタイトル";
-    
-    if (mappedKey == "ウィンドウタイトル") return windowTitle();
-    if (mappedKey == "タイトル") return m_title;
-    if (mappedKey == "作者") return m_author;
-    if (mappedKey == "バージョン") return m_version;
-    if (mappedKey == "製作年") return m_releaseYear;
-    if (mappedKey == "追加情報") return m_additionalInfo;
-    // 未建模的键（「最初からいるキャラ」等）：留存值原样返回，不用则空
-    if (m_extra.contains(mappedKey)) return m_extra.value(mappedKey);
-    return m_extra.value(key);
+	// Map English keys to Japanese keys
+	QString mappedKey = key;
+	if (key == "TITLE") mappedKey = "タイトル";
+	else if (key == "VERSION") mappedKey = "バージョン";
+	else if (key == "AUTHOR") mappedKey = "作者";
+	else if (key == "YEAR") mappedKey = "製作年";
+	else if (key == "INFO") mappedKey = "追加情報";
+	else if (key == "WINDOW_TITLE") mappedKey = "ウィンドウタイトル";
+	else if (key == "GAMEBASE_TITLE") mappedKey = "タイトル";
+	else if (key == "GAMEBASE_VERSION") mappedKey = "バージョン";
+	else if (key == "GAMEBASE_AUTHOR") mappedKey = "作者";
+	else if (key == "GAMEBASE_YEAR") mappedKey = "製作年";
+	else if (key == "GAMEBASE_INFO") mappedKey = "追加情報";
+	else if (key == "GAMEBASE_WINDOW_TITLE") mappedKey = "ウィンドウタイトル";
+
+	if (mappedKey == "ウィンドウタイトル") return windowTitle();
+	if (mappedKey == "タイトル") return m_title;
+	if (mappedKey == "作者") return m_author;
+	if (mappedKey == "バージョン") return m_version;
+	if (mappedKey == "製作年") return m_releaseYear;
+	if (mappedKey == "追加情報") return m_additionalInfo;
+	// 未建模的键（「最初からいるキャラ」等）：留存值原样返回，不用则空
+	if (m_extra.contains(mappedKey)) return m_extra.value(mappedKey);
+	return m_extra.value(key);
 }
 
 QVariantMap GameBaseData::toMap() const
 {
 
-    QVariantMap map;
-    map["ウィンドウタイトル"] = m_windowTitle;
-    map["タイトル"] = m_title;
-    map["作者"] = m_author;
-    map["バージョン"] = m_version;
-    map["製作年"] = m_releaseYear;
-    map["追加情報"] = m_additionalInfo;
-    return map;
+	QVariantMap map;
+	map["ウィンドウタイトル"] = m_windowTitle;
+	map["タイトル"] = m_title;
+	map["作者"] = m_author;
+	map["バージョン"] = m_version;
+	map["製作年"] = m_releaseYear;
+	map["追加情報"] = m_additionalInfo;
+	return map;
 }
 
 namespace {
 qint64 scriptNumber(const QString& text, bool* valid = nullptr) {
-    bool ok = false;
-    qint64 value = text.toLongLong(&ok);
-    if (!ok) {
-        int end = 0;
-        while (end < text.size() && text[end].isDigit()) {
-            ++end;
-        }
-        value = text.left(end).toLongLong(&ok);
-    }
-    if (valid) {
-        *valid = ok;
-    }
-    return value;
+	bool ok = false;
+	qint64 value = text.toLongLong(&ok);
+	if (!ok) {
+		int end = 0;
+		while (end < text.size() && text[end].isDigit()) {
+			++end;
+		}
+		value = text.left(end).toLongLong(&ok);
+	}
+	if (valid) {
+		*valid = ok;
+	}
+	return value;
 }
 }
 qint64 GameBaseData::scriptUniqueCode() const { return scriptNumber(get(QStringLiteral("コード"))); }
 qint64 GameBaseData::scriptVersion() const { return scriptNumber(version()); }
 bool GameBaseData::acceptsSave(qint64 code,qint64 target) const {
-    bool defined=false; scriptNumber(version(),&defined);
-    bool minimumDefined=false; qint64 minimum=scriptNumber(get(QStringLiteral("バージョン違い認める")),&minimumDefined);
-    if(!minimumDefined) minimum=-1;
-    return (code==0 || code==scriptUniqueCode()) && ((!defined && target!=1000) || target>=minimum || target==scriptVersion());
+	bool defined=false; scriptNumber(version(),&defined);
+	bool minimumDefined=false; qint64 minimum=scriptNumber(get(QStringLiteral("バージョン違い認める")),&minimumDefined);
+	if(!minimumDefined) minimum=-1;
+	return (code==0 || code==scriptUniqueCode()) && ((!defined && target!=1000) || target>=minimum || target==scriptVersion());
 }

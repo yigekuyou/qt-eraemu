@@ -55,122 +55,122 @@
 
 
 EraParseTable::EraParseTable(ProcessState* state, ExecutionEngine* execEngine, QObject* parent)
-    : QObject(parent)
-    , m_globalLocalizationEnabled(qEnvironmentVariableIntValue("EMUERA_LOCALIZE_GLOBALS") == 1)
-    , m_state(state)
-    , m_executionEngine(execEngine)
+	: QObject(parent)
+	, m_globalLocalizationEnabled(qEnvironmentVariableIntValue("EMUERA_LOCALIZE_GLOBALS") == 1)
+	, m_state(state)
+	, m_executionEngine(execEngine)
 {
-    // EMUERA_LOAD_CHECKS=0 → 跳过纯报告型静态检查 pass（5/6、6/6）。未设置或非 0 时保持开启。
-    if (qEnvironmentVariableIsSet("EMUERA_LOAD_CHECKS")
-        && qEnvironmentVariableIntValue("EMUERA_LOAD_CHECKS") == 0)
-        m_staticLoadChecks = false;
+	// EMUERA_LOAD_CHECKS=0 → 跳过纯报告型静态检查 pass（5/6、6/6）。未设置或非 0 时保持开启。
+	if (qEnvironmentVariableIsSet("EMUERA_LOAD_CHECKS")
+		&& qEnvironmentVariableIntValue("EMUERA_LOAD_CHECKS") == 0)
+		m_staticLoadChecks = false;
 }
 
 EraParseTable::EraParseTable(ProcessState* state, QObject* parent)
-    : EraParseTable(state, nullptr, parent)
+	: EraParseTable(state, nullptr, parent)
 {
 }
 
 EraParseTable::~EraParseTable() {
-    stopBackgroundIr();
+	stopBackgroundIr();
 }
 
 void EraParseTable::stopBackgroundIr() {
-    if (!m_irWorkers) return;
-    for (const auto& script : std::as_const(m_scripts)) {
-        for (const auto& fragment : script.irFragments)
-            if (fragment.pending.isValid()) fragment.pending.cancel();
-    }
-    m_irWorkers->waitForDone();
-    m_irWorkers.reset();
+	if (!m_irWorkers) return;
+	for (const auto& script : std::as_const(m_scripts)) {
+		for (const auto& fragment : script.irFragments)
+			if (fragment.pending.isValid()) fragment.pending.cancel();
+	}
+	m_irWorkers->waitForDone();
+	m_irWorkers.reset();
 }
 
 QString ScriptData::labelNameAt(int pc) const {
-    if (!sourceLineNumbers.isEmpty()) {
-        const auto label = sourceLabels.constFind(pc);
-        return label == sourceLabels.cend() ? QString{} : label->name;
-    }
-    return pc >= 0 && pc < lines.size() ? lines.at(pc).labelName : QString{};
+	if (!sourceLineNumbers.isEmpty()) {
+		const auto label = sourceLabels.constFind(pc);
+		return label == sourceLabels.cend() ? QString{} : label->name;
+	}
+	return pc >= 0 && pc < lines.size() ? lines.at(pc).labelName : QString{};
 }
 
 void ScriptData::keepSourceIndex() {
-    sourceLineNumbers.reserve(lines.size());
-    for (int pc = 0; pc < lines.size(); ++pc) {
-        const auto& line = lines.at(pc);
-        sourceLineNumbers.append(line.position.lineNumber);
-        if (line.isLabel())
-            sourceLabels.insert(pc, {line.labelName, line.kind == LineKind::FunctionLabel});
-    }
+	sourceLineNumbers.reserve(lines.size());
+	for (int pc = 0; pc < lines.size(); ++pc) {
+		const auto& line = lines.at(pc);
+		sourceLineNumbers.append(line.position.lineNumber);
+		if (line.isLabel())
+			sourceLabels.insert(pc, {line.labelName, line.kind == LineKind::FunctionLabel});
+	}
 }
 
 ScriptData::FragmentIterator ScriptData::irFragmentAt(int pc) const {
-    if (pc < 0 || pc >= irSourceRows) return irFragments.cend();
-    const auto next = irFragments.upperBound(pc);
-    return next == irFragments.cbegin() ? irFragments.cend() : std::prev(next);
+	if (pc < 0 || pc >= irSourceRows) return irFragments.cend();
+	const auto next = irFragments.upperBound(pc);
+	return next == irFragments.cbegin() ? irFragments.cend() : std::prev(next);
 }
 
 bool ScriptData::executableIrReady(int pc) const {
-    if (irFragments.isEmpty()) return ssaIr && ssaIr->instructionAt(pc);
-    const auto fragment = irFragmentAt(pc);
-    return fragment != irFragments.cend() && fragment->ready();
+	if (irFragments.isEmpty()) return ssaIr && ssaIr->instructionAt(pc);
+	const auto fragment = irFragmentAt(pc);
+	return fragment != irFragments.cend() && fragment->ready();
 }
 
 const execution::SsaIr* ScriptData::executableIrAt(int pc) const {
-    if (irFragments.isEmpty()) {
-        if (ssaIr && ssaIr->instructionAt(pc)) return &*ssaIr;
-        return pc >= 0 && pc < lines.size() ? &ir() : nullptr;
-    }
-    const auto fragment = irFragmentAt(pc);
-    if (fragment == irFragments.cend()) return nullptr;
-    if (!fragment->executable) {
-        QElapsedTimer timer;
-        const bool traceWait = !fragment->ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
-        if (traceWait) timer.start();
-        fragment->executable = fragment->pending.takeResult();
-        fragment->pending = {};
-        if (traceWait)
-            qInfo().noquote() << "[parse] background IR wait" << path << fragment.key() << timer.elapsed() << "ms";
-    }
-    return &*fragment->executable;
+	if (irFragments.isEmpty()) {
+		if (ssaIr && ssaIr->instructionAt(pc)) return &*ssaIr;
+		return pc >= 0 && pc < lines.size() ? &ir() : nullptr;
+	}
+	const auto fragment = irFragmentAt(pc);
+	if (fragment == irFragments.cend()) return nullptr;
+	if (!fragment->executable) {
+		QElapsedTimer timer;
+		const bool traceWait = !fragment->ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+		if (traceWait) timer.start();
+		fragment->executable = fragment->pending.takeResult();
+		fragment->pending = {};
+		if (traceWait)
+			qInfo().noquote() << "[parse] background IR wait" << path << fragment.key() << timer.elapsed() << "ms";
+	}
+	return &*fragment->executable;
 }
 
 const execution::SsaIr& ScriptData::ir() const {
-    if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
-    return *ssaIr;
+	if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
+	return *ssaIr;
 }
 
 // 顺序推进的热点：同一片段的 pc 区间命中即复用，避免每指令一次 QMap 上界查找。
 // 缓存的 SsaIr 地址在 irFragments 装载后固定，且随当前脚本指针重解析而失效。
 const execution::SsaIr* EraParseTable::executableIrCached(const ScriptData* data, int pc) const
 {
-    if (m_irCache && m_irCacheData == data && m_irCacheBegin <= pc && pc < m_irCacheEnd)
-        return m_irCache;
-    const auto* ir = data->executableIrAt(pc);
-    m_irCacheData = data;
-    m_irCache = ir;
-    m_irCacheBegin = ir ? ir->begin() : pc;
-    m_irCacheEnd = ir ? ir->end() : pc;
-    return ir;
+	if (m_irCache && m_irCacheData == data && m_irCacheBegin <= pc && pc < m_irCacheEnd)
+		return m_irCache;
+	const auto* ir = data->executableIrAt(pc);
+	m_irCacheData = data;
+	m_irCache = ir;
+	m_irCacheBegin = ir ? ir->begin() : pc;
+	m_irCacheEnd = ir ? ir->end() : pc;
+	return ir;
 }
 
 bool EraParseTable::ignoreTripleSymbols() const {
-    return m_evaluator && m_evaluator->ignoreTripleSymbols();
+	return m_evaluator && m_evaluator->ignoreTripleSymbols();
 }
 
 void EraParseTable::setVariableStorage(VariableStorage* storage) {
-    if (m_variableStorage != storage) invalidateRuntimeParsingCaches();
-    m_variableStorage = storage;
+	if (m_variableStorage != storage) invalidateRuntimeParsingCaches();
+	m_variableStorage = storage;
 }
 
 void EraParseTable::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
-    m_evaluator = evaluator;
-    // 失效点⑤：ignoreTripleSymbols() 由求值器提供，是 StrForm 解析的输入。
-    invalidateRuntimeParsingCaches();
-    if (!evaluator) return;
-    evaluator->setVariableDimProvider([this](const QString& name) {
-        const auto* decl = m_variables.find(name, executionScopeKey());
-        return decl ? decl->dimension : 1;
-    });
+	m_evaluator = evaluator;
+	// 失效点⑤：ignoreTripleSymbols() 由求值器提供，是 StrForm 解析的输入。
+	invalidateRuntimeParsingCaches();
+	if (!evaluator) return;
+	evaluator->setVariableDimProvider([this](const QString& name) {
+		const auto* decl = m_variables.find(name, executionScopeKey());
+		return decl ? decl->dimension : 1;
+	});
 }
 
 // EXISTVAR 的查询：对齐 C# ExistVarMethod ->
@@ -184,31 +184,31 @@ void EraParseTable::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
 //      （元数据的 dimension 是**元素维数**：CFLAG = 1、CDFLAG = 2）。
 // 名字**带下标**时 C# 查不到（字典键是裸名），这里同样返回 0。
 int EraParseTable::variableFlags(const QString& name) const {
-    if (name.isEmpty()) return 0;
-    // ① 用户变量 / 常量
-    if (const VariableDecl* decl = m_variables.find(name, executionScopeKey())) {
-        int flags = (decl->type == OperandType::Str) ? 2 : 1;
-        if (decl->isConst) flags |= 4;
-        // C# 的 IsArray2D/IsArray3D 看的是 VariableCode 的**元素维数**标志：
-        // 角色变量并不因此升维（CFLAG = `__ARRAY_1D__ | __CHARACTER_DATA__`，
-        // IsArray2D 为 false；CDFLAG 才是 `__ARRAY_2D__`）。声明里的 dimension
-        // 正是元素维数（`#DIMS CHARADATA X, 3` -> 1）。
-        if (decl->dimension == 2) flags |= 8;
-        else if (decl->dimension >= 3) flags |= 16;
-        return flags;
-    }
-    // ② 系统变量（原生 + 扩展）
-    const sysvar::SystemVariableMetadata meta =
-        sysvar::systemVariableMetadata(name.toStdString());
-    if (meta.type == OperandType::Unknown) {
-        const auto* ext = sysvar::findExtensionSystemVariable(name.toStdString());
-        if (ext == nullptr) return 0;
-        return ext->type == OperandType::Str ? 2 : 1;
-    }
-    int flags = (meta.type == OperandType::Str) ? 2 : 1;
-    if (meta.dimension == 2) flags |= 8;
-    else if (meta.dimension >= 3) flags |= 16;
-    return flags;
+	if (name.isEmpty()) return 0;
+	// ① 用户变量 / 常量
+	if (const VariableDecl* decl = m_variables.find(name, executionScopeKey())) {
+		int flags = (decl->type == OperandType::Str) ? 2 : 1;
+		if (decl->isConst) flags |= 4;
+		// C# 的 IsArray2D/IsArray3D 看的是 VariableCode 的**元素维数**标志：
+		// 角色变量并不因此升维（CFLAG = `__ARRAY_1D__ | __CHARACTER_DATA__`，
+		// IsArray2D 为 false；CDFLAG 才是 `__ARRAY_2D__`）。声明里的 dimension
+		// 正是元素维数（`#DIMS CHARADATA X, 3` -> 1）。
+		if (decl->dimension == 2) flags |= 8;
+		else if (decl->dimension >= 3) flags |= 16;
+		return flags;
+	}
+	// ② 系统变量（原生 + 扩展）
+	const sysvar::SystemVariableMetadata meta =
+		sysvar::systemVariableMetadata(name.toStdString());
+	if (meta.type == OperandType::Unknown) {
+		const auto* ext = sysvar::findExtensionSystemVariable(name.toStdString());
+		if (ext == nullptr) return 0;
+		return ext->type == OperandType::Str ? 2 : 1;
+	}
+	int flags = (meta.type == OperandType::Str) ? 2 : 1;
+	if (meta.dimension == 2) flags |= 8;
+	else if (meta.dimension >= 3) flags |= 16;
+	return flags;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,87 +216,87 @@ int EraParseTable::variableFlags(const QString& name) const {
 // ---------------------------------------------------------------------------
 
 QSharedPointer<ExpressionNode> EraParseTable::expressionAst(const QString& expr, bool quiet) {
-    // 作用域来自「当前执行位置」。finalize 阶段这个位置是陈旧的（装载线程的
-    // 位置停在别处），所以 finalize 内部的调用必须走 expressionAstInScope 显式
-    // 传 ownerFunction，否则会按「无作用域」解析。
-    QString scope;
-    if (isFinalized()) {
-        scope = executionScopeKey();
-    }
-    return expressionAstInScope(expr, scope, quiet);
+	// 作用域来自「当前执行位置」。finalize 阶段这个位置是陈旧的（装载线程的
+	// 位置停在别处），所以 finalize 内部的调用必须走 expressionAstInScope 显式
+	// 传 ownerFunction，否则会按「无作用域」解析。
+	QString scope;
+	if (isFinalized()) {
+		scope = executionScopeKey();
+	}
+	return expressionAstInScope(expr, scope, quiet);
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::expressionAstInScope(const QString& expr,
-                                                                  const QString& scope,
-                                                                  bool quiet) {
-    return parseScopedExpression(expr, scope, quiet, /*foldConstants=*/true,
-                                 /*allowAfterFinalize=*/false);
+																  const QString& scope,
+																  bool quiet) {
+	return parseScopedExpression(expr, scope, quiet, /*foldConstants=*/true,
+								 /*allowAfterFinalize=*/false);
 }
 
 EraParseTable::RuntimeRefEntry& EraParseTable::lookupRuntimeReference(
-    const QString& text, RuntimeRefEntry& uncached) {
-    // 唯一实现：查缓存 → 未命中才走 parseScopedExpression。
-    //
-    // 缓存键的**决定输入**清单（parseScopedExpression 读到的每一样东西）：
-    //   ① 文本（trimmed —— 解析入口自己也只 trim 一次，空白差异不构成不同输入）；
-    //   ② 作用域文本 = executionScopeKey()：变量表 typeOf、私有 #DIM CONST、
-    //      形参名集合（paramNamesOf）全部按它分，换段就是换答案；
-    //   ③ 装载期数据：变量声明/常数/CSV 常量名/用户函数类型/形参表 —— 它们只在
-    //      装载期与装配期变化，由 m_runtimeRefEpoch 代表（见 invalidateRuntimeRefCache）；
-    //   ④ PrintTemplateCompiler::prepare 本身**没有**外部输入（只读节点自身的
-    //      kind / op / isString），所以不进键；StrForm 的**解析**依赖
-    //      ExpressionEvaluator::ignoreTripleSymbols()，它在**世代边界**重新快照
-    //      （见 syncRuntimeRefCache）。GETVAR 族合法输入必须是单个变量项，
-    //      StrForm 文本一律判「不是变量」—— 这个开关对缓存的结论无可观察影响。
-    // 三个 GETVAR/GETVARS/SETVAR 调用点共用这一处 —— 都不写缓存逻辑。
-    //
-    // 取证开关（微基准「缓存前 / 后」用；语义完全相同）：设了就不读也不写缓存。
-    static const bool cacheDisabled = qEnvironmentVariableIsSet("EMUERA_NO_RUNTIME_REF_CACHE");
-    const QString scope = executionScopeKey();
-    if (cacheDisabled) {
-        uncached.ast = parseScopedExpression(text, scope, /*quiet=*/true,
-                                             /*foldConstants=*/false, /*allowAfterFinalize=*/true);
-        return uncached;
-    }
+	const QString& text, RuntimeRefEntry& uncached) {
+	// 唯一实现：查缓存 → 未命中才走 parseScopedExpression。
+	//
+	// 缓存键的**决定输入**清单（parseScopedExpression 读到的每一样东西）：
+	//   ① 文本（trimmed —— 解析入口自己也只 trim 一次，空白差异不构成不同输入）；
+	//   ② 作用域文本 = executionScopeKey()：变量表 typeOf、私有 #DIM CONST、
+	//      形参名集合（paramNamesOf）全部按它分，换段就是换答案；
+	//   ③ 装载期数据：变量声明/常数/CSV 常量名/用户函数类型/形参表 —— 它们只在
+	//      装载期与装配期变化，由 m_runtimeRefEpoch 代表（见 invalidateRuntimeRefCache）；
+	//   ④ PrintTemplateCompiler::prepare 本身**没有**外部输入（只读节点自身的
+	//      kind / op / isString），所以不进键；StrForm 的**解析**依赖
+	//      ExpressionEvaluator::ignoreTripleSymbols()，它在**世代边界**重新快照
+	//      （见 syncRuntimeRefCache）。GETVAR 族合法输入必须是单个变量项，
+	//      StrForm 文本一律判「不是变量」—— 这个开关对缓存的结论无可观察影响。
+	// 三个 GETVAR/GETVARS/SETVAR 调用点共用这一处 —— 都不写缓存逻辑。
+	//
+	// 取证开关（微基准「缓存前 / 后」用；语义完全相同）：设了就不读也不写缓存。
+	static const bool cacheDisabled = qEnvironmentVariableIsSet("EMUERA_NO_RUNTIME_REF_CACHE");
+	const QString scope = executionScopeKey();
+	if (cacheDisabled) {
+		uncached.ast = parseScopedExpression(text, scope, /*quiet=*/true,
+											 /*foldConstants=*/false, /*allowAfterFinalize=*/true);
+		return uncached;
+	}
 
-    syncRuntimeRefCache();
-    const QPair<QString, QString> key(text.trimmed(), scope);
-    ++m_runtimeRefStamp;
-    if (auto it = m_runtimeRefCache.find(key); it != m_runtimeRefCache.end()) {
-        it->stamp = m_runtimeRefStamp;
-        return it.value();
-    }
+	syncRuntimeRefCache();
+	const QPair<QString, QString> key(text.trimmed(), scope);
+	++m_runtimeRefStamp;
+	if (auto it = m_runtimeRefCache.find(key); it != m_runtimeRefCache.end()) {
+		it->stamp = m_runtimeRefStamp;
+		return it.value();
+	}
 
-    auto ast = parseScopedExpression(
-        key.first, scope, /*quiet=*/true, /*foldConstants=*/false, /*allowAfterFinalize=*/true);
-    if (!ast) return uncached;   // 空文本/空 token 不占缓存
-    if (m_runtimeRefCache.size() >= kRuntimeRefCacheCapacity) evictRuntimeRefCache();
-    return m_runtimeRefCache.insert(key, RuntimeRefEntry{std::move(ast), {}, m_runtimeRefStamp}).value();
+	auto ast = parseScopedExpression(
+		key.first, scope, /*quiet=*/true, /*foldConstants=*/false, /*allowAfterFinalize=*/true);
+	if (!ast) return uncached;   // 空文本/空 token 不占缓存
+	if (m_runtimeRefCache.size() >= kRuntimeRefCacheCapacity) evictRuntimeRefCache();
+	return m_runtimeRefCache.insert(key, RuntimeRefEntry{std::move(ast), {}, m_runtimeRefStamp}).value();
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QString& text) {
-    RuntimeRefEntry uncached;
-    // 保留原有 AST 接口，缓存内的 AST 在 prepare 后只读。
-    return lookupRuntimeReference(text, uncached).ast.constCast<ExpressionNode>();
+	RuntimeRefEntry uncached;
+	// 保留原有 AST 接口，缓存内的 AST 在 prepare 后只读。
+	return lookupRuntimeReference(text, uncached).ast.constCast<ExpressionNode>();
 }
 
 execution::ExprPtr EraParseTable::runtimeVariableValue(const QString& text) {
-    RuntimeRefEntry uncached;
-    auto& entry = lookupRuntimeReference(text, uncached);
-    if (!entry.ast) return {};
-    if (!entry.value) entry.value = execution::ExpressionLowering{}.lower(*entry.ast);
-    return entry.value;
+	RuntimeRefEntry uncached;
+	auto& entry = lookupRuntimeReference(text, uncached);
+	if (!entry.ast) return {};
+	if (!entry.value) entry.value = execution::ExpressionLowering{}.lower(*entry.ast);
+	return entry.value;
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& text,
-                                                               ParseDiagnostics& diagnostics,
-                                                               bool foldConstants) {
-    // Parse the complete expression first: script comment stripping must not
-    // silently truncate a diagnostic expression or function call.
-    const QString scope = executionScopeKey();
-    auto ast = parseScopedExpression(text, scope, true, foldConstants, true);
-    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
-    return ast;
+															   ParseDiagnostics& diagnostics,
+															   bool foldConstants) {
+	// Parse the complete expression first: script comment stripping must not
+	// silently truncate a diagnostic expression or function call.
+	const QString scope = executionScopeKey();
+	auto ast = parseScopedExpression(text, scope, true, foldConstants, true);
+	if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
+	return ast;
 }
 
 namespace {
@@ -304,127 +304,127 @@ namespace {
 // Keep FORM escapes and conditional delimiters, and protect other backslashes
 // from being decoded a second time (e.g. a literal \n or a path separator).
 QString printFormsSource(QStringView text) {
-    QString source;
-    source.reserve(text.size());
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        const QChar ch = text.at(i);
-        if (ch.isNull()) break;
-        source += ch;
-        if (ch != QLatin1Char('\\')) continue;
+	QString source;
+	source.reserve(text.size());
+	for (qsizetype i = 0; i < text.size(); ++i) {
+		const QChar ch = text.at(i);
+		if (ch.isNull()) break;
+		source += ch;
+		if (ch != QLatin1Char('\\')) continue;
 
-        if (++i == text.size()) {
-            source += QLatin1Char('\\');
-            break;
-        }
-        const QChar next = text.at(i);
-        if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
-        if (next.isNull()) break;
-        source += next;
-    }
-    return source;
+		if (++i == text.size()) {
+			source += QLatin1Char('\\');
+			break;
+		}
+		const QChar next = text.at(i);
+		if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
+		if (next.isNull()) break;
+		source += next;
+	}
+	return source;
 }
 } // namespace
 
 QSharedPointer<ExpressionNode> EraParseTable::compileScopedForm(const QString& text, const QString& scope,
-    bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error, const LogicalLine* source) {
-    const AstResolver resolve = [this, &scope](const QString& expression) {
-        return parseScopedExpression(expression, scope, true, false, true);
-    };
-    const auto ast = StrFormParser::parse(text, resolve, ignoreTriples, error);
-    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics, source);
-    return ast;
+	bool ignoreTriples, ParseDiagnostics& diagnostics, QString* error, const LogicalLine* source) {
+	const AstResolver resolve = [this, &scope](const QString& expression) {
+		return parseScopedExpression(expression, scope, true, false, true);
+	};
+	const auto ast = StrFormParser::parse(text, resolve, ignoreTriples, error);
+	if (ast) validateRuntimeExpression(ast, text, scope, diagnostics, source);
+	return ast;
 }
 
 PreparedPrintForms EraParseTable::prepareConstantPrintForms(const LogicalLine& line, const QString& text) {
-    if (StrFormParser::isPlainText(text))
-        return {QSharedPointer<LiteralNode>::create(text.isEmpty() ? QString{} : text), std::nullopt};
+	if (StrFormParser::isPlainText(text))
+		return {QSharedPointer<LiteralNode>::create(text.isEmpty() ? QString{} : text), std::nullopt};
 
-    const PrintFormsContext context{ignoreTripleSymbols(), strictLoadDiagnostics()};
-    ParseDiagnostics diagnostics;
-    auto ast = compileScopedForm(printFormsSource(text), line.scopeKey, context.ignoreTriples,
-                                 diagnostics, nullptr, &line);
-    // Keep diagnostics on the execution path, so unreachable lines remain silent.
-    if (!ast || !diagnostics.all().isEmpty()) return {};
-    return {std::move(ast), context};
+	const PrintFormsContext context{ignoreTripleSymbols(), strictLoadDiagnostics()};
+	ParseDiagnostics diagnostics;
+	auto ast = compileScopedForm(printFormsSource(text), line.scopeKey, context.ignoreTriples,
+								 diagnostics, nullptr, &line);
+	// Keep diagnostics on the execution path, so unreachable lines remain silent.
+	if (!ast || !diagnostics.all().isEmpty()) return {};
+	return {std::move(ast), context};
 }
 
 execution::ExprPtr EraParseTable::runtimePrintForm(const QString& text, ParseDiagnostics& diagnostics,
-                                                 QString* error) {
-    const QString scope = executionScopeKey();
-    const bool ignoreTriples = ignoreTripleSymbols();
-    // The segment key includes the script and function's start PC. Keep only the
-    // last small, successful compilation and discard it when bindings change.
-    const bool cacheable = isFinalized() && !scope.isEmpty() && text.size() <= 4096;
-    if (cacheable && m_runtimePrintForm.value && m_runtimePrintForm.ignoreTriples == ignoreTriples
-        && m_runtimePrintForm.scope == scope && m_runtimePrintForm.text == text)
-        return m_runtimePrintForm.value;
+												 QString* error) {
+	const QString scope = executionScopeKey();
+	const bool ignoreTriples = ignoreTripleSymbols();
+	// The segment key includes the script and function's start PC. Keep only the
+	// last small, successful compilation and discard it when bindings change.
+	const bool cacheable = isFinalized() && !scope.isEmpty() && text.size() <= 4096;
+	if (cacheable && m_runtimePrintForm.value && m_runtimePrintForm.ignoreTriples == ignoreTriples
+		&& m_runtimePrintForm.scope == scope && m_runtimePrintForm.text == text)
+		return m_runtimePrintForm.value;
 
-    auto ast = compileScopedForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
-    if (diagnostics.all().isEmpty()) ast = astanalysis::foldFormExpressions(ast);
-    auto value = execution::ExpressionLowering{}.lower(ast);
-    // Leave diagnostics on the compiler path so each emission has its current
-    // source location. Never cache the evaluated text or a live variable cell.
-    if (cacheable && value && diagnostics.all().isEmpty())
-        m_runtimePrintForm = {text, scope, value, ignoreTriples};
-    return value;
+	auto ast = compileScopedForm(printFormsSource(text), scope, ignoreTriples, diagnostics, error);
+	if (diagnostics.all().isEmpty()) ast = astanalysis::foldFormExpressions(ast);
+	auto value = execution::ExpressionLowering{}.lower(ast);
+	// Leave diagnostics on the compiler path so each emission has its current
+	// source location. Never cache the evaluated text or a live variable cell.
+	if (cacheable && value && diagnostics.all().isEmpty())
+		m_runtimePrintForm = {text, scope, value, ignoreTriples};
+	return value;
 }
 
 void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
-                                              const QString& text, const QString& scope,
-                                              ParseDiagnostics& diagnostics,
-                                              const LogicalLine* source) {
-    auto line = AstBuilder::build(QStringLiteral("RETURNF 0"),
-        ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
-        [&ast](const QString&) { return ast; });
-    line.raw = text;
-    line.scopeKey = scope;
-    line.lineIndex = 0;
-    if (source) {
-        line.ownerFunction = source->ownerFunction;
-        line.segmentStart = source->segmentStart;
-    } else if (const auto* current = instructionAt(currentScript(), currentLine())) {
-        line.ownerFunction = current->ownerFunction;
-        line.segmentStart = current->segmentStart;
-    }
-    QList<LogicalLine> lines{std::move(line)};
-    loadpass::validateLines(makeLoadContext(), lines, diagnostics);
+											  const QString& text, const QString& scope,
+											  ParseDiagnostics& diagnostics,
+											  const LogicalLine* source) {
+	auto line = AstBuilder::build(QStringLiteral("RETURNF 0"),
+		ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
+		[&ast](const QString&) { return ast; });
+	line.raw = text;
+	line.scopeKey = scope;
+	line.lineIndex = 0;
+	if (source) {
+		line.ownerFunction = source->ownerFunction;
+		line.segmentStart = source->segmentStart;
+	} else if (const auto* current = instructionAt(currentScript(), currentLine())) {
+		line.ownerFunction = current->ownerFunction;
+		line.segmentStart = current->segmentStart;
+	}
+	QList<LogicalLine> lines{std::move(line)};
+	loadpass::validateLines(makeLoadContext(), lines, diagnostics);
 }
 
 LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics& diagnostics) {
-    const QString scope = executionScopeKey();
-    const AstResolver resolve = [this, scope](const QString& expression) {
-        return parseScopedExpression(expression, scope, true, true, true);
-    };
-    LogicalLine line = AstBuilder::build(text, ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
-        resolve, resolve, &diagnostics,
-        [this, scope](const QString& lhs) {
-            return m_variables.typeOf(VariableTable::baseName(lhs), scope);
-        }, resolve, ignoreTripleSymbols(), m_variables.extensionSelection());
-    line.scopeKey = scope;
-    line.lineIndex = 0; // A real compiled line, including strict identifier validation.
-    if (const auto* current = instructionAt(currentScript(), currentLine())) {
-        line.ownerFunction = current->ownerFunction;
-        line.segmentStart = current->segmentStart;
-    }
-    QList<LogicalLine> lines{std::move(line)};
-    loadpass::validateLines(makeLoadContext(), lines, diagnostics);
-    parsecheck::reportStaticCallSurplus(makeIrView(), lines.first(), diagnostics);
-    return std::move(lines.first());
+	const QString scope = executionScopeKey();
+	const AstResolver resolve = [this, scope](const QString& expression) {
+		return parseScopedExpression(expression, scope, true, true, true);
+	};
+	LogicalLine line = AstBuilder::build(text, ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
+		resolve, resolve, &diagnostics,
+		[this, scope](const QString& lhs) {
+			return m_variables.typeOf(VariableTable::baseName(lhs), scope);
+		}, resolve, ignoreTripleSymbols(), m_variables.extensionSelection());
+	line.scopeKey = scope;
+	line.lineIndex = 0; // A real compiled line, including strict identifier validation.
+	if (const auto* current = instructionAt(currentScript(), currentLine())) {
+		line.ownerFunction = current->ownerFunction;
+		line.segmentStart = current->segmentStart;
+	}
+	QList<LogicalLine> lines{std::move(line)};
+	loadpass::validateLines(makeLoadContext(), lines, diagnostics);
+	parsecheck::reportStaticCallSurplus(makeIrView(), lines.first(), diagnostics);
+	return std::move(lines.first());
 }
 
 void EraParseTable::syncRuntimeRefCache() {
-    // 热路径只有**一次整数比较**：世代没变就直接返回。
-    if (m_runtimeRefCacheEpoch == m_runtimeRefEpoch) return;
-    m_runtimeRefCache.clear();
-    m_runtimeRefCacheEpoch = m_runtimeRefEpoch;
-    // ignoreTripleSymbols 只在**世代边界**读一次（每次装载一次），原因是实测代价：
-    // EraEngine 的 provider（eraengine.cpp:250）每次调用要查 ConfigLoader 两个键
-    // （两次 QString 构造 + 哈希查找），实测 ~10 µs/次 —— 放进每条 GETVAR 的热
-    // 路径等于把缓存收益全部吃回去。它能影响的东西只有 StrForm 文本的解析结果，
-    // 而 GETVAR/GETVARS/SETVAR 的合法输入必须是**单个变量项**：StrForm 文本一律
-    // 在 resolveVariableReference 里被判「不是变量」，所以「按调用重读」对缓存的
-    // 可观察结论零收益。开关真正变化时，装载世代边界会重新读取它。
-    m_runtimeRefCacheTriple = ignoreTripleSymbols();
+	// 热路径只有**一次整数比较**：世代没变就直接返回。
+	if (m_runtimeRefCacheEpoch == m_runtimeRefEpoch) return;
+	m_runtimeRefCache.clear();
+	m_runtimeRefCacheEpoch = m_runtimeRefEpoch;
+	// ignoreTripleSymbols 只在**世代边界**读一次（每次装载一次），原因是实测代价：
+	// EraEngine 的 provider（eraengine.cpp:250）每次调用要查 ConfigLoader 两个键
+	// （两次 QString 构造 + 哈希查找），实测 ~10 µs/次 —— 放进每条 GETVAR 的热
+	// 路径等于把缓存收益全部吃回去。它能影响的东西只有 StrForm 文本的解析结果，
+	// 而 GETVAR/GETVARS/SETVAR 的合法输入必须是**单个变量项**：StrForm 文本一律
+	// 在 resolveVariableReference 里被判「不是变量」，所以「按调用重读」对缓存的
+	// 可观察结论零收益。开关真正变化时，装载世代边界会重新读取它。
+	m_runtimeRefCacheTriple = ignoreTripleSymbols();
 }
 
 // 满了淘汰**最久未被用到**的那一条（近似 LRU：命中只写一个 stamp，不搬容器）。
@@ -435,40 +435,40 @@ void EraParseTable::syncRuntimeRefCache() {
 // 运行期拼出来的名字（如 "CFLAG:" + 索引），那种流量命中率本来就低，
 // 让其把静态条目挤出去是唯一可接受的方向。
 void EraParseTable::evictRuntimeRefCache() {
-    if (m_runtimeRefCache.isEmpty()) return;
-    auto oldest = m_runtimeRefCache.begin();
-    for (auto it = m_runtimeRefCache.begin(); it != m_runtimeRefCache.end(); ++it) {
-        if (it->stamp < oldest->stamp) oldest = it;
-    }
-    m_runtimeRefCache.erase(oldest);
+	if (m_runtimeRefCache.isEmpty()) return;
+	auto oldest = m_runtimeRefCache.begin();
+	for (auto it = m_runtimeRefCache.begin(); it != m_runtimeRefCache.end(); ++it) {
+		if (it->stamp < oldest->stamp) oldest = it;
+	}
+	m_runtimeRefCache.erase(oldest);
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::parseScopedExpression(const QString& expr,
-                                                                   const QString& scope,
-                                                                   bool quiet, bool foldConstants,
-                                                                   bool allowAfterFinalize) {
-    // 阶段机留在 EraParseTable（阶段是它的状态）；解析本身是 load_passes.cpp 的
-    // 自由函数，数据由一次性的 LoadContext 视图给出。
-    if (isFinalized() && !allowAfterFinalize) return nullptr; // Source compilation is restricted to loading.
-    return loadpass::parseScopedExpression(makeLoadContext(), expr, scope, quiet, foldConstants);
+																   const QString& scope,
+																   bool quiet, bool foldConstants,
+																   bool allowAfterFinalize) {
+	// 阶段机留在 EraParseTable（阶段是它的状态）；解析本身是 load_passes.cpp 的
+	// 自由函数，数据由一次性的 LoadContext 视图给出。
+	if (isFinalized() && !allowAfterFinalize) return nullptr; // Source compilation is restricted to loading.
+	return loadpass::parseScopedExpression(makeLoadContext(), expr, scope, quiet, foldConstants);
 }
 
 const ScriptData* EraParseTable::script(const QString& scriptName) const {
-    auto it = m_scripts.constFind(scriptName);
-    return it == m_scripts.constEnd() ? nullptr : &it.value();
+	auto it = m_scripts.constFind(scriptName);
+	return it == m_scripts.constEnd() ? nullptr : &it.value();
 }
 
 QString EraParseTable::scriptPath(const QString& scriptName) const {
-    if (const ScriptData* data = script(scriptName)) {
-        return data->path;
-    }
-    return QString();
+	if (const ScriptData* data = script(scriptName)) {
+		return data->path;
+	}
+	return QString();
 }
 
 bool EraParseTable::hasLabel(const QString& label) const {
-    // @ 与 $ 通吃 = 「索引里有没有这个键」。唯一索引建成后不再需要
-    // m_hasLabelCache（旧实现是 for(m_scripts) 全量扫描 + 逐名缓存）。
-    return m_labelIndex.contains(label.toUpper());
+	// @ 与 $ 通吃 = 「索引里有没有这个键」。唯一索引建成后不再需要
+	// m_hasLabelCache（旧实现是 for(m_scripts) 全量扫描 + 逐名缓存）。
+	return m_labelIndex.contains(label.toUpper());
 }
 
 // 「可作为 CALL/JUMP 目标」的存在性判定：与 resolveCallableLabel 完全同源
@@ -485,9 +485,9 @@ bool EraParseTable::hasLabel(const QString& label) const {
 // 现在直接静默跳过 —— 结果相同，还省掉了 enterCall 副作用（setPrivateScope
 // 会为每个失败名字在 m_privateScopeCache 里留一个空作用域条目）。
 bool EraParseTable::hasCallableLabel(const QString& label) const {
-    QString targetScript;
-    int targetLine = -1;
-    return resolveCallableLabel(label, targetScript, targetLine);
+	QString targetScript;
+	int targetLine = -1;
+	return resolveCallableLabel(label, targetScript, targetLine);
 }
 
 // 每函数的形参名集合（大写）。**装载期唯一写入点**是 loadScript 注册 @label 的
@@ -499,26 +499,26 @@ bool EraParseTable::hasCallableLabel(const QString& label) const {
 // 失效点 = clear()（整表）与 loadScript 替换同名脚本（按旧段身份键逐个删）。
 const QSet<QString>* EraParseTable::paramNamesOf(const QString& scopeKey) const
 {
-    return loadpass::paramNamesOf(m_paramNamesBySegment, scopeKey);
+	return loadpass::paramNamesOf(m_paramNamesBySegment, scopeKey);
 }
 
 const execution::Instruction* EraParseTable::instructionAt(const QString& scriptName, int pc) const {
-    const auto* data = script(scriptName);
-    const auto* ir = data ? data->executableIrAt(pc) : nullptr;
-    return ir ? ir->instructionAt(pc) : nullptr;
+	const auto* data = script(scriptName);
+	const auto* ir = data ? data->executableIrAt(pc) : nullptr;
+	return ir ? ir->instructionAt(pc) : nullptr;
 }
 
 const LogicalLine* EraParseTable::lineAt(const QString& scriptName, int line) const {
-    const ScriptData* data = script(scriptName);
-    if (!data || line < 0 || line >= data->lines.size()) {
-        return nullptr;
-    }
-    return &data->lines.at(line);
+	const ScriptData* data = script(scriptName);
+	if (!data || line < 0 || line >= data->lines.size()) {
+		return nullptr;
+	}
+	return &data->lines.at(line);
 }
 
 const UserFunctionInfo* EraParseTable::userFunction(const QString& name) const {
-    auto it = m_functions.constFind(name.toUpper());
-    return it == m_functions.constEnd() ? nullptr : &it.value();
+	auto it = m_functions.constFind(name.toUpper());
+	return it == m_functions.constEnd() ? nullptr : &it.value();
 }
 
 // 用户函数在**表达式调用**里的返回类型；返回 Unknown 表示「按内置函数解析」。
@@ -536,72 +536,72 @@ const UserFunctionInfo* EraParseTable::userFunction(const QString& name) const {
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType EraParseTable::userCallReturnType(const QString& name) const {
-    return loadpass::userCallReturnType(m_functions, name, m_variables.extensionSelection());
+	return loadpass::userCallReturnType(m_functions, name, m_variables.extensionSelection());
 }
 
 int EraParseTable::functionExistsKind(const QString& name, bool caseInsensitive) const {
-    Q_UNUSED(caseInsensitive);
-    const auto kindOf = [](const UserFunctionInfo& fn) -> int {
-        if (!fn.isMethod) return 1;                       // 通常関数
-        return fn.returnType == OperandType::Str ? 3 : 2; // #FUNCTIONS / #FUNCTION
-    };
-    // C# ExistFunctionMethod（Creator.Method.cs:7216）两条路：
-    //   第 2 引数省略或 = 0 -> GlobalStatic.LabelDictionary.GetNonEventLabel()，
-    //                         比较方式取 Config.StringComparison（默认 OrdinalIgnoreCase）
-    //   第 2 引数 != 0     -> 遍历 NoneventKeys，两边 ToUpper() 后比较
-    // 两条路的结果集合**相同**（都是大小写无关 + 只认非事件函数），C# 里第二条只是 O(n)。
-    //
-    // 本移植此前把「第 2 引数不写」当成大小写敏感，退化成逐个比对 originalName 的线性
-    // 扫描 —— FL3.8 的 @FL_INIT_LOADER 用 `FOR LOCAL, 0, 6000` 调 EXISTFUNCTION 扫
-    // 6000 次 × 11000 个函数 ≈ 6600 万次字符串比较，选「重新開始」后要几十秒才走到下一步，
-    // 看上去就是「状态机直接死」。函数表以大写为键（ICVariable 语义），直接散列查。
-    const auto it = m_functions.constFind(name.toUpper());
-    if (it == m_functions.constEnd()) return 0;
-    if (it.value().isEvent) return 0;   // GetNonEventLabel：事件函数不算（C# 同）
-    return kindOf(it.value());
+	Q_UNUSED(caseInsensitive);
+	const auto kindOf = [](const UserFunctionInfo& fn) -> int {
+		if (!fn.isMethod) return 1;                       // 通常関数
+		return fn.returnType == OperandType::Str ? 3 : 2; // #FUNCTIONS / #FUNCTION
+	};
+	// C# ExistFunctionMethod（Creator.Method.cs:7216）两条路：
+	//   第 2 引数省略或 = 0 -> GlobalStatic.LabelDictionary.GetNonEventLabel()，
+	//                         比较方式取 Config.StringComparison（默认 OrdinalIgnoreCase）
+	//   第 2 引数 != 0     -> 遍历 NoneventKeys，两边 ToUpper() 后比较
+	// 两条路的结果集合**相同**（都是大小写无关 + 只认非事件函数），C# 里第二条只是 O(n)。
+	//
+	// 本移植此前把「第 2 引数不写」当成大小写敏感，退化成逐个比对 originalName 的线性
+	// 扫描 —— FL3.8 的 @FL_INIT_LOADER 用 `FOR LOCAL, 0, 6000` 调 EXISTFUNCTION 扫
+	// 6000 次 × 11000 个函数 ≈ 6600 万次字符串比较，选「重新開始」后要几十秒才走到下一步，
+	// 看上去就是「状态机直接死」。函数表以大写为键（ICVariable 语义），直接散列查。
+	const auto it = m_functions.constFind(name.toUpper());
+	if (it == m_functions.constEnd()) return 0;
+	if (it.value().isEvent) return 0;   // GetNonEventLabel：事件函数不算（C# 同）
+	return kindOf(it.value());
 }
 
 QList<LabelRef> EraParseTable::labels(const QString& name) const {
-    // 事件导航（callFunction / CALLEVENT）要的是**某个名字的全部 @声明**
-    //（#SINGLE/#PRI/#LATER/#ONLY 分组）—— 同一张索引的一个投影：滤掉 $ 标签。
-    // 顺序在 finalizeLabelIndex 固化；装载期（LSP 增删脚本）尚未定型，
-    // 这时按同一个全序（labelRefLess）惰性排一次。
-    const auto it = m_labelIndex.constFind(name.toUpper());
-    if (it == m_labelIndex.constEnd()) return {};
-    QList<LabelRef> out;
-    out.reserve(it.value().size());
-    for (const LabelRef& ref : it.value()) {
-        if (ref.isFunction) out.append(ref);
-    }
-    if (!isFinalized() && out.size() > 1) {
-        std::sort(out.begin(), out.end(), labelRefLess);
-    }
-    return out;
+	// 事件导航（callFunction / CALLEVENT）要的是**某个名字的全部 @声明**
+	//（#SINGLE/#PRI/#LATER/#ONLY 分组）—— 同一张索引的一个投影：滤掉 $ 标签。
+	// 顺序在 finalizeLabelIndex 固化；装载期（LSP 增删脚本）尚未定型，
+	// 这时按同一个全序（labelRefLess）惰性排一次。
+	const auto it = m_labelIndex.constFind(name.toUpper());
+	if (it == m_labelIndex.constEnd()) return {};
+	QList<LabelRef> out;
+	out.reserve(it.value().size());
+	for (const LabelRef& ref : it.value()) {
+		if (ref.isFunction) out.append(ref);
+	}
+	if (!isFinalized() && out.size() > 1) {
+		std::sort(out.begin(), out.end(), labelRefLess);
+	}
+	return out;
 }
 
 int EraParseTable::scriptLineCount(const QString& scriptName) const {
-    const ScriptData* data = script(scriptName);
-    return data ? data->rowCount() : 0;
+	const ScriptData* data = script(scriptName);
+	return data ? data->rowCount() : 0;
 }
 
 QString EraParseTable::labelNameAt(const QString& scriptName, int line) const {
-    const ScriptData* data = script(scriptName);
-    return data ? data->labelNameAt(line) : QString{};
+	const ScriptData* data = script(scriptName);
+	return data ? data->labelNameAt(line) : QString{};
 }
 
 bool EraParseTable::callLabelAt(const QString& scriptName, int line, int returnLine) {
-    return callLabelAt(scriptName, line, m_position.script, returnLine);
+	return callLabelAt(scriptName, line, m_position.script, returnLine);
 }
 
 bool EraParseTable::callLabelAt(const QString& scriptName, int line,
-                                const QString& returnScript, int returnLine, bool returnsToSystem) {
-    // 压帧（callLabel/entryLine 取自目标行）+ 跨脚本切空间 + 强制定位，
-    // 三处直接写状态全部在 position::callLabelAt 里（越界 -> false 且不动状态）。
-    PositionEffects fx;
-    const bool ok = position::callLabelAt(m_position, makeScriptView(), scriptName, line,
-                                          returnScript, returnLine, fx, returnsToSystem);
-    emitEffects(fx);
-    return ok;
+								const QString& returnScript, int returnLine, bool returnsToSystem) {
+	// 压帧（callLabel/entryLine 取自目标行）+ 跨脚本切空间 + 强制定位，
+	// 三处直接写状态全部在 position::callLabelAt 里（越界 -> false 且不动状态）。
+	PositionEffects fx;
+	const bool ok = position::callLabelAt(m_position, makeScriptView(), scriptName, line,
+										  returnScript, returnLine, fx, returnsToSystem);
+	emitEffects(fx);
+	return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -609,39 +609,39 @@ bool EraParseTable::callLabelAt(const QString& scriptName, int line,
 // ---------------------------------------------------------------------------
 
 bool EraParseTable::evaluateValue(const execution::ExprPtr& value, bool& out,
-                                eravar::ScopeId scope) {
-    if (!value) {
-        if (m_state) m_state->setErrorState();
-        return false;
-    }
-    ExpressionEvaluator local;
-    ExpressionEvaluator* ev = m_evaluator ? m_evaluator : &local;
-    const QVariant v = ev->evaluate(*value, m_variableStorage, m_gameBaseData, scope);
-    if (!v.isValid()) {
-        if (m_state) m_state->setErrorState();
-        return false;
-    }
-    out = v.toLongLong() != 0;
-    return true;
+								eravar::ScopeId scope) {
+	if (!value) {
+		if (m_state) m_state->setErrorState();
+		return false;
+	}
+	ExpressionEvaluator local;
+	ExpressionEvaluator* ev = m_evaluator ? m_evaluator : &local;
+	const QVariant v = ev->evaluate(*value, m_variableStorage, m_gameBaseData, scope);
+	if (!v.isValid()) {
+		if (m_state) m_state->setErrorState();
+		return false;
+	}
+	out = v.toLongLong() != 0;
+	return true;
 }
 
 bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool& out, int argIndex) {
-    const auto* ll = instructionAt(scriptName, line);
-    if (!ll) {
-        return false;
-    }
-    if (ll->condition) {
-        // 装载期已定：这条条件是否消费执行位置（Param/Chara/Const/Dynamic 才要）。
-        // false 时直接 kGlobalScope —— 不取位置、不查段身份；那些 kind 忽略它。
-        return evaluateValue(ll->condition, out,
-                           ll->conditionNeedsScope ? executionScopeId() : eravar::kGlobalScope);
-    }
-    if (argIndex >= 0 && argIndex < ll->arguments.size() && ll->arguments.at(argIndex).value) {
-        // 实参条件（非 condition 字段）没有装载期 datum，保持旧行为。
-        return evaluateValue(ll->arguments.at(argIndex).value, out, executionScopeId());
-    }
-    if (m_state) m_state->setErrorState();
-    return false;
+	const auto* ll = instructionAt(scriptName, line);
+	if (!ll) {
+		return false;
+	}
+	if (ll->condition) {
+		// 装载期已定：这条条件是否消费执行位置（Param/Chara/Const/Dynamic 才要）。
+		// false 时直接 kGlobalScope —— 不取位置、不查段身份；那些 kind 忽略它。
+		return evaluateValue(ll->condition, out,
+						   ll->conditionNeedsScope ? executionScopeId() : eravar::kGlobalScope);
+	}
+	if (argIndex >= 0 && argIndex < ll->arguments.size() && ll->arguments.at(argIndex).value) {
+		// 实参条件（非 condition 字段）没有装载期 datum，保持旧行为。
+		return evaluateValue(ll->arguments.at(argIndex).value, out, executionScopeId());
+	}
+	if (m_state) m_state->setErrorState();
+	return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -649,45 +649,45 @@ bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool&
 // ---------------------------------------------------------------------------
 
 void EraParseTable::clear() {
-    stopBackgroundIr();
-    m_astReleased = false;
-    // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
-    invalidateRuntimeParsingCaches();   // 失效点①（整表作废，见 syncRuntimeRefCache）
-    m_astAnalysisResults = {};
-    m_currentScriptData = nullptr;
-    m_scripts.clear();
-    m_functions.clear();
-    m_functionDeclsByScript.clear();
-    m_functionScriptsByName.clear();
-    m_labelIndex.clear();
-    m_privateDefaultPlans.clear();   // 私有初值调用计划随函数表一起作废
-    m_paramNamesBySegment.clear();  // 形参名集合随函数表一起作废
-    m_diagnostics.clear();
-    m_orphanDeclarationSites.clear();
-    m_variables.clear();
-    if (m_hasLocalizedGlobals && m_variableStorage)
-        m_variableStorage->installDynamicPrivateVars({});
-    m_hasLocalizedGlobals = false;
-    m_entryPoint.clear();
-    // 执行位置一并复位：脚本已不存在，任何残留帧/位置都悬空。
-    // 转移本身交给 position::reset（清栈 + PC=0）；它**不清 script** ——
-    // 「装到空表」这个语义只属于装载期，所以单独把 script 清掉。
-    (void)position::reset(m_position);
-    m_position.script.clear();
-    m_phase = LoadPhase::Empty;
-    // 每次装载都是独立会话：下一次必须由装载器重新预登记声明，
-    // 常量/维数求值器也必须随新的变量表重新装配（clearLoadedGame 已把
-    // 求值器上的提供者清空，标志不复位就会带着空提供者进入下一局）。
-    m_declarationsPreRegistered = false;
-    m_declarationScripts.clear();
-    m_preparedDeclarationScripts.clear();
-    m_constProvidersReady = false;
-    m_declarationsResolved = false;
-    // 信号位置与旧实现相同（在全部字段复位之后）：装载期 clear 不按 Effects
-    // 发信号 —— 旧顺序是 positionChanged 先、callStackChanged 后（与
-    // resetPosition 相反）。这一处逐字保留，不许改成规范顺序。
-    emit positionChanged(QString(), 0);
-    emit callStackChanged(m_position.callStack.size());   // 栈深唯一来源（此刻 = 0）
+	stopBackgroundIr();
+	m_astReleased = false;
+	// QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
+	invalidateRuntimeParsingCaches();   // 失效点①（整表作废，见 syncRuntimeRefCache）
+	m_astAnalysisResults = {};
+	m_currentScriptData = nullptr;
+	m_scripts.clear();
+	m_functions.clear();
+	m_functionDeclsByScript.clear();
+	m_functionScriptsByName.clear();
+	m_labelIndex.clear();
+	m_privateDefaultPlans.clear();   // 私有初值调用计划随函数表一起作废
+	m_paramNamesBySegment.clear();  // 形参名集合随函数表一起作废
+	m_diagnostics.clear();
+	m_orphanDeclarationSites.clear();
+	m_variables.clear();
+	if (m_hasLocalizedGlobals && m_variableStorage)
+		m_variableStorage->installDynamicPrivateVars({});
+	m_hasLocalizedGlobals = false;
+	m_entryPoint.clear();
+	// 执行位置一并复位：脚本已不存在，任何残留帧/位置都悬空。
+	// 转移本身交给 position::reset（清栈 + PC=0）；它**不清 script** ——
+	// 「装到空表」这个语义只属于装载期，所以单独把 script 清掉。
+	(void)position::reset(m_position);
+	m_position.script.clear();
+	m_phase = LoadPhase::Empty;
+	// 每次装载都是独立会话：下一次必须由装载器重新预登记声明，
+	// 常量/维数求值器也必须随新的变量表重新装配（clearLoadedGame 已把
+	// 求值器上的提供者清空，标志不复位就会带着空提供者进入下一局）。
+	m_declarationsPreRegistered = false;
+	m_declarationScripts.clear();
+	m_preparedDeclarationScripts.clear();
+	m_constProvidersReady = false;
+	m_declarationsResolved = false;
+	// 信号位置与旧实现相同（在全部字段复位之后）：装载期 clear 不按 Effects
+	// 发信号 —— 旧顺序是 positionChanged 先、callStackChanged 后（与
+	// resetPosition 相反）。这一处逐字保留，不许改成规范顺序。
+	emit positionChanged(QString(), 0);
+	emit callStackChanged(m_position.callStack.size());   // 栈深唯一来源（此刻 = 0）
 }
 
 // ---------------------------------------------------------------------------
@@ -707,43 +707,43 @@ void EraParseTable::clear() {
 // 这份贡献也必须一起消失（函数签名 / 形参 / functionExistsKind 同源）。
 QSet<QString> EraParseTable::dropScriptFunctionContribution(const QString& scriptName)
 {
-    QSet<QString> names;
-    auto scriptIt = m_functionDeclsByScript.find(scriptName);
-    if (scriptIt == m_functionDeclsByScript.end()) return names;
-    for (auto it = scriptIt->cbegin(); it != scriptIt->cend(); ++it)
-        names.insert(it.key());
-    m_functionDeclsByScript.erase(scriptIt);
-    for (const QString& name : names) {
-        auto revIt = m_functionScriptsByName.find(name);
-        if (revIt == m_functionScriptsByName.end()) continue;
-        revIt->remove(scriptName);
-        if (revIt->isEmpty()) m_functionScriptsByName.erase(revIt);
-    }
-    return names;
+	QSet<QString> names;
+	auto scriptIt = m_functionDeclsByScript.find(scriptName);
+	if (scriptIt == m_functionDeclsByScript.end()) return names;
+	for (auto it = scriptIt->cbegin(); it != scriptIt->cend(); ++it)
+		names.insert(it.key());
+	m_functionDeclsByScript.erase(scriptIt);
+	for (const QString& name : names) {
+		auto revIt = m_functionScriptsByName.find(name);
+		if (revIt == m_functionScriptsByName.end()) continue;
+		revIt->remove(scriptName);
+		if (revIt->isEmpty()) m_functionScriptsByName.erase(revIt);
+	}
+	return names;
 }
 
 // 重算一个函数名的获胜声明（只在装载期调用，不在查询路径上）。
 void EraParseTable::refreshUserFunction(const QString& upperName)
 {
-    const auto revIt = m_functionScriptsByName.constFind(upperName);
-    if (revIt == m_functionScriptsByName.constEnd() || revIt->isEmpty()) {
-        m_functionScriptsByName.remove(upperName);
-        m_functions.remove(upperName);
-        return;
-    }
-    const UserFunctionInfo* best = nullptr;
-    for (const QString& script : *revIt) {
-        const auto byScript = m_functionDeclsByScript.constFind(script);
-        if (byScript == m_functionDeclsByScript.constEnd()) continue;
-        const auto declIt = byScript->constFind(upperName);
-        if (declIt == byScript->constEnd()) continue;
-        if (!best || functionDeclLess(*declIt, *best)) best = &declIt.value();
-    }
-    if (!best) {
-        m_functions.remove(upperName);
-        return;
-    }
-    m_functions.insert(upperName, *best);
+	const auto revIt = m_functionScriptsByName.constFind(upperName);
+	if (revIt == m_functionScriptsByName.constEnd() || revIt->isEmpty()) {
+		m_functionScriptsByName.remove(upperName);
+		m_functions.remove(upperName);
+		return;
+	}
+	const UserFunctionInfo* best = nullptr;
+	for (const QString& script : *revIt) {
+		const auto byScript = m_functionDeclsByScript.constFind(script);
+		if (byScript == m_functionDeclsByScript.constEnd()) continue;
+		const auto declIt = byScript->constFind(upperName);
+		if (declIt == byScript->constEnd()) continue;
+		if (!best || functionDeclLess(*declIt, *best)) best = &declIt.value();
+	}
+	if (!best) {
+		m_functions.remove(upperName);
+		return;
+	}
+	m_functions.insert(upperName, *best);
 }
 
 // 收尾步骤 1 的 resolveUserFunctionTypes 回填的是 m_functions（唯一查询口径）。
@@ -751,444 +751,444 @@ void EraParseTable::refreshUserFunction(const QString& upperName)
 // 的副本重新成为获胜者时会带着未回填的形参类型（要等下一次收尾才修）。
 void EraParseTable::syncFunctionContributionsFromWinners()
 {
-    for (auto it = m_functions.cbegin(); it != m_functions.cend(); ++it) {
-        auto scriptIt = m_functionDeclsByScript.find(it.value().script);
-        if (scriptIt == m_functionDeclsByScript.end()) continue;
-        auto declIt = scriptIt->find(it.key());
-        if (declIt == scriptIt->end()) continue;
-        if (declIt->labelLine != it.value().labelLine) continue;   // 不同声明，不覆盖
-        *declIt = it.value();
-    }
+	for (auto it = m_functions.cbegin(); it != m_functions.cend(); ++it) {
+		auto scriptIt = m_functionDeclsByScript.find(it.value().script);
+		if (scriptIt == m_functionDeclsByScript.end()) continue;
+		auto declIt = scriptIt->find(it.key());
+		if (declIt == scriptIt->end()) continue;
+		if (declIt->labelLine != it.value().labelLine) continue;   // 不同声明，不覆盖
+		*declIt = it.value();
+	}
 }
 
 bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLine>& lines,
-                              bool isHeaderFile, const QString& path,
-                              const declscan::Scan* declScan, qint64 loadIndex) {
-    return loadScript(scriptName, QList<LogicalLine>(lines), isHeaderFile, path, declScan, loadIndex);
+							  bool isHeaderFile, const QString& path,
+							  const declscan::Scan* declScan, qint64 loadIndex) {
+	return loadScript(scriptName, QList<LogicalLine>(lines), isHeaderFile, path, declScan, loadIndex);
 }
 
 void EraParseTable::prepareScriptStructure(ScriptData& data) {
-    // PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
-    for (int i = 0; i < data.lines.size(); ++i) {
-        LogicalLine& line = data.lines[i];
-        // Also bind callers that supply LogicalLine directly rather than AstBuilder.
-        AstBuilder::bindInstructionToken(line);
-        line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
-        if (!line.instructionToken.isDataConsumer()) continue;
-        // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
-        // 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
-        // 都懒建 extras（那是白占，见 logical_line.h 的冷字段说明）。
-        QList<QList<int>> groups;
-        int endLine = -1;
-        bool inList = false;
-        for (int j = i + 1; j < data.lines.size(); ++j) {
-            const QString& name = data.lines.at(j).functionName;
-            if (name == QLatin1String("ENDDATA")) {
-                endLine = j;
-                break;
-            }
-            if (name == QLatin1String("DATALIST")) {
-                inList = true;
-                groups.append(QList<int>());
-            } else if (name == QLatin1String("ENDLIST")) {
-                inList = false;
-            } else if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")) {
-                if (inList) {
-                    if (groups.isEmpty()) groups.append(QList<int>());
-                    groups.last().append(j);
-                } else {
-                    groups.append(QList<int>{j});
-                }
-            } else {
-                break;
-            }
-        }
-        if (!groups.isEmpty() || endLine >= 0) {
-            line.mutablePrintDataGroups() = groups;
-            line.mutablePrintDataEndLine() = endLine;
-        } else {
-            // 重复装载同一脚本时清掉旧索引；没有 extras 时本来就是空的。
-            line.clearPrintDataIndex();
-        }
-    }
+	// PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
+	for (int i = 0; i < data.lines.size(); ++i) {
+		LogicalLine& line = data.lines[i];
+		// Also bind callers that supply LogicalLine directly rather than AstBuilder.
+		AstBuilder::bindInstructionToken(line);
+		line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
+		if (!line.instructionToken.isDataConsumer()) continue;
+		// 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
+		// 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
+		// 都懒建 extras（那是白占，见 logical_line.h 的冷字段说明）。
+		QList<QList<int>> groups;
+		int endLine = -1;
+		bool inList = false;
+		for (int j = i + 1; j < data.lines.size(); ++j) {
+			const QString& name = data.lines.at(j).functionName;
+			if (name == QLatin1String("ENDDATA")) {
+				endLine = j;
+				break;
+			}
+			if (name == QLatin1String("DATALIST")) {
+				inList = true;
+				groups.append(QList<int>());
+			} else if (name == QLatin1String("ENDLIST")) {
+				inList = false;
+			} else if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")) {
+				if (inList) {
+					if (groups.isEmpty()) groups.append(QList<int>());
+					groups.last().append(j);
+				} else {
+					groups.append(QList<int>{j});
+				}
+			} else {
+				break;
+			}
+		}
+		if (!groups.isEmpty() || endLine >= 0) {
+			line.mutablePrintDataGroups() = groups;
+			line.mutablePrintDataEndLine() = endLine;
+		} else {
+			// 重复装载同一脚本时清掉旧索引；没有 extras 时本来就是空的。
+			line.clearPrintDataIndex();
+		}
+	}
 
-    // Structure pairing only depends on the row kinds and instruction tokens.
-    jumpmark::buildJumpMarkings(data);
+	// Structure pairing only depends on the row kinds and instruction tokens.
+	jumpmark::buildJumpMarkings(data);
 }
 
 bool EraParseTable::loadScript(const QString& scriptName, QList<LogicalLine>&& sourceLines,
-                              bool isHeaderFile, const QString& path,
-                              const declscan::Scan* declScan, qint64 loadIndex) {
-    ScriptData data;
-    if (m_phase != LoadPhase::Finalized && !scriptName.isEmpty()) {
-        data.lines = std::move(sourceLines);
-        prepareScriptStructure(data);
-    }
-    return installScript(scriptName, std::move(data), isHeaderFile, path, declScan, loadIndex);
+							  bool isHeaderFile, const QString& path,
+							  const declscan::Scan* declScan, qint64 loadIndex) {
+	ScriptData data;
+	if (m_phase != LoadPhase::Finalized && !scriptName.isEmpty()) {
+		data.lines = std::move(sourceLines);
+		prepareScriptStructure(data);
+	}
+	return installScript(scriptName, std::move(data), isHeaderFile, path, declScan, loadIndex);
 }
 
 bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
-                                  bool isHeaderFile, const QString& path,
-                                  const declscan::Scan* declScan, qint64 loadIndex) {
-    // 增量装载协议（显式）：Finalized 之后必须先 beginIncrementalLoad()。
-    // loadScript 不再兼职「重置状态机」—— 隐含的重开会让调用方以为装载一行
-    // 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
-    if (m_phase == LoadPhase::Finalized) {
-        qWarning().noquote()
-            << QCoreApplication::translate("LoadWarnings", "[parse] loadScript 在定型（Finalized）之后调用：先 beginIncrementalLoad()，忽略")
-            << scriptName;
-        return false;
-    }
-    // C# emuera.em/Emuera/Runtime/Script/Loader/ErbLoader.cs:343 calls
-    // IfFileLoadClearLabelWithPath(filename) before reading: an empty replacement
-    // must also withdraw the old file's labels, parameters and functions.
-    if (scriptName.isEmpty()) {
-        return false;
-    }
-    // 失效点③：本脚本声明/常数/形参表/函数表即将改变。即使调用方漏了
-    // beginIncrementalLoad，这里也拦住「替换脚本后旧 AST 复用」。
-    invalidateRuntimeParsingCaches();
-    m_phase = LoadPhase::Loading;
-    // 重复装载同名脚本 = 用新 AST **替换** m_scripts 里的旧条目。索引是「名字 ->
-    // 行号」的唯一来源，必须同步替换：否则旧版本的声明会留在全序里，firstLabel
-    // 可能答出一个在当前 ScriptData 里根本不存在的行。初次装载时 m_scripts
-    // 不含该名字，这一趟不发生（不引入每脚本一次的全索引扫描）。
-    // 被替换掉的旧版本贡献的函数名（大写）；装载收尾时与本次新贡献的并集
-    // 一起重算 m_functions。
-    prepareScriptDeclarations(scriptName);
-    QSet<QString> replacedFunctionNames;
-    if (m_scripts.contains(scriptName)) {
-        const ScriptData& old = *m_scripts.constFind(scriptName);
-        // 旧 Load 诊断已在 prepareScriptDeclarations 中随版本撤销；
-        // 安装阶段不得再删，否则会连同新版本的声明诊断一起删除。
+								  bool isHeaderFile, const QString& path,
+								  const declscan::Scan* declScan, qint64 loadIndex) {
+	// 增量装载协议（显式）：Finalized 之后必须先 beginIncrementalLoad()。
+	// loadScript 不再兼职「重置状态机」—— 隐含的重开会让调用方以为装载一行
+	// 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
+	if (m_phase == LoadPhase::Finalized) {
+		qWarning().noquote()
+			<< QCoreApplication::translate("LoadWarnings", "[parse] loadScript 在定型（Finalized）之后调用：先 beginIncrementalLoad()，忽略")
+			<< scriptName;
+		return false;
+	}
+	// C# emuera.em/Emuera/Runtime/Script/Loader/ErbLoader.cs:343 calls
+	// IfFileLoadClearLabelWithPath(filename) before reading: an empty replacement
+	// must also withdraw the old file's labels, parameters and functions.
+	if (scriptName.isEmpty()) {
+		return false;
+	}
+	// 失效点③：本脚本声明/常数/形参表/函数表即将改变。即使调用方漏了
+	// beginIncrementalLoad，这里也拦住「替换脚本后旧 AST 复用」。
+	invalidateRuntimeParsingCaches();
+	m_phase = LoadPhase::Loading;
+	// 重复装载同名脚本 = 用新 AST **替换** m_scripts 里的旧条目。索引是「名字 ->
+	// 行号」的唯一来源，必须同步替换：否则旧版本的声明会留在全序里，firstLabel
+	// 可能答出一个在当前 ScriptData 里根本不存在的行。初次装载时 m_scripts
+	// 不含该名字，这一趟不发生（不引入每脚本一次的全索引扫描）。
+	// 被替换掉的旧版本贡献的函数名（大写）；装载收尾时与本次新贡献的并集
+	// 一起重算 m_functions。
+	prepareScriptDeclarations(scriptName);
+	QSet<QString> replacedFunctionNames;
+	if (m_scripts.contains(scriptName)) {
+		const ScriptData& old = *m_scripts.constFind(scriptName);
+		// 旧 Load 诊断已在 prepareScriptDeclarations 中随版本撤销；
+		// 安装阶段不得再删，否则会连同新版本的声明诊断一起删除。
 
-        // 形参名表与函数表也必须**只剩新版本的那一份**。行是权威来源，换了就是
-        // 换了：旧段身份键（脚本 + 旧行号）逐个删除 —— 如果新版本把标签挪了行，
-        // 只覆盖同键的 insert 会留下一份永远不该再被查到的旧集合。
-        for (int i = 0; i < old.lines.size(); ++i) {
-            if (old.lines.at(i).kind != LineKind::FunctionLabel) continue;
-            const QString scopeKey = eravar::segmentKeyText(scriptName, i);
-            m_paramNamesBySegment.remove(scopeKey);
-            replacedFunctionNames.insert(old.lines.at(i).labelName.toUpper());
-        }
-        // 函数声明贡献随 ScriptData 安装替换；变量声明已在 AST 构建前准备，
-        // 此处不能再撤销，否则会删除新 AST 所使用的那一版声明。
-        replacedFunctionNames.unite(dropScriptFunctionContribution(scriptName));
+		// 形参名表与函数表也必须**只剩新版本的那一份**。行是权威来源，换了就是
+		// 换了：旧段身份键（脚本 + 旧行号）逐个删除 —— 如果新版本把标签挪了行，
+		// 只覆盖同键的 insert 会留下一份永远不该再被查到的旧集合。
+		for (int i = 0; i < old.lines.size(); ++i) {
+			if (old.lines.at(i).kind != LineKind::FunctionLabel) continue;
+			const QString scopeKey = eravar::segmentKeyText(scriptName, i);
+			m_paramNamesBySegment.remove(scopeKey);
+			replacedFunctionNames.insert(old.lines.at(i).labelName.toUpper());
+		}
+		// 函数声明贡献随 ScriptData 安装替换；变量声明已在 AST 构建前准备，
+		// 此处不能再撤销，否则会删除新 AST 所使用的那一版声明。
+		replacedFunctionNames.unite(dropScriptFunctionContribution(scriptName));
 
-        for (auto it = m_labelIndex.begin(); it != m_labelIndex.end();) {
-            QList<LabelRef>& list = it.value();
-            list.erase(std::remove_if(list.begin(), list.end(),
-                                      [&scriptName](const LabelRef& ref) {
-                                          return ref.script == scriptName;
-                                      }),
-                       list.end());
-            if (list.isEmpty()) it = m_labelIndex.erase(it);
-            else ++it;
-        }
-    }
+		for (auto it = m_labelIndex.begin(); it != m_labelIndex.end();) {
+			QList<LabelRef>& list = it.value();
+			list.erase(std::remove_if(list.begin(), list.end(),
+									  [&scriptName](const LabelRef& ref) {
+										  return ref.script == scriptName;
+									  }),
+					   list.end());
+			if (list.isEmpty()) it = m_labelIndex.erase(it);
+			else ++it;
+		}
+	}
 
-    const auto& lines = std::as_const(data.lines);
-    data.path = path;
+	const auto& lines = std::as_const(data.lines);
+	data.path = path;
 
-    // ---- 声明：**先登记，后使用**（不是事后补）----
-    // 判据只有一份（declscan::scanScript）。这里优先**消费**调用方随行数据带来的
-    // 那份扫描（declscan::BuiltScript / ErbLoader 的预扫描）：同一份行只扫一次。
-    // 只有「手里只有行、没有扫描」的调用方才自扫一次 —— 那是**另一份数据**的
-    // 扫描（外部构造的 LogicalLine），不是对同一份行的重复扫描。
-    declscan::Scan localScan;
-    const declscan::Scan* scan = declScan;
-    if (!scan || !scan->covers(data.lines.size())) {
-        Q_ASSERT_X(!declScan, "EraParseTable::loadScript",
-                   "传入的 Scan 与行数组行数不符（不是同一份数据）");
-        localScan = declscan::scanScript(data.lines, scriptName, isHeaderFile);
-        scan = &localScan;
-    }
-    registerScriptDeclarations(scriptName, *scan);
-    applyDeclarationErrors(data.lines);
+	// ---- 声明：**先登记，后使用**（不是事后补）----
+	// 判据只有一份（declscan::scanScript）。这里优先**消费**调用方随行数据带来的
+	// 那份扫描（declscan::BuiltScript / ErbLoader 的预扫描）：同一份行只扫一次。
+	// 只有「手里只有行、没有扫描」的调用方才自扫一次 —— 那是**另一份数据**的
+	// 扫描（外部构造的 LogicalLine），不是对同一份行的重复扫描。
+	declscan::Scan localScan;
+	const declscan::Scan* scan = declScan;
+	if (!scan || !scan->covers(data.lines.size())) {
+		Q_ASSERT_X(!declScan, "EraParseTable::loadScript",
+				   "传入的 Scan 与行数组行数不符（不是同一份数据）");
+		localScan = declscan::scanScript(data.lines, scriptName, isHeaderFile);
+		scan = &localScan;
+	}
+	registerScriptDeclarations(scriptName, *scan);
+	applyDeclarationErrors(data.lines);
 
-    QString currentFunction;   // **函数名**事实（形参/事件/RETURNF/展示）
-    int currentFunctionLine = -1;   // 段起点（预处理后行序里的 @ 标签下标；文件头 = -1）
-    QString segmentKey;
-    eravar::ScopeId segmentScopeId = eravar::kGlobalScope;
-    QSet<QString> labelNames;  // 仅用于装载日志的「本脚本标签名个数」，不保留
-    // 本脚本的函数声明贡献（大写名 -> 第一份声明）。装载收尾把整份表按脚本名
-    // 换进 m_functionDeclsByScript —— 替换脚本时旧表随之整份消失。
-    QHash<QString, UserFunctionInfo> scriptFunctions;
+	QString currentFunction;   // **函数名**事实（形参/事件/RETURNF/展示）
+	int currentFunctionLine = -1;   // 段起点（预处理后行序里的 @ 标签下标；文件头 = -1）
+	QString segmentKey;
+	eravar::ScopeId segmentScopeId = eravar::kGlobalScope;
+	QSet<QString> labelNames;  // 仅用于装载日志的「本脚本标签名个数」，不保留
+	// 本脚本的函数声明贡献（大写名 -> 第一份声明）。装载收尾把整份表按脚本名
+	// 换进 m_functionDeclsByScript —— 替换脚本时旧表随之整份消失。
+	QHash<QString, UserFunctionInfo> scriptFunctions;
 
-    for (int i = 0; i < data.lines.size(); ++i) {
-        LogicalLine& line = data.lines[i];
-        // ---- 段身份（私有作用域的唯一键）----
-        // 预处理后行序里的 @ 下标；本行自身就是 @ 时，它就是本段的起点（与
-        // LabelRef::functionLine 同一事实）。写入是**唯一**的：这里的值来自
-        // currentFunctionLine，不来自任何名字回查。
-        const int segmentForLine = (line.kind == LineKind::FunctionLabel) ? i : currentFunctionLine;
-        if (i == 0 || line.kind == LineKind::FunctionLabel) {
-            segmentKey = eravar::segmentKeyText(scriptName, segmentForLine);
-            segmentScopeId = eravar::internName(segmentKey);
-        }
-        // 自检：解析线程（parseOneFileReadOnly）已写过同一字段 —— 两路必须同值。
-        // 只在非空时比较（单测手工构造的 LogicalLine 不带这个字段）。
-        if (!line.scopeKey.isEmpty() && line.scopeKey != segmentKey) {
-            ++m_segmentIdentityMismatches;
-            if (m_segmentIdentityMismatches <= 5) {
-                qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] 段身份两侧不一致:") << scriptName
-                                     << "line" << i << "parse=" << line.scopeKey
-                                     << "load=" << segmentKey;
-            }
-        }
-        line.scopeKey = segmentKey;
-        line.scopeId = segmentScopeId;
-        line.staticCallBound = false;
-        line.conditionValidated = false;
-        line.staticGotoLine = LogicalLine::kUnboundGoto;
-        line.segmentStart = segmentForLine;
-        line.ownerFunction = currentFunction;   // 函数名事实（不是作用域键）
+	for (int i = 0; i < data.lines.size(); ++i) {
+		LogicalLine& line = data.lines[i];
+		// ---- 段身份（私有作用域的唯一键）----
+		// 预处理后行序里的 @ 下标；本行自身就是 @ 时，它就是本段的起点（与
+		// LabelRef::functionLine 同一事实）。写入是**唯一**的：这里的值来自
+		// currentFunctionLine，不来自任何名字回查。
+		const int segmentForLine = (line.kind == LineKind::FunctionLabel) ? i : currentFunctionLine;
+		if (i == 0 || line.kind == LineKind::FunctionLabel) {
+			segmentKey = eravar::segmentKeyText(scriptName, segmentForLine);
+			segmentScopeId = eravar::internName(segmentKey);
+		}
+		// 自检：解析线程（parseOneFileReadOnly）已写过同一字段 —— 两路必须同值。
+		// 只在非空时比较（单测手工构造的 LogicalLine 不带这个字段）。
+		if (!line.scopeKey.isEmpty() && line.scopeKey != segmentKey) {
+			++m_segmentIdentityMismatches;
+			if (m_segmentIdentityMismatches <= 5) {
+				qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] 段身份两侧不一致:") << scriptName
+									 << "line" << i << "parse=" << line.scopeKey
+									 << "load=" << segmentKey;
+			}
+		}
+		line.scopeKey = segmentKey;
+		line.scopeId = segmentScopeId;
+		line.staticCallBound = false;
+		line.conditionValidated = false;
+		line.staticGotoLine = LogicalLine::kUnboundGoto;
+		line.segmentStart = segmentForLine;
+		line.ownerFunction = currentFunction;   // 函数名事实（不是作用域键）
 
-        // 变量声明（#DIM/#DIMS/#GLOBAL/#GLOBALS/#PRIVATE）
-        // 注：Emuera 的函数形参是「引用私有变量」（@F(VAR:0)），类型来自 #DIM，
-        //     因此这里只跟踪当前函数名用于作用域判定，不把形参登记为新变量。
-        if (line.kind == LineKind::FunctionLabel) {
-            currentFunction = line.labelName;
-            currentFunctionLine = i;   // 段起点（LabelRef::functionLine 的来源）
-        } else if (line.kind == LineKind::Preprocessor) {
-            // 声明已在上面按 declscan 的扫描结果登记（唯一判据）。这里只剩一条
-            // 诊断：声明区之外的 # 行（.ERB 的 # 行必须紧跟函数标签，对齐 C# ErbLoader）。
-            // 行序遍历保证诊断插入顺序与逐行判定时完全一致。
-            if (scan->orphanSharpLines.contains(i)) {
-                const QString orphanName = declscan::declarationName(line.raw);
-                if (!orphanName.isEmpty()) {
-                    m_orphanDeclarationSites.insert(orphanName.toUpper(),
-                        line.position.filename + QLatin1Char(':')
-                        + QString::number(line.position.lineNumber));
-                }
-                m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
-                                  line.position.filename, line.position.lineNumber, line.position.column, 0,
-                                  QCoreApplication::translate("ParseDiagnostics",
-                                      "函数声明之外使用了 # 行 (%1)：变量 %2 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签")
-                                      .arg(line.raw.trimmed())
-                                      .arg(orphanName));
-            }
-        } else if (line.kind == LineKind::Instruction && !line.isError
-                   && loadpass::isScopedVariableInstruction(line.functionName)) {
-            applyScopedVariableLine(line);
-        }
-        if (line.kind == LineKind::FunctionLabel) {
-            line.ownerFunction = currentFunction;   // 函数标签行自身（函数名事实）
-        }
+		// 变量声明（#DIM/#DIMS/#GLOBAL/#GLOBALS/#PRIVATE）
+		// 注：Emuera 的函数形参是「引用私有变量」（@F(VAR:0)），类型来自 #DIM，
+		//     因此这里只跟踪当前函数名用于作用域判定，不把形参登记为新变量。
+		if (line.kind == LineKind::FunctionLabel) {
+			currentFunction = line.labelName;
+			currentFunctionLine = i;   // 段起点（LabelRef::functionLine 的来源）
+		} else if (line.kind == LineKind::Preprocessor) {
+			// 声明已在上面按 declscan 的扫描结果登记（唯一判据）。这里只剩一条
+			// 诊断：声明区之外的 # 行（.ERB 的 # 行必须紧跟函数标签，对齐 C# ErbLoader）。
+			// 行序遍历保证诊断插入顺序与逐行判定时完全一致。
+			if (scan->orphanSharpLines.contains(i)) {
+				const QString orphanName = declscan::declarationName(line.raw);
+				if (!orphanName.isEmpty()) {
+					m_orphanDeclarationSites.insert(orphanName.toUpper(),
+						line.position.filename + QLatin1Char(':')
+						+ QString::number(line.position.lineNumber));
+				}
+				m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
+								  line.position.filename, line.position.lineNumber, line.position.column, 0,
+								  QCoreApplication::translate("ParseDiagnostics",
+									  "函数声明之外使用了 # 行 (%1)：变量 %2 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签")
+									  .arg(line.raw.trimmed())
+									  .arg(orphanName));
+			}
+		} else if (line.kind == LineKind::Instruction && !line.isError
+				   && loadpass::isScopedVariableInstruction(line.functionName)) {
+			applyScopedVariableLine(line);
+		}
+		if (line.kind == LineKind::FunctionLabel) {
+			line.ownerFunction = currentFunction;   // 函数标签行自身（函数名事实）
+		}
 
-        if (line.isLabel()) {
-            // 标签名大小写不敏感（对齐 C# ErbLoader.LabelDic 以 ToUpper 为键）：
-            // 存储与查找统一折叠为大写。否则会出现「声明 @ForagePlaceName、
-            // 表达式调用把名字 toUpper 成 FORAGEPLACENAME 后查不到标签」的错配
-            // —— eraTW @SHOW_GATHERING_LIST 的 %ForagePlaceName(...)% 恒返回 0
-            // （「採集場所一覧」选项显示成数字 0、输入 99 无法返回）正是此例。
-            labelNames.insert(line.labelName.toUpper());
+		if (line.isLabel()) {
+			// 标签名大小写不敏感（对齐 C# ErbLoader.LabelDic 以 ToUpper 为键）：
+			// 存储与查找统一折叠为大写。否则会出现「声明 @ForagePlaceName、
+			// 表达式调用把名字 toUpper 成 FORAGEPLACENAME 后查不到标签」的错配
+			// —— eraTW @SHOW_GATHERING_LIST 的 %ForagePlaceName(...)% 恒返回 0
+			// （「採集場所一覧」选项显示成数字 0、输入 99 无法返回）正是此例。
+			labelNames.insert(line.labelName.toUpper());
 
-            // 唯一标签索引的**唯一追加点**：@函数标签与 $GOTO 标签都收
-            //（键 = 大写折叠；同脚本内按行号升序追加，跨脚本的全序在
-            //  finalizeLabelIndex 里按 (脚本名, 行号) 固化）。isFunction 区分
-            //  CALL 能不能用它。这是「名字 -> 行号」**唯一**的一张表：
-            //  ScriptData 不再另存 labelPositions（旧表是 last-wins，与本索引的
-            //  first-wins 会是两个答案）。
-            // 同一次登记顺手记下段起点（functionLine）—— GOTO 的「$ 只在
-            //  本函数内」这条规则于是变成索引上的一个字段比较，运行期不再扫行。
-            LabelRef ref;
-            ref.script = scriptName;
-            ref.line = i;
-            ref.loadIndex = loadIndex;
-            ref.functionLine = currentFunctionLine;   // 段身份（同段所有标签共享）
-            ref.isFunction = line.kind == LineKind::FunctionLabel;
+			// 唯一标签索引的**唯一追加点**：@函数标签与 $GOTO 标签都收
+			//（键 = 大写折叠；同脚本内按行号升序追加，跨脚本的全序在
+			//  finalizeLabelIndex 里按 (脚本名, 行号) 固化）。isFunction 区分
+			//  CALL 能不能用它。这是「名字 -> 行号」**唯一**的一张表：
+			//  ScriptData 不再另存 labelPositions（旧表是 last-wins，与本索引的
+			//  first-wins 会是两个答案）。
+			// 同一次登记顺手记下段起点（functionLine）—— GOTO 的「$ 只在
+			//  本函数内」这条规则于是变成索引上的一个字段比较，运行期不再扫行。
+			LabelRef ref;
+			ref.script = scriptName;
+			ref.line = i;
+			ref.loadIndex = loadIndex;
+			ref.functionLine = currentFunctionLine;   // 段身份（同段所有标签共享）
+			ref.isFunction = line.kind == LineKind::FunctionLabel;
 
-            // 注册用户自定义函数（@label 即函数入口）—— 构建完整的声明节点
-            if (line.kind == LineKind::FunctionLabel) {
-                UserFunctionDecl decl;
-                decl.name = line.labelName.toUpper();
-                decl.originalName = line.labelName;
-                decl.script = scriptName;
-                decl.scopeKey = line.scopeKey;
-                decl.scopeId = line.scopeId;
-                decl.loadIndex = loadIndex;
-                decl.labelLine = i;
+			// 注册用户自定义函数（@label 即函数入口）—— 构建完整的声明节点
+			if (line.kind == LineKind::FunctionLabel) {
+				UserFunctionDecl decl;
+				decl.name = line.labelName.toUpper();
+				decl.originalName = line.labelName;
+				decl.script = scriptName;
+				decl.scopeKey = line.scopeKey;
+				decl.scopeId = line.scopeId;
+				decl.loadIndex = loadIndex;
+				decl.labelLine = i;
 
-                // 形参表：把标签里写的名字归类为 ARG / ARGS / 私有变量
-                for (const QString& argName : line.labelArgs()) {
-                    UserParamDecl p = classifyUserParam(argName);
-                    const int paramIndex = decl.params.size();
-                    if (line.labelVariadic().value(paramIndex, false)) {
-                        decl.variadicIndex = paramIndex;
-                    }
-                    const QString defaultValue = line.labelDefaults().value(paramIndex);
-                    p.hasDefault = !defaultValue.isEmpty();
-                    if (p.hasDefault) {
-                        bool ok = false;
-                        p.defaultInt = defaultValue.toLongLong(&ok);
-                        if (p.target == UserParamTarget::Argf) {
-                            p.defaultFloat = ok ? double(p.defaultInt) : defaultValue.toDouble();
-                        }
-                        if (!ok) {
-                            p.defaultStr = defaultValue;
-                            if (p.defaultStr.size() >= 2 && p.defaultStr.startsWith(QLatin1Char('"'))
-                                && p.defaultStr.endsWith(QLatin1Char('"')))
-                                p.defaultStr = p.defaultStr.mid(1, p.defaultStr.size() - 2);
-                        }
-                    }
-                    if (p.target == UserParamTarget::Arg
-                        && p.index > decl.maxArgIndex) decl.maxArgIndex = p.index;
-                    if (p.target == UserParamTarget::Args
-                        && p.index > decl.maxArgsIndex) decl.maxArgsIndex = p.index;
-                    if (p.target == UserParamTarget::Argf)
-                        decl.maxArgFloatIndex = qMax(decl.maxArgFloatIndex, p.index);
-                    decl.params.append(p);
-                }
+				// 形参表：把标签里写的名字归类为 ARG / ARGS / 私有变量
+				for (const QString& argName : line.labelArgs()) {
+					UserParamDecl p = classifyUserParam(argName);
+					const int paramIndex = decl.params.size();
+					if (line.labelVariadic().value(paramIndex, false)) {
+						decl.variadicIndex = paramIndex;
+					}
+					const QString defaultValue = line.labelDefaults().value(paramIndex);
+					p.hasDefault = !defaultValue.isEmpty();
+					if (p.hasDefault) {
+						bool ok = false;
+						p.defaultInt = defaultValue.toLongLong(&ok);
+						if (p.target == UserParamTarget::Argf) {
+							p.defaultFloat = ok ? double(p.defaultInt) : defaultValue.toDouble();
+						}
+						if (!ok) {
+							p.defaultStr = defaultValue;
+							if (p.defaultStr.size() >= 2 && p.defaultStr.startsWith(QLatin1Char('"'))
+								&& p.defaultStr.endsWith(QLatin1Char('"')))
+								p.defaultStr = p.defaultStr.mid(1, p.defaultStr.size() - 2);
+						}
+					}
+					if (p.target == UserParamTarget::Arg
+						&& p.index > decl.maxArgIndex) decl.maxArgIndex = p.index;
+					if (p.target == UserParamTarget::Args
+						&& p.index > decl.maxArgsIndex) decl.maxArgsIndex = p.index;
+					if (p.target == UserParamTarget::Argf)
+						decl.maxArgFloatIndex = qMax(decl.maxArgFloatIndex, p.index);
+					decl.params.append(p);
+				}
 
-                // 紧随其后的 # 行：是否可作表达式函数 + 事件分组/私有局部尺寸。
-                // **空行/注释行不结束声明区**（LineKind::Null）：eraTW 大量写成
-                //   @MOA_K28
-                //   ;説明
-                //   (空行)
-                //   #FUNCTIONS
-                // 以前在注释/空行处 break -> isMethod 丢失 -> 该 @label 在式子里
-                // 不被当作用户函数（%MOA_K28()% 报「FORM插值类型错误」、调用恒返回 0）。
-                for (int j = i + 1; j < lines.size()
-                     && (lines.at(j).kind == LineKind::Preprocessor || lines.at(j).kind == LineKind::Null); ++j) {
-                    const auto token = tokenizeSharp(lines.at(j).raw);
-                    switch (token.keyword) {
-                    case SharpKeyword::Function:
-                        if (!decl.isMethod || token.type != OperandType::Int) decl.returnType = token.type;
-                        decl.isMethod = true;
-                        break;
-                    case SharpKeyword::Single: decl.isSingle = true; break;
-                    case SharpKeyword::Pri: decl.isPri = true; break;
-                    case SharpKeyword::Later: decl.isLater = true; break;
-                    case SharpKeyword::Only: decl.isOnly = true; break;
-                    case SharpKeyword::Local: {
-                        if (token.suffix != InstructionSuffix::Size) break;
-                        const qsizetype comment = token.arguments.indexOf(u';');
-                        const QStringView payload = token.arguments.first(
-                            comment < 0 ? token.arguments.size() : comment).trimmed();
-                        if (token.type == OperandType::Float) {
-                            const auto expression = expressionAstInScope(payload.toString(), decl.scopeKey, true);
-                            if (expression && expression->valueType() == OperandType::Int
-                                && indexbounds::isConstantIndexExpression(*expression, [this, &decl](const QString& name) -> std::optional<qint64> {
-                                    qint64 value = 0;
-                                    if (m_variables.constInt(name, value, decl.scopeKey)) return value;
-                                    return std::nullopt;
-                                })) {
-                                QVariant size;
-                                if (expression->kind() == NodeKind::Literal) {
-                                    size = static_cast<const LiteralNode&>(*expression).intValue();
-                                } else if (m_variableStorage) {
-                                    ExpressionEvaluator evaluator;
-                                    size = evaluator.evaluate(*expression, m_variableStorage, nullptr, decl.scopeId);
-                                }
-                                const qint64 count = size.toLongLong();
-                                if (count > 0 && count <= erasave::kMaxVariableElements)
-                                    decl.localFloatSize = int(count);
-                            }
-                        } else if (token.type == OperandType::Str) {
-                            decl.localsSize = payload.toInt();
-                        } else {
-                            decl.localSize = payload.toInt();
-                        }
-                        break;
-                    }
-                    default: break;
-                    }
-                }
+				// 紧随其后的 # 行：是否可作表达式函数 + 事件分组/私有局部尺寸。
+				// **空行/注释行不结束声明区**（LineKind::Null）：eraTW 大量写成
+				//   @MOA_K28
+				//   ;説明
+				//   (空行)
+				//   #FUNCTIONS
+				// 以前在注释/空行处 break -> isMethod 丢失 -> 该 @label 在式子里
+				// 不被当作用户函数（%MOA_K28()% 报「FORM插值类型错误」、调用恒返回 0）。
+				for (int j = i + 1; j < lines.size()
+					 && (lines.at(j).kind == LineKind::Preprocessor || lines.at(j).kind == LineKind::Null); ++j) {
+					const auto token = tokenizeSharp(lines.at(j).raw);
+					switch (token.keyword) {
+					case SharpKeyword::Function:
+						if (!decl.isMethod || token.type != OperandType::Int) decl.returnType = token.type;
+						decl.isMethod = true;
+						break;
+					case SharpKeyword::Single: decl.isSingle = true; break;
+					case SharpKeyword::Pri: decl.isPri = true; break;
+					case SharpKeyword::Later: decl.isLater = true; break;
+					case SharpKeyword::Only: decl.isOnly = true; break;
+					case SharpKeyword::Local: {
+						if (token.suffix != InstructionSuffix::Size) break;
+						const qsizetype comment = token.arguments.indexOf(u';');
+						const QStringView payload = token.arguments.first(
+							comment < 0 ? token.arguments.size() : comment).trimmed();
+						if (token.type == OperandType::Float) {
+							const auto expression = expressionAstInScope(payload.toString(), decl.scopeKey, true);
+							if (expression && expression->valueType() == OperandType::Int
+								&& indexbounds::isConstantIndexExpression(*expression, [this, &decl](const QString& name) -> std::optional<qint64> {
+									qint64 value = 0;
+									if (m_variables.constInt(name, value, decl.scopeKey)) return value;
+									return std::nullopt;
+								})) {
+								QVariant size;
+								if (expression->kind() == NodeKind::Literal) {
+									size = static_cast<const LiteralNode&>(*expression).intValue();
+								} else if (m_variableStorage) {
+									ExpressionEvaluator evaluator;
+									size = evaluator.evaluate(*expression, m_variableStorage, nullptr, decl.scopeId);
+								}
+								const qint64 count = size.toLongLong();
+								if (count > 0 && count <= erasave::kMaxVariableElements)
+									decl.localFloatSize = int(count);
+							}
+						} else if (token.type == OperandType::Str) {
+							decl.localsSize = payload.toInt();
+						} else {
+							decl.localSize = payload.toInt();
+						}
+						break;
+					}
+					default: break;
+					}
+				}
 
-                // 事件 / 系统标签（对齐 C# IdentifierDictionary.IsEventLabelName/IsSystemLabelName）
-                static const QSet<QString> kEventLabels = {
-                    QStringLiteral("EVENTFIRST"), QStringLiteral("EVENTTRAIN"),
-                    QStringLiteral("EVENTSHOP"), QStringLiteral("EVENTBUY"),
-                    QStringLiteral("EVENTCOM"), QStringLiteral("EVENTTURNEND"),
-                    QStringLiteral("EVENTCOMEND"), QStringLiteral("EVENTEND"),
-                    QStringLiteral("EVENTLOAD"),
-                };
-                if (kEventLabels.contains(decl.name)) decl.isEvent = true;
-                if (decl.isEvent || decl.name.startsWith(QLatin1String("SYSTEM"))
-                    || decl.name.startsWith(QLatin1String("SHOW_"))
-                    || decl.name.startsWith(QLatin1String("USER"))
-                    || decl.name.startsWith(QLatin1String("COM"))
-                    || decl.name.startsWith(QLatin1String("ABLUP"))) {
-                    decl.isSystem = true;
-                }
+				// 事件 / 系统标签（对齐 C# IdentifierDictionary.IsEventLabelName/IsSystemLabelName）
+				static const QSet<QString> kEventLabels = {
+					QStringLiteral("EVENTFIRST"), QStringLiteral("EVENTTRAIN"),
+					QStringLiteral("EVENTSHOP"), QStringLiteral("EVENTBUY"),
+					QStringLiteral("EVENTCOM"), QStringLiteral("EVENTTURNEND"),
+					QStringLiteral("EVENTCOMEND"), QStringLiteral("EVENTEND"),
+					QStringLiteral("EVENTLOAD"),
+				};
+				if (kEventLabels.contains(decl.name)) decl.isEvent = true;
+				if (decl.isEvent || decl.name.startsWith(QLatin1String("SYSTEM"))
+					|| decl.name.startsWith(QLatin1String("SHOW_"))
+					|| decl.name.startsWith(QLatin1String("USER"))
+					|| decl.name.startsWith(QLatin1String("COM"))
+					|| decl.name.startsWith(QLatin1String("ABLUP"))) {
+					decl.isSystem = true;
+				}
 
-                // 函数体结束 = 下一个函数标签前一行（扁平行号区间，供诊断/遍历）
-                decl.endLine = lines.size() - 1;
-                for (int j = i + 1; j < lines.size(); ++j) {
-                    if (lines.at(j).kind == LineKind::FunctionLabel) { decl.endLine = j - 1; break; }
-                }
+				// 函数体结束 = 下一个函数标签前一行（扁平行号区间，供诊断/遍历）
+				decl.endLine = lines.size() - 1;
+				for (int j = i + 1; j < lines.size(); ++j) {
+					if (lines.at(j).kind == LineKind::FunctionLabel) { decl.endLine = j - 1; break; }
+				}
 
-                // 「变量分词」的形参名集合与段身份同点构建；查找端 paramNamesOf
-                // 只读不插 —— 并行装载/收尾趟安全。键 = 段身份文本：与私有域、
-                // AST 定型用的是**同一个**身份；每个 @ 段登记自己的一份（同名函数
-                // 的第二段也拿得到形参表 —— 它的 decl 会被下面的 first-wins 丢弃，
-                // 但**行**仍按自己的形参名定型，所以这张索引不是 params 的投影）。
-                //
-                // 权威：@label 行（line.labelArgs()）-> decl.params（原始大小写 +
-                // 绑定目标 + 类型 + 缺省值）-> 这里的名集（大写折叠，只留名字）。
-                // 两步都在**本函数这一处**完成且不可分叉：名集只从 decl.params 取，
-                // 不另解析一遍标签文本。多一条 / 少一条 / 大小写不同都会让
-                // test_load_contracts 第 11 段红（该段按 @ 行重算期望值）。
-                QSet<QString> paramNames;
-                paramNames.reserve(decl.params.size());
-                for (const UserParamDecl& p : decl.params)
-                    paramNames.insert(p.name.toUpper());
-                m_paramNamesBySegment.insert(
-                    decl.scopeKey, std::move(paramNames));
-                // 同一个脚本内重复定义同名函数：真实游戏（eraTW 的各个「口上」）普遍
-                // 存在，C# 也是 first-wins（按 (FileIndex, LineNo) 排序后取第一条），
-                // 所以这里的局部表也留行号最小的一份、静默忽略后者。跨脚本的并列
-                // 在装载点统一重算，裁决谓词与标签索引共用装载序号全序 —— 见
-                // refreshUserFunction()。
-                if (!scriptFunctions.contains(decl.name)) {
-                    scriptFunctions.insert(decl.name, decl);
-                }
+				// 「变量分词」的形参名集合与段身份同点构建；查找端 paramNamesOf
+				// 只读不插 —— 并行装载/收尾趟安全。键 = 段身份文本：与私有域、
+				// AST 定型用的是**同一个**身份；每个 @ 段登记自己的一份（同名函数
+				// 的第二段也拿得到形参表 —— 它的 decl 会被下面的 first-wins 丢弃，
+				// 但**行**仍按自己的形参名定型，所以这张索引不是 params 的投影）。
+				//
+				// 权威：@label 行（line.labelArgs()）-> decl.params（原始大小写 +
+				// 绑定目标 + 类型 + 缺省值）-> 这里的名集（大写折叠，只留名字）。
+				// 两步都在**本函数这一处**完成且不可分叉：名集只从 decl.params 取，
+				// 不另解析一遍标签文本。多一条 / 少一条 / 大小写不同都会让
+				// test_load_contracts 第 11 段红（该段按 @ 行重算期望值）。
+				QSet<QString> paramNames;
+				paramNames.reserve(decl.params.size());
+				for (const UserParamDecl& p : decl.params)
+					paramNames.insert(p.name.toUpper());
+				m_paramNamesBySegment.insert(
+					decl.scopeKey, std::move(paramNames));
+				// 同一个脚本内重复定义同名函数：真实游戏（eraTW 的各个「口上」）普遍
+				// 存在，C# 也是 first-wins（按 (FileIndex, LineNo) 排序后取第一条），
+				// 所以这里的局部表也留行号最小的一份、静默忽略后者。跨脚本的并列
+				// 在装载点统一重算，裁决谓词与标签索引共用装载序号全序 —— 见
+				// refreshUserFunction()。
+				if (!scriptFunctions.contains(decl.name)) {
+					scriptFunctions.insert(decl.name, decl);
+				}
 
-                // 保留全部声明（事件函数的 4 组导航需要；同名多份）
-                ref.isEvent = decl.isEvent;
-                ref.isSingle = decl.isSingle;
-                ref.isPri = decl.isPri;
-                ref.isLater = decl.isLater;
-                ref.isOnly = decl.isOnly;
-            }
-            // 追加点只有一个：到这里 ref 已经带全了 isFunction / 事件分组位。
-            m_labelIndex[line.labelName.toUpper()].append(ref);
-        }
-    }
+				// 保留全部声明（事件函数的 4 组导航需要；同名多份）
+				ref.isEvent = decl.isEvent;
+				ref.isSingle = decl.isSingle;
+				ref.isPri = decl.isPri;
+				ref.isLater = decl.isLater;
+				ref.isOnly = decl.isOnly;
+			}
+			// 追加点只有一个：到这里 ref 已经带全了 isFunction / 事件分组位。
+			m_labelIndex[line.labelName.toUpper()].append(ref);
+		}
+	}
 
-    // 用户函数表：本脚本的整份贡献按脚本名换入（替换分支已经把旧贡献删掉），
-    // 再对「旧 ∪ 新」的函数名重算获胜者。m_functions 只是 m_functionDeclsByScript
-    // 的投影，查询端（userFunction / functionExistsKind / 收尾 pass）只读它。
-    QSet<QString> touchedFunctions = replacedFunctionNames;
-    for (auto it = scriptFunctions.cbegin(); it != scriptFunctions.cend(); ++it) {
-        m_functionScriptsByName[it.key()].insert(scriptName);
-        touchedFunctions.insert(it.key());
-    }
-    if (!scriptFunctions.isEmpty())
-        m_functionDeclsByScript.insert(scriptName, scriptFunctions);
-    for (const QString& name : touchedFunctions) refreshUserFunction(name);
+	// 用户函数表：本脚本的整份贡献按脚本名换入（替换分支已经把旧贡献删掉），
+	// 再对「旧 ∪ 新」的函数名重算获胜者。m_functions 只是 m_functionDeclsByScript
+	// 的投影，查询端（userFunction / functionExistsKind / 收尾 pass）只读它。
+	QSet<QString> touchedFunctions = replacedFunctionNames;
+	for (auto it = scriptFunctions.cbegin(); it != scriptFunctions.cend(); ++it) {
+		m_functionScriptsByName[it.key()].insert(scriptName);
+		touchedFunctions.insert(it.key());
+	}
+	if (!scriptFunctions.isEmpty())
+		m_functionDeclsByScript.insert(scriptName, scriptFunctions);
+	for (const QString& name : touchedFunctions) refreshUserFunction(name);
 
-    m_currentScriptData = nullptr;
-    const auto installed = m_scripts.insert(scriptName, std::move(data));
-    m_preparedDeclarationScripts.remove(scriptName);
-    m_privateDefaultPlans.clear();   // 新脚本可能带来新的私有声明 -> 计划重建
-    // 注意：m_paramNamesBySegment 是「段身份 -> 形参名」的装载期表，不是按函数名
-    // 的 append-only 表：本脚本的条目已在扫描时写入，替换脚本时旧段身份键已逐个
-    // 删除（见上方替换分支）。这里不能整表清空 —— 多脚本装载会抹掉别的脚本。
-    // 整表清空只发生在 clear()。
+	m_currentScriptData = nullptr;
+	const auto installed = m_scripts.insert(scriptName, std::move(data));
+	m_preparedDeclarationScripts.remove(scriptName);
+	m_privateDefaultPlans.clear();   // 新脚本可能带来新的私有声明 -> 计划重建
+	// 注意：m_paramNamesBySegment 是「段身份 -> 形参名」的装载期表，不是按函数名
+	// 的 append-only 表：本脚本的条目已在扫描时写入，替换脚本时旧段身份键已逐个
+	// 删除（见上方替换分支）。这里不能整表清空 —— 多脚本装载会抹掉别的脚本。
+	// 整表清空只发生在 clear()。
 
-    // 绑定/校验统一在 markLoadComplete 里单趟完成（全局定稿 → 重绑 → 诊断）：
-    // 跨文件前向引用需要「全部声明就绪」，且避免了每脚本一次全局扫描
-    // 在 eraTW（2200+ 脚本）上退化成 O(n²)。
+	// 绑定/校验统一在 markLoadComplete 里单趟完成（全局定稿 → 重绑 → 诊断）：
+	// 跨文件前向引用需要「全部声明就绪」，且避免了每脚本一次全局扫描
+	// 在 eraTW（2200+ 脚本）上退化成 O(n²)。
 
-    if (m_position.script.isEmpty()) {
-        m_position.script = scriptName;   // 装载期的「默认脚本」，不是位置转移
-    }
+	if (m_position.script.isEmpty()) {
+		m_position.script = scriptName;   // 装载期的「默认脚本」，不是位置转移
+	}
 
-    qCDebug(eraTrace) << "[parse] 脚本" << scriptName << (isHeaderFile ? "(头文件)" : "")
-             << "逻辑行" << installed->lines.size() << "标签" << labelNames.size();
-    return true;
+	qCDebug(eraTrace) << "[parse] 脚本" << scriptName << (isHeaderFile ? "(头文件)" : "")
+			 << "逻辑行" << installed->lines.size() << "标签" << labelNames.size();
+	return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1202,224 +1202,224 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 //   · 没有第二张「构建期表」—— AST 在 loadScript/markLoadComplete 前后逐节点相同。
 // ---------------------------------------------------------------------------
 declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
-                                                    const QList<declscan::SourceLine>& lines,
-                                                    bool isHeaderFile,
-                                                    ParseDiagnostics* diagnostics,
-                                                    const declscan::Scan* providedScan) {
-    declscan::BuiltScript built;
-    if (scriptName.isEmpty() || lines.isEmpty()) return built;
-    if (m_phase == LoadPhase::Finalized) {
-        // 与 loadScript 同一协议：定型之后不再编译源码。
-        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] buildScriptAst 在定型（Finalized）之后调用，忽略")
-                             << scriptName;
-        return built;
-    }
-    // ① 声明先登记（唯一判据 + 唯一登记入口；已预登记/已登记则跳过）。
-    //    扫描只做一次：调用方（ErbLoader 的预扫描）已经随源码带来同源的 Scan
-    //    就直接用；没有才扫。返回的 BuiltScript 带着这份 Scan，loadScript 因此
-    //    不再重扫。
-    if (providedScan && providedScan->covers(lines.size())) {
-        built.scan = *providedScan;   // 隐式共享：不复制行索引
-    } else {
-        Q_ASSERT_X(!providedScan, "EraParseTable::buildScriptAst",
-                   "传入的 Scan 与源码行数不符（不是同一份数据）");
-        built.scan = declscan::scanScript(lines, scriptName, isHeaderFile);
-    }
-    const declscan::Scan& scan = built.scan;
-    prepareScriptDeclarations(scriptName);
-    if (!m_declarationsPreRegistered && m_scripts.isEmpty()) selectExtensions({&scan});
-    registerScriptDeclarations(scriptName, scan);
+													const QList<declscan::SourceLine>& lines,
+													bool isHeaderFile,
+													ParseDiagnostics* diagnostics,
+													const declscan::Scan* providedScan) {
+	declscan::BuiltScript built;
+	if (scriptName.isEmpty() || lines.isEmpty()) return built;
+	if (m_phase == LoadPhase::Finalized) {
+		// 与 loadScript 同一协议：定型之后不再编译源码。
+		qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] buildScriptAst 在定型（Finalized）之后调用，忽略")
+							 << scriptName;
+		return built;
+	}
+	// ① 声明先登记（唯一判据 + 唯一登记入口；已预登记/已登记则跳过）。
+	//    扫描只做一次：调用方（ErbLoader 的预扫描）已经随源码带来同源的 Scan
+	//    就直接用；没有才扫。返回的 BuiltScript 带着这份 Scan，loadScript 因此
+	//    不再重扫。
+	if (providedScan && providedScan->covers(lines.size())) {
+		built.scan = *providedScan;   // 隐式共享：不复制行索引
+	} else {
+		Q_ASSERT_X(!providedScan, "EraParseTable::buildScriptAst",
+				   "传入的 Scan 与源码行数不符（不是同一份数据）");
+		built.scan = declscan::scanScript(lines, scriptName, isHeaderFile);
+	}
+	const declscan::Scan& scan = built.scan;
+	prepareScriptDeclarations(scriptName);
+	if (!m_declarationsPreRegistered && m_scripts.isEmpty()) selectExtensions({&scan});
+	registerScriptDeclarations(scriptName, scan);
 
-    // ② 逐行构建。作用域随段切换（与 loadScript 的 currentFunctionLine 同一事实，
-    //    这里直接读扫描结果 —— 两条路径是同一个数）。
-    QList<LogicalLine>& out = built.lines;
-    QString currentScope;   // 当前行的段身份文本（空 = 广域）
-    const auto declaredType = [this, &currentScope](const QString& lvalue) -> OperandType {
-        const QString baseName = VariableTable::baseName(lvalue);
-        if (baseName.isEmpty()) return OperandType::Unknown;
-        // 唯一来源：本表（声明优先于系统变量回落，见 VariableTable::typeOf）。
-        return m_variables.typeOf(baseName, currentScope);
-    };
-    // 归约器按**本行所属段**解析：字符串 FORM 里的 `%私有变量%`、赋值右值清单的
-    // 常量折叠都要看到与收尾同一份作用域。
-    const auto resolve = [this, &currentScope](const QString& e, bool quiet) {
-        return expressionAstInScope(e, currentScope, quiet);
-    };
+	// ② 逐行构建。作用域随段切换（与 loadScript 的 currentFunctionLine 同一事实，
+	//    这里直接读扫描结果 —— 两条路径是同一个数）。
+	QList<LogicalLine>& out = built.lines;
+	QString currentScope;   // 当前行的段身份文本（空 = 广域）
+	const auto declaredType = [this, &currentScope](const QString& lvalue) -> OperandType {
+		const QString baseName = VariableTable::baseName(lvalue);
+		if (baseName.isEmpty()) return OperandType::Unknown;
+		// 唯一来源：本表（声明优先于系统变量回落，见 VariableTable::typeOf）。
+		return m_variables.typeOf(baseName, currentScope);
+	};
+	// 归约器按**本行所属段**解析：字符串 FORM 里的 `%私有变量%`、赋值右值清单的
+	// 常量折叠都要看到与收尾同一份作用域。
+	const auto resolve = [this, &currentScope](const QString& e, bool quiet) {
+		return expressionAstInScope(e, currentScope, quiet);
+	};
 
-    const bool ignoreTriples = ignoreTripleSymbols();
-    out.reserve(lines.size());
-    for (int i = 0; i < lines.size(); ++i) {
-        currentScope = eravar::segmentKeyText(scriptName, scan.segmentStartOfLine.at(i));
-        const ScriptPosition& pos = lines.at(i).position;
-        const AstResolver plain = [&resolve](const QString& e) { return resolve(e, false); };
-        const AstResolver quiet = [&resolve](const QString& e) { return resolve(e, true); };
-        const auto& source = lines.at(i);
-        LogicalLine line;
-        if (!source.skippedDebugInstruction.isEmpty()) {
-            line.kind = LineKind::Instruction;
-            line.functionName = source.skippedDebugInstruction;
-            line.raw = source.text;
-            line.position = pos;
-            line.skipDebugExecution = true;
-        } else {
-            line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics,
-                                     declaredType, quiet, ignoreTriples, m_variables.extensionSelection());
-        }
-        line.lineIndex = i;
-        line.segmentStart = scan.segmentStartOfLine.at(i);
-        line.scopeKey = currentScope;
-        out.append(line);
-    }
-    applyDeclarationErrors(out);
-    return built;
+	const bool ignoreTriples = ignoreTripleSymbols();
+	out.reserve(lines.size());
+	for (int i = 0; i < lines.size(); ++i) {
+		currentScope = eravar::segmentKeyText(scriptName, scan.segmentStartOfLine.at(i));
+		const ScriptPosition& pos = lines.at(i).position;
+		const AstResolver plain = [&resolve](const QString& e) { return resolve(e, false); };
+		const AstResolver quiet = [&resolve](const QString& e) { return resolve(e, true); };
+		const auto& source = lines.at(i);
+		LogicalLine line;
+		if (!source.skippedDebugInstruction.isEmpty()) {
+			line.kind = LineKind::Instruction;
+			line.functionName = source.skippedDebugInstruction;
+			line.raw = source.text;
+			line.position = pos;
+			line.skipDebugExecution = true;
+		} else {
+			line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics,
+									 declaredType, quiet, ignoreTriples, m_variables.extensionSelection());
+		}
+		line.lineIndex = i;
+		line.segmentStart = scan.segmentStartOfLine.at(i);
+		line.scopeKey = currentScope;
+		out.append(line);
+	}
+	applyDeclarationErrors(out);
+	return built;
 }
 
 declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
-                                                    const QStringList& rawLines,
-                                                    const QString& sourceName, bool isHeaderFile,
-                                                    ParseDiagnostics* diagnostics,
-                                                    const declscan::Scan* scan) {
-    const QString fileName = sourceName.isEmpty() ? scriptName : sourceName;
-    QList<declscan::SourceLine> lines;
-    lines.reserve(rawLines.size());
-    for (int i = 0; i < rawLines.size(); ++i)
-        lines.append({rawLines.at(i), ScriptPosition(fileName, i + 1, 1)});
-    return buildScriptAst(scriptName, lines, isHeaderFile, diagnostics, scan);
+													const QStringList& rawLines,
+													const QString& sourceName, bool isHeaderFile,
+													ParseDiagnostics* diagnostics,
+													const declscan::Scan* scan) {
+	const QString fileName = sourceName.isEmpty() ? scriptName : sourceName;
+	QList<declscan::SourceLine> lines;
+	lines.reserve(rawLines.size());
+	for (int i = 0; i < rawLines.size(); ++i)
+		lines.append({rawLines.at(i), ScriptPosition(fileName, i + 1, 1)});
+	return buildScriptAst(scriptName, lines, isHeaderFile, diagnostics, scan);
 }
 
 bool EraParseTable::beginIncrementalLoad() {
-    if (m_phase != LoadPhase::Finalized) {
-        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] beginIncrementalLoad 要求已定型（当前阶段")
-                             << loadPhaseName(m_phase) << QCoreApplication::translate("LoadWarnings", "），忽略");
-        return false;
-    }
-    if (m_astReleased) {
-        qWarning() << "[parse] beginIncrementalLoad requires retained source ASTs";
-        return false;
-    }
-    stopBackgroundIr();
-    // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
-    // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
-    invalidateRuntimeParsingCaches();
-    m_astAnalysisResults = {};
-    m_currentScriptData = nullptr;
-    if (m_hasLocalizedGlobals && m_variableStorage)
-        m_variableStorage->installDynamicPrivateVars(m_variables.declarationsRef());
-    m_hasLocalizedGlobals = false;
-    for (auto& script : m_scripts) {
-        for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
-            script.lines[original->lineIndex] = std::move(*original);
-        script.beforeOptimization.clear();
-        script.irFragments.clear();
-        script.irSourceRows = 0;
-        script.ssaIr.reset();
-    }
-    m_phase = LoadPhase::Loading;
-    m_declarationsPreRegistered = false;
-    return true;
+	if (m_phase != LoadPhase::Finalized) {
+		qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] beginIncrementalLoad 要求已定型（当前阶段")
+							 << loadPhaseName(m_phase) << QCoreApplication::translate("LoadWarnings", "），忽略");
+		return false;
+	}
+	if (m_astReleased) {
+		qWarning() << "[parse] beginIncrementalLoad requires retained source ASTs";
+		return false;
+	}
+	stopBackgroundIr();
+	// 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
+	// 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
+	invalidateRuntimeParsingCaches();
+	m_astAnalysisResults = {};
+	m_currentScriptData = nullptr;
+	if (m_hasLocalizedGlobals && m_variableStorage)
+		m_variableStorage->installDynamicPrivateVars(m_variables.declarationsRef());
+	m_hasLocalizedGlobals = false;
+	for (auto& script : m_scripts) {
+		for (auto original = script.beforeOptimization.rbegin(); original != script.beforeOptimization.rend(); ++original)
+			script.lines[original->lineIndex] = std::move(*original);
+		script.beforeOptimization.clear();
+		script.irFragments.clear();
+		script.irSourceRows = 0;
+		script.ssaIr.reset();
+	}
+	m_phase = LoadPhase::Loading;
+	m_declarationsPreRegistered = false;
+	return true;
 }
 
 void EraParseTable::setEntryPoint(const QString& label) {
-    m_entryPoint = label;
-    m_currentScriptData = nullptr;
+	m_entryPoint = label;
+	m_currentScriptData = nullptr;
 
-    // 入口脚本的选择属于**装载期**（在一堆脚本里挑一个），不是位置转移：
-    // 按旧实现逐字写字段，不发 memorySpaceChanged。
-    //
-    // 候选与 CALL/GOTO 同源：唯一标签索引 + 唯一的择一规则 position::firstLabel
-    //（全序第一条 = 脚本名 QString::compare 最小，同脚本取行号最小）。
-    // 此前这里是 for(m_scripts)（QHash 遍历序）——同一台机器不同进程会挑到
-    // 不同的入口脚本（Qt 每进程随机播种 QHash）。
-    const ScriptView view = makeScriptView();
-    const LabelRef* entry = position::firstLabel(view, label, /*callableOnly=*/false);
-    if (entry) {
-        m_position.script = entry->script;
-    }
+	// 入口脚本的选择属于**装载期**（在一堆脚本里挑一个），不是位置转移：
+	// 按旧实现逐字写字段，不发 memorySpaceChanged。
+	//
+	// 候选与 CALL/GOTO 同源：唯一标签索引 + 唯一的择一规则 position::firstLabel
+	//（全序第一条 = 脚本名 QString::compare 最小，同脚本取行号最小）。
+	// 此前这里是 for(m_scripts)（QHash 遍历序）——同一台机器不同进程会挑到
+	// 不同的入口脚本（Qt 每进程随机播种 QHash）。
+	const ScriptView view = makeScriptView();
+	const LabelRef* entry = position::firstLabel(view, label, /*callableOnly=*/false);
+	if (entry) {
+		m_position.script = entry->script;
+	}
 
-    if (m_position.script.isEmpty()) {
-        const QStringList commonLabels = {"MAIN_LOOP", "SYSTEM_TITLE", "MAIN", "TITLE"};
-        for (const QString& labelToTry : commonLabels) {
-            entry = position::firstLabel(view, labelToTry, /*callableOnly=*/false);
-            if (entry) {
-                m_position.script = entry->script;
-                m_entryPoint = labelToTry;
-                break;
-            }
-        }
-    }
+	if (m_position.script.isEmpty()) {
+		const QStringList commonLabels = {"MAIN_LOOP", "SYSTEM_TITLE", "MAIN", "TITLE"};
+		for (const QString& labelToTry : commonLabels) {
+			entry = position::firstLabel(view, labelToTry, /*callableOnly=*/false);
+			if (entry) {
+				m_position.script = entry->script;
+				m_entryPoint = labelToTry;
+				break;
+			}
+		}
+	}
 
-    if (!m_position.script.isEmpty()) {
-        // 入口行同样取自索引（同一条目），不再回头查 labelPositions
-        //（那张表对同名多份记的是最后一条，和这里的「第一条」会是两个答案）。
-        const int entryLine = entry ? entry->line : -1;
-        // 信号仍是 3 条，顺序仍是旧顺序：
-        //   resetPosition()   -> callStackChanged(0)、positionChanged(script, 0)
-        //   setPosition(...)  -> positionChanged(script, entryLine)
-        resetPosition();
-        // 入口是「跳转」落点：标签行应被跳过。
-        PositionEffects fx;
-        position::setPosition(m_position, makeScriptView(), m_position.script,
-                              entryLine >= 0 ? entryLine : 0, /*jumped=*/true, fx);
-        emitEffects(fx);
-    }
+	if (!m_position.script.isEmpty()) {
+		// 入口行同样取自索引（同一条目），不再回头查 labelPositions
+		//（那张表对同名多份记的是最后一条，和这里的「第一条」会是两个答案）。
+		const int entryLine = entry ? entry->line : -1;
+		// 信号仍是 3 条，顺序仍是旧顺序：
+		//   resetPosition()   -> callStackChanged(0)、positionChanged(script, 0)
+		//   setPosition(...)  -> positionChanged(script, entryLine)
+		resetPosition();
+		// 入口是「跳转」落点：标签行应被跳过。
+		PositionEffects fx;
+		position::setPosition(m_position, makeScriptView(), m_position.script,
+							  entryLine >= 0 ? entryLine : 0, /*jumped=*/true, fx);
+		emitEffects(fx);
+	}
 
-    emit entryPointReached(label);
+	emit entryPointReached(label);
 }
 
 QString EraParseTable::getEntryPoint() const {
-    return m_entryPoint;
+	return m_entryPoint;
 }
 
 int EraParseTable::getLabelPosition(const QString& scriptName, const QString& labelName) const {
-    // 「某脚本内某名字在哪一行」与 CALL 目标 / 函数体起点是**同一个**答案：
-    // 唯一索引 + 唯一择一规则（该脚本内全序第一条 = 行号最小的一条）。
-    // @ 与 $ 都收（callableOnly=false）：本函数既用于函数体起点（ownerFunction，
-    // 必然是 @），也用于 findGotoLabelInFunction 找 $ 标签的扫描起点。
-    // 脚本必须真实存在 —— 空 onlyScript 在 firstLabel 里表示「不筛选」，
-    // 不先挡掉就会退化成跨脚本查询。
-    if (!script(scriptName)) return -1;
-    const LabelRef* ref = position::firstLabel(makeScriptView(), labelName,
-                                               /*callableOnly=*/false, scriptName);
-    return ref ? ref->line : -1;
+	// 「某脚本内某名字在哪一行」与 CALL 目标 / 函数体起点是**同一个**答案：
+	// 唯一索引 + 唯一择一规则（该脚本内全序第一条 = 行号最小的一条）。
+	// @ 与 $ 都收（callableOnly=false）：本函数既用于函数体起点（ownerFunction，
+	// 必然是 @），也用于 findGotoLabelInFunction 找 $ 标签的扫描起点。
+	// 脚本必须真实存在 —— 空 onlyScript 在 firstLabel 里表示「不筛选」，
+	// 不先挡掉就会退化成跨脚本查询。
+	if (!script(scriptName)) return -1;
+	const LabelRef* ref = position::firstLabel(makeScriptView(), labelName,
+											   /*callableOnly=*/false, scriptName);
+	return ref ? ref->line : -1;
 }
 
 int EraParseTable::firstGotoLabelPosition(const QString& scriptName, int functionSegmentLine,
-                                          const QString& labelName) const {
-    // 一次索引查询 + 声明数次字段比较：名字折叠与「属于哪一段」都在装载期写进
-    // 索引（LabelRef::functionLine），运行期不再碰 ScriptData::lines。
-    if (!script(scriptName)) return -1;   // 脚本不存在 -> 段行号没有意义
-    const LabelRef* ref = position::firstGotoLabel(makeScriptView(), labelName, scriptName,
-                                                  functionSegmentLine);
-    return ref ? ref->line : -1;
+										  const QString& labelName) const {
+	// 一次索引查询 + 声明数次字段比较：名字折叠与「属于哪一段」都在装载期写进
+	// 索引（LabelRef::functionLine），运行期不再碰 ScriptData::lines。
+	if (!script(scriptName)) return -1;   // 脚本不存在 -> 段行号没有意义
+	const LabelRef* ref = position::firstGotoLabel(makeScriptView(), labelName, scriptName,
+												  functionSegmentLine);
+	return ref ? ref->line : -1;
 }
 
 int EraParseTable::currentFunctionSegment() const {
-    // 有帧：帧里记的就是「进入的是哪个 @声明」（callLabelAt 可以指定同名函数的
-    // 非首份声明），这正是段的身份。
-    if (!m_position.callStack.isEmpty()) return m_position.callStack.last().entryLine;
-    // 没有帧（系统入口的直接执行）：直接读行的 segmentStart —— 装载期写入的
-    // 段起点下标；**不再按函数名回查**（同名 @F 的两段会回查到错误的那一份）。
-    const auto* line = instructionAt(m_position.script, m_position.line);
-    return line ? line->segmentStart : -1;
+	// 有帧：帧里记的就是「进入的是哪个 @声明」（callLabelAt 可以指定同名函数的
+	// 非首份声明），这正是段的身份。
+	if (!m_position.callStack.isEmpty()) return m_position.callStack.last().entryLine;
+	// 没有帧（系统入口的直接执行）：直接读行的 segmentStart —— 装载期写入的
+	// 段起点下标；**不再按函数名回查**（同名 @F 的两段会回查到错误的那一份）。
+	const auto* line = instructionAt(m_position.script, m_position.line);
+	return line ? line->segmentStart : -1;
 }
 
 bool EraParseTable::resolveJumpTarget(const QString& label, int& position) {
-    PositionEffects fx;
-    const bool ok = position::resolveJumpTarget(m_position, makeScriptView(), label, position, fx);
-    emitEffects(fx);   // 跨脚本命中时会亮 memorySpaceChanged（旧实现同样发）
-    return ok;
+	PositionEffects fx;
+	const bool ok = position::resolveJumpTarget(m_position, makeScriptView(), label, position, fx);
+	emitEffects(fx);   // 跨脚本命中时会亮 memorySpaceChanged（旧实现同样发）
+	return ok;
 }
 
 bool EraParseTable::resolveJumpToScript(const QString& scriptName, const QString& label, int& position) {
-    PositionEffects fx;
-    const bool ok =
-        position::resolveJumpToScript(m_position, makeScriptView(), scriptName, label, position, fx);
-    emitEffects(fx);
-    return ok;
+	PositionEffects fx;
+	const bool ok =
+		position::resolveJumpToScript(m_position, makeScriptView(), scriptName, label, position, fx);
+	emitEffects(fx);
+	return ok;
 }
 
 QString EraParseTable::getCurrentScript() const {
-    return m_position.script;
+	return m_position.script;
 }
 
 // ===========================================================================
@@ -1433,200 +1433,200 @@ QString EraParseTable::getCurrentScript() const {
 // ===========================================================================
 
 ScriptView EraParseTable::makeScriptView() const {
-    // 只打包指针，不读取内容（与 makeIrView 同形）。
-    ScriptView view;
-    view.scripts = &m_scripts;
-    view.labelIndex = &m_labelIndex;
-    return view;
+	// 只打包指针，不读取内容（与 makeIrView 同形）。
+	ScriptView view;
+	view.scripts = &m_scripts;
+	view.labelIndex = &m_labelIndex;
+	return view;
 }
 
 void EraParseTable::emitEffects(const PositionEffects& fx, const QString& jumpLabel) {
-    // 规范顺序（逐方法与旧实现核对过）：
-    //   callStackChanged -> memorySpaceChanged -> positionChanged -> jumpRequested
-    // 载荷取自转移**之后**的状态：旧实现 emit 时读的正是同一批值
-    //（jumpRequested 的 targetPosition 就是刚设好的 PC）。
-    // 实参 = 发信号这一刻的栈深（emit 同步；栈深只有 callStack.size() 一个来源）。
-    if (!fx.memorySpaceChanged && !fx.callStackChanged && !fx.positionChanged && !fx.jumpRequested)
-        return;
-    if (fx.memorySpaceChanged) m_currentScriptData = nullptr;
-    // 没有接收者时 emit 什么也不做（同步直连/排队连接都一样）：整组跳过。
-    if (m_positionObservationDirty) refreshPositionObservation();
-    if (!m_positionSignalsObserved) return;
-    if (fx.callStackChanged)   emit callStackChanged(m_position.callStack.size());
-    if (fx.memorySpaceChanged) emit memorySpaceChanged(m_position.script);
-    if (fx.positionChanged)    emit positionChanged(m_position.script, m_position.line);
-    if (fx.jumpRequested)      emit jumpRequested(m_position.script, jumpLabel, m_position.line);
+	// 规范顺序（逐方法与旧实现核对过）：
+	//   callStackChanged -> memorySpaceChanged -> positionChanged -> jumpRequested
+	// 载荷取自转移**之后**的状态：旧实现 emit 时读的正是同一批值
+	//（jumpRequested 的 targetPosition 就是刚设好的 PC）。
+	// 实参 = 发信号这一刻的栈深（emit 同步；栈深只有 callStack.size() 一个来源）。
+	if (!fx.memorySpaceChanged && !fx.callStackChanged && !fx.positionChanged && !fx.jumpRequested)
+		return;
+	if (fx.memorySpaceChanged) m_currentScriptData = nullptr;
+	// 没有接收者时 emit 什么也不做（同步直连/排队连接都一样）：整组跳过。
+	if (m_positionObservationDirty) refreshPositionObservation();
+	if (!m_positionSignalsObserved) return;
+	if (fx.callStackChanged)   emit callStackChanged(m_position.callStack.size());
+	if (fx.memorySpaceChanged) emit memorySpaceChanged(m_position.script);
+	if (fx.positionChanged)    emit positionChanged(m_position.script, m_position.line);
+	if (fx.jumpRequested)      emit jumpRequested(m_position.script, jumpLabel, m_position.line);
 }
 
 void EraParseTable::connectNotify(const QMetaMethod& signal) {
-    QObject::connectNotify(signal);
-    m_positionObservationDirty = true;
+	QObject::connectNotify(signal);
+	m_positionObservationDirty = true;
 }
 
 void EraParseTable::disconnectNotify(const QMetaMethod& signal) {
-    QObject::disconnectNotify(signal);
-    m_positionObservationDirty = true;
+	QObject::disconnectNotify(signal);
+	m_positionObservationDirty = true;
 }
 
 void EraParseTable::refreshPositionObservation() const {
-    m_positionObservationDirty = false;
-    m_positionSignalsObserved =
-        isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged))
-        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::callStackChanged))
-        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::memorySpaceChanged))
-        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::jumpRequested));
+	m_positionObservationDirty = false;
+	m_positionSignalsObserved =
+		isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged))
+		|| isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::callStackChanged))
+		|| isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::memorySpaceChanged))
+		|| isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::jumpRequested));
 }
 
 const QString& EraParseTable::currentScript() const {
-    return m_position.script;
+	return m_position.script;
 }
 
 int EraParseTable::currentLine() const {
-    return m_position.line;
+	return m_position.line;
 }
 
 int EraParseTable::depth() const {
-    return m_position.callStack.size();   // 栈深的唯一来源
+	return m_position.callStack.size();   // 栈深的唯一来源
 }
 
 const QList<Frame>& EraParseTable::callStack() const {
-    return m_position.callStack;
+	return m_position.callStack;
 }
 
 Frame EraParseTable::currentFrame() const {
-    if (m_position.callStack.isEmpty()) {
-        return Frame();
-    }
-    return m_position.callStack.last();
+	if (m_position.callStack.isEmpty()) {
+		return Frame();
+	}
+	return m_position.callStack.last();
 }
 
 void EraParseTable::restorePosition(const PositionState& saved) {
-    const bool switched = m_position.script != saved.script;
-    m_position = saved;
-    PositionEffects fx;
-    fx.callStackChanged = true;
-    fx.memorySpaceChanged = switched;
-    fx.positionChanged = true;
-    emitEffects(fx);
+	const bool switched = m_position.script != saved.script;
+	m_position = saved;
+	PositionEffects fx;
+	fx.callStackChanged = true;
+	fx.memorySpaceChanged = switched;
+	fx.positionChanged = true;
+	emitEffects(fx);
 }
 
 bool EraParseTable::hasPosition() const {
-    return !m_position.script.isEmpty();
+	return !m_position.script.isEmpty();
 }
 
 QString EraParseTable::executionScopeKey() const {
-    // 段身份文本 = 装载期写进行里的 scopeKey（不是函数名）。空 = 尚未装载/手工行。
-    const auto* data = currentScriptData();
-    const int pc = m_position.line;
-    if (!data || pc < 0) return {};
-    if (data->ssaIr && !data->ssaIr->instructions().isEmpty()) {
-        const auto& code = data->ssaIr->instructions();
-        return pc < code.size() ? code.at(pc).scopeKey : QString{};
-    }
-    if (pc < data->lines.size()) return data->lines.at(pc).scopeKey;
-    const auto* ir = data->executableIrAt(pc);
-    const auto* row = ir ? ir->instructionAt(pc) : nullptr;
-    return row ? row->scopeKey : QString{};
+	// 段身份文本 = 装载期写进行里的 scopeKey（不是函数名）。空 = 尚未装载/手工行。
+	const auto* data = currentScriptData();
+	const int pc = m_position.line;
+	if (!data || pc < 0) return {};
+	if (data->ssaIr && !data->ssaIr->instructions().isEmpty()) {
+		const auto& code = data->ssaIr->instructions();
+		return pc < code.size() ? code.at(pc).scopeKey : QString{};
+	}
+	if (pc < data->lines.size()) return data->lines.at(pc).scopeKey;
+	const auto* ir = data->executableIrAt(pc);
+	const auto* row = ir ? ir->instructionAt(pc) : nullptr;
+	return row ? row->scopeKey : QString{};
 }
 
 eravar::ScopeId EraParseTable::executionScopeId() const {
-    return position::executionScopeId(m_position, makeScriptView());
+	return position::executionScopeId(m_position, makeScriptView());
 }
 
 void EraParseTable::resetPosition() {
-    // 亮 callStackChanged -> positionChanged（规范顺序）。
-    emitEffects(position::reset(m_position));
+	// 亮 callStackChanged -> positionChanged（规范顺序）。
+	emitEffects(position::reset(m_position));
 }
 
 void EraParseTable::setPosition(const QString& script, int line, bool jumped) {
-    PositionEffects fx;
-    position::setPosition(m_position, makeScriptView(), script, line, jumped, fx);
-    emitEffects(fx);
+	PositionEffects fx;
+	position::setPosition(m_position, makeScriptView(), script, line, jumped, fx);
+	emitEffects(fx);
 }
 
 bool EraParseTable::hasPositionObservers() const {
-    if (m_positionObservationDirty) refreshPositionObservation();
-    return isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged));
+	if (m_positionObservationDirty) refreshPositionObservation();
+	return isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged));
 }
 
 void EraParseTable::advance() {
-    PositionEffects fx;
-    position::advance(m_position, fx);
-    emitEffects(fx);
+	PositionEffects fx;
+	position::advance(m_position, fx);
+	emitEffects(fx);
 }
 
 bool EraParseTable::jumpToLine(int line) {
-    PositionEffects fx;
-    const bool ok = position::jumpToLine(m_position, makeScriptView(), line, fx);
-    emitEffects(fx);
-    return ok;
+	PositionEffects fx;
+	const bool ok = position::jumpToLine(m_position, makeScriptView(), line, fx);
+	emitEffects(fx);
+	return ok;
 }
 
 bool EraParseTable::jumpToLabel(const QString& label) {
-    PositionEffects fx;
-    const bool ok = position::jumpToLabel(m_position, makeScriptView(), label, fx);
-    emitEffects(fx, label);   // jumpRequested 的载荷：label + 刚设好的 PC
-    return ok;
+	PositionEffects fx;
+	const bool ok = position::jumpToLabel(m_position, makeScriptView(), label, fx);
+	emitEffects(fx, label);   // jumpRequested 的载荷：label + 刚设好的 PC
+	return ok;
 }
 
 // @函数标签解析的具体判据（全局 first-wins / $ 标签不可调用 /
 // 全局索引 O(1) 而非 1500 脚本扫描 / eraMegaten 的同名 $PRINT_TITLE）见
 // position_state.h 的 resolveCallableLabel 契约；这里只做转发。
 bool EraParseTable::resolveCallableLabel(const QString& label, QString& targetScript,
-                                         int& targetLine) const {
-    return position::resolveCallableLabel(m_position, makeScriptView(), label,
-                                          targetScript, targetLine);
+										 int& targetLine) const {
+	return position::resolveCallableLabel(m_position, makeScriptView(), label,
+										  targetScript, targetLine);
 }
 
 bool EraParseTable::callLabel(const QString& label, bool advanceWasCalled) {
-    PositionEffects fx;
-    const bool ok =
-        position::callLabel(m_position, makeScriptView(), label, advanceWasCalled, fx);
-    emitEffects(fx);
-    return ok;
+	PositionEffects fx;
+	const bool ok =
+		position::callLabel(m_position, makeScriptView(), label, advanceWasCalled, fx);
+	emitEffects(fx);
+	return ok;
 }
 
 bool EraParseTable::callLabelWithReturn(const QString& label, int returnLine) {
-    PositionEffects fx;
-    const bool ok =
-        position::callLabelWithReturn(m_position, makeScriptView(), label, returnLine, fx);
-    emitEffects(fx);
-    return ok;
+	PositionEffects fx;
+	const bool ok =
+		position::callLabelWithReturn(m_position, makeScriptView(), label, returnLine, fx);
+	emitEffects(fx);
+	return ok;
 }
 
 bool EraParseTable::jumpLabel(const QString& label) {
-    // 空栈退化 / 非空栈压 isJump 帧（继承当前帧返回地址）的完整契约见
-    // position_state.h 的 jumpLabel 注释（C# IsJump + Return 的递归语义）。
-    PositionEffects fx;
-    const bool ok = position::jumpLabel(m_position, makeScriptView(), label, fx);
-    emitEffects(fx);
-    return ok;
+	// 空栈退化 / 非空栈压 isJump 帧（继承当前帧返回地址）的完整契约见
+	// position_state.h 的 jumpLabel 注释（C# IsJump + Return 的递归语义）。
+	PositionEffects fx;
+	const bool ok = position::jumpLabel(m_position, makeScriptView(), label, fx);
+	emitEffects(fx);
+	return ok;
 }
 
 void EraParseTable::transferToCallable(const QString& label, const QString& script, int line,
-                                       bool jump, int returnLine) {
-    PositionEffects fx;
-    if (jump) {
-        position::jumpToCallable(m_position, makeScriptView(), label, script, line, fx);
-    } else {
-        position::callCallable(m_position, label, script, line,
-                               returnLine >= 0 ? returnLine : m_position.line + 1, fx);
-    }
-    // The name-based jumpLabel API emits an empty label for a top-level JUMP.
-    emitEffects(fx);
+									   bool jump, int returnLine) {
+	PositionEffects fx;
+	if (jump) {
+		position::jumpToCallable(m_position, makeScriptView(), label, script, line, fx);
+	} else {
+		position::callCallable(m_position, label, script, line,
+							   returnLine >= 0 ? returnLine : m_position.line + 1, fx);
+	}
+	// The name-based jumpLabel API emits an empty label for a top-level JUMP.
+	emitEffects(fx);
 }
 
 bool EraParseTable::returnFromCall() {
-    PositionEffects fx;
-    const bool ok = position::returnFromCall(m_position, makeScriptView(), fx);
-    emitEffects(fx);
-    return ok;
+	PositionEffects fx;
+	const bool ok = position::returnFromCall(m_position, makeScriptView(), fx);
+	emitEffects(fx);
+	return ok;
 }
 
 void EraParseTable::switchToMemorySpace(const QString& scriptName) {
-    PositionEffects fx;
-    position::switchToMemorySpace(m_position, scriptName, fx);
-    emitEffects(fx);
+	PositionEffects fx;
+	position::switchToMemorySpace(m_position, scriptName, fx);
+	emitEffects(fx);
 }
 
 // ---------------------------------------------------------------------------
@@ -1638,104 +1638,104 @@ void EraParseTable::switchToMemorySpace(const QString& scriptName) {
 // ---------------------------------------------------------------------------
 
 void EraParseTable::selectExtensions(const QList<const declscan::Scan*>& scans) {
-    declscan::selectExtensions(m_variables, m_diagnostics, scans);
+	declscan::selectExtensions(m_variables, m_diagnostics, scans);
 }
 
 void EraParseTable::beginDeclarationPreRegistration() {
-    m_declarationsPreRegistered = true;
-    // 预登记 = 一次装载的开始：并行解析线程从这里起只允许查声明（见
-    // ErbLoader::parseOneFileReadOnly 的前置断言），不允许再插入新声明。
-    if (m_phase == LoadPhase::Empty) m_phase = LoadPhase::Loading;
+	m_declarationsPreRegistered = true;
+	// 预登记 = 一次装载的开始：并行解析线程从这里起只允许查声明（见
+	// ErbLoader::parseOneFileReadOnly 的前置断言），不允许再插入新声明。
+	if (m_phase == LoadPhase::Empty) m_phase = LoadPhase::Loading;
 }
 
 void EraParseTable::preRegisterHeaderDeclarations(const QList<const declscan::Scan*>& headers) {
-    QList<const declscan::DeclarationSite*> sites;
-    for (const auto* scan : headers) {
-        // Withdraw all replaced header versions before folding any dependencies.
-        prepareScriptDeclarations(scan->scriptName);
-        m_declarationScripts.insert(scan->scriptName);
-        for (const auto& site : scan->declarations) sites.append(&site);
-        declscan::reportScanDiagnostics(m_diagnostics, *scan);
-    }
-    declscan::registerHeaderDeclarations(m_variables, m_diagnostics, m_variableStorage, sites,
-                                         m_constantTable);
+	QList<const declscan::DeclarationSite*> sites;
+	for (const auto* scan : headers) {
+		// Withdraw all replaced header versions before folding any dependencies.
+		prepareScriptDeclarations(scan->scriptName);
+		m_declarationScripts.insert(scan->scriptName);
+		for (const auto& site : scan->declarations) sites.append(&site);
+		declscan::reportScanDiagnostics(m_diagnostics, *scan);
+	}
+	declscan::registerHeaderDeclarations(m_variables, m_diagnostics, m_variableStorage, sites,
+										 m_constantTable);
 }
 
 void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site) {
-    prepareScriptDeclarations(site.scriptName);
-    m_declarationScripts.insert(site.scriptName);
-    // 预登记必须消费与单文件/工具路径相同的 DeclarationSite，尤其是普通数组
-    // 初值中的常量名；直接走旧入口会绕过统一的初值解析，令 FL3.8 的部件顺序表
-    // 只得到一串 0。
-    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site, m_constantTable);
+	prepareScriptDeclarations(site.scriptName);
+	m_declarationScripts.insert(site.scriptName);
+	// 预登记必须消费与单文件/工具路径相同的 DeclarationSite，尤其是普通数组
+	// 初值中的常量名；直接走旧入口会绕过统一的初值解析，令 FL3.8 的部件顺序表
+	// 只得到一串 0。
+	declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site, m_constantTable);
 }
 
 void EraParseTable::finishDeclarationPreRegistration() {
-    // 声明全部就绪：结算常量求值器 / 维数 / 用户函数类型。
-    resolveGlobalDeclarations();
-    auto ctx = makeLoadContext();
-    // Preserve the storage snapshot exposed to the declarations-ready callback.
-    loadpass::initializeDeclaredStorage(ctx);
+	// 声明全部就绪：结算常量求值器 / 维数 / 用户函数类型。
+	resolveGlobalDeclarations();
+	auto ctx = makeLoadContext();
+	// Preserve the storage snapshot exposed to the declarations-ready callback.
+	loadpass::initializeDeclaredStorage(ctx);
 }
 
 // 每个脚本版本先准备声明，再构建 AST，最后安装 ScriptData。
 // prepared 状态由安装消费；预登记的多个站点以及随后的 build/load 共用一次准备。
 void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
-    if (m_preparedDeclarationScripts.contains(scriptName)) return;
-    m_preparedDeclarationScripts.insert(scriptName);
-    const auto old = m_scripts.constFind(scriptName);
-    if (old == m_scripts.constEnd()) return;
-    // C# ErbLoader.cs:343 calls IfFileLoadClearLabelWithPath(filename) before
-    // reading the replacement. Under I3 the port also withdraws version-owned
-    // declarations/diagnostics here, before pre-registration or AST construction.
-    // The prepared marker makes this once-only: loadScript must preserve the
-    // incoming diagnostics, even when it follows preRegister/buildScriptAst.
-    QSet<QString> staleFiles;
-    for (const LogicalLine& line : old->lines) staleFiles.insert(line.position.filename);
-    if (!old->path.isEmpty()) staleFiles.insert(old->path);
-    m_diagnostics.removeOriginFiles(DiagOrigin::Load, staleFiles);
-    for (int i = 0; i < old->lines.size(); ++i) {
-        if (old->lines.at(i).kind == LineKind::FunctionLabel)
-            m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));
-    }
-    m_variables.removeGlobalDeclarationsFrom(scriptName);
-    if (m_variableStorage) m_variableStorage->removeCharaDataDeclarationsFrom(scriptName);
-    m_declarationScripts.remove(scriptName);
+	if (m_preparedDeclarationScripts.contains(scriptName)) return;
+	m_preparedDeclarationScripts.insert(scriptName);
+	const auto old = m_scripts.constFind(scriptName);
+	if (old == m_scripts.constEnd()) return;
+	// C# ErbLoader.cs:343 calls IfFileLoadClearLabelWithPath(filename) before
+	// reading the replacement. Under I3 the port also withdraws version-owned
+	// declarations/diagnostics here, before pre-registration or AST construction.
+	// The prepared marker makes this once-only: loadScript must preserve the
+	// incoming diagnostics, even when it follows preRegister/buildScriptAst.
+	QSet<QString> staleFiles;
+	for (const LogicalLine& line : old->lines) staleFiles.insert(line.position.filename);
+	if (!old->path.isEmpty()) staleFiles.insert(old->path);
+	m_diagnostics.removeOriginFiles(DiagOrigin::Load, staleFiles);
+	for (int i = 0; i < old->lines.size(); ++i) {
+		if (old->lines.at(i).kind == LineKind::FunctionLabel)
+			m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));
+	}
+	m_variables.removeGlobalDeclarationsFrom(scriptName);
+	if (m_variableStorage) m_variableStorage->removeCharaDataDeclarationsFrom(scriptName);
+	m_declarationScripts.remove(scriptName);
 }
 
 // Bind explicit RejectLine facts to the matching source position on every AST path.
 // A report-only #DIM warning leaves an inert Preprocessor node for source indexing.
 void EraParseTable::applyDeclarationErrors(QList<LogicalLine>& lines) const {
-    QHash<QString, QHash<int, QString>> errors;
-    for (const auto& diagnostic : m_diagnostics.all()) {
-        const bool declarationError = diagnostic.code == QLatin1String(DiagCode::kDeclError);
-        const bool unknownDeclarationInstruction =
-            diagnostic.code == QLatin1String(DiagCode::kSharpLine)
-            && diagnostic.message.startsWith(QStringLiteral("未识别的变量声明指令 #"));
-        if ((declarationError || unknownDeclarationInstruction)
-            && diagnostic.effect == DiagEffect::RejectLine)
-            errors[diagnostic.file].insert(diagnostic.line, diagnostic.message);
-    }
-    if (errors.isEmpty()) return;
-    for (LogicalLine& line : lines) {
-        const auto file = errors.constFind(line.position.filename);
-        if (file == errors.cend()) continue;
-        const auto error = file->constFind(line.position.lineNumber);
-        if (error == file->cend()) continue;
-        line.isError = true;
-        line.mutableErrMes() = *error;
-    }
+	QHash<QString, QHash<int, QString>> errors;
+	for (const auto& diagnostic : m_diagnostics.all()) {
+		const bool declarationError = diagnostic.code == QLatin1String(DiagCode::kDeclError);
+		const bool unknownDeclarationInstruction =
+			diagnostic.code == QLatin1String(DiagCode::kSharpLine)
+			&& diagnostic.message.startsWith(QStringLiteral("未识别的变量声明指令 #"));
+		if ((declarationError || unknownDeclarationInstruction)
+			&& diagnostic.effect == DiagEffect::RejectLine)
+			errors[diagnostic.file].insert(diagnostic.line, diagnostic.message);
+	}
+	if (errors.isEmpty()) return;
+	for (LogicalLine& line : lines) {
+		const auto file = errors.constFind(line.position.filename);
+		if (file == errors.cend()) continue;
+		const auto error = file->constFind(line.position.lineNumber);
+		if (error == file->cend()) continue;
+		line.isError = true;
+		line.mutableErrMes() = *error;
+	}
 }
 
 void EraParseTable::registerScriptDeclarations(const QString& scriptName,
-                                              const declscan::Scan& scan) {
-    // 预登记和 buildScriptAst 都标记本脚本；不能按会话布尔值跳过，
-    // 因为同一会话中也可能替换一个已经安装的脚本版本。
-    if (m_declarationScripts.contains(scriptName)) return;
-    m_declarationScripts.insert(scriptName);
-    // 独立 ERH 也跑同一批处理（批次仅含本文件）。VARI/VARS 的预登记
-    // 只写明确定型所需的声明；函数外及其他不合法的命令由 AST 装载诊断。
-    declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);
+											  const declscan::Scan& scan) {
+	// 预登记和 buildScriptAst 都标记本脚本；不能按会话布尔值跳过，
+	// 因为同一会话中也可能替换一个已经安装的脚本版本。
+	if (m_declarationScripts.contains(scriptName)) return;
+	m_declarationScripts.insert(scriptName);
+	// 独立 ERH 也跑同一批处理（批次仅含本文件）。VARI/VARS 的预登记
+	// 只写明确定型所需的声明；函数外及其他不合法的命令由 AST 装载诊断。
+	declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);
 }
 
 // ---------------------------------------------------------------------------
@@ -1759,52 +1759,52 @@ void EraParseTable::registerScriptDeclarations(const QString& scriptName,
 // ---------------------------------------------------------------------------
 
 void EraParseTable::applyScopedVariableLine(LogicalLine& line) {
-    const bool isStr = line.functionName == QLatin1String("VARS");
-    // AstBuilder has already recognized the command and captured its opaque
-    // argument (with code markers and comments removed). Do not scan line.raw.
-    const auto spec = loadpass::parseScopedVarArguments(
-        line.arguments.isEmpty() ? QString() : line.arguments.first().raw, isStr);
-    line.arguments.clear();
-    // The opaque operand was deliberately not compiled by AstBuilder. It must
-    // not be restored by the generic FORM completion path after this step.
-    line.needsCompletion = false;
-    const auto reject = [&](const QString& reason) {
-        const QString message = QCoreApplication::translate("ParseDiagnostics", "%1 声明错误：%2")
-                                    .arg(line.functionName, reason);
-        line.isError = true;
-        line.mutableErrMes() = message;
-        m_diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
-            line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
-    };
-    if (!spec.error.isEmpty()) {
-        reject(spec.error);
-        return;
-    }
-    if (line.ownerFunction.isEmpty()) {
-        m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine, line.position.filename,
-            line.position.lineNumber, line.position.column, 0,
-            QCoreApplication::translate("ParseDiagnostics",
-                "%1 只能用在函数内（函数声明之外的声明会被忽略）").arg(line.functionName), line.raw);
-        return;
-    }
+	const bool isStr = line.functionName == QLatin1String("VARS");
+	// AstBuilder has already recognized the command and captured its opaque
+	// argument (with code markers and comments removed). Do not scan line.raw.
+	const auto spec = loadpass::parseScopedVarArguments(
+		line.arguments.isEmpty() ? QString() : line.arguments.first().raw, isStr);
+	line.arguments.clear();
+	// The opaque operand was deliberately not compiled by AstBuilder. It must
+	// not be restored by the generic FORM completion path after this step.
+	line.needsCompletion = false;
+	const auto reject = [&](const QString& reason) {
+		const QString message = QCoreApplication::translate("ParseDiagnostics", "%1 声明错误：%2")
+									.arg(line.functionName, reason);
+		line.isError = true;
+		line.mutableErrMes() = message;
+		m_diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
+			line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
+	};
+	if (!spec.error.isEmpty()) {
+		reject(spec.error);
+		return;
+	}
+	if (line.ownerFunction.isEmpty()) {
+		m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine, line.position.filename,
+			line.position.lineNumber, line.position.column, 0,
+			QCoreApplication::translate("ParseDiagnostics",
+				"%1 只能用在函数内（函数声明之外的声明会被忽略）").arg(line.functionName), line.raw);
+		return;
+	}
 
-    // The name/type/shape is already registered. The runtime gets a target
-    // and an optional initializer; a VARS initializer is text, never FORM.
-    Operand target(spec.name);
-    target.ast = expressionAstInScope(spec.name, line.scopeKey, /*quiet=*/true);
-    line.arguments.append(target);
-    if (!spec.init) return;
-    Operand init(*spec.init);
-    if (isStr) {
-        init.ast = QSharedPointer<LiteralNode>::create(*spec.init);
-    } else {
-        init.ast = expressionAstInScope(*spec.init, line.scopeKey, /*quiet=*/true);
-        if (!init.ast) {
-            reject(QCoreApplication::translate("ParseDiagnostics", "VARI 初值无法解析"));
-            return;
-        }
-    }
-    line.arguments.append(init);
+	// The name/type/shape is already registered. The runtime gets a target
+	// and an optional initializer; a VARS initializer is text, never FORM.
+	Operand target(spec.name);
+	target.ast = expressionAstInScope(spec.name, line.scopeKey, /*quiet=*/true);
+	line.arguments.append(target);
+	if (!spec.init) return;
+	Operand init(*spec.init);
+	if (isStr) {
+		init.ast = QSharedPointer<LiteralNode>::create(*spec.init);
+	} else {
+		init.ast = expressionAstInScope(*spec.init, line.scopeKey, /*quiet=*/true);
+		if (!init.ast) {
+			reject(QCoreApplication::translate("ParseDiagnostics", "VARI 初值无法解析"));
+			return;
+		}
+	}
+	line.arguments.append(init);
 }
 
 
@@ -1813,120 +1813,120 @@ void EraParseTable::applyScopedVariableLine(LogicalLine& line) {
 // 公开检查入口也用独立 sink 替换同一个 origin 切片，重复调用不会累加诊断。
 // ---------------------------------------------------------------------------
 loadpass::LoadContext EraParseTable::makeLoadContext() {
-    // 只打包引用/指针，不读取内容；表本身仍由 EraParseTable 持有。
-    // 诊断**不在视图里**：每次 pass 运行的 sink 是显式参数（见 load_passes.h）。
-    return loadpass::LoadContext{
-        m_scripts, m_variables, m_functions, m_constantTable, m_variableStorage,
-        m_evaluator, m_gameBaseData, m_labelIndex, m_paramNamesBySegment,
-        m_declarationsResolved, m_constProvidersReady, m_strictLoadDiagnostics,
-        &m_orphanDeclarationSites};
+	// 只打包引用/指针，不读取内容；表本身仍由 EraParseTable 持有。
+	// 诊断**不在视图里**：每次 pass 运行的 sink 是显式参数（见 load_passes.h）。
+	return loadpass::LoadContext{
+		m_scripts, m_variables, m_functions, m_constantTable, m_variableStorage,
+		m_evaluator, m_gameBaseData, m_labelIndex, m_paramNamesBySegment,
+		m_declarationsResolved, m_constProvidersReady, m_strictLoadDiagnostics,
+		&m_orphanDeclarationSites};
 }
 
 parsecheck::ParseIrView EraParseTable::makeIrView() const {
-    parsecheck::ParseIrView view;
-    view.scripts = &m_scripts;
-    view.labelIndex = &m_labelIndex;
-    view.variables = &m_variables;
-    view.constantTable = m_constantTable;
-    view.storage = m_variableStorage;
-    view.functions = &m_functions;
-    return view;
+	parsecheck::ParseIrView view;
+	view.scripts = &m_scripts;
+	view.labelIndex = &m_labelIndex;
+	view.variables = &m_variables;
+	view.constantTable = m_constantTable;
+	view.storage = m_variableStorage;
+	view.functions = &m_functions;
+	return view;
 }
 
 void EraParseTable::resolveStaticTargets() {
-    if (!readOnlyPassAllowed("resolveStaticTargets")) return;
-    // 本次运行独占一个 sink：不读旧诊断、不受旧切片影响。
-    ParseDiagnostics sink;
-    parsecheck::resolveStaticTargets(makeIrView(), sink);
-    m_diagnostics.replaceOrigin(DiagOrigin::Pass4, sink.all());
+	if (!readOnlyPassAllowed("resolveStaticTargets")) return;
+	// 本次运行独占一个 sink：不读旧诊断、不受旧切片影响。
+	ParseDiagnostics sink;
+	parsecheck::resolveStaticTargets(makeIrView(), sink);
+	m_diagnostics.replaceOrigin(DiagOrigin::Pass4, sink.all());
 }
 
 void EraParseTable::checkCallStatementArgs(const LogicalLine& line, const QString& target) {
-    // 不是 pass 表的独立步骤（由 resolveStaticTargets 内部同款逻辑调用）：
-    // 只要求同一个阶段，不单独计数。诊断直接进容器、origin 保持 Load ——
-    // 这是公开的单条校验入口，不属于任何可重跑切片（见报告「未改的隐患」）。
-    if (!isBoundOrLater()) {
-        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] checkCallStatementArgs 在装载完成绑定之前调用，忽略（当前阶段")
-                             << loadPhaseName(m_phase) << "）";
-        return;
-    }
-    parsecheck::checkCallStatementArgs(makeIrView(), line, target, m_diagnostics);
+	// 不是 pass 表的独立步骤（由 resolveStaticTargets 内部同款逻辑调用）：
+	// 只要求同一个阶段，不单独计数。诊断直接进容器、origin 保持 Load ——
+	// 这是公开的单条校验入口，不属于任何可重跑切片（见报告「未改的隐患」）。
+	if (!isBoundOrLater()) {
+		qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] checkCallStatementArgs 在装载完成绑定之前调用，忽略（当前阶段")
+							 << loadPhaseName(m_phase) << "）";
+		return;
+	}
+	parsecheck::checkCallStatementArgs(makeIrView(), line, target, m_diagnostics);
 }
 
 void EraParseTable::checkStructures() {
-    if (!readOnlyPassAllowed("checkStructures")) return;
-    ParseDiagnostics sink;
-    parsecheck::checkStructures(makeIrView(), sink);
-    m_diagnostics.replaceOrigin(DiagOrigin::Pass5, sink.all());
+	if (!readOnlyPassAllowed("checkStructures")) return;
+	ParseDiagnostics sink;
+	parsecheck::checkStructures(makeIrView(), sink);
+	m_diagnostics.replaceOrigin(DiagOrigin::Pass5, sink.all());
 }
 
 void EraParseTable::checkStaticValues() {
-    if (!readOnlyPassAllowed("checkStaticValues")) return;
-    ParseDiagnostics sink;
-    parsecheck::checkStaticValues(makeIrView(), sink);
-    m_diagnostics.replaceOrigin(DiagOrigin::Pass6, sink.all());
+	if (!readOnlyPassAllowed("checkStaticValues")) return;
+	ParseDiagnostics sink;
+	parsecheck::checkStaticValues(makeIrView(), sink);
+	m_diagnostics.replaceOrigin(DiagOrigin::Pass6, sink.all());
 }
 
 
 void EraParseTable::resolveGlobalDeclarations() {
-    // 实现已搬到 load_passes.cpp（自由函数，输入是可写的 LoadContext）。
-    loadpass::LoadContext ctx = makeLoadContext();
-    loadpass::resolveGlobalDeclarations(ctx);
-    // 预登记结算也会跑 resolveUserFunctionTypes：把回填结果同步回贡献副本。
-    syncFunctionContributionsFromWinners();
+	// 实现已搬到 load_passes.cpp（自由函数，输入是可写的 LoadContext）。
+	loadpass::LoadContext ctx = makeLoadContext();
+	loadpass::resolveGlobalDeclarations(ctx);
+	// 预登记结算也会跑 resolveUserFunctionTypes：把回填结果同步回贡献副本。
+	syncFunctionContributionsFromWinners();
 }
 
 const char* EraParseTable::loadPhaseName(LoadPhase phase) {
-    switch (phase) {
-    case LoadPhase::Empty:     return "Empty";
-    case LoadPhase::Loading:   return "Loading";
-    case LoadPhase::Bound:     return "Bound";
-    case LoadPhase::Finalized: return "Finalized";
-    }
-    return "?";
+	switch (phase) {
+	case LoadPhase::Empty:     return "Empty";
+	case LoadPhase::Loading:   return "Loading";
+	case LoadPhase::Bound:     return "Bound";
+	case LoadPhase::Finalized: return "Finalized";
+	}
+	return "?";
 }
 
 bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
-    if (m_astReleased) {
-        qWarning() << "[parse]" << entryName << "requires retained source ASTs";
-        return false;
-    }
-    if (!isBoundOrLater()) {
-        qWarning().noquote() << "[parse]" << entryName
-                             << QCoreApplication::translate("LoadWarnings", "在装载完成绑定之前调用，忽略（当前阶段")
-                             << loadPhaseName(m_phase) << "）";
-        return false;
-    }
-    return true;
+	if (m_astReleased) {
+		qWarning() << "[parse]" << entryName << "requires retained source ASTs";
+		return false;
+	}
+	if (!isBoundOrLater()) {
+		qWarning().noquote() << "[parse]" << entryName
+							 << QCoreApplication::translate("LoadWarnings", "在装载完成绑定之前调用，忽略（当前阶段")
+							 << loadPhaseName(m_phase) << "）";
+		return false;
+	}
+	return true;
 }
 
 void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
-    // 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断。
-    // 必须在**全部**声明就绪后进行：跨文件前向引用（先装载的文件调用后装载文件的
-    // 函数）此刻才可解析；诊断随后统一产生，不重复。各步串行（eraTW 桌面 13s+，
-    // Android 更久），逐步留痕以便真机上定位「卡在收尾的哪一步」。
-    if (m_phase == LoadPhase::Finalized) {
-        // 定义好的越界行为：no-op（不重复产出诊断）。
-        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] markLoadComplete 重复调用：已定型，忽略");
-        return;
-    }
-    QElapsedTimer completeTimer;
-    completeTimer.start();
-    m_currentScriptData = nullptr;
-    m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
-    m_currentScriptData = nullptr;
-    // 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
-    // 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。
-    syncFunctionContributionsFromWinners();
-    // 诊断定序：装载并行 + QHash 随机化哈希种子会让产生顺序在进程间漂移。
-    // 排序只在收尾做一次（运行期不排序），让 dump_warnings/UI/MCP 输出可复现。
-    m_diagnostics.sortForOutput();
-    m_phase = LoadPhase::Finalized;
-    // 失效点④：收尾重绑（类型回填 / 赋值 AST 重建 / 常数定稿 / 函数类型）之后，
-    // 任何在装载中途解析出的名字 AST 都可能带旧类型 —— 一律作废。
-    invalidateRuntimeParsingCaches();
-    qInfo().noquote() << "[parse] markLoadComplete：" << m_scripts.size() << "脚本"
-                      << completeTimer.elapsed() << "ms";
+	// 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断。
+	// 必须在**全部**声明就绪后进行：跨文件前向引用（先装载的文件调用后装载文件的
+	// 函数）此刻才可解析；诊断随后统一产生，不重复。各步串行（eraTW 桌面 13s+，
+	// Android 更久），逐步留痕以便真机上定位「卡在收尾的哪一步」。
+	if (m_phase == LoadPhase::Finalized) {
+		// 定义好的越界行为：no-op（不重复产出诊断）。
+		qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] markLoadComplete 重复调用：已定型，忽略");
+		return;
+	}
+	QElapsedTimer completeTimer;
+	completeTimer.start();
+	m_currentScriptData = nullptr;
+	m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
+	m_currentScriptData = nullptr;
+	// 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
+	// 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。
+	syncFunctionContributionsFromWinners();
+	// 诊断定序：装载并行 + QHash 随机化哈希种子会让产生顺序在进程间漂移。
+	// 排序只在收尾做一次（运行期不排序），让 dump_warnings/UI/MCP 输出可复现。
+	m_diagnostics.sortForOutput();
+	m_phase = LoadPhase::Finalized;
+	// 失效点④：收尾重绑（类型回填 / 赋值 AST 重建 / 常数定稿 / 函数类型）之后，
+	// 任何在装载中途解析出的名字 AST 都可能带旧类型 —— 一律作废。
+	invalidateRuntimeParsingCaches();
+	qInfo().noquote() << "[parse] markLoadComplete：" << m_scripts.size() << "脚本"
+					  << completeTimer.elapsed() << "ms";
 }
 
 
@@ -1935,36 +1935,36 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 // ---------------------------------------------------------------------------
 
 void EraParseTable::applyPrivateVariableDefaults(const QString& scopeKey) {
-    if (scopeKey.isEmpty()) return;
-    // 「怎么写私有初值」是装载期静态（存储键 段身份\x1fNAME、声明尺寸、初值表），
-    // 每函数首调时构建一次计划，此后每次 CALL 只按计划直写存储 ——
-    // 旧路径每次 CALL 都按裸名走 storageName（eraUpperKey 扫描 + 两次哈希）
-    // + ensureArraySize（再解析一次）+ 逐项 setGlobal*D（每项再解析一次）。
-    // applyPrivateVariableDefaults 恒在 enterCall 之后（被调函数作用域已就位），
-    // 复合键解析与作用域无关（恒等），计划与旧路径结果一致。
-    if (!m_variableStorage) return;
-    for (const PrivateDefaultEntry& e : privateDefaultPlan(scopeKey))
-        m_variableStorage->applyDeclaredDefault(e.storageKey, e.type, e.ensureSize,
-                                                e.defaultInt, e.defaultFloat, e.defaultStr);
+	if (scopeKey.isEmpty()) return;
+	// 「怎么写私有初值」是装载期静态（存储键 段身份\x1fNAME、声明尺寸、初值表），
+	// 每函数首调时构建一次计划，此后每次 CALL 只按计划直写存储 ——
+	// 旧路径每次 CALL 都按裸名走 storageName（eraUpperKey 扫描 + 两次哈希）
+	// + ensureArraySize（再解析一次）+ 逐项 setGlobal*D（每项再解析一次）。
+	// applyPrivateVariableDefaults 恒在 enterCall 之后（被调函数作用域已就位），
+	// 复合键解析与作用域无关（恒等），计划与旧路径结果一致。
+	if (!m_variableStorage) return;
+	for (const PrivateDefaultEntry& e : privateDefaultPlan(scopeKey))
+		m_variableStorage->applyDeclaredDefault(e.storageKey, e.type, e.ensureSize,
+												e.defaultInt, e.defaultFloat, e.defaultStr);
 }
 
 const QList<EraParseTable::PrivateDefaultEntry>&
 EraParseTable::privateDefaultPlan(const QString& scopeKey) {
-    const auto cached = m_privateDefaultPlans.constFind(scopeKey);
-    if (cached != m_privateDefaultPlans.constEnd()) return cached.value();
-    QList<PrivateDefaultEntry> plan;
-    for (const VariableDecl& d : m_variables.localsOfRef(scopeKey)) {
-        if (d.isConst || !d.isPrivate || d.isReference || d.isCharaData) continue;
-        PrivateDefaultEntry e;
-        e.storageKey = eravar::makePrivateStorageKey(scopeKey, d.name);
-        e.type = d.type;
-        e.ensureSize = d.lengths.isEmpty() ? 0 : d.lengths.first();
-        e.defaultInt = d.defaultInt;
-        e.defaultFloat = d.defaultFloat;
-        e.defaultStr = d.defaultStr;
-        plan.append(std::move(e));
-    }
-    return *m_privateDefaultPlans.insert(scopeKey, std::move(plan));
+	const auto cached = m_privateDefaultPlans.constFind(scopeKey);
+	if (cached != m_privateDefaultPlans.constEnd()) return cached.value();
+	QList<PrivateDefaultEntry> plan;
+	for (const VariableDecl& d : m_variables.localsOfRef(scopeKey)) {
+		if (d.isConst || !d.isPrivate || d.isReference || d.isCharaData) continue;
+		PrivateDefaultEntry e;
+		e.storageKey = eravar::makePrivateStorageKey(scopeKey, d.name);
+		e.type = d.type;
+		e.ensureSize = d.lengths.isEmpty() ? 0 : d.lengths.first();
+		e.defaultInt = d.defaultInt;
+		e.defaultFloat = d.defaultFloat;
+		e.defaultStr = d.defaultStr;
+		plan.append(std::move(e));
+	}
+	return *m_privateDefaultPlans.insert(scopeKey, std::move(plan));
 }
 
 // 式中调用的强类型校验（复刻 C# Process.CalledFunction.ConvertArg）：

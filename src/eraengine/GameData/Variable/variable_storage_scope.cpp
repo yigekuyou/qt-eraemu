@@ -72,21 +72,21 @@ QString VariableStorage::getLocalStr(int index) const
 
 void VariableStorage::initializeFloatFrame(int localFloatSize, qint64 argFloatSize)
 {
-    const int localDefault = m_variableConfig.getSize1D(QStringLiteral("LOCALF"));
-    const int argDefault = m_variableConfig.getSize1D(QStringLiteral("ARGF"));
-    const qint64 localLength = localDefault > 0 ? (localFloatSize > 0 ? localFloatSize : localDefault) : 0;
-    const qint64 argLength = argDefault > 0 ? qMax<qint64>(argDefault, argFloatSize) : 0;
-    if (localLength > kMaxMultiDimElements || argLength > kMaxMultiDimElements)
-        throw std::runtime_error("LOCALF/ARGF frame size exceeds the element limit");
-    m_localFloatVars = QList<double>(qsizetype(localLength), 0.0);
-    m_argFloatVars = QList<double>(qsizetype(argLength), 0.0);
+	const int localDefault = m_variableConfig.getSize1D(QStringLiteral("LOCALF"));
+	const int argDefault = m_variableConfig.getSize1D(QStringLiteral("ARGF"));
+	const qint64 localLength = localDefault > 0 ? (localFloatSize > 0 ? localFloatSize : localDefault) : 0;
+	const qint64 argLength = argDefault > 0 ? qMax<qint64>(argDefault, argFloatSize) : 0;
+	if (localLength > kMaxMultiDimElements || argLength > kMaxMultiDimElements)
+		throw std::runtime_error("LOCALF/ARGF frame size exceeds the element limit");
+	m_localFloatVars = QList<double>(qsizetype(localLength), 0.0);
+	m_argFloatVars = QList<double>(qsizetype(argLength), 0.0);
 }
 
 bool VariableStorage::setArgFloat(int index, double value)
 {
-    if (index < 0 || index >= m_argFloatVars.size()) return false;
-    m_argFloatVars[index] = value;
-    return true;
+	if (index < 0 || index >= m_argFloatVars.size()) return false;
+	m_argFloatVars[index] = value;
+	return true;
 }
 
 // ---- 函数实参 ARG / ARGS（与 LOCAL / LOCALS 分离，见头文件说明）----
@@ -208,17 +208,17 @@ qint64 VariableStorage::getResult(int index) const { return (index >= 0 && index
 
 const QString& VariableStorage::countName()
 {
-    static const QString name = QStringLiteral("COUNT");
-    return name;
+	static const QString name = QStringLiteral("COUNT");
+	return name;
 }
 
 bool VariableStorage::usesBuiltinCount(eravar::ScopeId scope) const
 {
-    const auto& name = countName();
-    if (m_parameters.contains(name) || m_references.contains(name)) return false;
-    if (m_privateNames.isEmpty()) return true;
-    const auto names = m_privateNames.constFind(scope);
-    return names == m_privateNames.cend() || !names->contains(name);
+	const auto& name = countName();
+	if (m_parameters.contains(name) || m_references.contains(name)) return false;
+	if (m_privateNames.isEmpty()) return true;
+	const auto names = m_privateNames.constFind(scope);
+	return names == m_privateNames.cend() || !names->contains(name);
 }
 
 void VariableStorage::setCount(int index, qint64 value) { if (index >= 0 && index < m_count.size()) m_count[index] = value; }
@@ -261,7 +261,7 @@ void VariableStorage::setGlobalStr1DInCurrentFrame(const QString &name, int x, c
 
 QString VariableStorage::getGlobalStr1DInCurrentFrame(const QString &name, int x) const
 {
-        return getGlobalStr1DRaw(storageNameInCurrentFrame(name), x);
+		return getGlobalStr1DRaw(storageNameInCurrentFrame(name), x);
 }
 
 // VariableKey -> 存储键串：**唯一**的 id 解析入口。
@@ -269,25 +269,25 @@ QString VariableStorage::getGlobalStr1DInCurrentFrame(const QString &name, int x
 // 存储层仍是 QHash<QString,...>（存档格式逐字节不变），冷路径字符串只在这里产生。
 const QString& VariableStorage::storageKeyFor(const eravar::VariableKey& key) const
 {
-        const quint64 packed = key.packed();
-        const auto it = m_storageKeyCache.constFind(packed);
-        if (it != m_storageKeyCache.constEnd()) return m_storageKeyStrings[it.value()];
-        m_storageKeyStrings.push_back(eravar::storageKeyOf(key));
-        m_storageKeyCache.insert(packed, quint32(m_storageKeyStrings.size()) - 1);
-        return m_storageKeyStrings.back();
+		const quint64 packed = key.packed();
+		const auto it = m_storageKeyCache.constFind(packed);
+		if (it != m_storageKeyCache.constEnd()) return m_storageKeyStrings[it.value()];
+		m_storageKeyStrings.push_back(eravar::storageKeyOf(key));
+		m_storageKeyCache.insert(packed, quint32(m_storageKeyStrings.size()) - 1);
+		return m_storageKeyStrings.back();
 }
 
 QString VariableStorage::getGlobalStr1DRaw(const QString& storageKey, int x) const
 {
-        if (x < 0) return QString();
-        return readStrSlot(storageKey, {x}).text;
+		if (x < 0) return QString();
+		return readStrSlot(storageKey, {x}).text;
 }
 
 void VariableStorage::setWindowTitle(const QString& title)
 {
-    if (m_windowTitle == title) return;
-    m_windowTitle = title;
-    emit windowTitleChanged(title);
+	if (m_windowTitle == title) return;
+	m_windowTitle = title;
+	emit windowTitleChanged(title);
 }
 
 void VariableStorage::setSystemStr(const QString &name, int index, const QString &value)
@@ -374,35 +374,35 @@ qint64 VariableStorage::getGlobalInt1D(const QString& name, int x, eravar::Scope
 }
 
 void VariableStorage::setGlobalInt2D(const QString& name, int x, int y, qint64 val,
-                                     eravar::ScopeId scope)
+									 eravar::ScopeId scope)
 {
 		if (x < 0 || y < 0) return;
 		setGlobalInt2DRaw(storageName(name, scope), x, y, val);
 }
 
 qint64 VariableStorage::getGlobalInt2D(const QString& name, int x, int y,
-                                       eravar::ScopeId scope) const
+									   eravar::ScopeId scope) const
 {
 		if (x < 0 || y < 0) return 0;
 		return getGlobalInt2DRaw(storageName(name, scope), x, y);
 }
 
 void VariableStorage::setGlobalInt3D(const QString& name, int x, int y, int z, qint64 val,
-                                     eravar::ScopeId scope)
+									 eravar::ScopeId scope)
 {
 		if (x < 0 || y < 0 || z < 0) return;
 		setGlobalInt3DRaw(storageName(name, scope), x, y, z, val);
 }
 
 qint64 VariableStorage::getGlobalInt3D(const QString& name, int x, int y, int z,
-                                       eravar::ScopeId scope) const
+									   eravar::ScopeId scope) const
 {
 		if (x < 0 || y < 0 || z < 0) return 0;
 		return getGlobalInt3DRaw(storageName(name, scope), x, y, z);
 }
 
 void VariableStorage::setGlobalStr1D(const QString& name, int x, const QString& value,
-                                     eravar::ScopeId scope)
+									 eravar::ScopeId scope)
 {
 		if (x < 0) return;
 		writeStrSlot(storageName(name, scope), {x}, FlatStringValue(value), "写");
@@ -414,14 +414,14 @@ QString VariableStorage::getGlobalStr1D(const QString& name, int x, eravar::Scop
 }
 
 void VariableStorage::setGlobalStr2D(const QString& name, int x, int y, const QString& value,
-                                     eravar::ScopeId scope)
+									 eravar::ScopeId scope)
 {
 		if (x < 0 || y < 0) return;
 		writeStrSlot(storageName(name, scope), {x, y}, FlatStringValue(value), "写");
 }
 
 QString VariableStorage::getGlobalStr2D(const QString& name, int x, int y,
-                                        eravar::ScopeId scope) const
+										eravar::ScopeId scope) const
 {
 		if (x < 0 || y < 0) return QString();
 		return readStrSlot(storageName(name, scope), {x, y}).text;

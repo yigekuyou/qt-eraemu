@@ -20,21 +20,21 @@
 #include <QFileInfo>
 
 CsvLoader::CsvLoader(QObject* parent)
-    : QObject(parent)
+	: QObject(parent)
 {
 }
 
 void CsvLoader::loadContent(const QString& filePath, const QString& content) {
-    // For now, just load basic CSV format
-    // In a full implementation, this would parse all CSV files
-    // and store them in m_data
-    
-    QFileInfo fileInfo(filePath);
-    const QString tableName = fileInfo.baseName().toUpper();
+	// For now, just load basic CSV format
+	// In a full implementation, this would parse all CSV files
+	// and store them in m_data
 
-    // Parse each line of the file
+	QFileInfo fileInfo(filePath);
+	const QString tableName = fileInfo.baseName().toUpper();
+
+	// Parse each line of the file
 		QStringList lines = content.split(QLatin1Char('\n'));
-    QList<QList<QString>> tableData;
+	QList<QList<QString>> tableData;
 		for (QString line : lines) {
 				if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
 				if (line.startsWith(QChar(0xFEFF))) line.remove(0, 1); // BOM
@@ -42,9 +42,9 @@ void CsvLoader::loadContent(const QString& filePath, const QString& content) {
 				if (line.isEmpty() || line.startsWith(QLatin1Char(';'))) continue; // 注释
 				tableData.append(parseLine(line));
 		}
-    
-    // Store the data
-    m_data.insert(tableName, tableData);
+
+	// Store the data
+	m_data.insert(tableName, tableData);
 }
 QStringList CsvLoader::parseLine(const QString& line) {
 		QStringList values;
@@ -57,50 +57,50 @@ QStringList CsvLoader::parseLine(const QString& line) {
 }
 
 QVariant CsvLoader::getValue(const QString& tableName, int row, int col) {
-    if (!m_data.contains(tableName.toUpper())) {
-        return QVariant();
-    }
-    
-    QList<QList<QString>>& table = m_data[tableName.toUpper()];
-    if (row < 0 || row >= table.size() || col < 0) {
-        return QVariant();
-    }
-    
-    if (col >= table[row].size()) {
-        return QVariant();
-    }
-    
-    // Try to convert to int if possible
-    bool ok;
-    int value = table[row][col].toInt(&ok);
-    if (ok) {
-        return value;
-    }
-    
-    return table[row][col];
+	if (!m_data.contains(tableName.toUpper())) {
+		return QVariant();
+	}
+
+	QList<QList<QString>>& table = m_data[tableName.toUpper()];
+	if (row < 0 || row >= table.size() || col < 0) {
+		return QVariant();
+	}
+
+	if (col >= table[row].size()) {
+		return QVariant();
+	}
+
+	// Try to convert to int if possible
+	bool ok;
+	int value = table[row][col].toInt(&ok);
+	if (ok) {
+		return value;
+	}
+
+	return table[row][col];
 }
 
 QString CsvLoader::getString(const QString& tableName, int row, int col) {
-    if (!m_data.contains(tableName.toUpper())) {
-        return "";
-    }
-    
-    QList<QList<QString>>& table = m_data[tableName.toUpper()];
-    if (row < 0 || row >= table.size() || col < 0) {
-        return "";
-    }
-    
-    if (col >= table[row].size()) {
-        return "";
-    }
-    
-    return table[row][col];
+	if (!m_data.contains(tableName.toUpper())) {
+		return "";
+	}
+
+	QList<QList<QString>>& table = m_data[tableName.toUpper()];
+	if (row < 0 || row >= table.size() || col < 0) {
+		return "";
+	}
+
+	if (col >= table[row].size()) {
+		return "";
+	}
+
+	return table[row][col];
 }
 
 QStringList CsvLoader::getTableNames() const {
-    return m_data.keys();
+	return m_data.keys();
 }
 
 int CsvLoader::getRowCount(const QString& tableName) const {
-    return m_data.value(tableName.toUpper()).size();
+	return m_data.value(tableName.toUpper()).size();
 }

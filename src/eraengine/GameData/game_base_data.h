@@ -26,54 +26,54 @@
 
 class GameBaseData : public QObject
 {
-    Q_OBJECT
-    QML_ELEMENT
+	Q_OBJECT
+	QML_ELEMENT
 
-    Q_PROPERTY(QString windowTitle READ windowTitle NOTIFY dataChanged)
-    Q_PROPERTY(QString title READ title NOTIFY dataChanged)
-    Q_PROPERTY(QString author READ author NOTIFY dataChanged)
-    Q_PROPERTY(QString version READ version NOTIFY dataChanged)
-    Q_PROPERTY(QString releaseYear READ releaseYear NOTIFY dataChanged)
-    Q_PROPERTY(QString additionalInfo READ additionalInfo NOTIFY dataChanged)
+	Q_PROPERTY(QString windowTitle READ windowTitle NOTIFY dataChanged)
+	Q_PROPERTY(QString title READ title NOTIFY dataChanged)
+	Q_PROPERTY(QString author READ author NOTIFY dataChanged)
+	Q_PROPERTY(QString version READ version NOTIFY dataChanged)
+	Q_PROPERTY(QString releaseYear READ releaseYear NOTIFY dataChanged)
+	Q_PROPERTY(QString additionalInfo READ additionalInfo NOTIFY dataChanged)
 
 public:
-    explicit GameBaseData(QObject *parent = nullptr);
-    
-    // Property getters
-    QString windowTitle() const;
-    QString title() const;
-    QString author() const;
-    QString version() const;
-    QString releaseYear() const;
-    QString additionalInfo() const;
-    
-    qint64 scriptUniqueCode() const;
-    qint64 scriptVersion() const;
-    bool acceptsSave(qint64 code, qint64 version) const;
+	explicit GameBaseData(QObject *parent = nullptr);
 
-    // Data manipulation
-    void clear();
-    void set(const QString& key, const QString& value);
-    QString get(const QString& key) const;
-    QVariantMap toMap() const;
+	// Property getters
+	QString windowTitle() const;
+	QString title() const;
+	QString author() const;
+	QString version() const;
+	QString releaseYear() const;
+	QString additionalInfo() const;
+
+	qint64 scriptUniqueCode() const;
+	qint64 scriptVersion() const;
+	bool acceptsSave(qint64 code, qint64 version) const;
+
+	// Data manipulation
+	void clear();
+	void set(const QString& key, const QString& value);
+	QString get(const QString& key) const;
+	QVariantMap toMap() const;
 
 signals:
-    void dataChanged();
+	void dataChanged();
 
 private:
-    QString m_windowTitle;
-    QString m_title;
-    QString m_author;
-    QString m_version;
-    QString m_releaseYear;
-    QString m_additionalInfo;
-    // GameBase.csv 其余键的原样留存。C# 的 GameBase.cs 用 switch 把它们逐个解析成
-    // 具名字段（コード / バージョン / バージョン違い認める / 最初からいるキャラ /
-    // アイテムなし / …），本移植只建模了上面 6 个显示用键，其余此前**直接丢弃**：
-    // 于是 `get("最初からいるキャラ")` 恒空 —— 开局默认角色与 ADDDEFCHARA 都因此失效
-    // （新开游戏 CHARANUM 停在 0，脚本惯例的 `DELCHARA 0` 直接越界报错）。
-    // 未建模的键保存在这里，保证 get() 对这些键与 C# 的字段读取等价。
-    QMap<QString, QString> m_extra;
+	QString m_windowTitle;
+	QString m_title;
+	QString m_author;
+	QString m_version;
+	QString m_releaseYear;
+	QString m_additionalInfo;
+	// GameBase.csv 其余键的原样留存。C# 的 GameBase.cs 用 switch 把它们逐个解析成
+	// 具名字段（コード / バージョン / バージョン違い認める / 最初からいるキャラ /
+	// アイテムなし / …），本移植只建模了上面 6 个显示用键，其余此前**直接丢弃**：
+	// 于是 `get("最初からいるキャラ")` 恒空 —— 开局默认角色与 ADDDEFCHARA 都因此失效
+	// （新开游戏 CHARANUM 停在 0，脚本惯例的 `DELCHARA 0` 直接越界报错）。
+	// 未建模的键保存在这里，保证 get() 对这些键与 C# 的字段读取等价。
+	QMap<QString, QString> m_extra;
 };
 
 #endif // GAME_BASE_DATA_H

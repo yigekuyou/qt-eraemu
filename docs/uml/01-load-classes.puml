@@ -51,30 +51,9 @@ package "GameProc" {
     + ssaIr : optional<SsaIr>
     + irFragments : QMap<int, IrFragment>
   }
-  class "loadpass" as LoadPass
-  class "parsecheck" as ParseChecks
-  class ExtensionAstAdapter {
-    + declareStatement(name)
-    + declareExpression(name, type, min, max)
-    + declareVariable(name, type, size)
-  }
-  class "Process declaration directory" as ExtensionDirectory
+  class "loadpass / parsecheck（目录见 10-static-checks）" as Checks
+  class "Extension 声明目录（见 17-extension-boundaries）" as ExtensionFacts
 }
-
-package "GameView resources" {
-  class ResourceImageProvider {
-    + setRoot(dir)
-    + reloadAtlas()
-    + loadResourceImage(id) : QImage
-    - s_atlas : QHash<QString, Sprite>
-  }
-  class FileSystem {
-    + resolveRelativePath(base, path) : QString
-  }
-}
-
-EraEngine --> ResourceImageProvider : shared FileSystem + game root
-ResourceImageProvider --> FileSystem : resource tree / original paths
 
 ErbLoader --> SourceText : read / preprocess
 ErbLoader --> DeclarationScan : scan declarations
@@ -86,16 +65,13 @@ EraParseTable --> AstBuilder : sole AST builder
 AstBuilder --> LogicalLine
 EraParseTable --> VariableTable : declaration view / finalized facts
 EraParseTable --> ParseDiagnostics : owns diagnostic store
-EraParseTable --> LoadPass : invokes ordered passes
-EraParseTable --> ParseChecks : read-only checks
+EraParseTable --> Checks : ordered passes / read-only checks
 EraParseTable *-- ScriptData : per script
 ScriptData *-- LogicalLine : source AST while retained
 ErbLoader --> EraParseTable : merge loaded scripts
 AstBuilder --> VariableTable : resolve declarations
-LoadPass --> VariableTable : finalize types and scopes
-LoadPass --> ParseDiagnostics : pass-owned sink
-ParseChecks --> ParseDiagnostics : pass-owned sink
-ExtensionAstAdapter --> ExtensionDirectory : first-wins declarations
-ExtensionDirectory --> AstBuilder : instruction and function facts
-ExtensionDirectory --> VariableTable : extension variable facts
+Checks --> VariableTable : finalize types and scopes
+Checks --> ParseDiagnostics : pass-owned sink
+ExtensionFacts --> AstBuilder : instruction and function facts
+ExtensionFacts --> VariableTable : extension variable facts
 @enduml

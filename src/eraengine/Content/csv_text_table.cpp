@@ -20,29 +20,29 @@
 
 QString CsvTextTable::get(const QString& path, bool* ok)
 {
-    const auto it = m_entries.constFind(path);
-    if (it != m_entries.constEnd()) {
-        if (ok) *ok = it.value().ok;
-        return it.value().text;   // 隐式共享：不复制字节
-    }
+	const auto it = m_entries.constFind(path);
+	if (it != m_entries.constEnd()) {
+		if (ok) *ok = it.value().ok;
+		return it.value().text;   // 隐式共享：不复制字节
+	}
 
-    // 编码按文件嗅探（CSV 在日文游戏里常为 Shift-JIS，汉化版为 UTF-8）——
-    // 与原 ConstantTable / CsvLoader / VariableConfig 各自的读法一致。
-    // 路径来自 FileSystem::collectTree 的 entryInfoList，已是真实大小写，
-    // 不再做 resolvePathCase（那是给脚本/配置里的猜大小写路径用的）。
-    bool readOk = false;
-    Entry entry;
-    entry.text = TextCodecUtil::readFile(path, TextEncoding::Auto, nullptr, &readOk);
-    entry.ok = readOk;
-    if (!readOk) entry.text.clear();   // 失败不留半份文本
-    m_chars += entry.text.size();
-    m_entries.insert(path, entry);
-    if (ok) *ok = entry.ok;
-    return entry.text;
+	// 编码按文件嗅探（CSV 在日文游戏里常为 Shift-JIS，汉化版为 UTF-8）——
+	// 与原 ConstantTable / CsvLoader / VariableConfig 各自的读法一致。
+	// 路径来自 FileSystem::collectTree 的 entryInfoList，已是真实大小写，
+	// 不再做 resolvePathCase（那是给脚本/配置里的猜大小写路径用的）。
+	bool readOk = false;
+	Entry entry;
+	entry.text = TextCodecUtil::readFile(path, TextEncoding::Auto, nullptr, &readOk);
+	entry.ok = readOk;
+	if (!readOk) entry.text.clear();   // 失败不留半份文本
+	m_chars += entry.text.size();
+	m_entries.insert(path, entry);
+	if (ok) *ok = entry.ok;
+	return entry.text;
 }
 
 void CsvTextTable::clear()
 {
-    m_entries.clear();
-    m_chars = 0;
+	m_entries.clear();
+	m_chars = 0;
 }

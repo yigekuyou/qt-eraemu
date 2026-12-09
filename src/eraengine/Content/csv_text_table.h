@@ -49,26 +49,26 @@
 // ---------------------------------------------------------------------------
 class CsvTextTable {
 public:
-    // 取 path 的文本：首次 → 读盘（编码按文件嗅探，与各消费者原来的读法一致）；
-    // 之后 → 返回缓存的同一份。读失败时返回空串并置 *ok=false（**同一路径只读
-    // 一次**：失败结果同样缓存，两个消费者看到同一个「不可读」结论）。
-    QString get(const QString& path, bool* ok = nullptr);
+	// 取 path 的文本：首次 → 读盘（编码按文件嗅探，与各消费者原来的读法一致）；
+	// 之后 → 返回缓存的同一份。读失败时返回空串并置 *ok=false（**同一路径只读
+	// 一次**：失败结果同样缓存，两个消费者看到同一个「不可读」结论）。
+	QString get(const QString& path, bool* ok = nullptr);
 
-    // 已缓存的文件数 / 字符数（不含 QString 的 UTF-16 二倍开销）
-    [[nodiscard]] int fileCount() const { return m_entries.size(); }
-    [[nodiscard]] qint64 charCount() const { return m_chars; }
-    // 实际读盘次数（== fileCount，含读失败者）
-    [[nodiscard]] int readCount() const { return m_entries.size(); }
-    // 释放全部文本（装载收尾调用；之后再 get() 会重新读盘）
-    void clear();
+	// 已缓存的文件数 / 字符数（不含 QString 的 UTF-16 二倍开销）
+	[[nodiscard]] int fileCount() const { return m_entries.size(); }
+	[[nodiscard]] qint64 charCount() const { return m_chars; }
+	// 实际读盘次数（== fileCount，含读失败者）
+	[[nodiscard]] int readCount() const { return m_entries.size(); }
+	// 释放全部文本（装载收尾调用；之后再 get() 会重新读盘）
+	void clear();
 
 private:
-    struct Entry {
-        QString text;
-        bool ok = false;
-    };
-    QHash<QString, Entry> m_entries;
-    qint64 m_chars = 0;
+	struct Entry {
+		QString text;
+		bool ok = false;
+	};
+	QHash<QString, Entry> m_entries;
+	qint64 m_chars = 0;
 };
 
 #endif // CSV_TEXT_TABLE_H

@@ -13,11 +13,11 @@ void setCurrentNamePool(NamePoolHandle pool);
 
 class NamePoolScope {
 public:
-    explicit NamePoolScope(NamePoolHandle pool);
-    ~NamePoolScope();
-    NamePoolScope(const NamePoolScope&) = delete;
-    NamePoolScope& operator=(const NamePoolScope&) = delete;
+	explicit NamePoolScope(NamePoolHandle pool);
+	~NamePoolScope();
+	NamePoolScope(const NamePoolScope&) = delete;
+	NamePoolScope& operator=(const NamePoolScope&) = delete;
 private:
-    NamePoolHandle m_previous;
+	NamePoolHandle m_previous;
 };
 }

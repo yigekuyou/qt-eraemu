@@ -58,53 +58,53 @@ namespace erasave {
 static constexpr int kMaxVariableElements = 4'000'000;
 
 enum class Slot : quint8 {
-    SystemInt1D,   // 有独立存储槽的系统 1D 整型（DAY/FLAG/A…）
-    GlobalInt1D, GlobalInt2D, GlobalInt3D,
-    GlobalStr1D, GlobalStr2D, GlobalStr3D,
-    CharaInt1D, CharaInt2D, CharaStr1D, CharaStr2D,
+	SystemInt1D,   // 有独立存储槽的系统 1D 整型（DAY/FLAG/A…）
+	GlobalInt1D, GlobalInt2D, GlobalInt3D,
+	GlobalStr1D, GlobalStr2D, GlobalStr3D,
+	CharaInt1D, CharaInt2D, CharaStr1D, CharaStr2D,
 };
 
 struct Entry {
-    QString name;                 // 存档文件里的标识
-    eravar::VariableKey key;      // 变量身份（系统/广域：scope == 0）
-    Slot slot = Slot::GlobalInt1D;
-    bool string = false;
-    QList<int> dimensions;
-    bool user = false;            // 角色块里写进 userDefined 段
-    bool persisted = true;        // false = 该行只是身份登记，不写文件
+	QString name;                 // 存档文件里的标识
+	eravar::VariableKey key;      // 变量身份（系统/广域：scope == 0）
+	Slot slot = Slot::GlobalInt1D;
+	bool string = false;
+	QList<int> dimensions;
+	bool user = false;            // 角色块里写进 userDefined 段
+	bool persisted = true;        // false = 该行只是身份登记，不写文件
 };
 
 class Map
 {
 public:
-    Map() = default;
-    // 按存档种类构建（Normal/Global/Character；Var = Normal + Global）。
-    [[nodiscard]] static Map build(const VariableConfig& config,
-                                   const VariableTable* table,
-                                   EraBinaryData::FileType type);
+	Map() = default;
+	// 按存档种类构建（Normal/Global/Character；Var = Normal + Global）。
+	[[nodiscard]] static Map build(const VariableConfig& config,
+								   const VariableTable* table,
+								   EraBinaryData::FileType type);
 
-    [[nodiscard]] const QList<Entry>& entries() const noexcept { return m_entries; }
-    [[nodiscard]] bool isEmpty() const noexcept { return m_entries.isEmpty(); }
-    // 读档：文件条目名 -> 行。私有条目使用段身份键，因此同名私有变量
-    // 仍可按唯一的 (段身份, 名字) 恢复；全局/内建条目仍使用裸名。
-    [[nodiscard]] const Entry* findByName(const QString& saveName) const;
-    // 1808 容器兼容读：旧档里私有 savedata 的条目名是裸名（没有段身份）。
-    // 只在 findByName() 精确命中失败时调用。同名多份声明（同名 @F 的两段、
-    // 或私有名与广域名撞名）在旧格式里本来就不可区分 —— 这里取**排序后第一条**
-    // （数据决定的全序，见 finalize），保证同档同结果。
-    [[nodiscard]] const Entry* findLegacyName(const QString& saveName) const;
+	[[nodiscard]] const QList<Entry>& entries() const noexcept { return m_entries; }
+	[[nodiscard]] bool isEmpty() const noexcept { return m_entries.isEmpty(); }
+	// 读档：文件条目名 -> 行。私有条目使用段身份键，因此同名私有变量
+	// 仍可按唯一的 (段身份, 名字) 恢复；全局/内建条目仍使用裸名。
+	[[nodiscard]] const Entry* findByName(const QString& saveName) const;
+	// 1808 容器兼容读：旧档里私有 savedata 的条目名是裸名（没有段身份）。
+	// 只在 findByName() 精确命中失败时调用。同名多份声明（同名 @F 的两段、
+	// 或私有名与广域名撞名）在旧格式里本来就不可区分 —— 这里取**排序后第一条**
+	// （数据决定的全序，见 finalize），保证同档同结果。
+	[[nodiscard]] const Entry* findLegacyName(const QString& saveName) const;
 
 private:
-    void append(Entry entry);
+	void append(Entry entry);
 
-    // 建表收尾：把 m_entries 排成数据决定的全序，并按新顺序重建索引。
-    void finalize();
+	// 建表收尾：把 m_entries 排成数据决定的全序，并按新顺序重建索引。
+	void finalize();
 
-    QList<Entry> m_entries;
-    QHash<QString, int> m_byName;
-    QHash<quint64, int> m_byKey;
-    // 1808 兼容读：裸名（大写）-> 私有行。只在 finalize() 之后有效。
-    QHash<QString, int> m_byLegacyName;
+	QList<Entry> m_entries;
+	QHash<QString, int> m_byName;
+	QHash<quint64, int> m_byKey;
+	// 1808 兼容读：裸名（大写）-> 私有行。只在 finalize() 之后有效。
+	QHash<QString, int> m_byLegacyName;
 };
 
 // 数组元素数（最后一维连续）；越界/超限返回 0。

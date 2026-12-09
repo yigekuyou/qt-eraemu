@@ -38,21 +38,21 @@
 // 「字符长度」把 ConsoleSpan 数组按段边界切开（对齐 C# createButtons）。
 // ---------------------------------------------------------------------------
 struct ButtonPrimitive {
-    QString str;
-    qint64  input = 0;
-    bool    canSelect = false;
+	QString str;
+	qint64  input = 0;
+	bool    canSelect = false;
 };
 
 class ButtonStringCreator {
 public:
-    // 是否有「按钮核」（供宽松判定用）
-    [[nodiscard]] static bool isButtonCore(const QString& token, qint64* input = nullptr);
+	// 是否有「按钮核」（供宽松判定用）
+	[[nodiscard]] static bool isButtonCore(const QString& token, qint64* input = nullptr);
 
-    // 判定 `[±?digits]` 形态（允许 0x/0b 前缀、正负号、指数、内部空白）
-    [[nodiscard]] static bool isNumericBracket(const QString& token);
+	// 判定 `[±?digits]` 形态（允许 0x/0b 前缀、正负号、指数、内部空白）
+	[[nodiscard]] static bool isNumericBracket(const QString& token);
 
-    // 主入口：把一整行文本切成段
-    [[nodiscard]] static QList<ButtonPrimitive> split(const QString& lineText);
+	// 主入口：把一整行文本切成段
+	[[nodiscard]] static QList<ButtonPrimitive> split(const QString& lineText);
 
 };
 

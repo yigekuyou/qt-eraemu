@@ -46,25 +46,25 @@ QT_END_NAMESPACE
 namespace eproto {
 
 struct EPROTO_API Message {
-    QString     method;        // 请求/通知的方法名；响应为空
-    QJsonObject params;
-    QJsonValue  id;            // JSON-RPC id（数字或字符串）
-    bool        hasMethod = false;
-    bool        hasId = false; // 出现 "id" 字段即为请求；通知没有 id
-    QJsonObject result;        // 仅对「响应」有意义
-    bool        hasError = false;
-    QJsonObject error;
-    // Preserve JSON-RPC array parameters and arbitrary response values while
-    // keeping the original object accessors source-compatible.
-    QJsonValue paramsValue;
-    QJsonValue resultValue;
-    int readErrorCode = 0;      // zero on success or clean EOF
-    bool recoverable = false;  // failure consumed a complete frame
+	QString     method;        // 请求/通知的方法名；响应为空
+	QJsonObject params;
+	QJsonValue  id;            // JSON-RPC id（数字或字符串）
+	bool        hasMethod = false;
+	bool        hasId = false; // 出现 "id" 字段即为请求；通知没有 id
+	QJsonObject result;        // 仅对「响应」有意义
+	bool        hasError = false;
+	QJsonObject error;
+	// Preserve JSON-RPC array parameters and arbitrary response values while
+	// keeping the original object accessors source-compatible.
+	QJsonValue paramsValue;
+	QJsonValue resultValue;
+	int readErrorCode = 0;      // zero on success or clean EOF
+	bool recoverable = false;  // failure consumed a complete frame
 
 
-    [[nodiscard]] bool isRequest() const { return (hasMethod || !method.isEmpty()) && hasId; }
-    [[nodiscard]] bool isNotification() const { return (hasMethod || !method.isEmpty()) && !hasId; }
-    [[nodiscard]] bool isResponse() const { return !hasMethod && method.isEmpty(); }
+	[[nodiscard]] bool isRequest() const { return (hasMethod || !method.isEmpty()) && hasId; }
+	[[nodiscard]] bool isNotification() const { return (hasMethod || !method.isEmpty()) && !hasId; }
+	[[nodiscard]] bool isResponse() const { return !hasMethod && method.isEmpty(); }
 };
 
 // Blocking streams only. false + empty err/readErrorCode == 0 means clean EOF;

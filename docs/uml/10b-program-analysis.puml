@@ -1,7 +1,7 @@
 @startuml 10b-program-analysis
 !pragma layout smetana
 ' 循环候选、段 CFG、效果摘要与跨迭代访问依赖；检查 Pass 目录见 10-static-checks。
-' 可执行 IR 的程序形态（行=PC、稀疏终结符）与解释执行见 02-runtime-step。
+' 可执行 IR 的程序形态（行=PC、稀疏终结符）见 02b-executable-ir，解释执行见 02-runtime-step。
 ' 来源：GameProc/{load_passes,era_parse_table,program_values}.cpp; astanalysis
 
 title GameProc：循环与效果分析

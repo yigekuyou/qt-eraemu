@@ -58,7 +58,7 @@ namespace {
 // 并行化开关：任务数 >1 且线程池 >1 时启用（==1 时顺序执行，避免自锁 ——
 // 绑定/校验在调用方线程（装载收尾）执行，blockingMap 会再切子任务）。
 inline bool canParallelize(int n) {
-    return n > 1 && QThreadPool::globalInstance()->maxThreadCount() > 1;
+	return n > 1 && QThreadPool::globalInstance()->maxThreadCount() > 1;
 }
 
 // 「逐脚本并行」的阈值：与 parse_checks.cpp 的 kMinScriptsForParallel
@@ -88,32 +88,32 @@ constexpr int kMinScriptsForParallel = 4;
 // ---------------------------------------------------------------------------
 template <class Fn>
 void runPerScript(LoadContext& ctx, ParseDiagnostics& diagnostics, Fn&& fn) {
-    QStringList names = ctx.scripts.keys();
-    std::sort(names.begin(), names.end());
+	QStringList names = ctx.scripts.keys();
+	std::sort(names.begin(), names.end());
 
-    QList<ScriptData*> scripts;
-    scripts.reserve(names.size());
-    for (const QString& name : names) {
-        const auto it = ctx.scripts.find(name);
-        if (it != ctx.scripts.end()) scripts.append(&it.value());
-    }
+	QList<ScriptData*> scripts;
+	scripts.reserve(names.size());
+	for (const QString& name : names) {
+		const auto it = ctx.scripts.find(name);
+		if (it != ctx.scripts.end()) scripts.append(&it.value());
+	}
 
-    // 串行分支也用同一个签名：只读视图 + 本线程的 sink（就是调用方给的 sink）。
-    const LoadContext& view = ctx;
-    if (scripts.size() < kMinScriptsForParallel
-        || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
-        for (ScriptData* sd : scripts) fn(view, *sd, diagnostics);
-        return;
-    }
+	// 串行分支也用同一个签名：只读视图 + 本线程的 sink（就是调用方给的 sink）。
+	const LoadContext& view = ctx;
+	if (scripts.size() < kMinScriptsForParallel
+		|| QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+		for (ScriptData* sd : scripts) fn(view, *sd, diagnostics);
+		return;
+	}
 
-    const auto locals = QtConcurrent::blockingMapped(scripts, [pool = eravar::currentNamePool(), &fn, &view](ScriptData* sd) {
-        eravar::NamePoolScope names(pool);
-        ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
-        fn(view, *sd, local);
-        return local;
-    });
-    for (const ParseDiagnostics& local : locals)
-        for (const ParseDiagnostic& d : local.all()) diagnostics.add(d);
+	const auto locals = QtConcurrent::blockingMapped(scripts, [pool = eravar::currentNamePool(), &fn, &view](ScriptData* sd) {
+		eravar::NamePoolScope names(pool);
+		ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
+		fn(view, *sd, local);
+		return local;
+	});
+	for (const ParseDiagnostics& local : locals)
+		for (const ParseDiagnostic& d : local.all()) diagnostics.add(d);
 }
 
 // ---------------------------------------------------------------------------
@@ -128,11 +128,11 @@ void runPerScript(LoadContext& ctx, ParseDiagnostics& diagnostics, Fn&& fn) {
 //     「一次构建，AST 即终态」：校验趟只读字段，不重新判、不重新算。
 // 返回**无效 QVariant** = 求值失败（除零/溢出/未定义常量…）。
 QVariant constantValueAt(const LoadContext& ctx, const ExpressionNode& node,
-                         const QString& scope) {
-    if (node.constantIndex.isValid()) return QVariant(node.constantIndex.value);
-    if (!ctx.evaluator || !ctx.storage) return {};
-    return ctx.evaluator->evaluate(node, ctx.storage, ctx.gameBaseData,
-                                   eravar::internName(scope));
+						 const QString& scope) {
+	if (node.constantIndex.isValid()) return QVariant(node.constantIndex.value);
+	if (!ctx.evaluator || !ctx.storage) return {};
+	return ctx.evaluator->evaluate(node, ctx.storage, ctx.gameBaseData,
+								   eravar::internName(scope));
 }
 
 // 下标常量求值器：交付给 VariableTable::applyTypes 的那一个回调（只做门控 +
@@ -140,163 +140,163 @@ QVariant constantValueAt(const LoadContext& ctx, const ExpressionNode& node,
 //   * 常量 provider 未安装（scripts 还没登记完 #DIM CONST）时不注入 ——
 //     字段保持 Unknown，由收尾定型那趟（constProvidersReady 之后）再写。
 VariableTable::ConstantIndexEvaluator constantIndexEvaluator(const LoadContext& ctx,
-                                                             const QString& scope) {
-    if (!ctx.constProvidersReady || !ctx.evaluator || !ctx.storage) return {};
-    return [ctx, scope](const ExpressionNode& node) -> std::optional<qint64> {
-        const QVariant v = constantValueAt(ctx, node, scope);
-        if (!v.isValid()) return std::nullopt;
-        bool ok = false;
-        const qint64 iv = v.toLongLong(&ok);
-        if (!ok) return std::nullopt;
-        return iv;
-    };
+															 const QString& scope) {
+	if (!ctx.constProvidersReady || !ctx.evaluator || !ctx.storage) return {};
+	return [ctx, scope](const ExpressionNode& node) -> std::optional<qint64> {
+		const QVariant v = constantValueAt(ctx, node, scope);
+		if (!v.isValid()) return std::nullopt;
+		bool ok = false;
+		const qint64 iv = v.toLongLong(&ok);
+		if (!ok) return std::nullopt;
+		return iv;
+	};
 }
 
 namespace {
 // 用户函数表查询（与原成员实现的同一判据：大写键）。
 const UserFunctionInfo* userFunction(const QHash<QString, UserFunctionInfo>& functions,
-                                     const QString& name) {
-    auto it = functions.constFind(name.toUpper());
-    return it == functions.constEnd() ? nullptr : &it.value();
+									 const QString& name) {
+	auto it = functions.constFind(name.toUpper());
+	return it == functions.constEnd() ? nullptr : &it.value();
 }
 }  // namespace
 
 // One function-binding contract for finalized scripts and dynamic expressions.
 // Call after variable typing; loading repeats it after all declarations settle.
 void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
-    // 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
-    // 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
-    const auto userType = [ctx](const QString& name) -> OperandType {
-        return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection());
-    };
+	// 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
+	// 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
+	const auto userType = [ctx](const QString& name) -> OperandType {
+		return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection());
+	};
 
-    const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
-        if (node.kind() != NodeKind::Function) return;
-        auto& fn = static_cast<FunctionNode&>(node);
-        fn.literalRegex.reset();
-        fn.setReferenceArguments({});
-        fn.setUserFunction(false);
-        fn.setBuiltinIndex(-1);
-        fn.setExtensionSpec(nullptr);
+	const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
+		if (node.kind() != NodeKind::Function) return;
+		auto& fn = static_cast<FunctionNode&>(node);
+		fn.literalRegex.reset();
+		fn.setReferenceArguments({});
+		fn.setUserFunction(false);
+		fn.setBuiltinIndex(-1);
+		fn.setExtensionSpec(nullptr);
 
-        const FunctionResolution res = resolveFunctionCall(fn.name(), userType, ctx.variables.extensionSelection());
-        if (res.isUserFunction) {
-            fn.setUserFunction(true);
-            fn.setValueType(res.returnType);
-            // 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
-            const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
-            if (decl) {
-                fn.setArityError(checkUserCallArgs(*decl, fn, true));
-            } else {
-                fn.setArityError(QString());
-            }
-        } else if (res.isBuiltin) {
-            if (res.extensionSpec) fn.setExtensionSpec(res.extensionSpec);
-            else fn.setBuiltinIndex(res.builtinIndex);
-            fn.setValueType(resolvedFunctionReturnType(res, fn.arguments()));
-            if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
-                fn.setArityError(validateBuiltinCall(*spec, fn.arguments(), &fn));
-                if ((spec->op == BuiltinOp::StrCount || spec->op == BuiltinOp::Replace)
-                    && fn.arguments().size() > 1 && !fn.isArgOmitted(1)) {
-                    const auto& pattern = fn.arguments().at(1);
-                    if (pattern && pattern->kind() == NodeKind::Literal && pattern->isString()
-                        && !pattern->markupTemplate) {
-                        const QString& text = static_cast<const LiteralNode&>(*pattern).strValue();
-                        fn.literalRegex = std::make_unique<QRegularExpression>(text);
-                        fn.literalRegexPlainText = isPlainTextPattern(QStringView(text));
-                        // Compile before publishing the bound AST. Invalid patterns retain runtime behavior.
-                        (void)fn.literalRegex->isValid();
-                    }
-                }
-            }
-        } else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
-            // 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
-            // （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
-            fn.setUserFunction(true);
-            fn.setValueType(isKnown(decl->returnType) ? decl->returnType : OperandType::Int);
-            fn.setArityError(checkUserCallArgs(*decl, fn, true));
-        } else {
-            fn.setValueType(OperandType::Unknown);
-            fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
-        }
-        if (fn.isUserFunction()) {
-            const auto* decl = userFunction(ctx.functions, fn.name().toUpper());
-            if (!decl) return;
-            QList<bool> refs;
-            for (int i = 0; i < decl->params.size(); ++i) {
-                const auto& param = decl->params[i];
-                refs.append(param.isReference);
-            }
-            fn.setReferenceArguments(refs);
-        }
-    };
+		const FunctionResolution res = resolveFunctionCall(fn.name(), userType, ctx.variables.extensionSelection());
+		if (res.isUserFunction) {
+			fn.setUserFunction(true);
+			fn.setValueType(res.returnType);
+			// 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
+			const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
+			if (decl) {
+				fn.setArityError(checkUserCallArgs(*decl, fn, true));
+			} else {
+				fn.setArityError(QString());
+			}
+		} else if (res.isBuiltin) {
+			if (res.extensionSpec) fn.setExtensionSpec(res.extensionSpec);
+			else fn.setBuiltinIndex(res.builtinIndex);
+			fn.setValueType(resolvedFunctionReturnType(res, fn.arguments()));
+			if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
+				fn.setArityError(validateBuiltinCall(*spec, fn.arguments(), &fn));
+				if ((spec->op == BuiltinOp::StrCount || spec->op == BuiltinOp::Replace)
+					&& fn.arguments().size() > 1 && !fn.isArgOmitted(1)) {
+					const auto& pattern = fn.arguments().at(1);
+					if (pattern && pattern->kind() == NodeKind::Literal && pattern->isString()
+						&& !pattern->markupTemplate) {
+						const QString& text = static_cast<const LiteralNode&>(*pattern).strValue();
+						fn.literalRegex = std::make_unique<QRegularExpression>(text);
+						fn.literalRegexPlainText = isPlainTextPattern(QStringView(text));
+						// Compile before publishing the bound AST. Invalid patterns retain runtime behavior.
+						(void)fn.literalRegex->isValid();
+					}
+				}
+			}
+		} else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
+			// 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
+			// （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
+			fn.setUserFunction(true);
+			fn.setValueType(isKnown(decl->returnType) ? decl->returnType : OperandType::Int);
+			fn.setArityError(checkUserCallArgs(*decl, fn, true));
+		} else {
+			fn.setValueType(OperandType::Unknown);
+			fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
+		}
+		if (fn.isUserFunction()) {
+			const auto* decl = userFunction(ctx.functions, fn.name().toUpper());
+			if (!decl) return;
+			QList<bool> refs;
+			for (int i = 0; i < decl->params.size(); ++i) {
+				const auto& param = decl->params[i];
+				refs.append(param.isReference);
+			}
+			fn.setReferenceArguments(refs);
+		}
+	};
 
-    // 自底向上解析：`STRLENS(RAND(100))` 里内层 RAND 的返回类型必须先定下来，
-    // 外层 STRLENS 才能校验实参类型（否则内层还停留在解析期的内置类型）。
-    // walkExpression 是先序（父→子）；把节点收集后逆序应用即得 子→父 的求值顺序。
-    // 例：A(B(C,D),E) 先序为 A,B,C,D,E，逆序 E,D,C,B,A —— 任一子节点都在其父之前。
-    QList<ExpressionNode*> nodes;
-    walkExpression(ast, [&nodes](ExpressionNode& n) {
-        if (n.kind() == NodeKind::Function) nodes.append(&n);
-    });
-    for (auto it = nodes.crbegin(); it != nodes.crend(); ++it) resolveNode(**it);
+	// 自底向上解析：`STRLENS(RAND(100))` 里内层 RAND 的返回类型必须先定下来，
+	// 外层 STRLENS 才能校验实参类型（否则内层还停留在解析期的内置类型）。
+	// walkExpression 是先序（父→子）；把节点收集后逆序应用即得 子→父 的求值顺序。
+	// 例：A(B(C,D),E) 先序为 A,B,C,D,E，逆序 E,D,C,B,A —— 任一子节点都在其父之前。
+	QList<ExpressionNode*> nodes;
+	walkExpression(ast, [&nodes](ExpressionNode& n) {
+		if (n.kind() == NodeKind::Function) nodes.append(&n);
+	});
+	for (auto it = nodes.crbegin(); it != nodes.crend(); ++it) resolveNode(**it);
 
 }
 
 QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const QString& scope,
-    const VariableTable* variables, const ConstantTable* constants,
-    const std::function<OperandType(const QString&)>& functionType,
-    const std::function<OperandType(const QString&)>& fallbackVariableType,
-    bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences) {
-    if (text.isEmpty()) return {};
-    ExpressionParser parser;
-    parser.setQuiet(quiet);
-    if (variables) parser.setExtensionSelection(variables->extensionSelection());
-    parser.setIgnoreTripleSymbols(ignoreTriples);
-    if (keepFormReferences) parser.keepFormReferences();
-    parser.setFunctionTypeProvider(functionType);
-    parser.setVariableTypeProvider([&](const QString& name) {
-        const auto type = variables ? variables->typeOf(name, scope) : OperandType::Unknown;
-        return isKnown(type) || !fallbackVariableType ? type : fallbackVariableType(name);
-    });
-    if (constants) {
-        parser.setConstantNameProvider([constants](const QString& var, const QString& name, int pos, int count) {
-            return constants->indexForVariable(var, name, pos, count) >= 0;
-        });
-    }
-    if (foldConstants && variables) {
-        parser.setConstantValueProvider([&](const QString& name) {
-            return variables->constantValue(name, scope);
-        });
-    }
-    return parser.parseSource(text);
+	const VariableTable* variables, const ConstantTable* constants,
+	const std::function<OperandType(const QString&)>& functionType,
+	const std::function<OperandType(const QString&)>& fallbackVariableType,
+	bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences) {
+	if (text.isEmpty()) return {};
+	ExpressionParser parser;
+	parser.setQuiet(quiet);
+	if (variables) parser.setExtensionSelection(variables->extensionSelection());
+	parser.setIgnoreTripleSymbols(ignoreTriples);
+	if (keepFormReferences) parser.keepFormReferences();
+	parser.setFunctionTypeProvider(functionType);
+	parser.setVariableTypeProvider([&](const QString& name) {
+		const auto type = variables ? variables->typeOf(name, scope) : OperandType::Unknown;
+		return isKnown(type) || !fallbackVariableType ? type : fallbackVariableType(name);
+	});
+	if (constants) {
+		parser.setConstantNameProvider([constants](const QString& var, const QString& name, int pos, int count) {
+			return constants->indexForVariable(var, name, pos, count) >= 0;
+		});
+	}
+	if (foldConstants && variables) {
+		parser.setConstantValueProvider([&](const QString& name) {
+			return variables->constantValue(name, scope);
+		});
+	}
+	return parser.parseSource(text);
 }
 
 QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, const QString& expr,
-                                                     const QString& scope, bool quiet,
-                                                     bool foldConstants) {
-    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
-    auto ast = parseExpressionSource(expr.trimmed(), scope, &ctx.variables, ctx.constantTable,
-        [&ctx](const QString& name) { return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection()); }, {},
-        quiet, ignoreTriples, foldConstants);
-    if (ast) {
-        // 立即按变量表定型（新解析的 AST 也保持强类型）。**带形参表**：
-        // 「变量分词」的描述符在这里就算 —— 收尾定型（applyVariableTypes）之后
-        // 还有赋值 AST 重建等再解析路径，那些节点不会再回定型趟，
-        // 形参名必须在此处就判成 Dynamic（否则形参读会被标成私有数组）。
-        VariableTable::applyTypes(*ast, ctx.variables, scope,
-                                  paramNamesOf(ctx.paramNames, scope),
-                                  constantIndexEvaluator(ctx, scope));
-    }
-    if (ast) bindExpressionFunctions(ctx, *ast);
-    PrintTemplateCompiler::prepare(ast);
-    return ast;
+													 const QString& scope, bool quiet,
+													 bool foldConstants) {
+	const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
+	auto ast = parseExpressionSource(expr.trimmed(), scope, &ctx.variables, ctx.constantTable,
+		[&ctx](const QString& name) { return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection()); }, {},
+		quiet, ignoreTriples, foldConstants);
+	if (ast) {
+		// 立即按变量表定型（新解析的 AST 也保持强类型）。**带形参表**：
+		// 「变量分词」的描述符在这里就算 —— 收尾定型（applyVariableTypes）之后
+		// 还有赋值 AST 重建等再解析路径，那些节点不会再回定型趟，
+		// 形参名必须在此处就判成 Dynamic（否则形参读会被标成私有数组）。
+		VariableTable::applyTypes(*ast, ctx.variables, scope,
+								  paramNamesOf(ctx.paramNames, scope),
+								  constantIndexEvaluator(ctx, scope));
+	}
+	if (ast) bindExpressionFunctions(ctx, *ast);
+	PrintTemplateCompiler::prepare(ast);
+	return ast;
 }
 
 
 QSharedPointer<ExpressionNode> expressionAstInScope(const LoadContext& ctx, const QString& expr,
-                                                    const QString& scope, bool quiet) {
-    return parseScopedExpression(ctx, expr, scope, quiet, /*foldConstants=*/true);
+													const QString& scope, bool quiet) {
+	return parseScopedExpression(ctx, expr, scope, quiet, /*foldConstants=*/true);
 }
 
 
@@ -305,17 +305,17 @@ QSharedPointer<ExpressionNode> expressionAstInScope(const LoadContext& ctx, cons
 //（新脚本可能带来新的 @label 形参）。「变量分词」的装载期解析与收尾定型共用。
 // 收尾定型（applyVariableTypes）的并行趟开始前会先建全 —— 定型期间只读不插。
 const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramNames,
-                                  const QString& scopeKey)
+								  const QString& scopeKey)
 {
-    // **只查不插**：并行装载的 worker（逐行解析表达式）与收尾定型趟
-    //（按脚本并行）都会走到这里 —— 任何按需插入都是共享 QHash 上的竞态
-    //（eraMegaten 2260 脚本并行装载实测崩溃）。集合只有一个写点：
-    //   · loadScript 注册 @label 时（与 decl.params 同点、同线程纪律）。
-    // 收尾定型前**不再**重建/补建（旧注释曾声称这里有一个「覆盖一切」的兜底
-    // 构建，实际只有 finalizeBindings 给顶层空作用域补一个空集，别的键全靠装载期）。
-    // miss（段未知/顶层空作用域）返回 nullptr —— 与「该段没有形参」等价。
-    const auto it = paramNames.constFind(scopeKey);
-    return it != paramNames.constEnd() ? &it.value() : nullptr;
+	// **只查不插**：并行装载的 worker（逐行解析表达式）与收尾定型趟
+	//（按脚本并行）都会走到这里 —— 任何按需插入都是共享 QHash 上的竞态
+	//（eraMegaten 2260 脚本并行装载实测崩溃）。集合只有一个写点：
+	//   · loadScript 注册 @label 时（与 decl.params 同点、同线程纪律）。
+	// 收尾定型前**不再**重建/补建（旧注释曾声称这里有一个「覆盖一切」的兜底
+	// 构建，实际只有 finalizeBindings 给顶层空作用域补一个空集，别的键全靠装载期）。
+	// miss（段未知/顶层空作用域）返回 nullptr —— 与「该段没有形参」等价。
+	const auto it = paramNames.constFind(scopeKey);
+	return it != paramNames.constEnd() ? &it.value() : nullptr;
 }
 
 
@@ -334,17 +334,17 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
-                        const QString& name, ExtensionSelection extensions) {
-    const UserFunctionDecl* fn = userFunction(functions, name);
-    if (!fn) return OperandType::Unknown;
-    if (fn->isMethod) return isKnown(fn->returnType) ? fn->returnType : OperandType::Int;
-    // 无 #FUNCTION：#FUNCTION が無い関数は組み込み関数を上書きしない
-    // 内置表走 O(1) 索引；toStdString() 的堆分配只在「既非内置、又可能是扩展」
-    // 时付（findExtensionFunction 的键类型是 std::string）。
-    const QString upper = name.toUpper();
-    if (builtinFunctionIndex(upper) >= 0) return OperandType::Unknown;
-    if (findExtensionFunction(upper.toStdString(), extensions) != nullptr) return OperandType::Unknown;
-    return OperandType::Int;
+						const QString& name, ExtensionSelection extensions) {
+	const UserFunctionDecl* fn = userFunction(functions, name);
+	if (!fn) return OperandType::Unknown;
+	if (fn->isMethod) return isKnown(fn->returnType) ? fn->returnType : OperandType::Int;
+	// 无 #FUNCTION：#FUNCTION が無い関数は組み込み関数を上書きしない
+	// 内置表走 O(1) 索引；toStdString() 的堆分配只在「既非内置、又可能是扩展」
+	// 时付（findExtensionFunction 的键类型是 std::string）。
+	const QString upper = name.toUpper();
+	if (builtinFunctionIndex(upper) >= 0) return OperandType::Unknown;
+	if (findExtensionFunction(upper.toStdString(), extensions) != nullptr) return OperandType::Unknown;
+	return OperandType::Int;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,56 +356,56 @@ namespace {
 
 // 变量名：与 #DIM 同一判据 —— 不以数字开头、除 '_' 外不含符号（CJK 亦可用）。
 bool isVariableName(const QString& name) {
-    if (name.isEmpty() || name.at(0).isDigit()) return false;
-    for (const QChar c : name) {
-        if (!(c.isLetterOrNumber() || c == QLatin1Char('_'))) return false;
-    }
-    return true;
+	if (name.isEmpty() || name.at(0).isDigit()) return false;
+	for (const QChar c : name) {
+		if (!(c.isLetterOrNumber() || c == QLatin1Char('_'))) return false;
+	}
+	return true;
 }
 }  // namespace
 
 
 
 bool isScopedVariableInstruction(QStringView name) {
-    return name == QLatin1String("VARI") || name == QLatin1String("VARS");
+	return name == QLatin1String("VARI") || name == QLatin1String("VARS");
 }
 
 ScopedVarSpec parseScopedVarArguments(const QString& arguments, bool isStr) {
-    ScopedVarSpec spec;
-    // C# LogicalLineParser parses this special grammar, not a list of expressions.
-    const qsizetype equals = arguments.indexOf(u'=');
-    const QStringList parts = (equals < 0 ? arguments : arguments.left(equals)).split(u',');
-    spec.name = parts.first().trimmed();
-    if (!isVariableName(spec.name)) {
-        spec.error = QCoreApplication::translate("ParseDiagnostics", "作用域变量声明需要一个不带下标的变量名");
-        return spec;
-    }
-    for (qsizetype i = 1; i < parts.size(); ++i) {
-        const QString length = parts.at(i).trimmed();
-        bool ok = false;
-        const int value = length.toInt(&ok);
-        if (!ok || value <= 0) {
-            spec.error = QCoreApplication::translate("ParseDiagnostics", "无效的数组长度：%1").arg(length);
-            return spec;
-        }
-        spec.lengths.append(value);
-    }
-    // In C#, the array branch ignores the text after '='.
-    if (!spec.lengths.isEmpty() || equals < 0) return spec;
-    const QString init = arguments.mid(equals + 1).trimmed();
-    if (init.isEmpty()) return spec;
-    if (isStr) {
-        const qsizetype first = init.indexOf(u'"');
-        const qsizetype last = init.lastIndexOf(u'"');
-        if (first < 0 || first == last) {
-            spec.error = QCoreApplication::translate("ParseDiagnostics", "VARS 初值需要用双引号包围");
-            return spec;
-        }
-        spec.init = init.mid(first + 1, last - first - 1);
-    } else {
-        spec.init = init;
-    }
-    return spec;
+	ScopedVarSpec spec;
+	// C# LogicalLineParser parses this special grammar, not a list of expressions.
+	const qsizetype equals = arguments.indexOf(u'=');
+	const QStringList parts = (equals < 0 ? arguments : arguments.left(equals)).split(u',');
+	spec.name = parts.first().trimmed();
+	if (!isVariableName(spec.name)) {
+		spec.error = QCoreApplication::translate("ParseDiagnostics", "作用域变量声明需要一个不带下标的变量名");
+		return spec;
+	}
+	for (qsizetype i = 1; i < parts.size(); ++i) {
+		const QString length = parts.at(i).trimmed();
+		bool ok = false;
+		const int value = length.toInt(&ok);
+		if (!ok || value <= 0) {
+			spec.error = QCoreApplication::translate("ParseDiagnostics", "无效的数组长度：%1").arg(length);
+			return spec;
+		}
+		spec.lengths.append(value);
+	}
+	// In C#, the array branch ignores the text after '='.
+	if (!spec.lengths.isEmpty() || equals < 0) return spec;
+	const QString init = arguments.mid(equals + 1).trimmed();
+	if (init.isEmpty()) return spec;
+	if (isStr) {
+		const qsizetype first = init.indexOf(u'"');
+		const qsizetype last = init.lastIndexOf(u'"');
+		if (first < 0 || first == last) {
+			spec.error = QCoreApplication::translate("ParseDiagnostics", "VARS 初值需要用双引号包围");
+			return spec;
+		}
+		spec.init = init.mid(first + 1, last - first - 1);
+	} else {
+		spec.init = init;
+	}
+	return spec;
 }
 
 
@@ -421,86 +421,86 @@ namespace {
 // 形状/strides 由 VariableTable::resolveDimensions 一次算好；这里只把声明
 // 视图装进存储层并分配。重复调用幂等（同一 storageKey 同形状）。
 void installDeclaredMultiDimArrays(LoadContext& ctx) {
-    if (!ctx.storage) return;
-    const QList<VariableDecl>& decls = ctx.variables.declarationsRef();
-    int installed = 0;
-    for (const VariableDecl& d : decls) {
-        if (d.isConst || d.isReference) continue;
-        if (d.dimension < 2 || d.lengths.size() < 2 || d.elementCount <= 0) continue;
-        // 与 restoreDeclaredDefaults / computeVariableAccess 同一个键构造点。
-        const QString key = d.scope == VarScope::Local
-            ? eravar::makePrivateStorageKey(d.scopeKey, d.name)
-            : d.name.toUpper();
-        // CHARADATA 的元素在角色存储里（每个角色一份），这里只登记形状：
-        // VARSIZE / 尺寸口径读的是**同一份**形状，而不是第二个声明视图。
-        // key 是存储键（私有名 = 复合键）：键自足，不经作用域解析。
-        ctx.storage->installMultiDimArray(ctx.storage->resolvedStorageName(key, eravar::kGlobalScope),
-                                         d.lengths, d.strides, d.type == OperandType::Str,
-                                         /*allocate=*/!d.isCharaData,
-                                         /*floatArray=*/d.type == OperandType::Float);
-        ++installed;
-    }
-    qInfo().noquote() << "[parse] 多维数组安装:" << installed << "个声明，扁平分配"
-                      << ctx.storage->multiDimAllocatedElements() << "个元素 /"
-                      << (ctx.storage->multiDimAllocatedBytes() / 1024) << "KiB";
+	if (!ctx.storage) return;
+	const QList<VariableDecl>& decls = ctx.variables.declarationsRef();
+	int installed = 0;
+	for (const VariableDecl& d : decls) {
+		if (d.isConst || d.isReference) continue;
+		if (d.dimension < 2 || d.lengths.size() < 2 || d.elementCount <= 0) continue;
+		// 与 restoreDeclaredDefaults / computeVariableAccess 同一个键构造点。
+		const QString key = d.scope == VarScope::Local
+			? eravar::makePrivateStorageKey(d.scopeKey, d.name)
+			: d.name.toUpper();
+		// CHARADATA 的元素在角色存储里（每个角色一份），这里只登记形状：
+		// VARSIZE / 尺寸口径读的是**同一份**形状，而不是第二个声明视图。
+		// key 是存储键（私有名 = 复合键）：键自足，不经作用域解析。
+		ctx.storage->installMultiDimArray(ctx.storage->resolvedStorageName(key, eravar::kGlobalScope),
+										 d.lengths, d.strides, d.type == OperandType::Str,
+										 /*allocate=*/!d.isCharaData,
+										 /*floatArray=*/d.type == OperandType::Float);
+		++installed;
+	}
+	qInfo().noquote() << "[parse] 多维数组安装:" << installed << "个声明，扁平分配"
+					  << ctx.storage->multiDimAllocatedElements() << "个元素 /"
+					  << (ctx.storage->multiDimAllocatedBytes() / 1024) << "KiB";
 }
 
 void writeGlobalVariableDefaults(LoadContext& ctx) {
-    if (!ctx.storage) return;
-    for (const VariableDecl& d : ctx.variables.declarationsRef()) {
-        if (d.scope != VarScope::Global || !d.isPrivate || d.isConst || d.isReference || d.isCharaData)
-            continue;
-        ctx.storage->applyDeclaredDefault(d.name.toUpper(), d.type, d.lengths.value(0),
-                                          d.defaultInt, d.defaultFloat, d.defaultStr);
-    }
+	if (!ctx.storage) return;
+	for (const VariableDecl& d : ctx.variables.declarationsRef()) {
+		if (d.scope != VarScope::Global || !d.isPrivate || d.isConst || d.isReference || d.isCharaData)
+			continue;
+		ctx.storage->applyDeclaredDefault(d.name.toUpper(), d.type, d.lengths.value(0),
+										  d.defaultInt, d.defaultFloat, d.defaultStr);
+	}
 }
 
 
 
 void resolveUserFunctionTypes(LoadContext& ctx) {
-    for (auto it = ctx.functions.begin(); it != ctx.functions.end(); ++it) {
-        UserFunctionDecl& decl = it.value();
-        if (!decl.isMethod || !isKnown(decl.returnType)) {
-            decl.returnType = OperandType::Int;
-        }
-        for (UserParamDecl& p : decl.params) {
-            switch (p.target) {
-            case UserParamTarget::Arg:
-                p.type = OperandType::Int;
-                break;
-            case UserParamTarget::Args:
-                p.type = OperandType::Str;
-                break;
-            case UserParamTarget::Argf:
-                p.type = OperandType::Float;
-                break;
-            case UserParamTarget::LocalVar: {
-                // 形参所属私有变量的声明按**段身份**查（与运行期 bindArguments
-                // 同一个键；函数名只是展示/事件事实）。
-                const QString& scopeKey = decl.scopeKey;
-                const VariableDecl* variable = ctx.variables.find(p.varName, scopeKey);
-                const OperandType t = variable ? variable->type
-                                               : ctx.variables.typeOf(p.varName, scopeKey);
-                if (isKnown(t)) {
-                    p.type = t;
-                    p.typeKnown = true;   // 私有变量由 #DIM/#DIMS 定类型
-                    p.isReference = variable && (variable->isReference || variable->isReferenceByName);
-                    p.isReferenceByName = variable && variable->isReferenceByName;
-                    p.referenceDimension = variable ? variable->dimension : 0;
-                    p.hasImplicitDefault = variable && variable->isPrivate;
-                } else {
-                    p.type = OperandType::Int;   // 绑定按整数槽处理，但不参与类型校验
-                    p.typeKnown = false;
-                }
-                break;
-            }
-            case UserParamTarget::Unknown:
-            default:
-                if (!isKnown(p.type)) p.type = OperandType::Int;
-                break;
-            }
-        }
-    }
+	for (auto it = ctx.functions.begin(); it != ctx.functions.end(); ++it) {
+		UserFunctionDecl& decl = it.value();
+		if (!decl.isMethod || !isKnown(decl.returnType)) {
+			decl.returnType = OperandType::Int;
+		}
+		for (UserParamDecl& p : decl.params) {
+			switch (p.target) {
+			case UserParamTarget::Arg:
+				p.type = OperandType::Int;
+				break;
+			case UserParamTarget::Args:
+				p.type = OperandType::Str;
+				break;
+			case UserParamTarget::Argf:
+				p.type = OperandType::Float;
+				break;
+			case UserParamTarget::LocalVar: {
+				// 形参所属私有变量的声明按**段身份**查（与运行期 bindArguments
+				// 同一个键；函数名只是展示/事件事实）。
+				const QString& scopeKey = decl.scopeKey;
+				const VariableDecl* variable = ctx.variables.find(p.varName, scopeKey);
+				const OperandType t = variable ? variable->type
+											   : ctx.variables.typeOf(p.varName, scopeKey);
+				if (isKnown(t)) {
+					p.type = t;
+					p.typeKnown = true;   // 私有变量由 #DIM/#DIMS 定类型
+					p.isReference = variable && (variable->isReference || variable->isReferenceByName);
+					p.isReferenceByName = variable && variable->isReferenceByName;
+					p.referenceDimension = variable ? variable->dimension : 0;
+					p.hasImplicitDefault = variable && variable->isPrivate;
+				} else {
+					p.type = OperandType::Int;   // 绑定按整数槽处理，但不参与类型校验
+					p.typeKnown = false;
+				}
+				break;
+			}
+			case UserParamTarget::Unknown:
+			default:
+				if (!isKnown(p.type)) p.type = OperandType::Int;
+				break;
+			}
+		}
+	}
 }
 
 
@@ -511,163 +511,163 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
 // **逐脚本**：只写本脚本的行（含 mutable 的 caseCache / extras）与本任务独占的
 // sink；ctx 是只读视图（variables 查类型 / evaluator 读配置 / constantTable 折叠）。
 void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
-                                    ParseDiagnostics& sink) {
-    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
-    // FORM 里的插值表达式也要用**行的作用域**解析：否则 `%PNAME%`（函数内私有
-    // 字符串变量）会按无作用域解析失败，整行报「字符串赋值FORM无效」。
-    // 数字字面量去重键属于**本次运行**（这个脚本任务）：跨行重复的位置只报一次，
-    // 不读共享容器（见 diagnoseIntegerLiterals）。
-    QSet<QString> reportedNumbers;
-    // Check the literal operand's template during binding. Strings assembled
-    // by earlier statements are handled by the post-binding AST analysis.
-    const auto reportMarkupProblems = [&sink](const LogicalLine& l) {
-        if (!l.printTemplate || l.isError || !PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
-        const auto html = AstBuilder::htmlPrintInfo(l.instructionToken);
-        if (html.mode != AstBuilder::HtmlPrintMode::Default && html.mode != AstBuilder::HtmlPrintMode::Island
-            && !html.isCellVariant()) return;
-        const auto output = PrintTemplateCompiler::compileLiteral(*l.printTemplate);
-        for (const QString& problem : output.problems)
-            sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
-                     l.position.filename, l.position.lineNumber, l.position.column, 0, problem, l.raw);
-    };
-    for (LogicalLine& line : script.lines) {
-        // 已定型的模板直接检查，未定型的先重建再检查。每行只检查最终模板一次。
-        if (!line.needsCompletion || line.kind != LineKind::Instruction) {
-            reportMarkupProblems(line);
-            continue;
-        }
-        const QString owner = line.scopeKey;
-        // &line 是每行局部量、&sink 是本任务独占的 sink —— 两者都不会跨任务。
-        const AstResolver resolve = [ctx, owner, &line, &sink, &reportedNumbers](const QString& e) {
-            diagnoseIntegerLiterals(e, line.position.filename, line.position.lineNumber,
-                line.position.column + qMax(0, int(line.raw.indexOf(e))), sink, reportedNumbers);
-            return expressionAstInScope(ctx, e, owner);
-        };
-        // FORM construction may need private string types unavailable in a worker.
-        // Recompile the source in its owner scope while compilation is permitted.
-        if (line.assignOperator.isEmpty() && (line.raw.contains("@\"")
-            || AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
-            || line.argument.kind == ArgKind::FormStr)) {
-            const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve,
-                                                    nullptr, {}, {}, ignoreTriples,
-                                                    ctx.variables.extensionSelection());
-            line.arguments = compiled.arguments;
-            line.condition = compiled.condition;
-            line.printTemplate = compiled.printTemplate;
-            ArgumentParser::build(line);
-        }
-        reportMarkupProblems(line);
-        if (line.argument.kind == ArgKind::Case) {
-            line.caseCache.clear();
-            AstBuilder::buildCaseClauses(line, resolve);
-        }
-        // 字符串赋值（`=` 且左值是字符串）的 FORM **在构建期就已编译**
-        // （AstBuilder::build 按 declaredType 判定），这里只补一条诊断：构建期
-        // FORM 解析失败的行（AST 为空）—— 不重解、不重建。
-        // C# 两个赋值运算符的 RHS 语义不同：
-        //   =  : 字符串变量吃整段原文当 StrForm（文本 + {expr}/%expr% 插值）；
-        //   '= : 表达式形式，保留普通表达式 AST（不在此分支）。
-        if (line.assignOperator != QLatin1String("=")) continue;
-        if (line.arguments.size() != 2) continue;
-        const Operand& dest = line.arguments[0];
-        const Operand& value = line.arguments[1];
-        if (value.ast) continue;
-        const QString varName = VariableTable::baseName(dest.raw);
-        if (varName.isEmpty()) continue;
-        if (ctx.variables.typeOf(varName, line.scopeKey) != OperandType::Str) continue;
-        const QString error = QCoreApplication::translate("ParseDiagnostics", "字符串赋值FORM无效");
-        line.argument.typeOk = false;
-        line.argument.typeError = error;
-        line.isError = true;
-        line.mutableErrMes() = error;
-        sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-            line.position.filename, line.position.lineNumber, line.position.column, 0, error);
-    }
+									ParseDiagnostics& sink) {
+	const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
+	// FORM 里的插值表达式也要用**行的作用域**解析：否则 `%PNAME%`（函数内私有
+	// 字符串变量）会按无作用域解析失败，整行报「字符串赋值FORM无效」。
+	// 数字字面量去重键属于**本次运行**（这个脚本任务）：跨行重复的位置只报一次，
+	// 不读共享容器（见 diagnoseIntegerLiterals）。
+	QSet<QString> reportedNumbers;
+	// Check the literal operand's template during binding. Strings assembled
+	// by earlier statements are handled by the post-binding AST analysis.
+	const auto reportMarkupProblems = [&sink](const LogicalLine& l) {
+		if (!l.printTemplate || l.isError || !PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
+		const auto html = AstBuilder::htmlPrintInfo(l.instructionToken);
+		if (html.mode != AstBuilder::HtmlPrintMode::Default && html.mode != AstBuilder::HtmlPrintMode::Island
+			&& !html.isCellVariant()) return;
+		const auto output = PrintTemplateCompiler::compileLiteral(*l.printTemplate);
+		for (const QString& problem : output.problems)
+			sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
+					 l.position.filename, l.position.lineNumber, l.position.column, 0, problem, l.raw);
+	};
+	for (LogicalLine& line : script.lines) {
+		// 已定型的模板直接检查，未定型的先重建再检查。每行只检查最终模板一次。
+		if (!line.needsCompletion || line.kind != LineKind::Instruction) {
+			reportMarkupProblems(line);
+			continue;
+		}
+		const QString owner = line.scopeKey;
+		// &line 是每行局部量、&sink 是本任务独占的 sink —— 两者都不会跨任务。
+		const AstResolver resolve = [ctx, owner, &line, &sink, &reportedNumbers](const QString& e) {
+			diagnoseIntegerLiterals(e, line.position.filename, line.position.lineNumber,
+				line.position.column + qMax(0, int(line.raw.indexOf(e))), sink, reportedNumbers);
+			return expressionAstInScope(ctx, e, owner);
+		};
+		// FORM construction may need private string types unavailable in a worker.
+		// Recompile the source in its owner scope while compilation is permitted.
+		if (line.assignOperator.isEmpty() && (line.raw.contains("@\"")
+			|| AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
+			|| line.argument.kind == ArgKind::FormStr)) {
+			const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve,
+													nullptr, {}, {}, ignoreTriples,
+													ctx.variables.extensionSelection());
+			line.arguments = compiled.arguments;
+			line.condition = compiled.condition;
+			line.printTemplate = compiled.printTemplate;
+			ArgumentParser::build(line);
+		}
+		reportMarkupProblems(line);
+		if (line.argument.kind == ArgKind::Case) {
+			line.caseCache.clear();
+			AstBuilder::buildCaseClauses(line, resolve);
+		}
+		// 字符串赋值（`=` 且左值是字符串）的 FORM **在构建期就已编译**
+		// （AstBuilder::build 按 declaredType 判定），这里只补一条诊断：构建期
+		// FORM 解析失败的行（AST 为空）—— 不重解、不重建。
+		// C# 两个赋值运算符的 RHS 语义不同：
+		//   =  : 字符串变量吃整段原文当 StrForm（文本 + {expr}/%expr% 插值）；
+		//   '= : 表达式形式，保留普通表达式 AST（不在此分支）。
+		if (line.assignOperator != QLatin1String("=")) continue;
+		if (line.arguments.size() != 2) continue;
+		const Operand& dest = line.arguments[0];
+		const Operand& value = line.arguments[1];
+		if (value.ast) continue;
+		const QString varName = VariableTable::baseName(dest.raw);
+		if (varName.isEmpty()) continue;
+		if (ctx.variables.typeOf(varName, line.scopeKey) != OperandType::Str) continue;
+		const QString error = QCoreApplication::translate("ParseDiagnostics", "字符串赋值FORM无效");
+		line.argument.typeOk = false;
+		line.argument.typeError = error;
+		line.isError = true;
+		line.mutableErrMes() = error;
+		sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+			line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+	}
 }
 
 
 
 
 void applyVariableTypes(LoadContext& ctx) {
-    // 2) 各行实际引用的 AST（并行装载时 worker 的 AST 不在主缓存中）。
-    //    **按脚本并行**：函数名全局唯一（一个函数体只在一个脚本里），
-    //    VariableTable::applyTypes 取的是 const 变量表（只读），
-    //    ArgumentParser::build 只改传入的行 —— 无共享写。
-    //    eraTW 实测这一步 ~5s（2.2M 行），是 markLoadComplete 的最大热点。
-    //
-    //    **就地定型**：不再克隆「定型副本」再换指针。打印模板的分词片段
-    //（CompiledPrintTemplatePart::expression / attributes / rawParts）与行实参
-    //    指向的是**同一批 AST 节点**，就地改类型即同时生效；因此收尾既不需要
-    //    克隆整棵树，也不需要再对模板递归重绑。
-    QList<ScriptData*> scripts;
-    scripts.reserve(ctx.scripts.size());
-    for (auto it = ctx.scripts.begin(); it != ctx.scripts.end(); ++it) {
-        scripts.append(&it.value());
-    }
+	// 2) 各行实际引用的 AST（并行装载时 worker 的 AST 不在主缓存中）。
+	//    **按脚本并行**：函数名全局唯一（一个函数体只在一个脚本里），
+	//    VariableTable::applyTypes 取的是 const 变量表（只读），
+	//    ArgumentParser::build 只改传入的行 —— 无共享写。
+	//    eraTW 实测这一步 ~5s（2.2M 行），是 markLoadComplete 的最大热点。
+	//
+	//    **就地定型**：不再克隆「定型副本」再换指针。打印模板的分词片段
+	//（CompiledPrintTemplatePart::expression / attributes / rawParts）与行实参
+	//    指向的是**同一批 AST 节点**，就地改类型即同时生效；因此收尾既不需要
+	//    克隆整棵树，也不需要再对模板递归重绑。
+	QList<ScriptData*> scripts;
+	scripts.reserve(ctx.scripts.size());
+	for (auto it = ctx.scripts.begin(); it != ctx.scripts.end(); ++it) {
+		scripts.append(&it.value());
+	}
 
-    // 形参名集合在 loadScript 注册函数时已同点建好（append-only）；这里只对
-    // **顶层空作用域**补一个空集合（函数外没有形参），并行定型趟从此只读。
-    ctx.paramNames.insert(QString(), {});
+	// 形参名集合在 loadScript 注册函数时已同点建好（append-only）；这里只对
+	// **顶层空作用域**补一个空集合（函数外没有形参），并行定型趟从此只读。
+	ctx.paramNames.insert(QString(), {});
 
-    const auto processScript = [pool = eravar::currentNamePool(), ctx](ScriptData* sd) {
-        eravar::NamePoolScope names(pool);
-        // 同一节点可能被多行/多片段引用（模板分词、DEFAULT 列表…）：每个作用域
-        // 只定型一次（与旧「按 ownerFunction 建缓存」等价）。行按所属函数连续存放，
-        // 因此只在作用域切换时查表，避免逐行 toUpper + 哈希。
-        QHash<QString, QSet<const ExpressionNode*>> typed;
-        QSet<const ExpressionNode*>* seen = nullptr;
-        const QSet<QString>* paramNames = nullptr;
-        QString scope;
-        VariableTable::ConstantIndexEvaluator evaluateIndex;
-        for (LogicalLine& line : sd->lines) {
-            if (!seen || line.scopeKey != scope) {
-                scope = line.scopeKey;
-                seen = &typed[scope];
-                // 形参名表按**段身份**（与私有域、AST 定型同一个键）。
-                paramNames = paramNamesOf(ctx.paramNames, line.scopeKey);
-                evaluateIndex = constantIndexEvaluator(ctx, scope);
-            }
-            const auto bind = [&ctx, seen, &scope, paramNames, &evaluateIndex](QSharedPointer<ExpressionNode>& ast) {
-                if (!ast || seen->contains(ast.data())) return;
-                seen->insert(ast.data());
-                // 定型与「下标常量值」同趟写完（唯一写入点）：常量下标在这里
-                // 算一次，3/6 与 6/6 之后只读 ExpressionNode::constantIndex。
-                VariableTable::applyTypes(*ast, ctx.variables, scope, paramNames, evaluateIndex);
-                PrintTemplateCompiler::prepare(ast);
-            };
-            for (auto& op : line.arguments) bind(op.ast);
-            // 条件 AST：needsScope 必须与 accessKind 同趟算出（唯一写入点，
-            // 运行期只读）。条件节点按行独立解析，不与实参/模板共享；这里
-            // 不走 seen 早退 —— 即便共享，重走一趟也只是幂等重写
-            // accessKind/constantIndex，代价是一棵条件树。
-            line.conditionNeedsScope = false;
-            if (line.condition) {
-                seen->insert(line.condition.data());
-                VariableTable::applyTypes(*line.condition, ctx.variables, scope, paramNames, evaluateIndex,
-                                          &line.conditionNeedsScope);
-                PrintTemplateCompiler::prepare(line.condition);
-            }
-            // 先查空再取可写引用：mutableColumnDefaults() 会懒建 extras，
-            // 若无条件调用，每行都会分配一份 LineExtras（2.11M 行 ≈ 236 MB），
-            // 把这次瘦身全部抵消掉。columnDefaults 在 eraTW 上是 0 行。
-            if (!line.columnDefaults().isEmpty()) {
-                for (auto& ast : line.mutableColumnDefaults()) bind(ast);
-            }
-            ArgumentParser::build(line);
-            // 赋值右值清单（`X = a, b, c` 的分项 AST，诊断/校验用）也是**成品**：
-            // 与实参同一趟定型（此前由已删的「赋值 AST 重建」段各自 parse 时定型；
-            // 那段删掉后这里必须补上 —— 否则 dimension/readOnly/characterData
-            // 不会写进节点，REF 实参校验会把整数组实参误判成标量）。
-            for (auto& ast : line.assignmentAsts) bind(ast);
-            // line.printTemplate（PRINT/PRINTFORM/PRINTS 的分词）无需单独处理：
-            // 其片段表达式就是上面这批已被就地定型的节点。
-        }
-    };
-    if (canParallelize(scripts.size())) {
-        QtConcurrent::blockingMap(scripts, processScript);
-    } else {
-        for (ScriptData* sd : scripts) processScript(sd);
-    }
+	const auto processScript = [pool = eravar::currentNamePool(), ctx](ScriptData* sd) {
+		eravar::NamePoolScope names(pool);
+		// 同一节点可能被多行/多片段引用（模板分词、DEFAULT 列表…）：每个作用域
+		// 只定型一次（与旧「按 ownerFunction 建缓存」等价）。行按所属函数连续存放，
+		// 因此只在作用域切换时查表，避免逐行 toUpper + 哈希。
+		QHash<QString, QSet<const ExpressionNode*>> typed;
+		QSet<const ExpressionNode*>* seen = nullptr;
+		const QSet<QString>* paramNames = nullptr;
+		QString scope;
+		VariableTable::ConstantIndexEvaluator evaluateIndex;
+		for (LogicalLine& line : sd->lines) {
+			if (!seen || line.scopeKey != scope) {
+				scope = line.scopeKey;
+				seen = &typed[scope];
+				// 形参名表按**段身份**（与私有域、AST 定型同一个键）。
+				paramNames = paramNamesOf(ctx.paramNames, line.scopeKey);
+				evaluateIndex = constantIndexEvaluator(ctx, scope);
+			}
+			const auto bind = [&ctx, seen, &scope, paramNames, &evaluateIndex](QSharedPointer<ExpressionNode>& ast) {
+				if (!ast || seen->contains(ast.data())) return;
+				seen->insert(ast.data());
+				// 定型与「下标常量值」同趟写完（唯一写入点）：常量下标在这里
+				// 算一次，3/6 与 6/6 之后只读 ExpressionNode::constantIndex。
+				VariableTable::applyTypes(*ast, ctx.variables, scope, paramNames, evaluateIndex);
+				PrintTemplateCompiler::prepare(ast);
+			};
+			for (auto& op : line.arguments) bind(op.ast);
+			// 条件 AST：needsScope 必须与 accessKind 同趟算出（唯一写入点，
+			// 运行期只读）。条件节点按行独立解析，不与实参/模板共享；这里
+			// 不走 seen 早退 —— 即便共享，重走一趟也只是幂等重写
+			// accessKind/constantIndex，代价是一棵条件树。
+			line.conditionNeedsScope = false;
+			if (line.condition) {
+				seen->insert(line.condition.data());
+				VariableTable::applyTypes(*line.condition, ctx.variables, scope, paramNames, evaluateIndex,
+										  &line.conditionNeedsScope);
+				PrintTemplateCompiler::prepare(line.condition);
+			}
+			// 先查空再取可写引用：mutableColumnDefaults() 会懒建 extras，
+			// 若无条件调用，每行都会分配一份 LineExtras（2.11M 行 ≈ 236 MB），
+			// 把这次瘦身全部抵消掉。columnDefaults 在 eraTW 上是 0 行。
+			if (!line.columnDefaults().isEmpty()) {
+				for (auto& ast : line.mutableColumnDefaults()) bind(ast);
+			}
+			ArgumentParser::build(line);
+			// 赋值右值清单（`X = a, b, c` 的分项 AST，诊断/校验用）也是**成品**：
+			// 与实参同一趟定型（此前由已删的「赋值 AST 重建」段各自 parse 时定型；
+			// 那段删掉后这里必须补上 —— 否则 dimension/readOnly/characterData
+			// 不会写进节点，REF 实参校验会把整数组实参误判成标量）。
+			for (auto& ast : line.assignmentAsts) bind(ast);
+			// line.printTemplate（PRINT/PRINTFORM/PRINTS 的分词）无需单独处理：
+			// 其片段表达式就是上面这批已被就地定型的节点。
+		}
+	};
+	if (canParallelize(scripts.size())) {
+		QtConcurrent::blockingMap(scripts, processScript);
+	} else {
+		for (ScriptData* sd : scripts) processScript(sd);
+	}
 }
 
 
@@ -680,81 +680,81 @@ void applyVariableTypes(LoadContext& ctx) {
 // 必须在**全部**脚本的变量类型定稿之后进行（跨文件前向引用此刻才可解析）。
 // ---------------------------------------------------------------------------
 void resolveFunctionNodes(LoadContext& ctx) {
-    const auto resolveAst = [&ctx](const QSharedPointer<ExpressionNode>& ast) {
-        if (ast) bindExpressionFunctions(ctx, *ast);
-    };
+	const auto resolveAst = [&ctx](const QSharedPointer<ExpressionNode>& ast) {
+		if (ast) bindExpressionFunctions(ctx, *ast);
+	};
 
-    // Each worker binds only its own script against the finalized declarations.
-    QList<QPair<QString, ScriptData*>> scripts;
-    scripts.reserve(ctx.scripts.size());
-    for (auto it = ctx.scripts.begin(); it != ctx.scripts.end(); ++it) {
-        scripts.append({it.key(), &it.value()});
-    }
+	// Each worker binds only its own script against the finalized declarations.
+	QList<QPair<QString, ScriptData*>> scripts;
+	scripts.reserve(ctx.scripts.size());
+	for (auto it = ctx.scripts.begin(); it != ctx.scripts.end(); ++it) {
+		scripts.append({it.key(), &it.value()});
+	}
 
-    const ScriptView view{&ctx.scripts, &ctx.labelIndex};
-    const auto& functions = std::as_const(ctx.functions);
-    const auto processScript = [pool = eravar::currentNamePool(), &resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
-        eravar::NamePoolScope names(pool);
-        const auto& [lineScript, sd] = script;
-        for (LogicalLine& line : sd->lines) {
-            for (const Operand& op : line.arguments) resolveAst(op.ast);
-            for (const auto& ast : line.assignmentAsts) resolveAst(ast);
-            for (const auto& e : line.argument.exprs) resolveAst(e);
-            for (const Operand& c : line.argument.cases) resolveAst(c.ast);
-            resolveAst(line.condition);
-            switch (line.runnerInstruction) {
-            case RunnerInstruction::CALL:
-            case RunnerInstruction::TRYCALL:
-            case RunnerInstruction::TRYCCALL:
-            case RunnerInstruction::JUMP:
-            case RunnerInstruction::TRYJUMP:
-            case RunnerInstruction::TRYCJUMP: {
-                const QString name = line.arguments.isEmpty() ? QString()
-                    : line.arguments.first().raw.toUpper();
-                const auto callee = functions.constFind(name);
-                if (callee != functions.constEnd() || line.staticCallee()) {
-                    line.ensureExtras().staticCallee = callee != functions.constEnd()
-                        ? &callee.value() : nullptr;
-                }
-                line.staticCallBound = true;
-                break;
-            }
-            case RunnerInstruction::GOTO:
-            case RunnerInstruction::TRYGOTO:
-            case RunnerInstruction::TRYCGOTO: {
-                const QString label = position::normalizeGotoLabel(line.arguments.isEmpty() ? QString()
-                    : line.arguments.first().raw);
-                const LabelRef* target = label.isEmpty() ? nullptr
-                    : position::firstGotoLabel(view, label, lineScript, line.segmentStart);
-                line.staticGotoLine = target ? target->line : -1;
-                break;
-            }
-            default:
-                break;
-            }
-        }
-    };
-    if (canParallelize(scripts.size())) {
-        QtConcurrent::blockingMap(scripts, processScript);
-    } else {
-        for (const auto& script : scripts) processScript(script);
-    }
+	const ScriptView view{&ctx.scripts, &ctx.labelIndex};
+	const auto& functions = std::as_const(ctx.functions);
+	const auto processScript = [pool = eravar::currentNamePool(), &resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
+		eravar::NamePoolScope names(pool);
+		const auto& [lineScript, sd] = script;
+		for (LogicalLine& line : sd->lines) {
+			for (const Operand& op : line.arguments) resolveAst(op.ast);
+			for (const auto& ast : line.assignmentAsts) resolveAst(ast);
+			for (const auto& e : line.argument.exprs) resolveAst(e);
+			for (const Operand& c : line.argument.cases) resolveAst(c.ast);
+			resolveAst(line.condition);
+			switch (line.runnerInstruction) {
+			case RunnerInstruction::CALL:
+			case RunnerInstruction::TRYCALL:
+			case RunnerInstruction::TRYCCALL:
+			case RunnerInstruction::JUMP:
+			case RunnerInstruction::TRYJUMP:
+			case RunnerInstruction::TRYCJUMP: {
+				const QString name = line.arguments.isEmpty() ? QString()
+					: line.arguments.first().raw.toUpper();
+				const auto callee = functions.constFind(name);
+				if (callee != functions.constEnd() || line.staticCallee()) {
+					line.ensureExtras().staticCallee = callee != functions.constEnd()
+						? &callee.value() : nullptr;
+				}
+				line.staticCallBound = true;
+				break;
+			}
+			case RunnerInstruction::GOTO:
+			case RunnerInstruction::TRYGOTO:
+			case RunnerInstruction::TRYCGOTO: {
+				const QString label = position::normalizeGotoLabel(line.arguments.isEmpty() ? QString()
+					: line.arguments.first().raw);
+				const LabelRef* target = label.isEmpty() ? nullptr
+					: position::firstGotoLabel(view, label, lineScript, line.segmentStart);
+				line.staticGotoLine = target ? target->line : -1;
+				break;
+			}
+			default:
+				break;
+			}
+		}
+	};
+	if (canParallelize(scripts.size())) {
+		QtConcurrent::blockingMap(scripts, processScript);
+	} else {
+		for (const auto& script : scripts) processScript(script);
+	}
 }
 
 
 
 void installPrivateScopes(LoadContext& ctx) {
-    if (!ctx.storage) return;
-    // 前置条件（可观察，不只是注释）：声明定稿（resolveGlobalDeclarations 里的
-    // resolveDimensions）之后才能安装 —— 未定稿就安装会把错的维数/名字表固化。
-    Q_ASSERT_X(ctx.declarationsResolved, "installPrivateScopes",
-               "private name table installed before declarations were finalized");
-    ctx.storage->installPrivateScopeTable(ctx.variables.buildPrivateNameTable());
-    // `#DIM DYNAMIC` 私有变量：装载期把「哪些私有变量每次 CALL 都要重新分配、
-    // 各自的声明初值/元素数」固定成表（对齐 C# LogicalLine.AddPrivateVariable
-    // 记下的 hasPrivDynamicVar + Private*VariableToken.ScopeIn）。
-    // 运行期 enterCall/returnFromCall 只查表，不再重新扫描声明。
-    ctx.storage->installDynamicPrivateVars(ctx.variables.declarationsRef());
+	if (!ctx.storage) return;
+	// 前置条件（可观察，不只是注释）：声明定稿（resolveGlobalDeclarations 里的
+	// resolveDimensions）之后才能安装 —— 未定稿就安装会把错的维数/名字表固化。
+	Q_ASSERT_X(ctx.declarationsResolved, "installPrivateScopes",
+			   "private name table installed before declarations were finalized");
+	ctx.storage->installPrivateScopeTable(ctx.variables.buildPrivateNameTable());
+	// `#DIM DYNAMIC` 私有变量：装载期把「哪些私有变量每次 CALL 都要重新分配、
+	// 各自的声明初值/元素数」固定成表（对齐 C# LogicalLine.AddPrivateVariable
+	// 记下的 hasPrivDynamicVar + Private*VariableToken.ScopeIn）。
+	// 运行期 enterCall/returnFromCall 只查表，不再重新扫描声明。
+	ctx.storage->installDynamicPrivateVars(ctx.variables.declarationsRef());
 }
 
 
@@ -762,31 +762,31 @@ void installPrivateScopes(LoadContext& ctx) {
 }  // namespace
 
 void resolveGlobalDeclarations(LoadContext& ctx) {
-    // ---- 常量/维数求值器（幂等，首次调用时设置） ----
-    if (ctx.evaluator && !ctx.constProvidersReady) {
-        ctx.constProvidersReady = true;
-        ctx.evaluator->setTableConstProviders(ctx.variables);
-        ctx.variables.setDimEvaluator([ctx](const QString& expr, const QString& scope) -> qint64 {
-            if (!ctx.evaluator) return 0;
-            const auto ast = expressionAstInScope(ctx, expr, scope);
-            const QVariant v = ast ? ctx.evaluator->evaluate(*ast, ctx.storage, ctx.gameBaseData,
-                                                          eravar::internName(scope))
-                                   : QVariant();
-            return v.isValid() ? v.toLongLong() : 0;
-        });
-    }
+	// ---- 常量/维数求值器（幂等，首次调用时设置） ----
+	if (ctx.evaluator && !ctx.constProvidersReady) {
+		ctx.constProvidersReady = true;
+		ctx.evaluator->setTableConstProviders(ctx.variables);
+		ctx.variables.setDimEvaluator([ctx](const QString& expr, const QString& scope) -> qint64 {
+			if (!ctx.evaluator) return 0;
+			const auto ast = expressionAstInScope(ctx, expr, scope);
+			const QVariant v = ast ? ctx.evaluator->evaluate(*ast, ctx.storage, ctx.gameBaseData,
+														  eravar::internName(scope))
+								   : QVariant();
+			return v.isValid() ? v.toLongLong() : 0;
+		});
+	}
 
-    // ---- 维数/函数类型（全局：需要全部声明/常量就绪） ----
-    ctx.variables.resolveDimensions();
-    resolveUserFunctionTypes(ctx);
-    ctx.declarationsResolved = true;   // 声明定稿：installPrivateScopes 的前置条件
+	// ---- 维数/函数类型（全局：需要全部声明/常量就绪） ----
+	ctx.variables.resolveDimensions();
+	resolveUserFunctionTypes(ctx);
+	ctx.declarationsResolved = true;   // 声明定稿：installPrivateScopes 的前置条件
 }
 
 
 
 void initializeDeclaredStorage(LoadContext& ctx) {
-    installDeclaredMultiDimArrays(ctx);
-    writeGlobalVariableDefaults(ctx);
+	installDeclaredMultiDimArrays(ctx);
+	writeGlobalVariableDefaults(ctx);
 }
 
 namespace {
@@ -796,35 +796,35 @@ namespace {
 // eraTW 会把 67 处 `GOTO <标签>` 全报成「变量未定义」（SKIP/END/FINISH/… 恰好
 // 也是别处的私有变量名）。
 bool firstArgumentIsTargetName(RunnerInstruction instruction) {
-    switch (instruction) {
-    case RunnerInstruction::GOTO:
-    case RunnerInstruction::GOTOFORM:
-    case RunnerInstruction::CALLEVENT:
-    case RunnerInstruction::TRYCALLEVENT:
-    case RunnerInstruction::CALL:
-    case RunnerInstruction::TRYCALL:
-    case RunnerInstruction::CALLFORM:
-    case RunnerInstruction::TRYCALLFORM:
-    case RunnerInstruction::TRYCCALL:
-    case RunnerInstruction::TRYCCALLFORM:
-    case RunnerInstruction::CALLF:
-    case RunnerInstruction::TRYCALLF:
-    case RunnerInstruction::CALLFORMF:
-    case RunnerInstruction::TRYCALLFORMF:
-    case RunnerInstruction::JUMP:
-    case RunnerInstruction::TRYJUMP:
-    case RunnerInstruction::JUMPFORM:
-    case RunnerInstruction::TRYJUMPFORM:
-    case RunnerInstruction::TRYGOTO:
-    case RunnerInstruction::TRYGOTOFORM:
-    case RunnerInstruction::TRYCJUMP:
-    case RunnerInstruction::TRYCJUMPFORM:
-    case RunnerInstruction::TRYCGOTO:
-    case RunnerInstruction::TRYCGOTOFORM:
-        return true;
-    default:
-        return false;
-    }
+	switch (instruction) {
+	case RunnerInstruction::GOTO:
+	case RunnerInstruction::GOTOFORM:
+	case RunnerInstruction::CALLEVENT:
+	case RunnerInstruction::TRYCALLEVENT:
+	case RunnerInstruction::CALL:
+	case RunnerInstruction::TRYCALL:
+	case RunnerInstruction::CALLFORM:
+	case RunnerInstruction::TRYCALLFORM:
+	case RunnerInstruction::TRYCCALL:
+	case RunnerInstruction::TRYCCALLFORM:
+	case RunnerInstruction::CALLF:
+	case RunnerInstruction::TRYCALLF:
+	case RunnerInstruction::CALLFORMF:
+	case RunnerInstruction::TRYCALLFORMF:
+	case RunnerInstruction::JUMP:
+	case RunnerInstruction::TRYJUMP:
+	case RunnerInstruction::JUMPFORM:
+	case RunnerInstruction::TRYJUMPFORM:
+	case RunnerInstruction::TRYGOTO:
+	case RunnerInstruction::TRYGOTOFORM:
+	case RunnerInstruction::TRYCJUMP:
+	case RunnerInstruction::TRYCJUMPFORM:
+	case RunnerInstruction::TRYCGOTO:
+	case RunnerInstruction::TRYCGOTOFORM:
+		return true;
+	default:
+		return false;
+	}
 }
 }  // namespace
 
@@ -836,10 +836,10 @@ bool firstArgumentIsTargetName(RunnerInstruction instruction) {
 //              （同一函数表达式跨行共享时只报一次），空串 = 不去重（结构告警）；
 //   seen     : 本脚本内去重（跨脚本去重在有序合并阶段再统一做）。
 struct WarningCollector {
-    QList<QString> warnings;
-    QList<QString> keys;
-    QList<const LogicalLine*> sources;
-    QSet<QString> seen;
+	QList<QString> warnings;
+	QList<QString> keys;
+	QList<const LogicalLine*> sources;
+	QSet<QString> seen;
 };
 
 
@@ -847,43 +847,43 @@ struct WarningCollector {
 // 同一位置的重复 AST 引用去重；其它行/文件保留各自的诊断。
 // 纯函数：只读 AST，结果写入 out —— 可在线程池上按脚本并行调用。
 void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
-                             const ScriptPosition& position, WarningCollector& out,
-                             const ParseDiagnostics& sink) {
-    if (!ast) return;
-    walkExpression(*ast, [&out, &position, &sink](ExpressionNode& node) {
-        // 三元分支类型：对齐 C# OperatorMethodManager.ReduceTernaryTerm —— 只允许
-        // (long,long,long) 与 (long,string,string)，其余抛 CodeEE
-        //「三項演算子の使用法が不正です」（解析期 CodeEE 由 ParserMediator 收成告警）。
-        if (node.kind() == NodeKind::If) {
-            const auto& ifn = static_cast<const IfNode&>(node);
-            const OperandType ct = ifn.condition() ? ifn.condition()->valueType() : OperandType::Unknown;
-            const OperandType tt = ifn.thenExpr() ? ifn.thenExpr()->valueType() : OperandType::Unknown;
-            const OperandType et = ifn.elseExpr() ? ifn.elseExpr()->valueType() : OperandType::Unknown;
-            const bool condBad = isKnown(ct) && ct != OperandType::Int;
-            const bool branchBad = isKnown(tt) && isKnown(et)
-                                   && (tt != et || (tt != OperandType::Int && tt != OperandType::Str));
-            if (condBad || branchBad) {
-                const QString err = QCoreApplication::translate("ParseDiagnostics", 
-                    "三目运算符用法不正确"
-                    "（条件须为整数；真/假分支须同为整数或同为字符串）");
-                const QString key = position.toString() + QStringLiteral("\x1fternary\x1f") + err;
-                if (!out.seen.contains(key)) {
-                    out.seen.insert(key);
-                    out.warnings.append(QStringLiteral("%1 [%2]").arg(err, node.toString()));
-                    out.keys.append(key);
-                }
-            }
-        }
-        if (node.kind() != NodeKind::Function) return;
-        const auto& fn = static_cast<const FunctionNode&>(node);
-        const QString& err = fn.arityError();
-        if (err.isEmpty() || sink.hasRejectFact(position.filename, position.lineNumber, err)) return;
-        const QString key = position.toString() + QLatin1Char('\x1f') + fn.name().toUpper() + QLatin1Char('\x1f') + err;
-        if (out.seen.contains(key)) return;
-        out.seen.insert(key);
-        out.warnings.append(QStringLiteral("%1 [%2]").arg(err, fn.toString()));
-        out.keys.append(key);
-    });
+							 const ScriptPosition& position, WarningCollector& out,
+							 const ParseDiagnostics& sink) {
+	if (!ast) return;
+	walkExpression(*ast, [&out, &position, &sink](ExpressionNode& node) {
+		// 三元分支类型：对齐 C# OperatorMethodManager.ReduceTernaryTerm —— 只允许
+		// (long,long,long) 与 (long,string,string)，其余抛 CodeEE
+		//「三項演算子の使用法が不正です」（解析期 CodeEE 由 ParserMediator 收成告警）。
+		if (node.kind() == NodeKind::If) {
+			const auto& ifn = static_cast<const IfNode&>(node);
+			const OperandType ct = ifn.condition() ? ifn.condition()->valueType() : OperandType::Unknown;
+			const OperandType tt = ifn.thenExpr() ? ifn.thenExpr()->valueType() : OperandType::Unknown;
+			const OperandType et = ifn.elseExpr() ? ifn.elseExpr()->valueType() : OperandType::Unknown;
+			const bool condBad = isKnown(ct) && ct != OperandType::Int;
+			const bool branchBad = isKnown(tt) && isKnown(et)
+								   && (tt != et || (tt != OperandType::Int && tt != OperandType::Str));
+			if (condBad || branchBad) {
+				const QString err = QCoreApplication::translate("ParseDiagnostics",
+					"三目运算符用法不正确"
+					"（条件须为整数；真/假分支须同为整数或同为字符串）");
+				const QString key = position.toString() + QStringLiteral("\x1fternary\x1f") + err;
+				if (!out.seen.contains(key)) {
+					out.seen.insert(key);
+					out.warnings.append(QStringLiteral("%1 [%2]").arg(err, node.toString()));
+					out.keys.append(key);
+				}
+			}
+		}
+		if (node.kind() != NodeKind::Function) return;
+		const auto& fn = static_cast<const FunctionNode&>(node);
+		const QString& err = fn.arityError();
+		if (err.isEmpty() || sink.hasRejectFact(position.filename, position.lineNumber, err)) return;
+		const QString key = position.toString() + QLatin1Char('\x1f') + fn.name().toUpper() + QLatin1Char('\x1f') + err;
+		if (out.seen.contains(key)) return;
+		out.seen.insert(key);
+		out.warnings.append(QStringLiteral("%1 [%2]").arg(err, fn.toString()));
+		out.keys.append(key);
+	});
 }
 
 
@@ -898,102 +898,102 @@ void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
 // + 消息，不同脚本的文件名不同 -> 跨脚本永远撞不上键，因此「脚本内去重」对同一份
 // 输入与原来的「全局去重」逐条等价（脚本内仍是首次出现优先）。
 void validateArguments(QList<LogicalLine>& lines, ParseDiagnostics& sink) {
-    WarningCollector out;
-    for (LogicalLine& line : lines) {
-        if (line.kind != LineKind::Instruction) continue;
-        const qsizetype before = out.warnings.size();
-        const QString semanticError = !line.argument.typeOk ? line.argument.typeError : QString();
-        // ArgumentParser::build 重算 kind/params/exprs（按最终变量类型）。赋值右值
-        // 的 AST 无需再 prepare —— applyVariableTypes（收尾第 3 步）已对全体
-        // assignmentAsts 调过一次，finalizeBindings 重建的那些也由
-        // expressionAstInScope 在解析时 prepare。
-        ArgumentParser::build(line);
-        if (!semanticError.isEmpty()) {
-            line.argument.typeOk = false;
-            line.argument.typeError = semanticError;
-            line.isError = true;
-            line.mutableErrMes() = semanticError;
-        }
-        if (line.argument.hasError()
-            && (line.functionName == QLatin1String("REF")
-                || line.functionName == QLatin1String("REFBYNAME"))) {
-            line.isError = true;
-            line.mutableErrMes() = line.argument.typeError;
-            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                line.position.filename, line.position.lineNumber, line.position.column, 0,
-                line.argument.typeError);
-        }
-        if (line.argument.hasError()
-            // 同一行、同一事实只报一次：本行若已有一条 A 级拒绝诊断（RejectLine），
-            // 且其文本与当前 typeError 逐字相同，这条结构告警就只是它的**镜像**
-            // ——"%1 (%2)" 多带的只是原文后缀，事实（哪一行、为什么）完全一样，
-            // 上游已经说过。判定是查 ParseDiagnostics 的拒绝事实登记表（见
-            // hasRejectFact），不是在这里猜文本。
-            // 只设 typeError 的结构错误没有登记，因此照常从这里输出。
-            && !sink.hasRejectFact(line.position.filename, line.position.lineNumber,
-                                   line.argument.typeError)) {
-            // 结构告警：不参与去重（与串行版一致，key 留空）
-            out.warnings.append(QStringLiteral("%1 (%2)")
-                                    .arg(line.argument.typeError, line.raw.trimmed()));
-            out.keys.append(QString());
-        }
-        const ScriptPosition& pos = line.position;
+	WarningCollector out;
+	for (LogicalLine& line : lines) {
+		if (line.kind != LineKind::Instruction) continue;
+		const qsizetype before = out.warnings.size();
+		const QString semanticError = !line.argument.typeOk ? line.argument.typeError : QString();
+		// ArgumentParser::build 重算 kind/params/exprs（按最终变量类型）。赋值右值
+		// 的 AST 无需再 prepare —— applyVariableTypes（收尾第 3 步）已对全体
+		// assignmentAsts 调过一次，finalizeBindings 重建的那些也由
+		// expressionAstInScope 在解析时 prepare。
+		ArgumentParser::build(line);
+		if (!semanticError.isEmpty()) {
+			line.argument.typeOk = false;
+			line.argument.typeError = semanticError;
+			line.isError = true;
+			line.mutableErrMes() = semanticError;
+		}
+		if (line.argument.hasError()
+			&& (line.functionName == QLatin1String("REF")
+				|| line.functionName == QLatin1String("REFBYNAME"))) {
+			line.isError = true;
+			line.mutableErrMes() = line.argument.typeError;
+			sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+				line.position.filename, line.position.lineNumber, line.position.column, 0,
+				line.argument.typeError);
+		}
+		if (line.argument.hasError()
+			// 同一行、同一事实只报一次：本行若已有一条 A 级拒绝诊断（RejectLine），
+			// 且其文本与当前 typeError 逐字相同，这条结构告警就只是它的**镜像**
+			// ——"%1 (%2)" 多带的只是原文后缀，事实（哪一行、为什么）完全一样，
+			// 上游已经说过。判定是查 ParseDiagnostics 的拒绝事实登记表（见
+			// hasRejectFact），不是在这里猜文本。
+			// 只设 typeError 的结构错误没有登记，因此照常从这里输出。
+			&& !sink.hasRejectFact(line.position.filename, line.position.lineNumber,
+								   line.argument.typeError)) {
+			// 结构告警：不参与去重（与串行版一致，key 留空）
+			out.warnings.append(QStringLiteral("%1 (%2)")
+									.arg(line.argument.typeError, line.raw.trimmed()));
+			out.keys.append(QString());
+		}
+		const ScriptPosition& pos = line.position;
 
-        // 注：CALL 语句**不做**实参类型校验 —— 对齐 C#（SP_CALL_ArgumentBuilder 不调用
-        // ConvertArg，实参按「实际类型」装进 Transporter 后由被调函数自行解释）。
-        // 强类型校验只发生在「式中调用」NAME(args) 处（见 resolveFunctionNodes）。
+		// 注：CALL 语句**不做**实参类型校验 —— 对齐 C#（SP_CALL_ArgumentBuilder 不调用
+		// ConvertArg，实参按「实际类型」装进 Transporter 后由被调函数自行解释）。
+		// 强类型校验只发生在「式中调用」NAME(args) 处（见 resolveFunctionNodes）。
 
-        // 函数调用（内部命令/内置函数）参数校验告警
-        collectFunctionWarnings(line.condition, pos, out, sink);
-        for (const Operand& op : line.arguments) {
-            collectFunctionWarnings(op.ast, pos, out, sink);
-        }
-        for (const auto& e : line.argument.exprs) {
-            collectFunctionWarnings(e, pos, out, sink);
-        }
-        for (const Operand& c : line.argument.cases) {
-            collectFunctionWarnings(c.ast, pos, out, sink);
-        }
-        for (qsizetype i = before; i < out.warnings.size(); ++i)
-            out.sources.append(&line);
-    }
-    // 脚本内有序去重后写 sink：只有第一次出现的 key 会被保留。
-    QSet<QString> seen;
-    for (int i = 0; i < out.warnings.size(); ++i) {
-        const QString& key = out.keys.at(i);
-        if (!key.isEmpty()) {
-            if (seen.contains(key)) continue;
-            seen.insert(key);
-        }
-        const LogicalLine& line = *out.sources.at(i);
-        sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
-                 line.position.filename, line.position.lineNumber, line.position.column, 0,
-                 out.warnings.at(i), key.isEmpty() ? QString() : line.raw);
-    }
+		// 函数调用（内部命令/内置函数）参数校验告警
+		collectFunctionWarnings(line.condition, pos, out, sink);
+		for (const Operand& op : line.arguments) {
+			collectFunctionWarnings(op.ast, pos, out, sink);
+		}
+		for (const auto& e : line.argument.exprs) {
+			collectFunctionWarnings(e, pos, out, sink);
+		}
+		for (const Operand& c : line.argument.cases) {
+			collectFunctionWarnings(c.ast, pos, out, sink);
+		}
+		for (qsizetype i = before; i < out.warnings.size(); ++i)
+			out.sources.append(&line);
+	}
+	// 脚本内有序去重后写 sink：只有第一次出现的 key 会被保留。
+	QSet<QString> seen;
+	for (int i = 0; i < out.warnings.size(); ++i) {
+		const QString& key = out.keys.at(i);
+		if (!key.isEmpty()) {
+			if (seen.contains(key)) continue;
+			seen.insert(key);
+		}
+		const LogicalLine& line = *out.sources.at(i);
+		sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
+				 line.position.filename, line.position.lineNumber, line.position.column, 0,
+				 out.warnings.at(i), key.isEmpty() ? QString() : line.raw);
+	}
 }
 
 
 void finalizeLabelIndex(LoadContext& ctx) {
-    // 全序在这一处、这一刻（装载收尾 1/6）固化，此后运行期只读、不重建：
-    //   脚本名 QString::compare 升序 -> 同脚本内行号升序（labelRefLess）。
-    // 三个消费者（CALL/JUMP 解析、GOTO 解析、入口点挑选）都取「第一条」，
-    // 所以排序完成后重名的答案就唯一了 —— 与装载顺序（并行、不确定）无关。
-    // 全部标签（@ + $）一次排序是毫秒级。
-    for (auto it = ctx.labelIndex.begin(); it != ctx.labelIndex.end(); ++it) {
-        QList<LabelRef>& list = it.value();
-        std::sort(list.begin(), list.end(), labelRefLess);
-    }
+	// 全序在这一处、这一刻（装载收尾 1/6）固化，此后运行期只读、不重建：
+	//   脚本名 QString::compare 升序 -> 同脚本内行号升序（labelRefLess）。
+	// 三个消费者（CALL/JUMP 解析、GOTO 解析、入口点挑选）都取「第一条」，
+	// 所以排序完成后重名的答案就唯一了 —— 与装载顺序（并行、不确定）无关。
+	// 全部标签（@ + $）一次排序是毫秒级。
+	for (auto it = ctx.labelIndex.begin(); it != ctx.labelIndex.end(); ++it) {
+		QList<LabelRef>& list = it.value();
+		std::sort(list.begin(), list.end(), labelRefLess);
+	}
 }
 
 
 
 void resolveGlobalDeclarationsStep(LoadContext& ctx, ParseDiagnostics& diagnostics) {
-    // 本步目前不产诊断（只写变量表/求值器/标签索引）。参数是 pass 契约的一部分：
-    // 将来要报错时直接写这里（驱动端负责盖章与切片替换，本函数不碰 origin）。
-    (void)diagnostics;
-    // 收尾步骤 1：全局声明定稿 + 全局标签索引排序固化（顺序不可交换）。
-    resolveGlobalDeclarations(ctx);   // 声明预登记后 #FUNCTION 表才随 loadScript 补齐，此处再结算一次
-    finalizeLabelIndex(ctx);          // 全局标签索引排序固化（labels()/resolveCallableLabel 依赖）
+	// 本步目前不产诊断（只写变量表/求值器/标签索引）。参数是 pass 契约的一部分：
+	// 将来要报错时直接写这里（驱动端负责盖章与切片替换，本函数不碰 origin）。
+	Q_UNUSED(diagnostics);
+	// 收尾步骤 1：全局声明定稿 + 全局标签索引排序固化（顺序不可交换）。
+	resolveGlobalDeclarations(ctx);   // 声明预登记后 #FUNCTION 表才随 loadScript 补齐，此处再结算一次
+	finalizeLabelIndex(ctx);          // 全局标签索引排序固化（labels()/resolveCallableLabel 依赖）
 }
 
 
@@ -1011,25 +1011,25 @@ void resolveGlobalDeclarationsStep(LoadContext& ctx, ParseDiagnostics& diagnosti
 // 解完，与收尾那一趟逐节点相同（五语料逐节点比对 0 差异），所以收尾只判不重建。
 // 剩下的 1 号段只做一件事：为「字符串赋值的 FORM 在构建期解析失败」补诊断。
 void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
-    QElapsedTimer step;
-    step.start();
-    runPerScript(ctx, diagnostics, applyStringAssignmentsInScript);
-    qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 1/3 字符串赋值诊断:" << step.elapsed() << "ms";
+	QElapsedTimer step;
+	step.start();
+	runPerScript(ctx, diagnostics, applyStringAssignmentsInScript);
+	qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 1/3 字符串赋值诊断:" << step.elapsed() << "ms";
 
-    step.restart();
-    applyVariableTypes(ctx);
-    qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 2/3 变量类型回填:" << step.elapsed() << "ms";
+	step.restart();
+	applyVariableTypes(ctx);
+	qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 2/3 变量类型回填:" << step.elapsed() << "ms";
 
-    step.restart();
-    resolveFunctionNodes(ctx);
-    qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 3/3 函数调用解析:" << step.elapsed() << "ms";
+	step.restart();
+	resolveFunctionNodes(ctx);
+	qCDebug(eraTrace).noquote() << "[parse] 2/6 子步 3/3 函数调用解析:" << step.elapsed() << "ms";
 
-    // 收尾的最后一步：私有名表（「每个函数有哪些私有变量、存储键是什么」）
-    // 由声明一次性建好并装进存储层 —— 此刻声明（resolveGlobalDeclarations）
-    // 与类型回填都已完成，名表是静态事实。依赖前四段的结果，故**串行**收尾。
-    step.restart();
-    installPrivateScopes(ctx);
-    qCDebug(eraTrace).noquote() << "[parse] 2/6 末尾 私有名表安装:" << step.elapsed() << "ms";
+	// 收尾的最后一步：私有名表（「每个函数有哪些私有变量、存储键是什么」）
+	// 由声明一次性建好并装进存储层 —— 此刻声明（resolveGlobalDeclarations）
+	// 与类型回填都已完成，名表是静态事实。依赖前四段的结果，故**串行**收尾。
+	step.restart();
+	installPrivateScopes(ctx);
+	qCDebug(eraTrace).noquote() << "[parse] 2/6 末尾 私有名表安装:" << step.elapsed() << "ms";
 }
 
 
@@ -1039,576 +1039,576 @@ void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
 namespace {
 
 void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& sink) {
-    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
-    // C# IdentifierDictionary.ThrowException reports an unknown variable while the
-    // expression is reduced. Static unknown names reject the line at load time;
-    // names classified as genuinely dynamic remain on the runtime path.
-    const auto isBuiltinRuntimeName = [](const QString& name) {
-        const QString upper = name.toUpper();
-        // Command-specific enum words are tokenized as identifiers by the shared
-        // expression parser (C# ArgumentBuilder handles them before reduction).
-        return upper == QLatin1String("FORWARD")
-            || upper == QLatin1String("BACK")
-            || upper.startsWith(QLatin1String("EMUERA."))
-            || upper.startsWith(QLatin1String("EMUERA_"));
-    };
-    // 命令把实参当「资源名/自由文本」用时，裸词是**字面量**而不是变量：
-    // 引擎侧对裸词就是按原文取（PRINT_IMG 见 execution_engine.cpp:1185-1199，
-    // SETBGIMAGE 族见 1133-1171 的 argText 回退）。静态诊断要是把这些裸词判成
-    // 「未声明变量」，行会在加载期失效 —— 引擎明明能跑，诊断却把行杀掉，
-    // 自相矛盾，而且外部游戏里 `SETBGIMAGE bg_room.png` 这种写法会整段失灵。
-    // C# 树里没有 SETBGIMAGE 族（移植侧扩展）；PRINT_IMG 在 C# 会报
-    // 「标识符未定义」，我们是**有意**改成按字面量的（同上注释），
-    // 所以这里必须与引擎口径一致，而不是与 C# 一致。
-    const auto isFreeTextArgCommand = [](const QString& cmd) {
-        const QString upper = cmd.toUpper();
-        return upper == QLatin1String("PRINT_IMG")
-            || upper == QLatin1String("SETBGIMAGE")
-            || upper == QLatin1String("REMOVEBGIMAGE")
-            || upper == QLatin1String("CLEARBGIMAGE");
-    };
-    const auto reportUnknownIdentifiers = [&](LogicalLine& line,
-                                               const QSet<QString>* paramNames,
-                                               bool scopedDeclaration) {
-        QSet<QString> reportedOnLine;
-        // 只有脚本级构建（BuiltScript）带有稳定的 lineIndex；直接手工构造
-        // LogicalLine 的 C++ 单测属于 AST/运行期夹具，不代表 ERB 加载语义。
-        if (!ctx.strictLoadDiagnostics || line.kind != LineKind::Instruction || line.lineIndex < 0) return;
-        if (isFreeTextArgCommand(line.functionName)) return;
-        const bool rawTextArgs = line.argument.kind == ArgKind::Raw
-                              && line.assignOperator.isEmpty() && !scopedDeclaration;
-        const auto isStrForm = [](const QSharedPointer<ExpressionNode>& ast) {
-            bool found = false;
-            if (ast) {
-                walkExpression(*ast, [&](ExpressionNode& node) {
-                    if (node.kind() == NodeKind::StrForm) found = true;
-                });
-            }
-            return found;
-        };
-        const auto reportUnknownName = [&](const QString& name) {
-            const QString key = name.toUpper();
-            if (name.isEmpty() || ctx.variables.typeOf(name, line.scopeKey) != OperandType::Unknown
-                || ctx.variables.isPrivateOnlyName(name)
-                || (paramNames && paramNames->contains(key))
-                || isBuiltinRuntimeName(name) || reportedOnLine.contains(key)) return;
-            reportedOnLine.insert(key);
-            QString message = QCoreApplication::translate("ParseDiagnostics",
-                "无法解析的标识符\"%1\"（未定义标识符；该行已失效）").arg(name);
-            // Preserve the public FORM diagnostic wording used by group 64
-            // and the isolated documentation fixtures, alongside the precise
-            // identifier diagnostic and its declaration-site hint.
-            if (AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
-                || line.argument.kind == ArgKind::FormStr) {
-                message += QCoreApplication::translate("ParseDiagnostics",
-                    "；变量 %1 未声明").arg(name);
-            }
-            if (ctx.orphanDeclarationSites) {
-                const QString site = ctx.orphanDeclarationSites->value(key);
-                if (!site.isEmpty()) {
-                    message += QCoreApplication::translate("ParseDiagnostics",
-                        "；该名字曾在 %1 被顶层 #DIM 声明过，但按 C# 语义已忽略").arg(site);
-                }
-            }
-            line.argument.typeOk = false;
-            line.argument.typeError = message;
-            line.isError = true;
-            line.mutableErrMes() = message;
-            sink.addRejectLine(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
-                line.position.filename, line.position.lineNumber, line.position.column, 0,
-                message, line.raw);
-        };
-        const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
-            if (!ast || (rawTextArgs && !isStrForm(ast))) return;
-            // ExpressionParser 已将命中的 CSV/ERD 裸关键词改写为字符串字面量。
-            // 下标中剩余的 VariableNode 与普通表达式中的变量使用同一套名字检查。
-            walkExpression(std::as_const(*ast), [&](const ExpressionNode& node) {
-                if (node.kind() != NodeKind::Variable) return;
-                const auto& var = static_cast<const VariableNode&>(node);
-                if (var.accessKind == VariableNode::AccessKind::Dynamic) return;
-                reportUnknownName(var.name());
-            });
-        };
-        // A declaration target is a name, not an expression use.
-        for (qsizetype i = scopedDeclaration ? 1 : 0; i < line.arguments.size(); ++i)
-            inspect(line.arguments.at(i).ast);
-        for (const auto& ast : line.argument.exprs) inspect(ast);
-        for (const auto& operand : line.argument.cases) inspect(operand.ast);
-        if (line.printTemplate) {
-            for (const auto& part : line.printTemplate->parts) {
-                inspect(part.expression);
-                for (const auto& ast : part.attributes) inspect(ast);
-                for (const auto& ast : part.tagHoles) inspect(ast);
-            }
-            for (const auto& part : line.printTemplate->rawParts) {
-                inspect(part.expression);
-                inspect(part.width);
-            }
-        }
-        inspect(line.condition);
-        for (const auto& ast : line.assignmentAsts) inspect(ast);
-        // Some loader paths retain the original FORM operand after ArgumentParser
-        // rebuilds the typed argument list. Reparse that source with the final
-        // scope so strict diagnostics cannot depend on which IR cache won.
-        const bool formArgument = AstBuilder::printInfo(line).mode
-                                      == AstBuilder::PrintArgMode::FormStr
-                                  || line.argument.kind == ArgKind::FormStr;
-        if (formArgument && !line.arguments.isEmpty() && !line.arguments.first().ast) {
-            // Recovery uses the same FORM parser. Inspect each operand it managed
-            // to reduce before a syntax or type failure prevented a complete AST.
-            const AstResolver resolveForm = [&](const QString& text) {
-                auto ast = parseScopedExpression(ctx, text, line.scopeKey, true, false);
-                inspect(ast);
-                return ast;
-            };
-            (void)StrFormParser::parse(line.arguments.first().raw, resolveForm, ignoreTriples);
-        }
-    };
-    // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
-    QSet<QString> reportedNumbers;
-    for (auto& line : lines) {
-        line.conditionValidated = false;
-        if (line.skipDebugExecution) continue;
-        if (line.isError && ctx.variables.extensionSelection().anyDisabled()) {
-            const auto group = AstBuilder::extensionStatementGroup(line.functionName);
-            if (group && !ctx.variables.extensionSelection().enabled(*group)) continue;
-        }
-        const QSet<QString>* lineParams = nullptr;
-        if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
-        const bool scopedDeclaration = isScopedVariableInstruction(line.functionName);
-        reportUnknownIdentifiers(line, lineParams, scopedDeclaration);
-        if (scopedDeclaration && !line.isError && line.functionName == QLatin1String("VARI")
-            && line.arguments.size() == 2 && line.arguments.at(1).ast
-            && line.arguments.at(1).ast->valueType() == OperandType::Str) {
-            const QString error = QCoreApplication::translate("ParseDiagnostics", "VARI 初值必须为整数表达式");
-            line.argument.typeOk = false;
-            line.argument.typeError = error;
-            line.isError = true;
-            line.mutableErrMes() = error;
-            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                line.position.filename, line.position.lineNumber, line.position.column, 0, error, line.raw);
-            continue;
-        }
-        // An undefined identifier is the root cause. Do not reinterpret its
-        // placeholder Int node as a declared lvalue and emit a type mismatch.
-        if (!line.assignOperator.isEmpty()
-            && line.argument.typeError.contains(QStringLiteral("未定义标识符"))) continue;
-        // 非指令行（空行/注释/# 预处理/@ 函数标签/$ 跳转标签/无法解析的行）在下面
-        // **没有任何会命中的分支**：condition / columnDefaults 只在指令行有值，
-        // functionName / assignOperator 只在指令行被赋值，标签行唯一的操作数是
-        // Operand(labelName)（不带 AST），而 validate 拿到空 AST 立刻返回。
-        // 直接跳过这些行。
-        if (line.kind != LineKind::Instruction) continue;
-        // 指令的「变量槽」实参允许整数组出现（`VARSET 集合`、`CALL F(集合)`）：
-        // 这些位置**不该**要求下标，否则 2 维以上数组会被误判「缺少参数或下标维数错误」
-        // （eraTW 里 CALL 的 REF 实参 / VARSET 的整数组实参全是这种写法）。
-        const ArgKind argKind = line.argument.kind;
-        const bool varSlotArgs = argKind == ArgKind::Call || argKind == ArgKind::CallF
-            || argKind == ArgKind::Var || argKind == ArgKind::VarSet
-            || argKind == ArgKind::Swap || argKind == ArgKind::Bit
-            || argKind == ArgKind::Power || argKind == ArgKind::GetInt
-            || argKind == ArgKind::VarStr || argKind == ArgKind::ArrayControl
-            || argKind == ArgKind::SortChara || argKind == ArgKind::ForNext
-            // CALL 族全名单（TRYCALL/TRYCCALLFORM/JUMP/GOTO…）：规范表只登记了
-            // 其中几个，其余按名字前缀回落 Raw —— 整数组实参（REF 形参的
-            // `CALL F(WPN_MATERIAL_NEEDS)`，2 维声明）会被 requireIndices 误报
-            // 「缺少参数或下标维数错误」。C# ConvertArg 对 REF 形参收的就是
-            // **整数组变量**（eraTW/FL3.8 都这么写）。
-            || AstBuilder::isCallFamilyInstruction(line.instructionToken);
-        // 本行已经报过「跨函数引用私有变量」的名字（同一行会对共享 AST 走两遍）
-        QSet<QString> reportedScopeNames;
-        // 原始文本实参的语句（`ArgKind::Raw`：ALIGNMENT / SETCOLORBYNAME /
-        // PRINTL / GOTO 标签 / NEXT …）在 C# 走 `STR_ArgumentBuilder`：
-        // 实参整体是**字面字符串**（`st.Substring()` → `SingleTerm(rowStr)`），
-        // 裸标识符不会被解析成变量 —— `ALIGNMENT LEFT` 的 LEFT 是关键字，
-        // `SETCOLORBYNAME Red` 的 Red 是颜色名。构建期出于「未知裸标识符 =
-        // 字符串」的宽容语义仍会把它折成 VariableNode，但那是**装饰**：
-        // 运行期读的是 `operand.raw`（见 ExecutionEngine 的 ALIGNMENT 分支）。
-        // 因此这类语句不能作为「跨函数引用私有变量」的判据 ——
-        // 否则 eraMegaten 会多出 323 条假阳性（LEFT/RIGHT/Red/Blue 恰好在
-        // PICTURE.ERB 里各有一条私有的 #DIMS 同名声明）。
-        // 赋值语句（`=` 族）也登记成 Raw，但左右值是真表达式：那两条路径
-        // 单独调用 validate（左值 / assignmentAsts），不受此开关影响。
-        const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty() && !scopedDeclaration;
-        if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
-            const QString& dest = line.arguments[0].raw;
-            const auto* decl = dest.isEmpty() ? nullptr
-                : ctx.variables.find(VariableTable::baseName(dest), line.scopeKey);
-            QString message;
-            if (dest.isEmpty() || dest.startsWith(QLatin1Char(','))) {
-                message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
-            } else if (dest.contains(QLatin1Char(',')) && StrFormParser::findTopLevel(dest, ',', 0, -1) >= 0) {
-                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边有多余的逗号");
-            } else if (decl && decl->isConst) {
-                // The resolver may have folded the variable into a literal.
-                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边不能是只读变量");
-            }
-            if (!message.isEmpty()) {
-                line.argument.typeOk = false;
-                line.argument.typeError = message;
-                line.isError = true;
-                line.mutableErrMes() = message;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
-                continue;
-            }
-        }
-        if (line.runnerInstruction == RunnerInstruction::ARRAYCOPY && line.arguments.size() >= 2) {
-            const auto literalName = [](const Operand& operand) -> QString {
-                if (!operand.ast || operand.ast->kind() != NodeKind::Literal
-                    || operand.ast->valueType() != OperandType::Str) return {};
-                return static_cast<const LiteralNode&>(*operand.ast).strValue().trimmed();
-            };
-            const QString sourceName = literalName(line.arguments.at(0));
-            const QString targetName = literalName(line.arguments.at(1));
-            const VariableDecl* sourceDecl = sourceName.isEmpty() ? nullptr
-                : ctx.variables.find(sourceName, line.scopeKey);
-            const VariableDecl* targetDecl = targetName.isEmpty() ? nullptr
-                : ctx.variables.find(targetName, line.scopeKey);
-            if (sourceDecl && targetDecl && sourceDecl->type != targetDecl->type) {
-                const QString message = QCoreApplication::translate("ParseDiagnostics",
-                    "ARRAYCOPY 源数组 %1 和目标数组 %2 的类型不一致").arg(sourceName, targetName);
-                line.argument.typeOk = false;
-                line.argument.typeError = message;
-                line.isError = true;
-                line.mutableErrMes() = message;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
-                continue;
-            }
-            if (sourceDecl && targetDecl && sourceDecl->dimension != targetDecl->dimension) {
-                const QString message = QCoreApplication::translate("ParseDiagnostics",
-                    "ARRAYCOPY 源数组 %1 和目标数组 %2 的维度不一致").arg(sourceName, targetName);
-                line.argument.typeOk = false;
-                line.argument.typeError = message;
-                line.isError = true;
-                line.mutableErrMes() = message;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
-                continue;
-            }
-        }
-        bool reportedFormWarning = false;
-        QSet<const FunctionNode*> reportedSurplus;
-        const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
-                                  bool requireIndices = true, bool* structurallyValid = nullptr,
-                                  bool reportSurplusAtRoot = true) {
-            // Keep the precise identifier diagnostic as the executable line error.
-            // The same malformed AST may also yield a generic type error; that
-            // secondary check must not overwrite the root cause.
-            if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
-            if (!ast) return;
-            walkExpression(*ast, [&](ExpressionNode& node) {
-                if (reportSurplusAtRoot && node.kind() == NodeKind::Function) {
-                    const auto& call = static_cast<const FunctionNode&>(node);
-                    const UserFunctionDecl* decl = nullptr;
-                    qsizetype supplied = call.arguments().size();
-                    if (call.isUserFunction()) {
-                        decl = userFunction(ctx.functions, call.name().toUpper());
-                    } else if ((call.builtinOp() == BuiltinOp::GetMeth || call.builtinOp() == BuiltinOp::GetMethS)
-                               && supplied > 2 && !call.isArgOmitted(0)) {
-                        const auto* target = dynamic_cast<const LiteralNode*>(call.arguments().first().data());
-                        if (target && target->valueType() == OperandType::Str) {
-                            decl = userFunction(ctx.functions, target->strValue().toUpper());
-                            const auto expected = call.builtinOp() == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
-                            if (!decl || !decl->isMethod || decl->returnType != expected) decl = nullptr;
-                            supplied -= 2;
-                        }
-                    }
-                    if (decl && supplied > decl->consumedActualCount(supplied) && !reportedSurplus.contains(&call)) {
-                        // The same RHS node can be visited through operands and assignmentAsts.
-                        reportedSurplus.insert(&call);
-                        reportUserCallSurplus(*decl, supplied, line.position, line.raw, sink);
-                    }
-                }
-                if (reportedFormWarning || node.kind() != NodeKind::If
-                    || !static_cast<const IfNode&>(node).missingFormElse) return;
-                reportedFormWarning = true;
-                sink.add(DiagSeverity::Warning, DiagCode::kFormMissingElse,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0,
-                    QCoreApplication::translate("ParseDiagnostics", "\\@…?…\\@ 缺少 '#'：假值按空串处理"), line.raw);
-            });
-            ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
-            if (structurallyValid) *structurallyValid = issue.ok();
-            QString error = issue.message;
-            std::optional<indexbounds::Kind> issueKind = issue.indexKind;
-            // Current C# VarsizeMethod validates the string argument's variable
-            // identity in GetIntValue. Unknown literal names must remain executable
-            // (including in uncalled functions), just like dynamic name strings.
-            if (error.isEmpty() && ctx.evaluator && ctx.storage) {
-                walkExpression(*ast, [&](ExpressionNode& n) {
-                    if (!error.isEmpty() || n.kind() == NodeKind::Literal
-                        || !indexbounds::isConstantSubtree(n)) return;
-                    // 常量子树求值：唯一入口 constantValueAt。构建期已算过
-                    // （constantIndex.isValid）的节点直接命中缓存，不再求第二次。
-                    const QVariant v = constantValueAt(ctx, n, line.scopeKey);
-                    if (v.isValid()) return;
-                    // 常量求值失败的**原因**与 6/6 共用一份判定：
-                    // 除/模 0 是可命名的运行期事实（index_bounds 的处置表
-                    // 把它归 3/6、RejectLine）；其余原因保持原泛化文案。
-                    if (indexbounds::hasConstantDivisionByZero(n)) {
-                        error = indexbounds::divisionByZeroMessage();
-                        issueKind = indexbounds::Kind::ConstantDivisionByZero;
-                    } else {
-                        error = QCoreApplication::translate("ParseDiagnostics", "装载期常量表达式求值失败");
-                        issueKind.reset();
-                    }
-                });
-            }
-            // 作用域：名字只是**别的函数的私有变量/常量**时，在本函数里解析不到。
-            // 对齐 C# IdentifierDictionary.ThrowException（privateDimList ->
-            // IdentifierNotFoundCodeEE「変数"X"はこの関数中では定義されていません」）。
-            // 此前这种引用会被「扁平常量表/私有变量泄漏」悄悄取值 —— eraTW 的
-            // `@スロット配列_一覧`（CASINO_SLOT_HELP.ERB:732）读别的函数的
-            // `#DIM CONST RD7` 就是这一类。
-            bool scopeError = false;
-            if (error.isEmpty() && !rawTextArgs) {
-                walkExpression(*ast, [&](ExpressionNode& n) {
-                    if (!error.isEmpty() || scopeError || n.kind() != NodeKind::Variable) return;
-                    const auto& var = static_cast<const VariableNode&>(n);
-                    if (isKnown(ctx.variables.typeOf(var.name(), line.scopeKey))) return;
-                    if (!ctx.variables.isPrivateOnlyName(var.name())) return;
-                    // 形参名（`@ASSERT_EQ(GOT, WANT, SNAME)` 的 GOT/WANT 是 ARG
-                    // 的**别名**，不在变量表里）在本函数内是合法的。
-                    if (const UserFunctionDecl* decl = userFunction(ctx.functions, line.ownerFunction.toUpper())) {
-                        for (const UserParamDecl& p : decl->params) {
-                            if (p.name.compare(var.name(), Qt::CaseInsensitive) == 0
-                                || (!p.varName.isEmpty()
-                                    && p.varName.compare(var.name(), Qt::CaseInsensitive) == 0))
-                                return;
-                        }
-                    }
-                    // 一行可能对同一棵 AST 走两遍（行实参 + 赋值右值 assignmentAsts
-                    // 共享节点）—— 同一个名字只报一次，避免 LSP 出现重复标记。
-                    const QString scopeKey = var.name().toUpper();
-                    if (reportedScopeNames.contains(scopeKey)) return;
-                    reportedScopeNames.insert(scopeKey);
-                    error = QCoreApplication::translate("ParseDiagnostics",
-                        "变量 %1 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）")
-                        .arg(var.name());
-                    scopeError = true;
-                    issueKind.reset();   // 作用域事实不属于下标处置表
-                });
-            }
-            if (error.isEmpty() && requireIndices) {
-                // 校验通过：整棵子树与运行期 validateExpression 同构，标记后
-                // 运行期 evaluate() 直接走求值路径（不再逐节点重判下标/维数）。
-                walkExpression(*ast, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
-            }
-            if (!error.isEmpty()) {
-                // severity / effect 由 index_bounds 的处置表决定（数据）；非下标
-                // 事实（类型/作用域/解析）沿用 Error + RejectLine。effect 在
-                // 这里真正控制运行期事实：只有 RejectLine 才置 line.isError。
-                DiagSeverity severity = DiagSeverity::Error;
-                DiagEffect effect = DiagEffect::RejectLine;
-                if (issueKind) {
-                    const indexbounds::Policy& policy = indexbounds::issuePolicy(*issueKind);
-                    severity = policy.severity;
-                    effect = policy.effect;
-                }
-                if (effect == DiagEffect::RejectLine) {
-                    line.argument.typeOk = false;
-                    line.argument.typeError = error;
-                    line.isError = true;
-                    line.mutableErrMes() = error;
-                }
-                if (effect == DiagEffect::RejectLine
-                    && sink.hasRejectFact(line.position.filename, line.position.lineNumber, error))
-                    return;
-                sink.add(severity,
-                    scopeError ? DiagCode::kIdentifierScope : DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, error,
-                    line.raw, effect);
-            }
-        };
-        // Increment/decrement statements have one LHS, unlike assignments.
-        // 目标 AST 在构建期就用**与赋值左值同一套** resolver（带常量折叠、按本行
-        // 所属段解析）解好（AstBuilder::build 的 foldedResolve），因此这里**只判不重解**：
-        // 判定（是变量项 / 可写 / 非字符串）与重解那一趟逐节点相同的 AST 上做，
-        // 答案不变，但不再有一次「按最终表再解一遍」的二次构建。
-        if ((line.functionName == "++" || line.functionName == "--")
-            && line.arguments.size() == 1) {
-            auto& operand = line.arguments[0];
-            // 数据门控：构建期产出的不是变量项（占位 resolver 折成了字面量 / 直接
-            // loadScript 的无类型表路径 / 解析失败）⇒ 按最终声明表补解一次。
-            // 合法目标在构建期必然是变量项，因此正常行一次也不重解。
-            if (!operand.ast || operand.ast->kind() != NodeKind::Variable)
-                operand.ast = expressionAstInScope(ctx, operand.raw, line.scopeKey, true);
-            const bool ok = operand.ast && operand.ast->kind() == NodeKind::Variable
-                && !static_cast<const VariableNode&>(*operand.ast).readOnly
-                && operand.ast->valueType() != OperandType::Str;
-            // 构建期 AST 已是成品；这里仍要**清掉**可能残留的错误状态
-            // （typeOk/errMes），否则语义已判定正确的行会带着旧错误进入
-            // validateArguments（此前是因为上面那次重解替换了陈旧 AST，现在
-            // 陈旧 AST 本身已不存在，清状态因此只是幂等的收尾）。
-            line.argument.typeOk = ok;
-            line.argument.typeError.clear();
-            line.isError = !ok;
-            line.clearErrMes();
-            if (!ok) {
-                const QString error = QCoreApplication::translate("ParseDiagnostics",
-                    "%1 的变量参数无法装载：%2 (%3)")
-                    .arg(line.functionName, operand.raw, line.position.toString());
-                line.argument.typeError = error;
-                line.mutableErrMes() = error;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, error);
-            }
-        }
-        // ArgumentParser treats a FUNC name as a raw CALL identity; list
-        // execution requires an AST for it just as for every actual argument.
-        if (line.functionName == QLatin1String("FUNC")) {
-            for (const auto& operand : line.arguments) {
-                if (operand.ast) continue;
-                const QString error = QCoreApplication::translate("ParseDiagnostics",
-                    "%1 的参数缺少装载期 AST：%2").arg(line.functionName, operand.raw);
-                line.argument.typeOk = false;
-                line.argument.typeError = error;
-                line.isError = true;
-                line.mutableErrMes() = error;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, error);
-            }
-        }
-        if (const auto* spec = findExtensionFunction(line.functionName.toStdString(), ctx.variables.extensionSelection());
-            spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()
-            && !line.isFunctionCall) {
-            const QString error = validateBuiltinCall(*spec, extensionStatementArguments(line.arguments));
-            if (!error.isEmpty()) {
-                line.argument.typeOk = false;
-                line.argument.typeError = error;
-                line.isError = true;
-                line.mutableErrMes() = error;
-                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0, error);
-                continue;
-            }
-        }
-        validate(line.condition, true, &line.conditionValidated);
-        // DT_COLUMN_OPTIONS 的 DEFAULT 表达式（columnDefaults）是运行期求值的
-        // 普通表达式，此前从不校验 —— 类型/边界问题同样应当装载期就报出来。
-        for (const auto& ast : line.columnDefaults()) validate(ast);
-        const bool skipTargetOperand = firstArgumentIsTargetName(line.runnerInstruction);
-        for (int operandIndex = 0; operandIndex < line.arguments.size(); ++operandIndex) {
-            const auto& operand = line.arguments.at(operandIndex);
-            // 第一个操作数是跳转/调用目标名（函数名 / $标签）：不是表达式
-            if ((skipTargetOperand || scopedDeclaration) && operandIndex == 0) continue;
-            // VARSIZE consumes only array identity; its indices (including
-            // out-of-range constants) are ignored by the language command.
-            if (line.instructionToken.has(InstructionSuffix::Size) && operand.ast
-                && operand.ast->kind() == NodeKind::Variable) continue;
-            // Assignment RHS already has authoritative per-value ASTs below. Its
-            // operand can hold a separately parsed copy of the same expression.
-            const bool assignmentRhsCopy = operandIndex == 1 && !line.assignOperator.isEmpty()
-                && !line.assignmentAsts.isEmpty();
-            validate(operand.ast, !varSlotArgs, nullptr, !assignmentRhsCopy);
-        }
-        if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
-            const auto& dest = line.arguments[0].raw;
-            const QString name = VariableTable::baseName(dest);
-            // 左值 AST 在构建期就已完备（常量折叠 + 定型 + 函数解析）：装载器
-            // 用声明表解析出的变量左值与收尾重解析逐节点相同（全语料 852,937
-            // 行 0 差异），因此直接复用。
-            // 兜底只留给「构建期拿到的不是变量项」的行（占位 resolver / 解析
-            // 失败 / 常量左值）：这类行的 AST 来自**非声明表**的解析器，不能用
-            // 它下最终诊断，仍按最终声明表重解析一次。合法左值必然是变量项，
-            // 所以正常行一次也不重解析。
-            QSharedPointer<ExpressionNode> target = line.arguments[0].ast;
-            if (!target || target->kind() != NodeKind::Variable) {
-                target = expressionAstInScope(ctx, dest, line.scopeKey, true);
-                line.arguments[0].ast = target;
-            }
-            QString message;
-            std::optional<indexbounds::Kind> lvalueKind;
-            if (!target) {
-                message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
-            } else if (target->kind() != NodeKind::Variable) {
-                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边必须是变量");
-            } else {
-                const ExpressionIssue issue = validateExpressionIssue(*target);
-                lvalueKind = issue.indexKind;
-                if (!issue.message.isEmpty()) {
-                    message = QCoreApplication::translate("ParseDiagnostics",
-                        "赋值左值必须为有效变量项（%1：%2）").arg(dest.left(60), issue.message);
-                } else {
-                    walkExpression(*target, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
-                }
-            }
-            if (!message.isEmpty()) {
-                DiagSeverity severity = DiagSeverity::Error;
-                DiagEffect effect = DiagEffect::RejectLine;
-                if (lvalueKind) {
-                    const indexbounds::Policy& policy = indexbounds::issuePolicy(*lvalueKind);
-                    severity = policy.severity;
-                    effect = policy.effect;
-                }
-                if (effect == DiagEffect::RejectLine) {
-                    line.argument.typeOk = false;
-                    line.argument.typeError = message;
-                    line.isError = true;
-                    line.mutableErrMes() = message;
-                }
-                sink.add(severity, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0,
-                    message, QString(), effect);
-                if (!lvalueKind && effect == DiagEffect::RejectLine) continue;
-            }
-            const bool rawForm = line.assignOperator == "=" && ctx.variables.typeOf(name, line.scopeKey) == OperandType::Str;
-            if (!rawForm) {
-                const auto values = AstBuilder::assignmentValues(line.arguments[1].raw);
-                for (int valueIndex = 0; valueIndex < values.size(); ++valueIndex) {
-                    const auto& text = values[valueIndex];
-                    diagnoseIntegerLiterals(text, line.position.filename, line.position.lineNumber,
-                        line.position.column + qMax(0, int(line.raw.indexOf(text))), sink,
-                        reportedNumbers);
-                    const auto ast = line.assignmentAsts.value(valueIndex);
-                    if (ast) {
-                        validate(ast);
-                        if (target && isNumeric(target->valueType())
-                            && ast->valueType() == OperandType::Str) {
-                            const QString message = QCoreApplication::translate("ParseDiagnostics",
-                                "赋值左值 %1 的类型为 Int，右值为字符串")
-                                .arg(dest);
-                            line.argument.typeOk = false;
-                            line.argument.typeError = message;
-                            line.isError = true;
-                            line.mutableErrMes() = message;
-                            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                                line.position.filename, line.position.lineNumber,
-                                line.position.column, 0, message);
-                        }
-                    }
-                    else {
-                        line.argument.typeOk = false;
-                        line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "赋值右值无法解析或包含空项");
-                        line.isError = true;
-                        line.mutableErrMes() = line.argument.typeError;
-                        sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                            line.position.filename, line.position.lineNumber, line.position.column, 0,
-                            line.argument.typeError);
-                    }
-                }
-                if (values.size() > 1 && line.assignOperator != "=" && line.assignOperator != "'=") {
-                    line.argument.typeOk = false;
-                    line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "复合赋值不允许列表");
-                    line.isError = true;
-                    line.mutableErrMes() = line.argument.typeError;
-                }
-            }
-        }
-    }
+	const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
+	// C# IdentifierDictionary.ThrowException reports an unknown variable while the
+	// expression is reduced. Static unknown names reject the line at load time;
+	// names classified as genuinely dynamic remain on the runtime path.
+	const auto isBuiltinRuntimeName = [](const QString& name) {
+		const QString upper = name.toUpper();
+		// Command-specific enum words are tokenized as identifiers by the shared
+		// expression parser (C# ArgumentBuilder handles them before reduction).
+		return upper == QLatin1String("FORWARD")
+			|| upper == QLatin1String("BACK")
+			|| upper.startsWith(QLatin1String("EMUERA."))
+			|| upper.startsWith(QLatin1String("EMUERA_"));
+	};
+	// 命令把实参当「资源名/自由文本」用时，裸词是**字面量**而不是变量：
+	// 引擎侧对裸词就是按原文取（PRINT_IMG 见 execution_engine.cpp:1185-1199，
+	// SETBGIMAGE 族见 1133-1171 的 argText 回退）。静态诊断要是把这些裸词判成
+	// 「未声明变量」，行会在加载期失效 —— 引擎明明能跑，诊断却把行杀掉，
+	// 自相矛盾，而且外部游戏里 `SETBGIMAGE bg_room.png` 这种写法会整段失灵。
+	// C# 树里没有 SETBGIMAGE 族（移植侧扩展）；PRINT_IMG 在 C# 会报
+	// 「标识符未定义」，我们是**有意**改成按字面量的（同上注释），
+	// 所以这里必须与引擎口径一致，而不是与 C# 一致。
+	const auto isFreeTextArgCommand = [](const QString& cmd) {
+		const QString upper = cmd.toUpper();
+		return upper == QLatin1String("PRINT_IMG")
+			|| upper == QLatin1String("SETBGIMAGE")
+			|| upper == QLatin1String("REMOVEBGIMAGE")
+			|| upper == QLatin1String("CLEARBGIMAGE");
+	};
+	const auto reportUnknownIdentifiers = [&](LogicalLine& line,
+											   const QSet<QString>* paramNames,
+											   bool scopedDeclaration) {
+		QSet<QString> reportedOnLine;
+		// 只有脚本级构建（BuiltScript）带有稳定的 lineIndex；直接手工构造
+		// LogicalLine 的 C++ 单测属于 AST/运行期夹具，不代表 ERB 加载语义。
+		if (!ctx.strictLoadDiagnostics || line.kind != LineKind::Instruction || line.lineIndex < 0) return;
+		if (isFreeTextArgCommand(line.functionName)) return;
+		const bool rawTextArgs = line.argument.kind == ArgKind::Raw
+							  && line.assignOperator.isEmpty() && !scopedDeclaration;
+		const auto isStrForm = [](const QSharedPointer<ExpressionNode>& ast) {
+			bool found = false;
+			if (ast) {
+				walkExpression(*ast, [&](ExpressionNode& node) {
+					if (node.kind() == NodeKind::StrForm) found = true;
+				});
+			}
+			return found;
+		};
+		const auto reportUnknownName = [&](const QString& name) {
+			const QString key = name.toUpper();
+			if (name.isEmpty() || ctx.variables.typeOf(name, line.scopeKey) != OperandType::Unknown
+				|| ctx.variables.isPrivateOnlyName(name)
+				|| (paramNames && paramNames->contains(key))
+				|| isBuiltinRuntimeName(name) || reportedOnLine.contains(key)) return;
+			reportedOnLine.insert(key);
+			QString message = QCoreApplication::translate("ParseDiagnostics",
+				"无法解析的标识符\"%1\"（未定义标识符；该行已失效）").arg(name);
+			// Preserve the public FORM diagnostic wording used by group 64
+			// and the isolated documentation fixtures, alongside the precise
+			// identifier diagnostic and its declaration-site hint.
+			if (AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
+				|| line.argument.kind == ArgKind::FormStr) {
+				message += QCoreApplication::translate("ParseDiagnostics",
+					"；变量 %1 未声明").arg(name);
+			}
+			if (ctx.orphanDeclarationSites) {
+				const QString site = ctx.orphanDeclarationSites->value(key);
+				if (!site.isEmpty()) {
+					message += QCoreApplication::translate("ParseDiagnostics",
+						"；该名字曾在 %1 被顶层 #DIM 声明过，但按 C# 语义已忽略").arg(site);
+				}
+			}
+			line.argument.typeOk = false;
+			line.argument.typeError = message;
+			line.isError = true;
+			line.mutableErrMes() = message;
+			sink.addRejectLine(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
+				line.position.filename, line.position.lineNumber, line.position.column, 0,
+				message, line.raw);
+		};
+		const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
+			if (!ast || (rawTextArgs && !isStrForm(ast))) return;
+			// ExpressionParser 已将命中的 CSV/ERD 裸关键词改写为字符串字面量。
+			// 下标中剩余的 VariableNode 与普通表达式中的变量使用同一套名字检查。
+			walkExpression(std::as_const(*ast), [&](const ExpressionNode& node) {
+				if (node.kind() != NodeKind::Variable) return;
+				const auto& var = static_cast<const VariableNode&>(node);
+				if (var.accessKind == VariableNode::AccessKind::Dynamic) return;
+				reportUnknownName(var.name());
+			});
+		};
+		// A declaration target is a name, not an expression use.
+		for (qsizetype i = scopedDeclaration ? 1 : 0; i < line.arguments.size(); ++i)
+			inspect(line.arguments.at(i).ast);
+		for (const auto& ast : line.argument.exprs) inspect(ast);
+		for (const auto& operand : line.argument.cases) inspect(operand.ast);
+		if (line.printTemplate) {
+			for (const auto& part : line.printTemplate->parts) {
+				inspect(part.expression);
+				for (const auto& ast : part.attributes) inspect(ast);
+				for (const auto& ast : part.tagHoles) inspect(ast);
+			}
+			for (const auto& part : line.printTemplate->rawParts) {
+				inspect(part.expression);
+				inspect(part.width);
+			}
+		}
+		inspect(line.condition);
+		for (const auto& ast : line.assignmentAsts) inspect(ast);
+		// Some loader paths retain the original FORM operand after ArgumentParser
+		// rebuilds the typed argument list. Reparse that source with the final
+		// scope so strict diagnostics cannot depend on which IR cache won.
+		const bool formArgument = AstBuilder::printInfo(line).mode
+									  == AstBuilder::PrintArgMode::FormStr
+								  || line.argument.kind == ArgKind::FormStr;
+		if (formArgument && !line.arguments.isEmpty() && !line.arguments.first().ast) {
+			// Recovery uses the same FORM parser. Inspect each operand it managed
+			// to reduce before a syntax or type failure prevented a complete AST.
+			const AstResolver resolveForm = [&](const QString& text) {
+				auto ast = parseScopedExpression(ctx, text, line.scopeKey, true, false);
+				inspect(ast);
+				return ast;
+			};
+			(void)StrFormParser::parse(line.arguments.first().raw, resolveForm, ignoreTriples);
+		}
+	};
+	// 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
+	QSet<QString> reportedNumbers;
+	for (auto& line : lines) {
+		line.conditionValidated = false;
+		if (line.skipDebugExecution) continue;
+		if (line.isError && ctx.variables.extensionSelection().anyDisabled()) {
+			const auto group = AstBuilder::extensionStatementGroup(line.functionName);
+			if (group && !ctx.variables.extensionSelection().enabled(*group)) continue;
+		}
+		const QSet<QString>* lineParams = nullptr;
+		if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
+		const bool scopedDeclaration = isScopedVariableInstruction(line.functionName);
+		reportUnknownIdentifiers(line, lineParams, scopedDeclaration);
+		if (scopedDeclaration && !line.isError && line.functionName == QLatin1String("VARI")
+			&& line.arguments.size() == 2 && line.arguments.at(1).ast
+			&& line.arguments.at(1).ast->valueType() == OperandType::Str) {
+			const QString error = QCoreApplication::translate("ParseDiagnostics", "VARI 初值必须为整数表达式");
+			line.argument.typeOk = false;
+			line.argument.typeError = error;
+			line.isError = true;
+			line.mutableErrMes() = error;
+			sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+				line.position.filename, line.position.lineNumber, line.position.column, 0, error, line.raw);
+			continue;
+		}
+		// An undefined identifier is the root cause. Do not reinterpret its
+		// placeholder Int node as a declared lvalue and emit a type mismatch.
+		if (!line.assignOperator.isEmpty()
+			&& line.argument.typeError.contains(QStringLiteral("未定义标识符"))) continue;
+		// 非指令行（空行/注释/# 预处理/@ 函数标签/$ 跳转标签/无法解析的行）在下面
+		// **没有任何会命中的分支**：condition / columnDefaults 只在指令行有值，
+		// functionName / assignOperator 只在指令行被赋值，标签行唯一的操作数是
+		// Operand(labelName)（不带 AST），而 validate 拿到空 AST 立刻返回。
+		// 直接跳过这些行。
+		if (line.kind != LineKind::Instruction) continue;
+		// 指令的「变量槽」实参允许整数组出现（`VARSET 集合`、`CALL F(集合)`）：
+		// 这些位置**不该**要求下标，否则 2 维以上数组会被误判「缺少参数或下标维数错误」
+		// （eraTW 里 CALL 的 REF 实参 / VARSET 的整数组实参全是这种写法）。
+		const ArgKind argKind = line.argument.kind;
+		const bool varSlotArgs = argKind == ArgKind::Call || argKind == ArgKind::CallF
+			|| argKind == ArgKind::Var || argKind == ArgKind::VarSet
+			|| argKind == ArgKind::Swap || argKind == ArgKind::Bit
+			|| argKind == ArgKind::Power || argKind == ArgKind::GetInt
+			|| argKind == ArgKind::VarStr || argKind == ArgKind::ArrayControl
+			|| argKind == ArgKind::SortChara || argKind == ArgKind::ForNext
+			// CALL 族全名单（TRYCALL/TRYCCALLFORM/JUMP/GOTO…）：规范表只登记了
+			// 其中几个，其余按名字前缀回落 Raw —— 整数组实参（REF 形参的
+			// `CALL F(WPN_MATERIAL_NEEDS)`，2 维声明）会被 requireIndices 误报
+			// 「缺少参数或下标维数错误」。C# ConvertArg 对 REF 形参收的就是
+			// **整数组变量**（eraTW/FL3.8 都这么写）。
+			|| AstBuilder::isCallFamilyInstruction(line.instructionToken);
+		// 本行已经报过「跨函数引用私有变量」的名字（同一行会对共享 AST 走两遍）
+		QSet<QString> reportedScopeNames;
+		// 原始文本实参的语句（`ArgKind::Raw`：ALIGNMENT / SETCOLORBYNAME /
+		// PRINTL / GOTO 标签 / NEXT …）在 C# 走 `STR_ArgumentBuilder`：
+		// 实参整体是**字面字符串**（`st.Substring()` → `SingleTerm(rowStr)`），
+		// 裸标识符不会被解析成变量 —— `ALIGNMENT LEFT` 的 LEFT 是关键字，
+		// `SETCOLORBYNAME Red` 的 Red 是颜色名。构建期出于「未知裸标识符 =
+		// 字符串」的宽容语义仍会把它折成 VariableNode，但那是**装饰**：
+		// 运行期读的是 `operand.raw`（见 ExecutionEngine 的 ALIGNMENT 分支）。
+		// 因此这类语句不能作为「跨函数引用私有变量」的判据 ——
+		// 否则 eraMegaten 会多出 323 条假阳性（LEFT/RIGHT/Red/Blue 恰好在
+		// PICTURE.ERB 里各有一条私有的 #DIMS 同名声明）。
+		// 赋值语句（`=` 族）也登记成 Raw，但左右值是真表达式：那两条路径
+		// 单独调用 validate（左值 / assignmentAsts），不受此开关影响。
+		const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty() && !scopedDeclaration;
+		if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
+			const QString& dest = line.arguments[0].raw;
+			const auto* decl = dest.isEmpty() ? nullptr
+				: ctx.variables.find(VariableTable::baseName(dest), line.scopeKey);
+			QString message;
+			if (dest.isEmpty() || dest.startsWith(QLatin1Char(','))) {
+				message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
+			} else if (dest.contains(QLatin1Char(',')) && StrFormParser::findTopLevel(dest, ',', 0, -1) >= 0) {
+				message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边有多余的逗号");
+			} else if (decl && decl->isConst) {
+				// The resolver may have folded the variable into a literal.
+				message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边不能是只读变量");
+			}
+			if (!message.isEmpty()) {
+				line.argument.typeOk = false;
+				line.argument.typeError = message;
+				line.isError = true;
+				line.mutableErrMes() = message;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+				continue;
+			}
+		}
+		if (line.runnerInstruction == RunnerInstruction::ARRAYCOPY && line.arguments.size() >= 2) {
+			const auto literalName = [](const Operand& operand) -> QString {
+				if (!operand.ast || operand.ast->kind() != NodeKind::Literal
+					|| operand.ast->valueType() != OperandType::Str) return {};
+				return static_cast<const LiteralNode&>(*operand.ast).strValue().trimmed();
+			};
+			const QString sourceName = literalName(line.arguments.at(0));
+			const QString targetName = literalName(line.arguments.at(1));
+			const VariableDecl* sourceDecl = sourceName.isEmpty() ? nullptr
+				: ctx.variables.find(sourceName, line.scopeKey);
+			const VariableDecl* targetDecl = targetName.isEmpty() ? nullptr
+				: ctx.variables.find(targetName, line.scopeKey);
+			if (sourceDecl && targetDecl && sourceDecl->type != targetDecl->type) {
+				const QString message = QCoreApplication::translate("ParseDiagnostics",
+					"ARRAYCOPY 源数组 %1 和目标数组 %2 的类型不一致").arg(sourceName, targetName);
+				line.argument.typeOk = false;
+				line.argument.typeError = message;
+				line.isError = true;
+				line.mutableErrMes() = message;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+				continue;
+			}
+			if (sourceDecl && targetDecl && sourceDecl->dimension != targetDecl->dimension) {
+				const QString message = QCoreApplication::translate("ParseDiagnostics",
+					"ARRAYCOPY 源数组 %1 和目标数组 %2 的维度不一致").arg(sourceName, targetName);
+				line.argument.typeOk = false;
+				line.argument.typeError = message;
+				line.isError = true;
+				line.mutableErrMes() = message;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+				continue;
+			}
+		}
+		bool reportedFormWarning = false;
+		QSet<const FunctionNode*> reportedSurplus;
+		const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
+								  bool requireIndices = true, bool* structurallyValid = nullptr,
+								  bool reportSurplusAtRoot = true) {
+			// Keep the precise identifier diagnostic as the executable line error.
+			// The same malformed AST may also yield a generic type error; that
+			// secondary check must not overwrite the root cause.
+			if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
+			if (!ast) return;
+			walkExpression(*ast, [&](ExpressionNode& node) {
+				if (reportSurplusAtRoot && node.kind() == NodeKind::Function) {
+					const auto& call = static_cast<const FunctionNode&>(node);
+					const UserFunctionDecl* decl = nullptr;
+					qsizetype supplied = call.arguments().size();
+					if (call.isUserFunction()) {
+						decl = userFunction(ctx.functions, call.name().toUpper());
+					} else if ((call.builtinOp() == BuiltinOp::GetMeth || call.builtinOp() == BuiltinOp::GetMethS)
+							   && supplied > 2 && !call.isArgOmitted(0)) {
+						const auto* target = dynamic_cast<const LiteralNode*>(call.arguments().first().data());
+						if (target && target->valueType() == OperandType::Str) {
+							decl = userFunction(ctx.functions, target->strValue().toUpper());
+							const auto expected = call.builtinOp() == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
+							if (!decl || !decl->isMethod || decl->returnType != expected) decl = nullptr;
+							supplied -= 2;
+						}
+					}
+					if (decl && supplied > decl->consumedActualCount(supplied) && !reportedSurplus.contains(&call)) {
+						// The same RHS node can be visited through operands and assignmentAsts.
+						reportedSurplus.insert(&call);
+						reportUserCallSurplus(*decl, supplied, line.position, line.raw, sink);
+					}
+				}
+				if (reportedFormWarning || node.kind() != NodeKind::If
+					|| !static_cast<const IfNode&>(node).missingFormElse) return;
+				reportedFormWarning = true;
+				sink.add(DiagSeverity::Warning, DiagCode::kFormMissingElse,
+					line.position.filename, line.position.lineNumber, line.position.column, 0,
+					QCoreApplication::translate("ParseDiagnostics", "\\@…?…\\@ 缺少 '#'：假值按空串处理"), line.raw);
+			});
+			ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
+			if (structurallyValid) *structurallyValid = issue.ok();
+			QString error = issue.message;
+			std::optional<indexbounds::Kind> issueKind = issue.indexKind;
+			// Current C# VarsizeMethod validates the string argument's variable
+			// identity in GetIntValue. Unknown literal names must remain executable
+			// (including in uncalled functions), just like dynamic name strings.
+			if (error.isEmpty() && ctx.evaluator && ctx.storage) {
+				walkExpression(*ast, [&](ExpressionNode& n) {
+					if (!error.isEmpty() || n.kind() == NodeKind::Literal
+						|| !indexbounds::isConstantSubtree(n)) return;
+					// 常量子树求值：唯一入口 constantValueAt。构建期已算过
+					// （constantIndex.isValid）的节点直接命中缓存，不再求第二次。
+					const QVariant v = constantValueAt(ctx, n, line.scopeKey);
+					if (v.isValid()) return;
+					// 常量求值失败的**原因**与 6/6 共用一份判定：
+					// 除/模 0 是可命名的运行期事实（index_bounds 的处置表
+					// 把它归 3/6、RejectLine）；其余原因保持原泛化文案。
+					if (indexbounds::hasConstantDivisionByZero(n)) {
+						error = indexbounds::divisionByZeroMessage();
+						issueKind = indexbounds::Kind::ConstantDivisionByZero;
+					} else {
+						error = QCoreApplication::translate("ParseDiagnostics", "装载期常量表达式求值失败");
+						issueKind.reset();
+					}
+				});
+			}
+			// 作用域：名字只是**别的函数的私有变量/常量**时，在本函数里解析不到。
+			// 对齐 C# IdentifierDictionary.ThrowException（privateDimList ->
+			// IdentifierNotFoundCodeEE「変数"X"はこの関数中では定義されていません」）。
+			// 此前这种引用会被「扁平常量表/私有变量泄漏」悄悄取值 —— eraTW 的
+			// `@スロット配列_一覧`（CASINO_SLOT_HELP.ERB:732）读别的函数的
+			// `#DIM CONST RD7` 就是这一类。
+			bool scopeError = false;
+			if (error.isEmpty() && !rawTextArgs) {
+				walkExpression(*ast, [&](ExpressionNode& n) {
+					if (!error.isEmpty() || scopeError || n.kind() != NodeKind::Variable) return;
+					const auto& var = static_cast<const VariableNode&>(n);
+					if (isKnown(ctx.variables.typeOf(var.name(), line.scopeKey))) return;
+					if (!ctx.variables.isPrivateOnlyName(var.name())) return;
+					// 形参名（`@ASSERT_EQ(GOT, WANT, SNAME)` 的 GOT/WANT 是 ARG
+					// 的**别名**，不在变量表里）在本函数内是合法的。
+					if (const UserFunctionDecl* decl = userFunction(ctx.functions, line.ownerFunction.toUpper())) {
+						for (const UserParamDecl& p : decl->params) {
+							if (p.name.compare(var.name(), Qt::CaseInsensitive) == 0
+								|| (!p.varName.isEmpty()
+									&& p.varName.compare(var.name(), Qt::CaseInsensitive) == 0))
+								return;
+						}
+					}
+					// 一行可能对同一棵 AST 走两遍（行实参 + 赋值右值 assignmentAsts
+					// 共享节点）—— 同一个名字只报一次，避免 LSP 出现重复标记。
+					const QString scopeKey = var.name().toUpper();
+					if (reportedScopeNames.contains(scopeKey)) return;
+					reportedScopeNames.insert(scopeKey);
+					error = QCoreApplication::translate("ParseDiagnostics",
+						"变量 %1 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）")
+						.arg(var.name());
+					scopeError = true;
+					issueKind.reset();   // 作用域事实不属于下标处置表
+				});
+			}
+			if (error.isEmpty() && requireIndices) {
+				// 校验通过：整棵子树与运行期 validateExpression 同构，标记后
+				// 运行期 evaluate() 直接走求值路径（不再逐节点重判下标/维数）。
+				walkExpression(*ast, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
+			}
+			if (!error.isEmpty()) {
+				// severity / effect 由 index_bounds 的处置表决定（数据）；非下标
+				// 事实（类型/作用域/解析）沿用 Error + RejectLine。effect 在
+				// 这里真正控制运行期事实：只有 RejectLine 才置 line.isError。
+				DiagSeverity severity = DiagSeverity::Error;
+				DiagEffect effect = DiagEffect::RejectLine;
+				if (issueKind) {
+					const indexbounds::Policy& policy = indexbounds::issuePolicy(*issueKind);
+					severity = policy.severity;
+					effect = policy.effect;
+				}
+				if (effect == DiagEffect::RejectLine) {
+					line.argument.typeOk = false;
+					line.argument.typeError = error;
+					line.isError = true;
+					line.mutableErrMes() = error;
+				}
+				if (effect == DiagEffect::RejectLine
+					&& sink.hasRejectFact(line.position.filename, line.position.lineNumber, error))
+					return;
+				sink.add(severity,
+					scopeError ? DiagCode::kIdentifierScope : DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, error,
+					line.raw, effect);
+			}
+		};
+		// Increment/decrement statements have one LHS, unlike assignments.
+		// 目标 AST 在构建期就用**与赋值左值同一套** resolver（带常量折叠、按本行
+		// 所属段解析）解好（AstBuilder::build 的 foldedResolve），因此这里**只判不重解**：
+		// 判定（是变量项 / 可写 / 非字符串）与重解那一趟逐节点相同的 AST 上做，
+		// 答案不变，但不再有一次「按最终表再解一遍」的二次构建。
+		if ((line.functionName == "++" || line.functionName == "--")
+			&& line.arguments.size() == 1) {
+			auto& operand = line.arguments[0];
+			// 数据门控：构建期产出的不是变量项（占位 resolver 折成了字面量 / 直接
+			// loadScript 的无类型表路径 / 解析失败）⇒ 按最终声明表补解一次。
+			// 合法目标在构建期必然是变量项，因此正常行一次也不重解。
+			if (!operand.ast || operand.ast->kind() != NodeKind::Variable)
+				operand.ast = expressionAstInScope(ctx, operand.raw, line.scopeKey, true);
+			const bool ok = operand.ast && operand.ast->kind() == NodeKind::Variable
+				&& !static_cast<const VariableNode&>(*operand.ast).readOnly
+				&& operand.ast->valueType() != OperandType::Str;
+			// 构建期 AST 已是成品；这里仍要**清掉**可能残留的错误状态
+			// （typeOk/errMes），否则语义已判定正确的行会带着旧错误进入
+			// validateArguments（此前是因为上面那次重解替换了陈旧 AST，现在
+			// 陈旧 AST 本身已不存在，清状态因此只是幂等的收尾）。
+			line.argument.typeOk = ok;
+			line.argument.typeError.clear();
+			line.isError = !ok;
+			line.clearErrMes();
+			if (!ok) {
+				const QString error = QCoreApplication::translate("ParseDiagnostics",
+					"%1 的变量参数无法装载：%2 (%3)")
+					.arg(line.functionName, operand.raw, line.position.toString());
+				line.argument.typeError = error;
+				line.mutableErrMes() = error;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+			}
+		}
+		// ArgumentParser treats a FUNC name as a raw CALL identity; list
+		// execution requires an AST for it just as for every actual argument.
+		if (line.functionName == QLatin1String("FUNC")) {
+			for (const auto& operand : line.arguments) {
+				if (operand.ast) continue;
+				const QString error = QCoreApplication::translate("ParseDiagnostics",
+					"%1 的参数缺少装载期 AST：%2").arg(line.functionName, operand.raw);
+				line.argument.typeOk = false;
+				line.argument.typeError = error;
+				line.isError = true;
+				line.mutableErrMes() = error;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+			}
+		}
+		if (const auto* spec = findExtensionFunction(line.functionName.toStdString(), ctx.variables.extensionSelection());
+			spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()
+			&& !line.isFunctionCall) {
+			const QString error = validateBuiltinCall(*spec, extensionStatementArguments(line.arguments));
+			if (!error.isEmpty()) {
+				line.argument.typeOk = false;
+				line.argument.typeError = error;
+				line.isError = true;
+				line.mutableErrMes() = error;
+				sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+				continue;
+			}
+		}
+		validate(line.condition, true, &line.conditionValidated);
+		// DT_COLUMN_OPTIONS 的 DEFAULT 表达式（columnDefaults）是运行期求值的
+		// 普通表达式，此前从不校验 —— 类型/边界问题同样应当装载期就报出来。
+		for (const auto& ast : line.columnDefaults()) validate(ast);
+		const bool skipTargetOperand = firstArgumentIsTargetName(line.runnerInstruction);
+		for (int operandIndex = 0; operandIndex < line.arguments.size(); ++operandIndex) {
+			const auto& operand = line.arguments.at(operandIndex);
+			// 第一个操作数是跳转/调用目标名（函数名 / $标签）：不是表达式
+			if ((skipTargetOperand || scopedDeclaration) && operandIndex == 0) continue;
+			// VARSIZE consumes only array identity; its indices (including
+			// out-of-range constants) are ignored by the language command.
+			if (line.instructionToken.has(InstructionSuffix::Size) && operand.ast
+				&& operand.ast->kind() == NodeKind::Variable) continue;
+			// Assignment RHS already has authoritative per-value ASTs below. Its
+			// operand can hold a separately parsed copy of the same expression.
+			const bool assignmentRhsCopy = operandIndex == 1 && !line.assignOperator.isEmpty()
+				&& !line.assignmentAsts.isEmpty();
+			validate(operand.ast, !varSlotArgs, nullptr, !assignmentRhsCopy);
+		}
+		if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
+			const auto& dest = line.arguments[0].raw;
+			const QString name = VariableTable::baseName(dest);
+			// 左值 AST 在构建期就已完备（常量折叠 + 定型 + 函数解析）：装载器
+			// 用声明表解析出的变量左值与收尾重解析逐节点相同（全语料 852,937
+			// 行 0 差异），因此直接复用。
+			// 兜底只留给「构建期拿到的不是变量项」的行（占位 resolver / 解析
+			// 失败 / 常量左值）：这类行的 AST 来自**非声明表**的解析器，不能用
+			// 它下最终诊断，仍按最终声明表重解析一次。合法左值必然是变量项，
+			// 所以正常行一次也不重解析。
+			QSharedPointer<ExpressionNode> target = line.arguments[0].ast;
+			if (!target || target->kind() != NodeKind::Variable) {
+				target = expressionAstInScope(ctx, dest, line.scopeKey, true);
+				line.arguments[0].ast = target;
+			}
+			QString message;
+			std::optional<indexbounds::Kind> lvalueKind;
+			if (!target) {
+				message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
+			} else if (target->kind() != NodeKind::Variable) {
+				message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边必须是变量");
+			} else {
+				const ExpressionIssue issue = validateExpressionIssue(*target);
+				lvalueKind = issue.indexKind;
+				if (!issue.message.isEmpty()) {
+					message = QCoreApplication::translate("ParseDiagnostics",
+						"赋值左值必须为有效变量项（%1：%2）").arg(dest.left(60), issue.message);
+				} else {
+					walkExpression(*target, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
+				}
+			}
+			if (!message.isEmpty()) {
+				DiagSeverity severity = DiagSeverity::Error;
+				DiagEffect effect = DiagEffect::RejectLine;
+				if (lvalueKind) {
+					const indexbounds::Policy& policy = indexbounds::issuePolicy(*lvalueKind);
+					severity = policy.severity;
+					effect = policy.effect;
+				}
+				if (effect == DiagEffect::RejectLine) {
+					line.argument.typeOk = false;
+					line.argument.typeError = message;
+					line.isError = true;
+					line.mutableErrMes() = message;
+				}
+				sink.add(severity, DiagCode::kArgCheck,
+					line.position.filename, line.position.lineNumber, line.position.column, 0,
+					message, QString(), effect);
+				if (!lvalueKind && effect == DiagEffect::RejectLine) continue;
+			}
+			const bool rawForm = line.assignOperator == "=" && ctx.variables.typeOf(name, line.scopeKey) == OperandType::Str;
+			if (!rawForm) {
+				const auto values = AstBuilder::assignmentValues(line.arguments[1].raw);
+				for (int valueIndex = 0; valueIndex < values.size(); ++valueIndex) {
+					const auto& text = values[valueIndex];
+					diagnoseIntegerLiterals(text, line.position.filename, line.position.lineNumber,
+						line.position.column + qMax(0, int(line.raw.indexOf(text))), sink,
+						reportedNumbers);
+					const auto ast = line.assignmentAsts.value(valueIndex);
+					if (ast) {
+						validate(ast);
+						if (target && isNumeric(target->valueType())
+							&& ast->valueType() == OperandType::Str) {
+							const QString message = QCoreApplication::translate("ParseDiagnostics",
+								"赋值左值 %1 的类型为 Int，右值为字符串")
+								.arg(dest);
+							line.argument.typeOk = false;
+							line.argument.typeError = message;
+							line.isError = true;
+							line.mutableErrMes() = message;
+							sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+								line.position.filename, line.position.lineNumber,
+								line.position.column, 0, message);
+						}
+					}
+					else {
+						line.argument.typeOk = false;
+						line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "赋值右值无法解析或包含空项");
+						line.isError = true;
+						line.mutableErrMes() = line.argument.typeError;
+						sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+							line.position.filename, line.position.lineNumber, line.position.column, 0,
+							line.argument.typeError);
+					}
+				}
+				if (values.size() > 1 && line.assignOperator != "=" && line.assignOperator != "'=") {
+					line.argument.typeOk = false;
+					line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "复合赋值不允许列表");
+					line.isError = true;
+					line.mutableErrMes() = line.argument.typeError;
+				}
+			}
+		}
+	}
 }
 
 void validateCompiledLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics) {
-    validateScriptLines(ctx, lines, diagnostics);
-    validateArguments(lines, diagnostics);
+	validateScriptLines(ctx, lines, diagnostics);
+	validateArguments(lines, diagnostics);
 }
 
 }  // namespace
 
 // Single-line analysis shares the source checks and returns Info in its own sink.
 void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics) {
-    validateCompiledLines(ctx, lines, diagnostics);
+	validateCompiledLines(ctx, lines, diagnostics);
 }
 
 // 全体脚本校验：产出诊断（错误 + 告警）。必须在全部脚本**绑定**完成后统一执行，
@@ -1640,9 +1640,9 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 // ---------------------------------------------------------------------------
 
 void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics) {
-    runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
-        validateCompiledLines(view, sd.lines, sink);
-    });
+	runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
+		validateCompiledLines(view, sd.lines, sink);
+	});
 }
 
 

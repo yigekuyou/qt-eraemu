@@ -7,16 +7,16 @@ namespace ErbBlocks {
 
 class EditorWindow : public QMainWindow {
 public:
-    explicit EditorWindow(QWidget *parent = nullptr);
-    ~EditorWindow() override;
-    bool loadFile(const QString &path);
+	explicit EditorWindow(QWidget *parent = nullptr);
+	~EditorWindow() override;
+	bool loadFile(const QString &path);
 
 protected:
-    void closeEvent(QCloseEvent *event) override;
+	void closeEvent(QCloseEvent *event) override;
 
 private:
-    struct Impl;
-    std::unique_ptr<Impl> d;
+	struct Impl;
+	std::unique_ptr<Impl> d;
 };
 
 } // namespace ErbBlocks

@@ -23,34 +23,34 @@ namespace EraSave1808 {
 
 bool readHeader(const QByteArray& bytes, qsizetype& pos, Header& header)
 {
-    // 越界就整体失败，不动 pos：探针拿半个头去猜版本，比说「不知道」更糟。
-    if (pos < 0 || pos > bytes.size() || bytes.size() - pos < 16) return false;
-    const char* p = bytes.constData() + pos;
-    header.magic = qFromLittleEndian<quint64>(p);
-    header.version = qFromLittleEndian<quint32>(p + 8);
-    header.extensionCount = qFromLittleEndian<quint32>(p + 12);
-    pos += 16;
-    return true;
+	// 越界就整体失败，不动 pos：探针拿半个头去猜版本，比说「不知道」更糟。
+	if (pos < 0 || pos > bytes.size() || bytes.size() - pos < 16) return false;
+	const char* p = bytes.constData() + pos;
+	header.magic = qFromLittleEndian<quint64>(p);
+	header.version = qFromLittleEndian<quint32>(p + 8);
+	header.extensionCount = qFromLittleEndian<quint32>(p + 12);
+	pos += 16;
+	return true;
 }
 
 bool isKnownFileType(quint8 type) noexcept
 {
-    return type <= quint8(3);   // Normal / Global / Var / Character
+	return type <= quint8(3);   // Normal / Global / Var / Character
 }
 
 bool isEmTag(quint8 raw) noexcept
 {
-    return raw == quint8(EmTag::Map) || raw == quint8(EmTag::Xml) || raw == quint8(EmTag::DataTable);
+	return raw == quint8(EmTag::Map) || raw == quint8(EmTag::Xml) || raw == quint8(EmTag::DataTable);
 }
 
 int emPayloadStringCount(EmTag tag) noexcept
 {
-    switch (tag) {
-    case EmTag::Map: return 0;          // 前导 int32 条数，然后每对两条，见调用方
-    case EmTag::Xml: return 1;          // OuterXml
-    case EmTag::DataTable: return 2;    // schema Xml + data Xml
-    }
-    return 0;
+	switch (tag) {
+	case EmTag::Map: return 0;          // 前导 int32 条数，然后每对两条，见调用方
+	case EmTag::Xml: return 1;          // OuterXml
+	case EmTag::DataTable: return 2;    // schema Xml + data Xml
+	}
+	return 0;
 }
 
 } // namespace EraSave1808

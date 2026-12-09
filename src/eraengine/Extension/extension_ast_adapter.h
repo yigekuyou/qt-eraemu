@@ -42,38 +42,38 @@ struct ExtensionArgPatterns;
 
 class ExtensionAstAdapter {
 public:
-    void setGroup(ExtensionGroup group) { m_group = group; }
-    [[nodiscard]] static ExtensionGroup statementGroup(const QString& upperName);
-    [[nodiscard]] static bool isCoreStatement(const QString& upperName);
+	void setGroup(ExtensionGroup group) { m_group = group; }
+	[[nodiscard]] static ExtensionGroup statementGroup(const QString& upperName);
+	[[nodiscard]] static bool isCoreStatement(const QString& upperName);
 
-    // 扩展语句名：解析期不再报「未识别的指令」
-    void declareStatement(const QString& name);
-    bool declareCompound(emuera::extension::CompoundHead head, bool engineOwned = false);
+	// 扩展语句名：解析期不再报「未识别的指令」
+	void declareStatement(const QString& name);
+	bool declareCompound(emuera::extension::CompoundHead head, bool engineOwned = false);
 
-    // 「不解析实参」的声明型语句（VARI/VARS）：整行剩余文本 = 一个不透明操作数
-    void declareOpaque(const QString& name);
+	// 「不解析实参」的声明型语句（VARI/VARS）：整行剩余文本 = 一个不透明操作数
+	void declareOpaque(const QString& name);
 
-    // 实参是 StrForm（文本 + {…}/%…%）的函数
-    // 注：PUTFORM / STRLENFORM / STRLENFORMU 是**核心**函数，形态声明已回归
-    // 复合指令 token，不经本方法。
-    void declareFormArg(const QString& name);
+	// 实参是 StrForm（文本 + {…}/%…%）的函数
+	// 注：PUTFORM / STRLENFORM / STRLENFORMU 是**核心**函数，形态声明已回归
+	// 复合指令 token，不经本方法。
+	void declareFormArg(const QString& name);
 
-    // 式中函数的形态（返回类型 + 实参个数区间）—— 注入运行期扩展函数表
-    void declareExpression(const QString& name, OperandType ret, int minArgs, int maxArgs,
-                           ExtensionArgPatterns patterns, bool numericPromotion = false);
+	// 式中函数的形态（返回类型 + 实参个数区间）—— 注入运行期扩展函数表
+	void declareExpression(const QString& name, OperandType ret, int minArgs, int maxArgs,
+						   ExtensionArgPatterns patterns, bool numericPromotion = false);
 
-    // 扩展系统变量（EE 的 DAYNAME/TIMENAME/MONEYNAME…）：size1D <= 0 不指定
-    void declareVariable(const QString& name, OperandType type, int size1D = 0);
+	// 扩展系统变量（EE 的 DAYNAME/TIMENAME/MONEYNAME…）：size1D <= 0 不指定
+	void declareVariable(const QString& name, OperandType type, int size1D = 0);
 
-    // 为基础变量补名表映射（DAY -> DAY.CSV）
-    void declareNameTable(const QString& variableName, const QString& csvFileName);
+	// 为基础变量补名表映射（DAY -> DAY.CSV）
+	void declareNameTable(const QString& variableName, const QString& csvFileName);
 
-    // 放宽**核心命令**的实参个数区间（核心实现不动）
-    void widenCoreArgs(const QString& name, int minArgs, int maxArgs);
+	// 放宽**核心命令**的实参个数区间（核心实现不动）
+	void widenCoreArgs(const QString& name, int minArgs, int maxArgs);
 
 private:
-    ExtensionGroup m_group = ExtensionGroup::Unspecified;
-    QSet<QString> m_variables;    // 已登记的扩展系统变量（大写，first-wins）
-    QSet<QString> m_nameTables;   // 已登记的名表映射（基础变量名，大写）
-    QSet<QString> m_argWidens;    // 已放宽实参个数的核心命令（first-wins）
+	ExtensionGroup m_group = ExtensionGroup::Unspecified;
+	QSet<QString> m_variables;    // 已登记的扩展系统变量（大写，first-wins）
+	QSet<QString> m_nameTables;   // 已登记的名表映射（基础变量名，大写）
+	QSet<QString> m_argWidens;    // 已放宽实参个数的核心命令（first-wins）
 };

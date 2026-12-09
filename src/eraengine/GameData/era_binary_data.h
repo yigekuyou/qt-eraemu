@@ -32,15 +32,15 @@ quint32 headerVersion(const QByteArray& bytes);
 // Dimensions exclude the character index.
 enum class FileType : quint8 { Normal = 0, Global = 1, Var = 2, Character = 3 };
 struct Variable {
-    QString name;
-    bool string = false;
-    QList<int> dimensions; // empty = scalar; one to three entries = rectangular array
-    QList<qint64> integers;
-    QList<QString> strings;
+	QString name;
+	bool string = false;
+	QList<int> dimensions; // empty = scalar; one to three entries = rectangular array
+	QList<qint64> integers;
+	QList<QString> strings;
 };
 struct Character {
-    QList<Variable> builtins;
-    QList<Variable> userDefined;
+	QList<Variable> builtins;
+	QList<Variable> userDefined;
 };
 // EM 私家版存档扩展段里的一项（C# `VariableData.SaveEMDataToStreamBinary`）：
 // MAP_* / XML_* / DT_* 族在运行期是**按名字存放的对象**（fork_extension.cpp 的
@@ -51,27 +51,27 @@ struct Character {
 //   Xml      -> strings[0] = OuterXml
 //   DataTable-> strings[0] = 架构 XML（WriteXmlSchema），strings[1] = 数据 XML（WriteXml）
 struct Extension {
-    quint8 tag = 0;
-    QString key;
-    QList<QPair<QString, QString>> pairs;
-    QStringList strings;
-    [[nodiscard]] EraSave1808::EmTag emTag() const noexcept { return EraSave1808::EmTag(tag); }
+	quint8 tag = 0;
+	QString key;
+	QList<QPair<QString, QString>> pairs;
+	QStringList strings;
+	[[nodiscard]] EraSave1808::EmTag emTag() const noexcept { return EraSave1808::EmTag(tag); }
 };
 struct Document {
-    FileType type = FileType::Normal;
-    qint64 uniqueCode = 0;
-    qint64 scriptVersion = 0;
-    QString description;
-    // 读到的容器版本（decode/decodeText 填）。encode 恒写 Version，**不看**这个
-    // 字段 —— 写侧只有一个版本。读档映射层用它决定是否按 1808 的裸名回退。
-    quint32 containerVersion = Version;
-    // true = 这份 document 来自 1808 容器：私有 savedata 条目名是裸名，
-    // 按名回查要经 erasave::Map::findLegacyName。
-    [[nodiscard]] bool legacyPrivateNames() const noexcept { return containerVersion != Version; }
-    QList<Character> characters;
-    QList<Variable> variables;
-    // Normal/Global 的扩展段：变量 EOF 后按列表顺序写 tag/key/payload，再写 EOF。
-    QList<Extension> extensions;
+	FileType type = FileType::Normal;
+	qint64 uniqueCode = 0;
+	qint64 scriptVersion = 0;
+	QString description;
+	// 读到的容器版本（decode/decodeText 填）。encode 恒写 Version，**不看**这个
+	// 字段 —— 写侧只有一个版本。读档映射层用它决定是否按 1808 的裸名回退。
+	quint32 containerVersion = Version;
+	// true = 这份 document 来自 1808 容器：私有 savedata 条目名是裸名，
+	// 按名回查要经 erasave::Map::findLegacyName。
+	[[nodiscard]] bool legacyPrivateNames() const noexcept { return containerVersion != Version; }
+	QList<Character> characters;
+	QList<Variable> variables;
+	// Normal/Global 的扩展段：变量 EOF 后按列表顺序写 tag/key/payload，再写 EOF。
+	QList<Extension> extensions;
 };
 // Native EraDataStream text (normal and GLOBAL); schema selects the normal/GLOBAL container.
 // 文本档的版本写在起始标记里（"__EMUERA_<Version>_STRAT__"），与二进制头同源。

@@ -35,86 +35,86 @@ class EraParseTable;
 
 // Event information
 struct EventInfo {
-    QString name;           // Event name (e.g., "EVENT_TURN_END")
-    QString scriptPath;     // Path to script containing event
-    int lineNum;            // Line number where event is defined
-    bool executed;          // Whether event has been executed
+	QString name;           // Event name (e.g., "EVENT_TURN_END")
+	QString scriptPath;     // Path to script containing event
+	int lineNum;            // Line number where event is defined
+	bool executed;          // Whether event has been executed
 };
 
 class EventManager : public QObject
 {
-    Q_OBJECT
+	Q_OBJECT
 
 public:
-    explicit EventManager(QObject *parent = nullptr);
+	explicit EventManager(QObject *parent = nullptr);
 
-    // Event execution
-    Q_INVOKABLE void executeEvent(const QString& eventName);
-    Q_INVOKABLE void queueEvent(const QString& eventName);
-    Q_INVOKABLE void processEvents();
-    Q_INVOKABLE void clearEventQueue();
+	// Event execution
+	Q_INVOKABLE void executeEvent(const QString& eventName);
+	Q_INVOKABLE void queueEvent(const QString& eventName);
+	Q_INVOKABLE void processEvents();
+	Q_INVOKABLE void clearEventQueue();
 
-    // Event registration
-    void registerEvent(const QString& eventName, const QString& scriptPath, int lineNum);
-    QStringList getRegisteredEvents() const;
+	// Event registration
+	void registerEvent(const QString& eventName, const QString& scriptPath, int lineNum);
+	QStringList getRegisteredEvents() const;
 
-    // Event state
-    bool isEventExecuted(const QString& eventName) const;
+	// Event state
+	bool isEventExecuted(const QString& eventName) const;
 
-    // Event types
-    enum EventType { EVENT_TURN_END, EVENT_TRADE, EVENT_SHOP, EVENT_LOAD, EVENT_FIRST };
+	// Event types
+	enum EventType { EVENT_TURN_END, EVENT_TRADE, EVENT_SHOP, EVENT_LOAD, EVENT_FIRST };
 
 private:
-    // Helper methods
-    void executeEventInternal(const QString& eventName);
+	// Helper methods
+	void executeEventInternal(const QString& eventName);
 
-    // Event storage
-    QList<EventInfo> m_registeredEvents;
-    QStringList m_eventQueue;
-    QHash<QString, EventInfo*> m_eventMap;
-    QHash<QString, bool> m_executedEvents;
+	// Event storage
+	QList<EventInfo> m_registeredEvents;
+	QStringList m_eventQueue;
+	QHash<QString, EventInfo*> m_eventMap;
+	QHash<QString, bool> m_executedEvents;
 };
 
 // Script entry point information
 struct ScriptEntryPoint {
-    QString name;        // Entry point name (e.g., "@SYSTEM", "@SYSTEM_TITLE")
-    QString scriptPath;  // Path to the script file
-    int lineNum;         // Line number where entry point is defined
+	QString name;        // Entry point name (e.g., "@SYSTEM", "@SYSTEM_TITLE")
+	QString scriptPath;  // Path to the script file
+	int lineNum;         // Line number where entry point is defined
 };
 
 class ScriptProcessor : public QObject
 {
-    Q_OBJECT
+	Q_OBJECT
 
 public:
-    explicit ScriptProcessor(QObject *parent = nullptr);
+	explicit ScriptProcessor(QObject *parent = nullptr);
 
-    // 从已装载的 AST 直接收集入口点（唯一入口点来源；不再二次扫盘/重解析）
-    void collectFromParseTable(const EraParseTable* table);
-    void clear();
-    
-    // Entry point detection
-    QString findSystemEntryPoint() const;
-    QString findSystemTitleEntry() const;
-    // 入口点标签名（如 "SYSTEM" / "SYSTEM_TITLE"）；由 collectFromParseTable 填充
-    [[nodiscard]] QString findSystemLabel() const { return m_systemLabel; }
-    [[nodiscard]] QString findSystemTitleLabel() const { return m_systemTitleLabel; }
-    
-    // Event registration (for event manager)
-    void registerEventsWithManager(EventManager* manager);
-    
-    // Public accessors for signal-slot integration
-    const QStringList& getEventEntries() const { return m_eventEntries; }
-    const QList<ScriptEntryPoint>& entryPoints() const { return m_entryPoints; }
+	// 从已装载的 AST 直接收集入口点（唯一入口点来源；不再二次扫盘/重解析）
+	void collectFromParseTable(const EraParseTable* table);
+	void clear();
+
+	// Entry point detection
+	QString findSystemEntryPoint() const;
+	QString findSystemTitleEntry() const;
+	// 入口点标签名（如 "SYSTEM" / "SYSTEM_TITLE"）；由 collectFromParseTable 填充
+	[[nodiscard]] QString findSystemLabel() const { return m_systemLabel; }
+	[[nodiscard]] QString findSystemTitleLabel() const { return m_systemTitleLabel; }
+
+	// Event registration (for event manager)
+	void registerEventsWithManager(EventManager* manager);
+
+	// Public accessors for signal-slot integration
+	const QStringList& getEventEntries() const { return m_eventEntries; }
+	const QList<ScriptEntryPoint>& entryPoints() const { return m_entryPoints; }
 
 private:
-    // Entry point storage
-    QList<ScriptEntryPoint> m_entryPoints;
-    QHash<QString, QString> m_systemEntryPoint;  // "SYSTEM" -> script path
-    QHash<QString, QString> m_systemTitleEntry;  // "SYSTEM_TITLE" -> script path
-    QString m_systemLabel;        // 实际找到的入口标签（如 "SYSTEM" / "SYSTEM_INIT"）
-    QString m_systemTitleLabel;   // 实际找到的标题标签
-    QStringList m_eventEntries;  // List of @EVENT* script paths
+	// Entry point storage
+	QList<ScriptEntryPoint> m_entryPoints;
+	QHash<QString, QString> m_systemEntryPoint;  // "SYSTEM" -> script path
+	QHash<QString, QString> m_systemTitleEntry;  // "SYSTEM_TITLE" -> script path
+	QString m_systemLabel;        // 实际找到的入口标签（如 "SYSTEM" / "SYSTEM_INIT"）
+	QString m_systemTitleLabel;   // 实际找到的标题标签
+	QStringList m_eventEntries;  // List of @EVENT* script paths
 };
 
 #endif // SCRIPT_PROCESSOR_H

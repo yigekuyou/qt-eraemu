@@ -64,6 +64,6 @@ struct ExtensionContext;
 
 // EE 扩展登记入口（定义在 ee_extension.cpp；只由 ExtensionCatalog::install 调用）
 void registerEeExtensions(emuera::extension::Registrar& registrar,
-                          ExtensionAstAdapter& ast,
-                          emuera::extension::Runtime& runtime,
-                          const ExtensionContext& context);
+						  ExtensionAstAdapter& ast,
+						  emuera::extension::Runtime& runtime,
+						  const ExtensionContext& context);

@@ -27,64 +27,64 @@
 
 // System status manager - tracks and manages the overall system status
 class SystemStatusManager : public QObject {
-    Q_OBJECT
-    // Qt 6 的声明式 QML 类型注册（qt_add_qml_module 扫描 SOURCES 自动生成注册代码）：
-    // 取代旧代码里从未被调用的 EraEngine::registerTypes() 手写 qmlRegisterType。
-    QML_ELEMENT
-    
-    Q_PROPERTY(bool isRunning READ isRunning NOTIFY statusChanged)
-    Q_PROPERTY(bool isInGame READ isInGame NOTIFY statusChanged)
-    Q_PROPERTY(QString currentStatus READ getCurrentStatus NOTIFY statusChanged)
-    Q_PROPERTY(QString currentScript READ getCurrentScript NOTIFY statusChanged)
-    
+	Q_OBJECT
+	// Qt 6 的声明式 QML 类型注册（qt_add_qml_module 扫描 SOURCES 自动生成注册代码）：
+	// 取代旧代码里从未被调用的 EraEngine::registerTypes() 手写 qmlRegisterType。
+	QML_ELEMENT
+
+	Q_PROPERTY(bool isRunning READ isRunning NOTIFY statusChanged)
+	Q_PROPERTY(bool isInGame READ isInGame NOTIFY statusChanged)
+	Q_PROPERTY(QString currentStatus READ getCurrentStatus NOTIFY statusChanged)
+	Q_PROPERTY(QString currentScript READ getCurrentScript NOTIFY statusChanged)
+
 public:
-    explicit SystemStatusManager(QObject* parent = nullptr);
-    
-    bool isRunning() const;
-    
-    bool isInGame() const;
-    
-    // Current status string
-    QString getCurrentStatus() const;
-    
-    // Current script being executed
-    QString getCurrentScript() const;
-    void setCurrentScript(const QString& script);
-    
-    // System state management (from ProcessState)
-    SystemStateCode getSystemState() const;
-    void setSystemState(SystemStateCode state);
-    void setBegin(BeginType type);
-    
-    // Status information
-    QString getStatusDescription(SystemStateCode state) const;
-    
-    // State transitions
-    void transitionToTitle();
-    
+	explicit SystemStatusManager(QObject* parent = nullptr);
+
+	bool isRunning() const;
+
+	bool isInGame() const;
+
+	// Current status string
+	QString getCurrentStatus() const;
+
+	// Current script being executed
+	QString getCurrentScript() const;
+	void setCurrentScript(const QString& script);
+
+	// System state management (from ProcessState)
+	SystemStateCode getSystemState() const;
+	void setSystemState(SystemStateCode state);
+	void setBegin(BeginType type);
+
+	// Status information
+	QString getStatusDescription(SystemStateCode state) const;
+
+	// State transitions
+	void transitionToTitle();
+
 signals:
-    void statusChanged();
-    void stateChanged(SystemStateCode newState);
-    void errorOccurred(const QString& message);
-    
+	void statusChanged();
+	void stateChanged(SystemStateCode newState);
+	void errorOccurred(const QString& message);
+
 public slots:
-    void onScriptStarted(const QString& scriptName);
-    void onScriptFinished();
-    void onError(const QString& errorMessage);
-    void onStateChanged(StateCode newState);
-    
+	void onScriptStarted(const QString& scriptName);
+	void onScriptFinished();
+	void onError(const QString& errorMessage);
+	void onStateChanged(StateCode newState);
+
 private:
-    // Core status
-    bool m_running;
-    bool m_inGame;
-    SystemStateCode m_systemState;
-    BeginType m_beginType;
-    
-    // Current script
-    QString m_currentScript;
-    
-    // Status descriptions
-    QMap<SystemStateCode, QString> m_statusDescriptions;
+	// Core status
+	bool m_running;
+	bool m_inGame;
+	SystemStateCode m_systemState;
+	BeginType m_beginType;
+
+	// Current script
+	QString m_currentScript;
+
+	// Status descriptions
+	QMap<SystemStateCode, QString> m_statusDescriptions;
 };
 
 #endif // SYSTEM_STATUS_MANAGER_H

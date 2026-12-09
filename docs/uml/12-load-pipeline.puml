@@ -1,6 +1,8 @@
 @startuml 12-load-pipeline
 !pragma layout smetana
 ' 装载流水线：Content 输入 -> AST -> GameProc 收尾 -> 诊断
+' 失败与取消用 break 在发生点提前退出，不嵌套成 alt/else，避免主流程被分支埋掉。
+' 定型、分析与 IR 发布见 12-load-finalization。
 ' 来源：Content/erb_loader.h, GameData/ast, GameProc/ast_analysis.cpp, load_passes.h, parse_checks.h
 
 title 装载输入、声明与 AST 安装
@@ -11,16 +13,18 @@ participant "declaration scan" as Scan
 participant "Content::ConstantTable" as Constants
 participant "GameData/ast/build::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
+participant "ParseDiagnostics" as Diagnostics
+
 User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Loader : read each ERH/ERB once (reuse ERH text for macros)
-opt successful source read (includes zero bytes)
-  Loader -> Scan : preprocess and scan declarations once
-  Scan --> Loader : Scan + preprocessed content
-end
-alt any ERH/ERB read fails
+
+break 任一 ERH/ERB 读取失败
   Loader -> Loader : report failed paths, with a total if the list is capped
   Loader --> User : false / loadCompleted(false)
-else all reads succeed (including no files)
+end
+
+Loader -> Scan : preprocess and scan declarations once
+Scan --> Loader : Scan + preprocessed content
 Loader -> Table : beginDeclarationPreRegistration()
 Loader -> Table : preRegisterHeaderDeclarations(all ERH scans in file order)
 Table -> Table : withdraw prior versions; collect DeclarationSite batch
@@ -31,9 +35,11 @@ end
 opt unresolved ERH sites at fixed point
   Table -> Diagnostics : one AbortLoad warning per site (source position + missing name)
 end
-alt ERH diagnostics include AbortLoad
+
+break ERH diagnostics include AbortLoad
   Loader --> User : false / loadCompleted(false)
-else header gate passes
+end
+
 loop ERB declarations once in file/line order
   Loader -> Table : preRegisterDeclaration(site) (no retry queue)
 end
@@ -44,24 +50,23 @@ opt declarations-ready callback installed (EraEngine)
   Constants --> User : success / failure
   User --> Loader : callback result
 end
-alt callback fails or load is cancelled / superseded
+
+break callback fails or load is cancelled / superseded
   Loader --> User : false (sync) / loadCompleted(false) (async, same active generation)
-else declarations ready
+end
+
 loop each preprocessed script (parallel builds use read-only inputs)
-Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
-Table -> Table : reuse pre-registered declarations / prepared-version marker
-Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
-Builder --> Table : LogicalLine nodes
-Table --> Loader : BuiltScript{lines, scan}
-Loader -> Table : loadScript(name, BuiltScript, isHeader)
-Table -> Table : withdraw old file's @/$ label refs, segment params, function contributions
-Table -> Table : install ScriptData (including zero lines); consume prepared-version marker
-Table -> Table : recompute touched function winners; retain other files' contributions
-Table -> Table : retain declarations and Load diagnostics used to build this AST
+  Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
+  Table -> Table : reuse pre-registered declarations / prepared-version marker
+  Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
+  Builder --> Table : LogicalLine nodes
+  Table --> Loader : BuiltScript{lines, scan}
+  Loader -> Table : loadScript(name, BuiltScript, isHeader)
+  Table -> Table : withdraw old file's @/$ label refs, segment params, function contributions
+  Table -> Table : install ScriptData (including zero lines); consume prepared-version marker
+  Table -> Table : recompute touched function winners; retain other files' contributions
+  Table -> Table : retain declarations and Load diagnostics used to build this AST
 end
 Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
 User -> Table : markLoadComplete(Eager / Background, Release) (EraEngine 默认)
-end
-end
-end
 @enduml

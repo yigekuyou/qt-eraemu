@@ -63,104 +63,104 @@ namespace forksupport {
 // —— 但这是**扩展层自己声明**的（显式读 + 显式传参），不是存储层替它猜。
 // 若将来把扩展改成异步/延迟执行，这一行就是必须重新设计的唯一位置。
 eravar::ScopeId currentFrameScope(VariableStorage* storage) {
-    return storage ? storage->privateScopeId() : eravar::kGlobalScope;
+	return storage ? storage->privateScopeId() : eravar::kGlobalScope;
 }
 
 QString refTargetName(const execution::Expr* node) {
-    if (node == nullptr || node->kind() != NodeKind::Variable) return QString();
-    return static_cast<const execution::Variable*>(node)->name();
+	if (node == nullptr || node->kind() != NodeKind::Variable) return QString();
+	return static_cast<const execution::Variable*>(node)->name();
 }
 
 int arrayCapacity(VariableStorage* storage, const QString& name) {
-    if (storage == nullptr || name.isEmpty()) return 0;
-    const int cfg = storage->variableConfig().getSize1D(name);
-    if (cfg > 0) return cfg;
-    const int live = storage->arraySize(name, currentFrameScope(storage));
-    return live > 0 ? live : 0;
+	if (storage == nullptr || name.isEmpty()) return 0;
+	const int cfg = storage->variableConfig().getSize1D(name);
+	if (cfg > 0) return cfg;
+	const int live = storage->arraySize(name, currentFrameScope(storage));
+	return live > 0 ? live : 0;
 }
 
 double readFloat(VariableStorage* storage, const QString& name, int index) {
-    if (storage == nullptr || name.isEmpty() || index < 0) return 0.0;
-    return storage->readFloatByName(name, {index}, currentFrameScope(storage));
+	if (storage == nullptr || name.isEmpty() || index < 0) return 0.0;
+	return storage->readFloatByName(name, {index}, currentFrameScope(storage));
 }
 
 void writeFloat(VariableStorage* storage, const QString& name, int index, double value) {
-    if (storage == nullptr || name.isEmpty() || index < 0) return;
-    storage->writeFloatByName(name, {index}, value, currentFrameScope(storage));
+	if (storage == nullptr || name.isEmpty() || index < 0) return;
+	storage->writeFloatByName(name, {index}, value, currentFrameScope(storage));
 }
 
 void writeInt(VariableStorage* storage, const QString& name, int index, qint64 value) {
-    if (storage == nullptr || name.isEmpty() || index < 0) return;
-    // 走「名字 + 下标 -> 整数存储」的**唯一原语**（resolveIntLocus 的判定只在
-    // 那里定义一次）：LOCAL/ARG 这类**系统数组**不是 setSystemVariable 的
-    // 一维系统变量（那张表里没有 LOCAL/ARG），旧写法会静默丢掉写入 ——
-    // `DT_SELECT "t", 过滤, , LOCAL` 的 LOCAL:0 永远是 0。
-    storage->writeIntByName(name, {index}, value, currentFrameScope(storage));
+	if (storage == nullptr || name.isEmpty() || index < 0) return;
+	// 走「名字 + 下标 -> 整数存储」的**唯一原语**（resolveIntLocus 的判定只在
+	// 那里定义一次）：LOCAL/ARG 这类**系统数组**不是 setSystemVariable 的
+	// 一维系统变量（那张表里没有 LOCAL/ARG），旧写法会静默丢掉写入 ——
+	// `DT_SELECT "t", 过滤, , LOCAL` 的 LOCAL:0 永远是 0。
+	storage->writeIntByName(name, {index}, value, currentFrameScope(storage));
 }
 
 void writeStr(VariableStorage* storage, const QString& name, int index, const QString& value) {
-    if (storage == nullptr || name.isEmpty() || index < 0) return;
-    // 同上：字符串侧的唯一施加点是 setStringSlot（LOCALS/ARGS/RESULTS/角色串
-    // 全在这条链上），不再按 hasSystemVariable 二分。
-    storage->setStringSlot(name, {index}, FlatStringValue(value), currentFrameScope(storage));
+	if (storage == nullptr || name.isEmpty() || index < 0) return;
+	// 同上：字符串侧的唯一施加点是 setStringSlot（LOCALS/ARGS/RESULTS/角色串
+	// 全在这条链上），不再按 hasSystemVariable 二分。
+	storage->setStringSlot(name, {index}, FlatStringValue(value), currentFrameScope(storage));
 }
 
 bool matchesPrefix(const QString& name, const QString& pattern) {
-    return name.size() >= pattern.size()
-        && name.left(pattern.size()).compare(pattern, Qt::CaseInsensitive) == 0;
+	return name.size() >= pattern.size()
+		&& name.left(pattern.size()).compare(pattern, Qt::CaseInsensitive) == 0;
 }
 
 bool matchesSuffix(const QString& name, const QString& pattern) {
-    return name.size() >= pattern.size()
-        && name.right(pattern.size()).compare(pattern, Qt::CaseInsensitive) == 0;
+	return name.size() >= pattern.size()
+		&& name.right(pattern.size()).compare(pattern, Qt::CaseInsensitive) == 0;
 }
 
 bool matchesContains(const QString& name, const QString& pattern) {
-    return name.contains(pattern, Qt::CaseInsensitive);
+	return name.contains(pattern, Qt::CaseInsensitive);
 }
 
 } // namespace forksupport
 
 namespace forkmap {
 struct OrderedMap {
-    // C# Creator.Method.cs:1839-1842 uses Dictionary.Remove/indexer.
-    // Target runtime v10.0.0 Dictionary.cs:600-605,1344-1346 reuses removed
-    // slots in LIFO order; :1795-1803/:2035-2043 enumerate live slots by index.
-    QStringList entryKeys;
-    QList<qsizetype> freeSlots;
-    QHash<QString, qsizetype> indices;
-    QHash<QString, QString> values;
+	// C# Creator.Method.cs:1839-1842 uses Dictionary.Remove/indexer.
+	// Target runtime v10.0.0 Dictionary.cs:600-605,1344-1346 reuses removed
+	// slots in LIFO order; :1795-1803/:2035-2043 enumerate live slots by index.
+	QStringList entryKeys;
+	QList<qsizetype> freeSlots;
+	QHash<QString, qsizetype> indices;
+	QHash<QString, QString> values;
 
-    void set(const QString& k, const QString& v) {
-        if (!values.contains(k)) {
-            const qsizetype index = freeSlots.isEmpty() ? entryKeys.size() : freeSlots.takeLast();
-            if (index == entryKeys.size()) entryKeys.append(k);
-            else entryKeys[index] = k;
-            indices.insert(k, index);
-        }
-        values.insert(k, v);
-    }
-    [[nodiscard]] QStringList keys() const {
-        QStringList result;
-        result.reserve(values.size());
-        for (qsizetype i = 0; i < entryKeys.size(); ++i) {
-            const auto it = indices.constFind(entryKeys[i]);
-            if (it != indices.cend() && it.value() == i) result.append(entryKeys[i]);
-        }
-        return result;
-    }
-    [[nodiscard]] bool has(const QString& k) const { return values.contains(k); }
-    [[nodiscard]] QString get(const QString& k) const { return values.value(k); }
-    void remove(const QString& k) {
-        const auto it = indices.find(k);
-        if (it == indices.end()) return;
-        freeSlots.append(it.value());
-        entryKeys[it.value()].clear();
-        indices.erase(it);
-        values.remove(k);
-    }
-    void clear() { entryKeys.clear(); freeSlots.clear(); indices.clear(); values.clear(); }
-    [[nodiscard]] int size() const { return values.size(); }
+	void set(const QString& k, const QString& v) {
+		if (!values.contains(k)) {
+			const qsizetype index = freeSlots.isEmpty() ? entryKeys.size() : freeSlots.takeLast();
+			if (index == entryKeys.size()) entryKeys.append(k);
+			else entryKeys[index] = k;
+			indices.insert(k, index);
+		}
+		values.insert(k, v);
+	}
+	[[nodiscard]] QStringList keys() const {
+		QStringList result;
+		result.reserve(values.size());
+		for (qsizetype i = 0; i < entryKeys.size(); ++i) {
+			const auto it = indices.constFind(entryKeys[i]);
+			if (it != indices.cend() && it.value() == i) result.append(entryKeys[i]);
+		}
+		return result;
+	}
+	[[nodiscard]] bool has(const QString& k) const { return values.contains(k); }
+	[[nodiscard]] QString get(const QString& k) const { return values.value(k); }
+	void remove(const QString& k) {
+		const auto it = indices.find(k);
+		if (it == indices.end()) return;
+		freeSlots.append(it.value());
+		entryKeys[it.value()].clear();
+		indices.erase(it);
+		values.remove(k);
+	}
+	void clear() { entryKeys.clear(); freeSlots.clear(); indices.clear(); values.clear(); }
+	[[nodiscard]] int size() const { return values.size(); }
 };
 
 struct Store { QHash<QString, OrderedMap> objects; };
@@ -181,26 +181,26 @@ using forkmap::OrderedMap;
 // ===========================================================================
 // Keep the compact MAP format, escaping XML metacharacters in string keys and values.
 QString escapeMapText(const QString& text) {
-    QString escaped = text.toHtmlEscaped();
-    escaped.replace(QLatin1Char('\r'), QStringLiteral("&#xD;"));
-    return escaped;
+	QString escaped = text.toHtmlEscaped();
+	escaped.replace(QLatin1Char('\r'), QStringLiteral("&#xD;"));
+	return escaped;
 }
 
 QString mapToXml(const OrderedMap& m) {
-    QString out = QStringLiteral("<map>");
-    for (const QString& k : m.keys()) {
-        out += QStringLiteral("<p><k>") + escapeMapText(k) + QStringLiteral("</k><v>")
-             + escapeMapText(m.values.value(k)) + QStringLiteral("</v></p>");
-    }
-    out += QStringLiteral("</map>");
-    return out;
+	QString out = QStringLiteral("<map>");
+	for (const QString& k : m.keys()) {
+		out += QStringLiteral("<p><k>") + escapeMapText(k) + QStringLiteral("</k><v>")
+			 + escapeMapText(m.values.value(k)) + QStringLiteral("</v></p>");
+	}
+	out += QStringLiteral("</map>");
+	return out;
 }
 
 bool mapFromXml(const QString& xml, OrderedMap& out) {
-    QList<QPair<QString, QString>> entries;
-    if (!forkxml::readMapXml(xml, entries)) return false;
-    for (const auto& [key, value] : entries) out.set(key, value);
-    return true;
+	QList<QPair<QString, QString>> entries;
+	if (!forkxml::readMapXml(xml, entries)) return false;
+	for (const auto& [key, value] : entries) out.set(key, value);
+	return true;
 }
 
 // ===========================================================================
@@ -212,120 +212,120 @@ bool mapFromXml(const QString& xml, OrderedMap& out) {
 // ===========================================================================
 void registerEnumExtensionsImpl(emuera::extension::Registrar& registrar)
 {
-    using namespace emuera::extension;
-    const struct Subject {
-        const char* spelling;
-        std::function<QStringList()> Runtime::*names;
-    } subjects[] = {{"FUNC", &Runtime::functionNames}, {"VAR", &Runtime::variableNames},
-                    {"MACRO", &Runtime::macroNames}};
-    const struct Filter {
-        const char* suffix;
-        bool (*matches)(const QString&, const QString&);
-    } filters[] = {{"BEGINSWITH", matchesPrefix}, {"ENDSWITH", matchesSuffix}, {"WITH", matchesContains}};
-    for (const auto& subject : subjects) {
-        for (const auto& filter : filters) {
-            registrar.registerCompoundExpression({QString::fromLatin1(subject.spelling), "ENUM",
-                                                  QString::fromLatin1(filter.suffix)}, ValueType::Int, 1, 2,
-                [names = subject.names, matches = filter.matches](const Call& call, Runtime& runtime, QVariant& out) {
-                    const QString pattern = call.arguments.at(0).value.toString();
-                    if (pattern.isEmpty()) {
-                        out = QVariant::fromValue<qint64>(0);
-                        return true;
-                    }
-                    const auto& listNames = runtime.*names;
-                    const QStringList candidates = listNames ? listNames() : QStringList();
-                    QStringList hits;
-                    for (const QString& value : candidates)
-                        if (matches(value, pattern)) hits.append(value);
-                    const QString target = call.arguments.size() >= 2
-                        ? call.arguments.at(1).referenceName : QString();
-                    const QString output = target.isEmpty() ? QStringLiteral("RESULTS") : target;
-                    const int capacity = runtime.variables.arrayCapacity
-                        ? runtime.variables.arrayCapacity(output) : 0;
-                    const int count = capacity > 0 ? qMin(capacity, hits.size()) : hits.size();
-                    for (int i = 0; i < count; ++i)
-                        if (runtime.variables.writeString) runtime.variables.writeString(output, i, hits.at(i));
-                    out = QVariant::fromValue<qint64>(count);
-                    return true;
-                });
-        }
-    }
-    registrar.registerCompoundExpression({"FILES", "ENUM", {}}, ValueType::Int, 1, 4,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QString dir = call.arguments.at(0).value.toString();
-            if (dir.isEmpty() || QDir::isAbsolutePath(dir) || dir.contains(QLatin1String(".."))) {
-                out = QVariant::fromValue<qint64>(-1); return true;
-            }
-            const QString pattern = call.arguments.size() > 1
-                ? call.arguments.at(1).value.toString() : QStringLiteral("*");
-            const bool recursive = call.arguments.size() > 2
-                && call.arguments.at(2).value.toLongLong() != 0;
-            std::optional<QStringList> files = runtime.enumerateFiles
-                ? runtime.enumerateFiles(dir, pattern, recursive) : std::nullopt;
-            if (!files) { out = QVariant::fromValue<qint64>(-1); return true; }
-            const QString output = call.arguments.size() >= 4
-                ? call.arguments.at(3).referenceName : QStringLiteral("RESULTS");
-            const int capacity = runtime.variables.arrayCapacity
-                ? runtime.variables.arrayCapacity(output) : 0;
-            const int count = capacity > 0 ? qMin(capacity, files->size()) : files->size();
-            for (int i = 0; i < count; ++i)
-                if (runtime.variables.writeString) runtime.variables.writeString(output, i, files->at(i));
-            out = QVariant::fromValue<qint64>(count);
-            return true;
-        });
+	using namespace emuera::extension;
+	const struct Subject {
+		const char* spelling;
+		std::function<QStringList()> Runtime::*names;
+	} subjects[] = {{"FUNC", &Runtime::functionNames}, {"VAR", &Runtime::variableNames},
+					{"MACRO", &Runtime::macroNames}};
+	const struct Filter {
+		const char* suffix;
+		bool (*matches)(const QString&, const QString&);
+	} filters[] = {{"BEGINSWITH", matchesPrefix}, {"ENDSWITH", matchesSuffix}, {"WITH", matchesContains}};
+	for (const auto& subject : subjects) {
+		for (const auto& filter : filters) {
+			registrar.registerCompoundExpression({QString::fromLatin1(subject.spelling), "ENUM",
+												  QString::fromLatin1(filter.suffix)}, ValueType::Int, 1, 2,
+				[names = subject.names, matches = filter.matches](const Call& call, Runtime& runtime, QVariant& out) {
+					const QString pattern = call.arguments.at(0).value.toString();
+					if (pattern.isEmpty()) {
+						out = QVariant::fromValue<qint64>(0);
+						return true;
+					}
+					const auto& listNames = runtime.*names;
+					const QStringList candidates = listNames ? listNames() : QStringList();
+					QStringList hits;
+					for (const QString& value : candidates)
+						if (matches(value, pattern)) hits.append(value);
+					const QString target = call.arguments.size() >= 2
+						? call.arguments.at(1).referenceName : QString();
+					const QString output = target.isEmpty() ? QStringLiteral("RESULTS") : target;
+					const int capacity = runtime.variables.arrayCapacity
+						? runtime.variables.arrayCapacity(output) : 0;
+					const int count = capacity > 0 ? qMin(capacity, hits.size()) : hits.size();
+					for (int i = 0; i < count; ++i)
+						if (runtime.variables.writeString) runtime.variables.writeString(output, i, hits.at(i));
+					out = QVariant::fromValue<qint64>(count);
+					return true;
+				});
+		}
+	}
+	registrar.registerCompoundExpression({"FILES", "ENUM", {}}, ValueType::Int, 1, 4,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const QString dir = call.arguments.at(0).value.toString();
+			if (dir.isEmpty() || QDir::isAbsolutePath(dir) || dir.contains(QLatin1String(".."))) {
+				out = QVariant::fromValue<qint64>(-1); return true;
+			}
+			const QString pattern = call.arguments.size() > 1
+				? call.arguments.at(1).value.toString() : QStringLiteral("*");
+			const bool recursive = call.arguments.size() > 2
+				&& call.arguments.at(2).value.toLongLong() != 0;
+			std::optional<QStringList> files = runtime.enumerateFiles
+				? runtime.enumerateFiles(dir, pattern, recursive) : std::nullopt;
+			if (!files) { out = QVariant::fromValue<qint64>(-1); return true; }
+			const QString output = call.arguments.size() >= 4
+				? call.arguments.at(3).referenceName : QStringLiteral("RESULTS");
+			const int capacity = runtime.variables.arrayCapacity
+				? runtime.variables.arrayCapacity(output) : 0;
+			const int count = capacity > 0 ? qMin(capacity, files->size()) : files->size();
+			for (int i = 0; i < count; ++i)
+				if (runtime.variables.writeString) runtime.variables.writeString(output, i, files->at(i));
+			out = QVariant::fromValue<qint64>(count);
+			return true;
+		});
 }
 
 } // namespace
 
 void registerEnumExtensions(emuera::extension::Registrar& registrar)
 {
-    registerEnumExtensionsImpl(registrar);
+	registerEnumExtensionsImpl(registrar);
 }
 
 bool registerCallSharpMethod(ExtensionContext& context, const QString& name,
-                             ExtensionContext::CallSharpMethod method)
+							 ExtensionContext::CallSharpMethod method)
 {
-    const QString key = name.trimmed().toUpper();
-    if (key.isEmpty() || !method || context.callSharpMethods.contains(key)) return false;
-    context.callSharpMethods.insert(key, std::move(method));
-    return true;
+	const QString key = name.trimmed().toUpper();
+	if (key.isEmpty() || !method || context.callSharpMethods.contains(key)) return false;
+	context.callSharpMethods.insert(key, std::move(method));
+	return true;
 }
 
 void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& context)
 {
-    registry.reg(QStringLiteral("CALLSHARP"), [&context](const execution::Instruction& line, const QList<execution::Argument>& args) {
-        if (line.isError || !line.argument.typeOk)
-            throw std::runtime_error((line.errMes().isEmpty() ? line.argument.typeError : line.errMes()).toStdString());
-        if (args.isEmpty() || !args.first().isString || args.first().raw.isEmpty())
-            throw std::runtime_error("CALLSHARP requires a method name");
+	registry.reg(QStringLiteral("CALLSHARP"), [&context](const execution::Instruction& line, const QList<execution::Argument>& args) {
+		if (line.isError || !line.argument.typeOk)
+			throw std::runtime_error((line.errMes().isEmpty() ? line.argument.typeError : line.errMes()).toStdString());
+		if (args.isEmpty() || !args.first().isString || args.first().raw.isEmpty())
+			throw std::runtime_error("CALLSHARP requires a method name");
 
-        // Check the host registry before evaluating argument expressions. The
-        // emuera.sk script runner rejects a missing method before DoInstruction.
-        const QString& name = args.first().raw;
-        const auto method = context.callSharpMethods.constFind(name.toUpper());
-        if (method == context.callSharpMethods.constEnd()) {
-            throw std::runtime_error(QStringLiteral("No native method %1 found (CALLSHARP at %2)")
-                .arg(name, line.position.toString()).toStdString());
-        }
-        for (qsizetype i = 1; i < args.size(); ++i) {
-            const auto& arg = args.at(i);
-            if (!arg.omitted && (!arg.value || (!arg.isString && !context.evaluateNode)))
-                throw std::runtime_error(QStringLiteral("CALLSHARP argument %1 has no evaluable AST").arg(i).toStdString());
-        }
-        auto call = makeExtensionCall(line, context);
-        call.name = name;
-        call.arguments.removeFirst();
-        for (qsizetype i = 0; i < call.arguments.size(); ++i) {
-            const auto& arg = call.arguments.at(i);
-            if (!arg.omitted && !arg.value.isValid())
-                throw std::runtime_error(QStringLiteral("CALLSHARP failed to evaluate argument %1 for %2")
-                    .arg(i + 1).arg(name).toStdString());
-        }
-        auto runtime = makeExtensionRuntime(context);
-        if (!method.value()(call, runtime))
-            throw std::runtime_error(QStringLiteral("CALLSHARP host method %1 rejected the call").arg(name).toStdString());
-        return true;
-    });
+		// Check the host registry before evaluating argument expressions. The
+		// emuera.sk script runner rejects a missing method before DoInstruction.
+		const QString& name = args.first().raw;
+		const auto method = context.callSharpMethods.constFind(name.toUpper());
+		if (method == context.callSharpMethods.constEnd()) {
+			throw std::runtime_error(QStringLiteral("No native method %1 found (CALLSHARP at %2)")
+				.arg(name, line.position.toString()).toStdString());
+		}
+		for (qsizetype i = 1; i < args.size(); ++i) {
+			const auto& arg = args.at(i);
+			if (!arg.omitted && (!arg.value || (!arg.isString && !context.evaluateNode)))
+				throw std::runtime_error(QStringLiteral("CALLSHARP argument %1 has no evaluable AST").arg(i).toStdString());
+		}
+		auto call = makeExtensionCall(line, context);
+		call.name = name;
+		call.arguments.removeFirst();
+		for (qsizetype i = 0; i < call.arguments.size(); ++i) {
+			const auto& arg = call.arguments.at(i);
+			if (!arg.omitted && !arg.value.isValid())
+				throw std::runtime_error(QStringLiteral("CALLSHARP failed to evaluate argument %1 for %2")
+					.arg(i + 1).arg(name).toStdString());
+		}
+		auto runtime = makeExtensionRuntime(context);
+		if (!method.value()(call, runtime))
+			throw std::runtime_error(QStringLiteral("CALLSHARP host method %1 rejected the call").arg(name).toStdString());
+		return true;
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -335,218 +335,218 @@ void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& c
 namespace forkmap {
 void clear(VariableStorage& owner, const QStringList& keys)
 {
-    auto& objects = owner.forkMaps().objects;
-    for (const QString& key : keys) {
-        const auto it = objects.find(key);
-        if (it != objects.end()) it->clear();
-    }
+	auto& objects = owner.forkMaps().objects;
+	for (const QString& key : keys) {
+		const auto it = objects.find(key);
+		if (it != objects.end()) it->clear();
+	}
 }
 
 QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys)
 {
-    QList<EraBinaryData::Extension> out;
-    for (const QString& key : keys) {
-        const auto it = owner.forkMaps().objects.constFind(key);
-        if (it == owner.forkMaps().objects.cend()) continue;
-        EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Map); e.key = key;
-        for (const QString& k : it->keys()) e.pairs.append({k, it->get(k)});
-        out.append(std::move(e));
-    }
-    return out;
+	QList<EraBinaryData::Extension> out;
+	for (const QString& key : keys) {
+		const auto it = owner.forkMaps().objects.constFind(key);
+		if (it == owner.forkMaps().objects.cend()) continue;
+		EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Map); e.key = key;
+		for (const QString& k : it->keys()) e.pairs.append({k, it->get(k)});
+		out.append(std::move(e));
+	}
+	return out;
 }
 // 读档：把一项 MAP 段按键写回 store（顺序即存档顺序，C# Dictionary 的实际表现）。
 // XML / DT 的恢复入口在各自模块；统一入口见 ExtensionSaveAdapter::restore。
 void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs)
 {
-    OrderedMap m;
-    for (const auto& kv : pairs) m.set(kv.first, kv.second);
-    owner.forkMaps().objects.insert(key, m);
+	OrderedMap m;
+	for (const auto& kv : pairs) m.set(kv.first, kv.second);
+	owner.forkMaps().objects.insert(key, m);
 }
 bool create(VariableStorage& owner, const QString& key)
 {
-    auto& objects = owner.forkMaps().objects;
-    if (objects.contains(key)) return false;
-    objects.insert(key, OrderedMap{});
-    return true;
+	auto& objects = owner.forkMaps().objects;
+	if (objects.contains(key)) return false;
+	objects.insert(key, OrderedMap{});
+	return true;
 }
 
 bool exists(const VariableStorage& owner, const QString& key)
 {
-    return owner.forkMaps().objects.contains(key);
+	return owner.forkMaps().objects.contains(key);
 }
 
 void release(VariableStorage& owner, const QString& key)
 {
-    owner.forkMaps().objects.remove(key);
+	owner.forkMaps().objects.remove(key);
 }
 
 bool set(VariableStorage& owner, const QString& key, const QString& name, const QString& value)
 {
-    auto& objects = owner.forkMaps().objects;
-    if (!objects.contains(key)) return false;
-    objects[key].set(name, value);
-    return true;
+	auto& objects = owner.forkMaps().objects;
+	if (!objects.contains(key)) return false;
+	objects[key].set(name, value);
+	return true;
 }
 
 int has(const VariableStorage& owner, const QString& key, const QString& name)
 {
-    const auto& objects = owner.forkMaps().objects;
-    if (!objects.contains(key)) return -1;
-    return objects[key].has(name) ? 1 : 0;
+	const auto& objects = owner.forkMaps().objects;
+	if (!objects.contains(key)) return -1;
+	return objects[key].has(name) ? 1 : 0;
 }
 
 int remove(VariableStorage& owner, const QString& key, const QString& name)
 {
-    auto& objects = owner.forkMaps().objects;
-    if (!objects.contains(key)) return -1;
-    objects[key].remove(name);
-    return 1;
+	auto& objects = owner.forkMaps().objects;
+	if (!objects.contains(key)) return -1;
+	objects[key].remove(name);
+	return 1;
 }
 
 int clear(VariableStorage& owner, const QString& key)
 {
-    auto& objects = owner.forkMaps().objects;
-    if (!objects.contains(key)) return -1;
-    objects[key].clear();
-    return 1;
+	auto& objects = owner.forkMaps().objects;
+	if (!objects.contains(key)) return -1;
+	objects[key].clear();
+	return 1;
 }
 
 int size(const VariableStorage& owner, const QString& key)
 {
-    const auto& objects = owner.forkMaps().objects;
-    return objects.contains(key) ? objects[key].size() : -1;
+	const auto& objects = owner.forkMaps().objects;
+	return objects.contains(key) ? objects[key].size() : -1;
 }
 
 QString get(const VariableStorage& owner, const QString& key, const QString& name)
 {
-    const auto& objects = owner.forkMaps().objects;
-    return objects.contains(key) ? objects[key].get(name) : QString();
+	const auto& objects = owner.forkMaps().objects;
+	return objects.contains(key) ? objects[key].get(name) : QString();
 }
 
 QString toXml(const VariableStorage& owner, const QString& key)
 {
-    const auto& objects = owner.forkMaps().objects;
-    return objects.contains(key) ? mapToXml(objects[key]) : QString();
+	const auto& objects = owner.forkMaps().objects;
+	return objects.contains(key) ? mapToXml(objects[key]) : QString();
 }
 
 bool fromXml(VariableStorage& owner, const QString& key, const QString& xml)
 {
-    auto& objects = owner.forkMaps().objects;
-    if (!objects.contains(key)) return false;
-    return mapFromXml(xml, objects[key]);
+	auto& objects = owner.forkMaps().objects;
+	if (!objects.contains(key)) return false;
+	return mapFromXml(xml, objects[key]);
 }
 
 QStringList keys(const VariableStorage& owner, const QString& key)
 {
-    const auto& objects = owner.forkMaps().objects;
-    return objects.contains(key) ? objects[key].keys() : QStringList();
+	const auto& objects = owner.forkMaps().objects;
+	return objects.contains(key) ? objects[key].keys() : QStringList();
 }
 } // namespace forkmap
 
 void registerMapExtensions(emuera::extension::Registrar& registrar)
 {
-    using emuera::extension::ValueType;
-    const auto integer = [](qint64 value) { return QVariant::fromValue<qint64>(value); };
-    registrar.registerCompoundExpression({"CREATE", "MAP_", ""}, ValueType::Int, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QString key = call.arguments.at(0).value.toString();
-            out = QVariant::fromValue<qint64>(runtime.map.create && runtime.map.create(key) ? 1 : 0);
-            return true;
-        });
-    registrar.registerCompoundExpression({"EXIST", "MAP_", ""}, ValueType::Int, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QString key = call.arguments.at(0).value.toString();
-            out = QVariant::fromValue<qint64>(runtime.map.exists && runtime.map.exists(key) ? 1 : 0);
-            return true;
-        });
-    registrar.registerCompoundExpression({"RELEASE", "MAP_", ""}, ValueType::Int, 1, 1,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            if (runtime.map.release) runtime.map.release(call.arguments.at(0).value.toString());
-            out = integer(1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"SET", "MAP_", ""}, ValueType::Int, 3, 3,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const auto& a = call.arguments;
-            out = integer(runtime.map.set && runtime.map.set(a.at(0).value.toString(), a.at(1).value.toString(), a.at(2).value.toString()) ? 1 : -1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"HAS", "MAP_", ""}, ValueType::Int, 2, 2,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const auto& a = call.arguments;
-            out = integer(runtime.map.has ? runtime.map.has(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"REMOVE", "MAP_", ""}, ValueType::Int, 2, 2,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const auto& a = call.arguments;
-            out = integer(runtime.map.remove ? runtime.map.remove(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"CLEAR", "MAP_", ""}, ValueType::Int, 1, 1,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            out = integer(runtime.map.clear ? runtime.map.clear(call.arguments.at(0).value.toString()) : -1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"SIZE", "MAP_", ""}, ValueType::Int, 1, 1,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            out = integer(runtime.map.size ? runtime.map.size(call.arguments.at(0).value.toString()) : -1);
-            return true;
-        });
-    registrar.registerCompoundExpression({"GET", "MAP_", ""}, ValueType::Str, 2, 2,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const auto& a = call.arguments;
-            out = runtime.map.get ? runtime.map.get(a.at(0).value.toString(), a.at(1).value.toString()) : QString();
-            return true;
-        });
-    registrar.registerCompoundExpression({"TO", "MAP_", "XML"}, ValueType::Str, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            out = runtime.map.toXml ? runtime.map.toXml(call.arguments.at(0).value.toString()) : QString();
-            return true;
-        });
-    registrar.registerCompoundExpression({"FROM", "MAP_", "XML"}, ValueType::Int, 2, 2,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const auto& a = call.arguments;
-            out = integer(runtime.map.fromXml && runtime.map.fromXml(a.at(0).value.toString(), a.at(1).value.toString()) ? 1 : 0);
-            return true;
-        });
-    registrar.registerCompoundExpression({"GET", "MAP_", "KEYS"}, ValueType::Str, 1, 3,
-        [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            if (!runtime.map.keys) { out = QString(); return true; }
-            const QStringList names = runtime.map.keys(call.arguments.at(0).value.toString());
-            if (call.arguments.size() == 1) { out = names.join(QLatin1Char(',')); return true; }
-            const int flagIndex = call.arguments.size() == 2 ? 1 : 2;
-            if (call.arguments.at(flagIndex).value.toLongLong() == 0) { out = QString(); return true; }
-            const QString target = call.arguments.size() == 2 ? QStringLiteral("RESULTS") : call.arguments.at(1).referenceName;
-            const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(target) : 0;
-            const int count = capacity > 0 ? qMin(capacity, names.size()) : names.size();
-            for (int i = 0; i < count; ++i)
-                if (runtime.variables.writeString) runtime.variables.writeString(target, i, names.at(i));
-            if (runtime.setResult) runtime.setResult(integer(names.size()), false);
-            out = call.arguments.size() == 2 && count > 0 ? QVariant(names.first()) : QVariant(QString());
-            return true;
-        });
+	using emuera::extension::ValueType;
+	const auto integer = [](qint64 value) { return QVariant::fromValue<qint64>(value); };
+	registrar.registerCompoundExpression({"CREATE", "MAP_", ""}, ValueType::Int, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const QString key = call.arguments.at(0).value.toString();
+			out = QVariant::fromValue<qint64>(runtime.map.create && runtime.map.create(key) ? 1 : 0);
+			return true;
+		});
+	registrar.registerCompoundExpression({"EXIST", "MAP_", ""}, ValueType::Int, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const QString key = call.arguments.at(0).value.toString();
+			out = QVariant::fromValue<qint64>(runtime.map.exists && runtime.map.exists(key) ? 1 : 0);
+			return true;
+		});
+	registrar.registerCompoundExpression({"RELEASE", "MAP_", ""}, ValueType::Int, 1, 1,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			if (runtime.map.release) runtime.map.release(call.arguments.at(0).value.toString());
+			out = integer(1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"SET", "MAP_", ""}, ValueType::Int, 3, 3,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const auto& a = call.arguments;
+			out = integer(runtime.map.set && runtime.map.set(a.at(0).value.toString(), a.at(1).value.toString(), a.at(2).value.toString()) ? 1 : -1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"HAS", "MAP_", ""}, ValueType::Int, 2, 2,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const auto& a = call.arguments;
+			out = integer(runtime.map.has ? runtime.map.has(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"REMOVE", "MAP_", ""}, ValueType::Int, 2, 2,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const auto& a = call.arguments;
+			out = integer(runtime.map.remove ? runtime.map.remove(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"CLEAR", "MAP_", ""}, ValueType::Int, 1, 1,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			out = integer(runtime.map.clear ? runtime.map.clear(call.arguments.at(0).value.toString()) : -1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"SIZE", "MAP_", ""}, ValueType::Int, 1, 1,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			out = integer(runtime.map.size ? runtime.map.size(call.arguments.at(0).value.toString()) : -1);
+			return true;
+		});
+	registrar.registerCompoundExpression({"GET", "MAP_", ""}, ValueType::Str, 2, 2,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const auto& a = call.arguments;
+			out = runtime.map.get ? runtime.map.get(a.at(0).value.toString(), a.at(1).value.toString()) : QString();
+			return true;
+		});
+	registrar.registerCompoundExpression({"TO", "MAP_", "XML"}, ValueType::Str, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			out = runtime.map.toXml ? runtime.map.toXml(call.arguments.at(0).value.toString()) : QString();
+			return true;
+		});
+	registrar.registerCompoundExpression({"FROM", "MAP_", "XML"}, ValueType::Int, 2, 2,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const auto& a = call.arguments;
+			out = integer(runtime.map.fromXml && runtime.map.fromXml(a.at(0).value.toString(), a.at(1).value.toString()) ? 1 : 0);
+			return true;
+		});
+	registrar.registerCompoundExpression({"GET", "MAP_", "KEYS"}, ValueType::Str, 1, 3,
+		[integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			if (!runtime.map.keys) { out = QString(); return true; }
+			const QStringList names = runtime.map.keys(call.arguments.at(0).value.toString());
+			if (call.arguments.size() == 1) { out = names.join(QLatin1Char(',')); return true; }
+			const int flagIndex = call.arguments.size() == 2 ? 1 : 2;
+			if (call.arguments.at(flagIndex).value.toLongLong() == 0) { out = QString(); return true; }
+			const QString target = call.arguments.size() == 2 ? QStringLiteral("RESULTS") : call.arguments.at(1).referenceName;
+			const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(target) : 0;
+			const int count = capacity > 0 ? qMin(capacity, names.size()) : names.size();
+			for (int i = 0; i < count; ++i)
+				if (runtime.variables.writeString) runtime.variables.writeString(target, i, names.at(i));
+			if (runtime.setResult) runtime.setResult(integer(names.size()), false);
+			out = call.arguments.size() == 2 && count > 0 ? QVariant(names.first()) : QVariant(QString());
+			return true;
+		});
 }
 
 void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
 
-    // ---------------- EM 私family「追加関数」：EXISTFILE / ISDEFINED /
-    //                REGEXPMATCH / HTML_STRINGLEN / HTML_SUBSTRING / HTML_STRINGLINES
-    forkem::registerEmExtensions(ext, context);
+	// ---------------- EM 私family「追加関数」：EXISTFILE / ISDEFINED /
+	//                REGEXPMATCH / HTML_STRINGLEN / HTML_SUBSTRING / HTML_STRINGLINES
+	forkem::registerEmExtensions(ext, context);
 
-    // ---------------- 转交：XML_* / DT_* ----------------
-    forkxml::registerXmlExtensions(ext, context);
-    forkdt::registerDataTableExtensions(ext, context);
+	// ---------------- 转交：XML_* / DT_* ----------------
+	forkxml::registerXmlExtensions(ext, context);
+	forkdt::registerDataTableExtensions(ext, context);
 }
 
 const forkmap::Store& VariableStorage::forkMaps() const
 {
-    if (!m_forkMaps) m_forkMaps = std::make_shared<forkmap::Store>();
-    return *m_forkMaps;
+	if (!m_forkMaps) m_forkMaps = std::make_shared<forkmap::Store>();
+	return *m_forkMaps;
 }
 
 forkmap::Store& VariableStorage::forkMaps()
 {
-    return const_cast<forkmap::Store&>(std::as_const(*this).forkMaps());
+	return const_cast<forkmap::Store&>(std::as_const(*this).forkMaps());
 }

@@ -54,10 +54,7 @@ package "GameData/Variable" {
 }
 
 package "GameData/ast" {
-  struct VariableKey {
-    + scope : quint32
-    + name : quint32
-  }
+  class "VariableKey（定义见 07-variable-resolution）" as VariableKey
   class NameInterner <<namespace eravar>> {
     + internName(upper) : quint32
     + nameOf(id) : QString

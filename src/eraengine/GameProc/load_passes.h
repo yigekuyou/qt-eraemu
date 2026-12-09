@@ -53,70 +53,70 @@ class VariableTable;
 namespace loadpass {
 
 struct LoadContext {
-    // 1) 脚本表：pass 1/2/3 都要写（重建行实参、就地定型、写行错误状态）。
-    QHash<QString, ScriptData>& scripts;
-    // 2) 变量表：pass 1 写维数/常量表达式（resolveDimensions、setDimEvaluator），
-    //    pass 2/3 读变量类型；必须可变。
-    VariableTable& variables;
-    // 3) 用户函数表：pass 1 写形参/返回类型（resolveUserFunctionTypes），
-    //    pass 2/3 读声明做调用校验；必须可变。
-    QHash<QString, UserFunctionInfo>& functions;
-    // 4) CSV 常量名表：表达式解析识别「常量名下标」。只读，可为空。
-    const ConstantTable* constantTable;
-    // 5) 变量存储：pass 1 写全局初值/求值常量，pass 2 末尾安装私有名表；
-    //    两个方向都要写，故非 const，可为空。
-    VariableStorage* storage;
-    // 6) 表达式求值器：pass 1 往它上面装 const provider（setConst* 非 const），
-    //    pass 2/3 求值；必须可变，可为空。
-    ExpressionEvaluator* evaluator;
-    // 7) GAMEBASE_* 的来源：常量表达式求值参数；evaluate() 收非 const，可为空。
-    GameBaseData* gameBaseData;
-    // 8) 唯一标签索引（裸标签名（大写）-> 全部 @/$ 声明）：pass 1 末尾按
-    //    labelRefLess（脚本名 QString::compare -> 行号）排序固化；必须可变。
-    QHash<QString, QList<LabelRef>>& labelIndex;
-    // 10) 形参名集合缓存（键 = 段身份文本，不是函数名）：装载期解析与 pass 2
-    //     就地定型共用同一个身份；pass 2 先补顶层空集（并行趟只读），必须可变。
-    QHash<QString, QSet<QString>>& paramNames;
-    // 11) 「声明已定稿」标志：pass 1 置位，pass 2 断言其前置条件。
-    //     用引用而不是搬走 —— 解析表仍要读它（阶段/契约的一部分）。
-    bool& declarationsResolved;
-    // 12) 「常量 provider 已安装」幂等 guard：pass 1 置位，必须可变。
-    bool& constProvidersReady;
-    // Real ErbLoader input uses strict static identifier diagnostics; direct
-    // AST fixtures keep legacy implicit-slot compatibility.
-    bool strictLoadDiagnostics;
-    // Unknown names can be explained when the same name appeared in an ignored
-    // top-level #DIM. The map is immutable while validation runs.
-    const QHash<QString, QString>* orphanDeclarationSites = nullptr;
-    // 注意：这里**没有**诊断容器，也没有「当前执行位置」。
-    //   * 诊断是**每次 pass 运行**的产物：由调用方（驱动端）持有独立 sink，作为
-    //     该 pass 函数的显式参数传入。若把它塞进视图，视图会被 installPrivateScopes
-    //     之类逃逸的 lambda 按值捕获 —— sink 的生命周期就只有一次循环迭代，
-    //     捕获到的引用会悬空。
-    //   * 常数/维数求值的作用域是求值调用方**显式给出的参数**
-    //     （ExpressionEvaluator::evaluate 的 scope）—— 装载期求值用「这行所属
-    //     函数」，运行期用「当前活动函数」。解析表停在哪个脚本/行是运行期状态，
-    //     与「这行属于哪个函数」无关，不能夹带进装载视图。
+	// 1) 脚本表：pass 1/2/3 都要写（重建行实参、就地定型、写行错误状态）。
+	QHash<QString, ScriptData>& scripts;
+	// 2) 变量表：pass 1 写维数/常量表达式（resolveDimensions、setDimEvaluator），
+	//    pass 2/3 读变量类型；必须可变。
+	VariableTable& variables;
+	// 3) 用户函数表：pass 1 写形参/返回类型（resolveUserFunctionTypes），
+	//    pass 2/3 读声明做调用校验；必须可变。
+	QHash<QString, UserFunctionInfo>& functions;
+	// 4) CSV 常量名表：表达式解析识别「常量名下标」。只读，可为空。
+	const ConstantTable* constantTable;
+	// 5) 变量存储：pass 1 写全局初值/求值常量，pass 2 末尾安装私有名表；
+	//    两个方向都要写，故非 const，可为空。
+	VariableStorage* storage;
+	// 6) 表达式求值器：pass 1 往它上面装 const provider（setConst* 非 const），
+	//    pass 2/3 求值；必须可变，可为空。
+	ExpressionEvaluator* evaluator;
+	// 7) GAMEBASE_* 的来源：常量表达式求值参数；evaluate() 收非 const，可为空。
+	GameBaseData* gameBaseData;
+	// 8) 唯一标签索引（裸标签名（大写）-> 全部 @/$ 声明）：pass 1 末尾按
+	//    labelRefLess（脚本名 QString::compare -> 行号）排序固化；必须可变。
+	QHash<QString, QList<LabelRef>>& labelIndex;
+	// 10) 形参名集合缓存（键 = 段身份文本，不是函数名）：装载期解析与 pass 2
+	//     就地定型共用同一个身份；pass 2 先补顶层空集（并行趟只读），必须可变。
+	QHash<QString, QSet<QString>>& paramNames;
+	// 11) 「声明已定稿」标志：pass 1 置位，pass 2 断言其前置条件。
+	//     用引用而不是搬走 —— 解析表仍要读它（阶段/契约的一部分）。
+	bool& declarationsResolved;
+	// 12) 「常量 provider 已安装」幂等 guard：pass 1 置位，必须可变。
+	bool& constProvidersReady;
+	// Real ErbLoader input uses strict static identifier diagnostics; direct
+	// AST fixtures keep legacy implicit-slot compatibility.
+	bool strictLoadDiagnostics;
+	// Unknown names can be explained when the same name appeared in an ignored
+	// top-level #DIM. The map is immutable while validation runs.
+	const QHash<QString, QString>* orphanDeclarationSites = nullptr;
+	// 注意：这里**没有**诊断容器，也没有「当前执行位置」。
+	//   * 诊断是**每次 pass 运行**的产物：由调用方（驱动端）持有独立 sink，作为
+	//     该 pass 函数的显式参数传入。若把它塞进视图，视图会被 installPrivateScopes
+	//     之类逃逸的 lambda 按值捕获 —— sink 的生命周期就只有一次循环迭代，
+	//     捕获到的引用会悬空。
+	//   * 常数/维数求值的作用域是求值调用方**显式给出的参数**
+	//     （ExpressionEvaluator::evaluate 的 scope）—— 装载期求值用「这行所属
+	//     函数」，运行期用「当前活动函数」。解析表停在哪个脚本/行是运行期状态，
+	//     与「这行属于哪个函数」无关，不能夹带进装载视图。
 };
 
 // ---- 表达式解析 -----------------------------------------------------------
 // Syntax frontend shared by AST workers, declaration folding and the runtime
 // interpreter. Callers supply the declarations available in their phase.
 QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const QString& scope,
-    const VariableTable* variables, const ConstantTable* constants,
-    const std::function<OperandType(const QString&)>& functionType,
-    const std::function<OperandType(const QString&)>& fallbackVariableType,
-    bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences = true);
+	const VariableTable* variables, const ConstantTable* constants,
+	const std::function<OperandType(const QString&)>& functionType,
+	const std::function<OperandType(const QString&)>& fallbackVariableType,
+	bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences = true);
 // parseScopedExpression 是装载和动态源码共享的表达式解析/定型/函数绑定流水线
 // （expressionAst / runtimeVariableReference / runtimeCommand 均委托这里）。
 // 阶段检查（finalized 后不再编译源码）留在解析表的 forwarder 里 ——
 // 阶段机属于解析表，解析本身只依赖 ctx 的数据。
 //   foldConstants = false -> 不把 `#DIM CONST NAME` 折叠成字面量（GETVAR 族）
 QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, const QString& expr,
-                                                     const QString& scope, bool quiet,
-                                                     bool foldConstants);
+													 const QString& scope, bool quiet,
+													 bool foldConstants);
 QSharedPointer<ExpressionNode> expressionAstInScope(const LoadContext& ctx, const QString& expr,
-                                                    const QString& scope, bool quiet = false);
+													const QString& scope, bool quiet = false);
 
 // Bind typed expressions using the same function/arity/REF rules at every entry.
 void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast);
@@ -126,11 +126,11 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 
 // 用户 @label 在式子调用里的返回类型；Unknown = 交给内置函数解析。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
-                               const QString& name, ExtensionSelection extensions = {});
+							   const QString& name, ExtensionSelection extensions = {});
 
 // 每段的形参名集合（键 = 段身份文本）；miss 返回 nullptr。
 const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramNames,
-                                  const QString& scopeKey);
+								  const QString& scopeKey);
 
 // ---- 收尾写步骤（收尾 pass 表的 1/2/3） -----------------------------------
 // 诊断收进调用方给的 sink（本次 pass 运行独占），不写入 LoadContext：
@@ -155,10 +155,10 @@ void finalizeLabelIndex(LoadContext& ctx);
 // The scan reserves unambiguous declarations before AST typing. The AST
 // install phase uses the same argument grammar to diagnose rejected candidates.
 struct ScopedVarSpec {
-    QString name;
-    QList<int> lengths;    // empty = scalar (one element)
-    std::optional<QString> init;  // VARI expression source or VARS literal contents
-    QString error;
+	QString name;
+	QList<int> lengths;    // empty = scalar (one element)
+	std::optional<QString> init;  // VARI expression source or VARS literal contents
+	QString error;
 };
 [[nodiscard]] bool isScopedVariableInstruction(QStringView name);
 [[nodiscard]] ScopedVarSpec parseScopedVarArguments(const QString& arguments, bool isStr);

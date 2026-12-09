@@ -45,24 +45,24 @@ namespace eproto {
 
 class EPROTO_API McpServer {
 public:
-    McpServer() = default;
+	McpServer() = default;
 
-    [[nodiscard]] QList<QJsonObject> handle(const Message& msg);
+	[[nodiscard]] QList<QJsonObject> handle(const Message& msg);
 
 private:
-    [[nodiscard]] QJsonObject handleRequest(const Message& msg);
-    [[nodiscard]] QJsonObject toolsList(const Message& msg) const;
-    [[nodiscard]] QJsonObject toolsCall(const Message& msg);
+	[[nodiscard]] QJsonObject handleRequest(const Message& msg);
+	[[nodiscard]] QJsonObject toolsList(const Message& msg) const;
+	[[nodiscard]] QJsonObject toolsCall(const Message& msg);
 
-    [[nodiscard]] QJsonObject toolLookup(const QJsonObject& args) const;
-    [[nodiscard]] QJsonObject toolSearch(const QJsonObject& args) const;
-    [[nodiscard]] QJsonObject toolValidate(const QJsonObject& args) const;
-    [[nodiscard]] QJsonObject toolWorkspace(const QJsonObject& args) const;
-    [[nodiscard]] QJsonObject toolStats() const;
+	[[nodiscard]] QJsonObject toolLookup(const QJsonObject& args) const;
+	[[nodiscard]] QJsonObject toolSearch(const QJsonObject& args) const;
+	[[nodiscard]] QJsonObject toolValidate(const QJsonObject& args) const;
+	[[nodiscard]] QJsonObject toolWorkspace(const QJsonObject& args) const;
+	[[nodiscard]] QJsonObject toolStats() const;
 
-    enum class State { Uninitialized, Initializing, Ready };
-    State m_state = State::Uninitialized;
-    ErbAnalyzer m_analyzer;
+	enum class State { Uninitialized, Initializing, Ready };
+	State m_state = State::Uninitialized;
+	ErbAnalyzer m_analyzer;
 };
 
 }  // namespace eproto

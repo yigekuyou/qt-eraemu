@@ -68,18 +68,18 @@ namespace {
 //   其他平台：Qt 没有探针，直接「假装」返回一个固定数（64MB）。
 qint64 eeCurrentMemoryUsage() {
 #if defined(Q_OS_LINUX)
-    FILE* f = std::fopen("/proc/self/statm", "r");
-    if (!f) return 0;
-    long total = 0, resident = 0;
-    const int n = std::fscanf(f, "%ld %ld", &total, &resident);
-    std::fclose(f);
-    if (n < 2 || resident <= 0) return 0;
-    const long pageSize = ::sysconf(_SC_PAGESIZE);
-    if (pageSize <= 0) return 0;
-    return static_cast<qint64>(resident) * static_cast<qint64>(pageSize);
+	FILE* f = std::fopen("/proc/self/statm", "r");
+	if (!f) return 0;
+	long total = 0, resident = 0;
+	const int n = std::fscanf(f, "%ld %ld", &total, &resident);
+	std::fclose(f);
+	if (n < 2 || resident <= 0) return 0;
+	const long pageSize = ::sysconf(_SC_PAGESIZE);
+	if (pageSize <= 0) return 0;
+	return static_cast<qint64>(resident) * static_cast<qint64>(pageSize);
 #else
-    qCDebug(eraTrace) << "[ee-ext] GETMEMORYUSAGE：本平台无内存探针，返回固定值";
-    return 64LL * 1024 * 1024;
+	qCDebug(eraTrace) << "[ee-ext] GETMEMORYUSAGE：本平台无内存探针，返回固定值";
+	return 64LL * 1024 * 1024;
 #endif
 }
 
@@ -88,12 +88,12 @@ qint64 eeCurrentMemoryUsage() {
 //      （QCoreApplication 文档：这类事件只由事件循环/sendPostedEvents 分派）；
 //   ② glibc：malloc_trim(0) 把空闲堆归还 OS。
 void eeTrimHeap() {
-    if (QCoreApplication* app = QCoreApplication::instance()) {
-        Q_UNUSED(app);
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    }
+	if (QCoreApplication* app = QCoreApplication::instance()) {
+		Q_UNUSED(app);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
 #ifdef __GLIBC__
-    malloc_trim(0);
+	malloc_trim(0);
 #endif
 }
 
@@ -128,88 +128,88 @@ constexpr quint32 kEeAudioPipelines = 10;   // 对齐 EE `Sound[10]`（4 字节�
 
 bool isPublicString(const QVariant& value)
 {
-    return value.isValid() && value.typeId() == QMetaType::QString;
+	return value.isValid() && value.typeId() == QMetaType::QString;
 }
 
 const emuera::extension::Argument& publicArgumentAt(
-    const emuera::extension::Call& call, int index)
+	const emuera::extension::Call& call, int index)
 {
-    int actual = 0;
-    for (const auto& argument : call.arguments) {
-        if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
-        if (actual++ == index) return argument;
-    }
-    throw std::runtime_error("Missing extension operand");
+	int actual = 0;
+	for (const auto& argument : call.arguments) {
+		if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
+		if (actual++ == index) return argument;
+	}
+	throw std::runtime_error("Missing extension operand");
 }
 
 QVariant publicArgument(const emuera::extension::Call& call,
-                        emuera::extension::Runtime& runtime, int index)
+						emuera::extension::Runtime& runtime, int index)
 {
-    const auto& argument = publicArgumentAt(call, index);
-    if (argument.omitted)
-        throw std::runtime_error("Missing extension operand");
-    if (argument.evaluate) return runtime.evaluate(argument);
-    if (argument.value.isValid()) return argument.value;
-    throw std::runtime_error("Extension operand has no load-time AST");
+	const auto& argument = publicArgumentAt(call, index);
+	if (argument.omitted)
+		throw std::runtime_error("Missing extension operand");
+	if (argument.evaluate) return runtime.evaluate(argument);
+	if (argument.value.isValid()) return argument.value;
+	throw std::runtime_error("Extension operand has no load-time AST");
 }
 
 // ---------------------------------------------------------------------------
 // EE 音频 --------------------------------------------------------------------
 void registerEeAudio(emuera::extension::Registrar& registrar,
-                     emuera::extension::Runtime& runtime)
+					 emuera::extension::Runtime& runtime)
 {
-    runtime.audio.soundPipelines = kEeAudioPipelines;
+	runtime.audio.soundPipelines = kEeAudioPipelines;
 
-    registrar.registerCompoundStatement({"BGM", "PLAY", ""},
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
-            const QVariant source = publicArgument(call, runtime, 0);
-            if (!isPublicString(source)) throw std::runtime_error("PLAYBGM needs a string");
-            if (runtime.audio.playBgm) runtime.audio.playBgm(source.toString());
-            return true;
-        });
-    registrar.registerCompoundStatement({"SOUND", "PLAY", ""},
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
-            const QVariant source = publicArgument(call, runtime, 0);
-            if (!isPublicString(source)) throw std::runtime_error("PLAYSOUND needs a string");
-            const QVariant repeat = call.arguments.size() > 1
-                ? publicArgument(call, runtime, 1) : QVariant::fromValue<qint64>(1);
-            if (isPublicString(repeat)) throw std::runtime_error("PLAYSOUND repeat needs an integer");
-            if (runtime.audio.playSound)
-                runtime.audio.playSound(source.toString(), static_cast<int>(repeat.toLongLong()));
-            return true;
-        });
-    registrar.registerCompoundStatement({"BGM", "STOP", ""},
-        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
-            if (runtime.audio.stopBgm) runtime.audio.stopBgm();
-            return true;
-        });
-    registrar.registerCompoundStatement({"SOUND", "STOP", ""},
-        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
-            if (runtime.audio.stopSounds) runtime.audio.stopSounds();
-            return true;
-        });
-    registrar.registerCompoundStatement({"BGM", "SET", "VOLUME"},
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
-            const QVariant value = publicArgument(call, runtime, 0);
-            if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
-            if (runtime.audio.setBgmVolume) runtime.audio.setBgmVolume(static_cast<int>(value.toLongLong()));
-            return true;
-        });
-    registrar.registerCompoundStatement({"SOUND", "SET", "VOLUME"},
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
-            const QVariant value = publicArgument(call, runtime, 0);
-            if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
-            if (runtime.audio.setSoundVolume) runtime.audio.setSoundVolume(static_cast<int>(value.toLongLong()));
-            return true;
-        });
+	registrar.registerCompoundStatement({"BGM", "PLAY", ""},
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+			const QVariant source = publicArgument(call, runtime, 0);
+			if (!isPublicString(source)) throw std::runtime_error("PLAYBGM needs a string");
+			if (runtime.audio.playBgm) runtime.audio.playBgm(source.toString());
+			return true;
+		});
+	registrar.registerCompoundStatement({"SOUND", "PLAY", ""},
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+			const QVariant source = publicArgument(call, runtime, 0);
+			if (!isPublicString(source)) throw std::runtime_error("PLAYSOUND needs a string");
+			const QVariant repeat = call.arguments.size() > 1
+				? publicArgument(call, runtime, 1) : QVariant::fromValue<qint64>(1);
+			if (isPublicString(repeat)) throw std::runtime_error("PLAYSOUND repeat needs an integer");
+			if (runtime.audio.playSound)
+				runtime.audio.playSound(source.toString(), static_cast<int>(repeat.toLongLong()));
+			return true;
+		});
+	registrar.registerCompoundStatement({"BGM", "STOP", ""},
+		[](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+			if (runtime.audio.stopBgm) runtime.audio.stopBgm();
+			return true;
+		});
+	registrar.registerCompoundStatement({"SOUND", "STOP", ""},
+		[](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+			if (runtime.audio.stopSounds) runtime.audio.stopSounds();
+			return true;
+		});
+	registrar.registerCompoundStatement({"BGM", "SET", "VOLUME"},
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+			const QVariant value = publicArgument(call, runtime, 0);
+			if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
+			if (runtime.audio.setBgmVolume) runtime.audio.setBgmVolume(static_cast<int>(value.toLongLong()));
+			return true;
+		});
+	registrar.registerCompoundStatement({"SOUND", "SET", "VOLUME"},
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+			const QVariant value = publicArgument(call, runtime, 0);
+			if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
+			if (runtime.audio.setSoundVolume) runtime.audio.setSoundVolume(static_cast<int>(value.toLongLong()));
+			return true;
+		});
 
-    registrar.registerCompoundExpression({"SOUND", "EXIST", {}}, emuera::extension::ValueType::Int, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QVariant value = publicArgument(call, runtime, 0);
-            const QString source = value.toString();
-            out = QVariant::fromValue<qint64>(runtime.audio.sourceExists && runtime.audio.sourceExists(source) ? 1 : 0);
-            return true;
-        });
+	registrar.registerCompoundExpression({"SOUND", "EXIST", {}}, emuera::extension::ValueType::Int, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const QVariant value = publicArgument(call, runtime, 0);
+			const QString source = value.toString();
+			out = QVariant::fromValue<qint64>(runtime.audio.sourceExists && runtime.audio.sourceExists(source) ? 1 : 0);
+			return true;
+		});
 }
 
 
@@ -228,115 +228,115 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
 // ---------------------------------------------------------------------------
 static void registerEeExpressionFunctions(emuera::extension::Registrar& registrar)
 {
-    registrar.registerCompoundExpression({"FUNCTION", "EXIST", ""}, emuera::extension::ValueType::Int, 1, 2,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QString name = publicArgument(call, runtime, 0).toString();
-            const bool insensitive = call.arguments.size() >= 2
-                && publicArgument(call, runtime, 1).toLongLong() != 0;
-            const int kind = runtime.functionExists ? runtime.functionExists(name, insensitive) : 0;
-            out = QVariant::fromValue<qint64>(kind);
-            return true;
-        });
-    registrar.registerCompoundExpression({"DOINGFUNCTION", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
-        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
-            out = runtime.currentFunction ? runtime.currentFunction() : QString();
-            return true;
-        });
-    registrar.registerCompoundExpression({"DISPLAYLINE", "GET", ""}, emuera::extension::ValueType::Str, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const qint64 line = publicArgument(call, runtime, 0).toLongLong();
-            out = runtime.displayLine && line >= std::numeric_limits<int>::min()
-                    && line <= std::numeric_limits<int>::max()
-                ? runtime.displayLine(static_cast<int>(line)) : QString();
-            return true;
-        });
-    registrar.registerCompoundExpression({"MEMORYUSAGE", "GET", ""}, emuera::extension::ValueType::Int, 0, 0,
-        [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(eeCurrentMemoryUsage());
-            return true;
-        });
-    registrar.registerCompoundExpression({"MEMORY", "CLEAR", {}}, emuera::extension::ValueType::Int, 0, 0,
-        [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
-            const qint64 before = eeCurrentMemoryUsage();
-            eeTrimHeap();
-            const qint64 after = eeCurrentMemoryUsage();
-            out = QVariant::fromValue<qint64>(qMax<qint64>(0, before - after));
-            return true;
-        });
-    registrar.registerCompoundExpression({"TEXTBOX", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
-        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
-            out = runtime.textBox ? runtime.textBox() : QString();
-            return true;
-        });
-    registrar.registerCompoundExpression({"TEXTBOX", "SET", {}}, emuera::extension::ValueType::Int, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            if (runtime.setTextBox) runtime.setTextBox(publicArgument(call, runtime, 0).toString());
-            out = QVariant::fromValue<qint64>(1);
-            return true;
-        }, {QStringLiteral("s"), {}});
-    registrar.registerExpression(QStringLiteral("FLOWINPUT"), emuera::extension::ValueType::Int, 1, 4,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const qint64 def = publicArgument(call, runtime, 0).toLongLong();
-            const bool enable = call.arguments.size() > 1 && publicArgument(call, runtime, 1).toLongLong() != 0;
-            const bool canSkip = call.arguments.size() > 2 && publicArgument(call, runtime, 2).toLongLong() != 0;
-            const bool forceSkip = call.arguments.size() > 3 && publicArgument(call, runtime, 3).toLongLong() != 0;
-            if (runtime.setFlowInput) runtime.setFlowInput(def, enable, canSkip, forceSkip);
-            out = QVariant::fromValue<qint64>(0);
-            return true;
-        });
-    registrar.registerExpression(QStringLiteral("FLOWINPUTS"), emuera::extension::ValueType::Int, 1, 2,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const bool stringMode = publicArgument(call, runtime, 0).toLongLong() != 0;
-            const QString value = call.arguments.size() > 1
-                ? publicArgument(call, runtime, 1).toString() : QString();
-            if (runtime.setFlowInputString) runtime.setFlowInputString(stringMode, value);
-            out = QVariant::fromValue<qint64>(0);
-            return true;
-        });
+	registrar.registerCompoundExpression({"FUNCTION", "EXIST", ""}, emuera::extension::ValueType::Int, 1, 2,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const QString name = publicArgument(call, runtime, 0).toString();
+			const bool insensitive = call.arguments.size() >= 2
+				&& publicArgument(call, runtime, 1).toLongLong() != 0;
+			const int kind = runtime.functionExists ? runtime.functionExists(name, insensitive) : 0;
+			out = QVariant::fromValue<qint64>(kind);
+			return true;
+		});
+	registrar.registerCompoundExpression({"DOINGFUNCTION", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
+		[](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
+			out = runtime.currentFunction ? runtime.currentFunction() : QString();
+			return true;
+		});
+	registrar.registerCompoundExpression({"DISPLAYLINE", "GET", ""}, emuera::extension::ValueType::Str, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const qint64 line = publicArgument(call, runtime, 0).toLongLong();
+			out = runtime.displayLine && line >= std::numeric_limits<int>::min()
+					&& line <= std::numeric_limits<int>::max()
+				? runtime.displayLine(static_cast<int>(line)) : QString();
+			return true;
+		});
+	registrar.registerCompoundExpression({"MEMORYUSAGE", "GET", ""}, emuera::extension::ValueType::Int, 0, 0,
+		[](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
+			out = QVariant::fromValue<qint64>(eeCurrentMemoryUsage());
+			return true;
+		});
+	registrar.registerCompoundExpression({"MEMORY", "CLEAR", {}}, emuera::extension::ValueType::Int, 0, 0,
+		[](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
+			const qint64 before = eeCurrentMemoryUsage();
+			eeTrimHeap();
+			const qint64 after = eeCurrentMemoryUsage();
+			out = QVariant::fromValue<qint64>(qMax<qint64>(0, before - after));
+			return true;
+		});
+	registrar.registerCompoundExpression({"TEXTBOX", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
+		[](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
+			out = runtime.textBox ? runtime.textBox() : QString();
+			return true;
+		});
+	registrar.registerCompoundExpression({"TEXTBOX", "SET", {}}, emuera::extension::ValueType::Int, 1, 1,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			if (runtime.setTextBox) runtime.setTextBox(publicArgument(call, runtime, 0).toString());
+			out = QVariant::fromValue<qint64>(1);
+			return true;
+		}, {QStringLiteral("s"), {}});
+	registrar.registerExpression(QStringLiteral("FLOWINPUT"), emuera::extension::ValueType::Int, 1, 4,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const qint64 def = publicArgument(call, runtime, 0).toLongLong();
+			const bool enable = call.arguments.size() > 1 && publicArgument(call, runtime, 1).toLongLong() != 0;
+			const bool canSkip = call.arguments.size() > 2 && publicArgument(call, runtime, 2).toLongLong() != 0;
+			const bool forceSkip = call.arguments.size() > 3 && publicArgument(call, runtime, 3).toLongLong() != 0;
+			if (runtime.setFlowInput) runtime.setFlowInput(def, enable, canSkip, forceSkip);
+			out = QVariant::fromValue<qint64>(0);
+			return true;
+		});
+	registrar.registerExpression(QStringLiteral("FLOWINPUTS"), emuera::extension::ValueType::Int, 1, 2,
+		[](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+			const bool stringMode = publicArgument(call, runtime, 0).toLongLong() != 0;
+			const QString value = call.arguments.size() > 1
+				? publicArgument(call, runtime, 1).toString() : QString();
+			if (runtime.setFlowInputString) runtime.setFlowInputString(stringMode, value);
+			out = QVariant::fromValue<qint64>(0);
+			return true;
+		});
 }
 
 // ---------------------------------------------------------------------------
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
 void registerEeExtensions(emuera::extension::Registrar& registrar,
-                          ExtensionAstAdapter& ast,
-                          emuera::extension::Runtime& runtime,
-                          const ExtensionContext& context)
+						  ExtensionAstAdapter& ast,
+						  emuera::extension::Runtime& runtime,
+						  const ExtensionContext& context)
 {
-    // EE CSV expansion shared by SK and EM (ConstantData.GetKeywordDictionary).
-    for (const QString& base : {QStringLiteral("DAY"), QStringLiteral("TIME"), QStringLiteral("MONEY")}) {
-        ast.declareVariable(base + u"NAME", OperandType::Str, 1000);
-        ast.declareNameTable(base, base + u".CSV");
-    }
-    registerEeExpressionFunctions(registrar);
-    registerEeAudio(registrar, runtime);
+	// EE CSV expansion shared by SK and EM (ConstantData.GetKeywordDictionary).
+	for (const QString& base : {QStringLiteral("DAY"), QStringLiteral("TIME"), QStringLiteral("MONEY")}) {
+		ast.declareVariable(base + u"NAME", OperandType::Str, 1000);
+		ast.declareNameTable(base, base + u".CSV");
+	}
+	registerEeExpressionFunctions(registrar);
+	registerEeAudio(registrar, runtime);
 
-    registrar.registerStatement(QStringLiteral("UPDATECHECK"),
-        [&context](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
-            const bool forbidden = runtime.forbidUpdateCheck && runtime.forbidUpdateCheck();
-            if (runtime.setResult)
-                runtime.setResult(QVariant::fromValue<qint64>(forbidden ? 4 : 3), false);
-            if (forbidden) return true;
+	registrar.registerStatement(QStringLiteral("UPDATECHECK"),
+		[&context](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+			const bool forbidden = runtime.forbidUpdateCheck && runtime.forbidUpdateCheck();
+			if (runtime.setResult)
+				runtime.setResult(QVariant::fromValue<qint64>(forbidden ? 4 : 3), false);
+			if (forbidden) return true;
 
-            const QString url = runtime.gameBaseValue
-                ? runtime.gameBaseValue(QStringLiteral("バージョン情報URL")) : QString();
-            if (url.isEmpty()) {
-                qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: URL 未配置 -> RESULT=3";
-            } else if (context.requestUpdateCheck) {
-                context.requestUpdateCheck(url, runtime.gameBaseValue(QStringLiteral("バージョン名")));
-            }
-            return true;
-        });
+			const QString url = runtime.gameBaseValue
+				? runtime.gameBaseValue(QStringLiteral("バージョン情報URL")) : QString();
+			if (url.isEmpty()) {
+				qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: URL 未配置 -> RESULT=3";
+			} else if (context.requestUpdateCheck) {
+				context.requestUpdateCheck(url, runtime.gameBaseValue(QStringLiteral("バージョン名")));
+			}
+			return true;
+		});
 
-    // All EE column stubs share the same prefix. Only PRINT has L/W variants.
-    const auto column = [&registrar](const QString& base, const QString& suffix = {}) {
-        registrar.registerCompoundStub({base, QStringLiteral("COLUMN"), suffix});
-    };
-    for (const char* base : {"BGCOLOR", "CLEAR", "COLOR", "CREATE", "DIRECTION", "MOVE",
-                             "RESIZE", "WAIT"})
-        column(QLatin1String(base));
-    for (const char* suffix : {"", "L", "W"})
-        column(QStringLiteral("PRINT"), QLatin1String(suffix));
-    registrar.registerOpaque(QStringLiteral("VARI"));
-    registrar.registerOpaque(QStringLiteral("VARS"));
+	// All EE column stubs share the same prefix. Only PRINT has L/W variants.
+	const auto column = [&registrar](const QString& base, const QString& suffix = {}) {
+		registrar.registerCompoundStub({base, QStringLiteral("COLUMN"), suffix});
+	};
+	for (const char* base : {"BGCOLOR", "CLEAR", "COLOR", "CREATE", "DIRECTION", "MOVE",
+							 "RESIZE", "WAIT"})
+		column(QLatin1String(base));
+	for (const char* suffix : {"", "L", "W"})
+		column(QStringLiteral("PRINT"), QLatin1String(suffix));
+	registrar.registerOpaque(QStringLiteral("VARI"));
+	registrar.registerOpaque(QStringLiteral("VARS"));
 }

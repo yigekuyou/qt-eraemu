@@ -1,10 +1,11 @@
 @startuml 09-diagnostics
 !pragma layout smetana
-' 结构化脚本诊断、数据流与所有权；装载期检查目录见 10-static-checks，循环与效果分析见 10b-program-analysis。
-' 来源：GameData/ast/diag/parse_diagnostic.h, GameProc/era_parse_table.cpp;
-' GameView/dbus_debug.h, dbus_debug_semantics.cpp, dbus_debug_csv.cpp; GameProc/script_runner.cpp
+' 装载/编译期诊断：单一 sink、能级与来源。运行期诊断现场与 D-Bus 协议适配见 09b-runtime-diagnostics。
+' 检查目录见 10-static-checks，循环与效果分析见 10b-program-analysis。
+' 来源：GameData/ast/diag/parse_diagnostic.h, GameProc/era_parse_table.cpp,
+'       src/tools/eproto/{erb_analyzer,lsp_server}.h
 
-title 诊断：装载、运行时、LSP 与 D-Bus
+title 诊断：装载与编译期汇聚
 
 package "GameData/ast" {
   class ParseDiagnostics {
@@ -58,48 +59,24 @@ package "GameProc" {
   }
 }
 
-EraParseTable *-- ParseDiagnostics
-EraParseTable *-- Pass : 两张有序表（LoadContext / ParseIrView）
-Pass --> ParseDiagnostics : independent sink -> replaceOrigin
-ParseDiagnostics --> ScriptDiagnostic
-EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: remove old Load files once
-
-package "Runtime diagnostics" {
-  class EraDBusDebug {
-    + stack() : QString
-    + evalVar(text) : QString
-    + evalExpression(text) : QString
-    + evalFunction(call) : QString
-    + inspectHtml(script, sourceLine) : QString
-    + inspectCommand(text) : QString
-    + executeCommand(text) : QString
-    + csvTables() : QString
-    + csvIndex(table, name) : QString
-    + csvName(table, index) : QString
-    + csvResolve(variable, name, argumentPosition, argumentCount) : QString
-    + csvChara(csvNo, field, index) : QString
-    + csvItemPrice(index) : QString
-    - evaluate(text, functionOnly) : QString
-    - command(text, execute) : QString
-    - inspectionError() : QString
+package "tools/eproto" {
+  class ErbAnalyzer {
+    + analyzeWorkspace(sources, renameMap, notCalledWarning) : QMap<QString, ErbDocument>
+    + analyzeGameWorkspace(erbDir) : QMap<QString, ErbDocument>
+    .. 只导出派生数据（ErbDiagnostic），不带引擎 AST 类型 ..
   }
-  class ScriptRunner {
-    + callStack() : QList<StackFrame>
-    + runDiagnostic(probe, errors, reported) : QVariant
-    + reportDiagnostic(diagnostic)
-    + diagnosticReported(diagnostic)
-    + diagnosticExecutionRestriction(line) : DiagnosticRestriction
-    + diagnosticCommandRestriction(line) : QString
-    + executeDiagnosticCommand(line) : bool
+  class LspServer {
+    + publishDiagnostics(uri, out)
+    + completion / hover
   }
 }
-EraDBusDebug --> ScriptRunner : 调用栈快照 / 诊断现场保护
-class ExecutionEngine
-class EraEngine
-class LspServer
-ExecutionEngine --> ScriptRunner : diagnosticReported
-ScriptRunner --> EraEngine : diagnosticReported
-EraParseTable --> EraEngine : analysis snapshot
-EraParseTable --> LspServer : ErbAnalyzer exports analysis
-ScriptRunner --> ScriptDiagnostic
+
+EraParseTable *-- ParseDiagnostics
+EraParseTable *-- Pass : 两张有序表（LoadContext / ParseIrView）
+Pass --> ParseDiagnostics : 独立 sink -> replaceOrigin
+ParseDiagnostics --> ScriptDiagnostic
+EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: 每个 Load 文件只移除一次
+ErbAnalyzer --> EraParseTable : analyzeWorkspace 的装载收尾走 markLoadComplete
+ParseDiagnostics --> ErbAnalyzer : 派生 LSP 口径 ErbDiagnostic
+LspServer *-- ErbAnalyzer : 同一份编译事实，不另起一套解析
 @enduml

@@ -1,0 +1,63 @@
+@startuml 17b-extension-runtime
+!pragma layout smetana
+allowmixing
+' 扩展的运行期：按已注册名字分派、SQL/CSV 查询，以及存档采集与恢复。
+' 声明的登记与装配见 17-extension-boundaries；宿主对象结构见 32、31b、21。
+' 来源：src/eraengine/Extension/{dispatcher,context,save_adapter}.h, GameData/era_binary_data.h
+
+title Extension：分派与存档恢复
+
+package "运行期分派" {
+  class ExtensionDispatcher {
+    + runStatement(name, line)
+    + runExpression(name, args, nodes)
+    - m_traced
+  }
+  class ExecutionEngine
+  class SqlProvider {
+    + connect(name, connectionString)
+    + openFileConnection(name, filePath)
+    + closeAll()
+    - m_connectionNames
+    - m_readers
+  }
+  artifact "sav/sql/<name>.db" as SqlDatabase
+  class ConstantTable {
+    + csvNoByName(field, name)
+    - CSV character name indexes
+  }
+}
+
+package "存档恢复" {
+  class ExtensionSaveAdapter {
+    + capture(owner, config, type)
+    + validate(extensions)
+    + clear(owner, config, ResetGroup)
+    + restore(owner, extensions)
+  }
+  class VariableStorage
+  database "MAP / XML / DT typed stores\nper VariableStorage instance" as Stores
+  class EraBinaryData
+}
+
+class ExtensionRegistry
+class ExtensionContext
+class EraEngine
+class "宿主能力对象\nAudioPipelinePool / ConsoleBackend / ResourceImageProvider / QML 呈现" as Hosts
+
+ExecutionEngine *-- ExtensionDispatcher
+ExtensionDispatcher --> ExtensionRegistry : read-only lookup（登记见 17）
+ExtensionDispatcher --> ExtensionContext : evaluate / error / result
+ExtensionContext --> SqlProvider : SQL callbacks
+SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
+ExtensionContext --> ConstantTable : GETCSVNOBY queries
+ExtensionContext --> VariableStorage : storage selects runtime owner
+ExtensionContext --> Hosts : audio / rendering / image 回调
+EraEngine --> ExtensionContext : inject host callbacks
+ExtensionContext --> EraEngine : UPDATECHECK notification
+EraEngine *-- VariableStorage
+VariableStorage *-- Stores : owns mutable objects
+ExtensionSaveAdapter --> VariableStorage : explicit capture / restore owner
+ExtensionSaveAdapter --> Stores : restore by owner, tag and key
+ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
+@enduml

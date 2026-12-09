@@ -68,15 +68,15 @@ inline constexpr quint64 ZipHeaderMagic = Q_UINT64_C(0x0a50495a41524589);
 
 // 固定 16 字节的头。读出来之后，正文按 FileType 分支。
 struct Header {
-    quint64 magic = 0;
-    quint32 version = 0;          // 1808 / 1809；两者都放行，其余判废
-    quint32 extensionCount = 0;   // 写侧恒 0；非 0 = 不是本程序写的档
-    [[nodiscard]] bool magicKnown() const noexcept {
-        return magic == HeaderMagic || magic == ZipHeaderMagic;
-    }
-    [[nodiscard]] bool gzipped() const noexcept { return magic == ZipHeaderMagic; }
-    // 「这个版本能不能读」不在这里判：可读集合是 {1808, 当前版本}，当前版本
-    // 属于 EraBinaryData（写侧也用它），由 decode() 自己比。
+	quint64 magic = 0;
+	quint32 version = 0;          // 1808 / 1809；两者都放行，其余判废
+	quint32 extensionCount = 0;   // 写侧恒 0；非 0 = 不是本程序写的档
+	[[nodiscard]] bool magicKnown() const noexcept {
+		return magic == HeaderMagic || magic == ZipHeaderMagic;
+	}
+	[[nodiscard]] bool gzipped() const noexcept { return magic == ZipHeaderMagic; }
+	// 「这个版本能不能读」不在这里判：可读集合是 {1808, 当前版本}，当前版本
+	// 属于 EraBinaryData（写侧也用它），由 decode() 自己比。
 };
 
 // **唯一**的头部读法（小端，越界即失败）：从 bytes 的 pos 起读 16 字节，
@@ -91,9 +91,9 @@ struct Header {
 // 段内是 [tag][key][payload]，以 0xFF 收尾 —— 变量表后面的第一个 0xFF 之后
 // 才是它，没有扩展段的档（C# 原生 / 本移植）那里第一个字节就是 0xFF。
 enum class EmTag : quint8 {
-    Map = 0x20,        // int32 条数，然后每对两条 string（key, value）
-    Xml = 0x21,        // 一条 string（OuterXml）
-    DataTable = 0x22,  // 两条 string（schema Xml, data Xml）
+	Map = 0x20,        // int32 条数，然后每对两条 string（key, value）
+	Xml = 0x21,        // 一条 string（OuterXml）
+	DataTable = 0x22,  // 两条 string（schema Xml, data Xml）
 };
 [[nodiscard]] bool isEmTag(quint8 raw) noexcept;
 // payload 里有多少条 string（Map 先另读 int32 条数，再每条对两条）。

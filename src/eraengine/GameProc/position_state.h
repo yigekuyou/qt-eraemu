@@ -89,7 +89,7 @@ PositionEffects reset(PositionState& state);
 // view 不参与：本操作不需要解析任何标签/行数（保留参数只为与其它操作同形）。
 // 亮位：memorySpaceChanged?、positionChanged。
 void setPosition(PositionState& state, const ScriptView& view, const QString& script,
-                 int line, bool jumped, PositionEffects& fx);
+				 int line, bool jumped, PositionEffects& fx);
 
 // 顺序推进一行：jumped=false，PC+1（line 一定变化 -> 亮 positionChanged；
 // 但 PC+1 后若与旧值相等是不可能的，除非旧 PC 是负数 —— setLineInternal 会钳）。
@@ -103,24 +103,24 @@ bool jumpToLine(PositionState& state, const ScriptView& view, int line, Position
 // 成功：jumped=true + 强制定位 + 亮 jumpRequested（壳子用它发 jumpRequested 信号）。
 // 亮位：memorySpaceChanged?、positionChanged、jumpRequested。
 bool jumpToLabel(PositionState& state, const ScriptView& view, const QString& label,
-                 PositionEffects& fx);
+				 PositionEffects& fx);
 
 // CALL：压帧（返回地址 = 当前行 +1；advanceWasCalled=true 时 = 当前行，因为
 // 调用方已经把 PC 推过了当前指令）+ 切空间 + 强制定位。
 // 无法解析目标 -> false，不压帧。
 // 亮位：callStackChanged、memorySpaceChanged?、positionChanged。
 bool callLabel(PositionState& state, const ScriptView& view, const QString& label,
-               bool advanceWasCalled, PositionEffects& fx);
+			   bool advanceWasCalled, PositionEffects& fx);
 
 // 同上，但返回地址由调用方显式给出（执行链同步调用用户函数时用）。
 bool callLabelWithReturn(PositionState& state, const ScriptView& view, const QString& label,
-                         int returnLine, PositionEffects& fx);
+						 int returnLine, PositionEffects& fx);
 
 // State transitions for a target already selected by the callable-label index.
 void callCallable(PositionState& state, const QString& label, const QString& script,
-                  int line, int returnLine, PositionEffects& fx);
+				  int line, int returnLine, PositionEffects& fx);
 void jumpToCallable(PositionState& state, const ScriptView& view, const QString& label,
-                    const QString& script, int line, PositionEffects& fx);
+					const QString& script, int line, PositionEffects& fx);
 
 // 以「被调脚本内的行号」直接调用（事件分组导航）：压帧的 callLabel 取自
 // 目标行的 labelName（原样，与旧实现一致），entryLine = 该行号。
@@ -128,8 +128,8 @@ void jumpToCallable(PositionState& state, const ScriptView& view, const QString&
 // line 越界 -> false 且不压帧、不动状态。
 // 亮位：callStackChanged、memorySpaceChanged?、positionChanged。
 bool callLabelAt(PositionState& state, const ScriptView& view, const QString& script, int line,
-                 const QString& returnScript, int returnLine, PositionEffects& fx,
-                 bool returnsToSystem = false);
+				 const QString& returnScript, int returnLine, PositionEffects& fx,
+				 bool returnsToSystem = false);
 
 // JUMP / TRYJUMP：跳转但不产生新返回地址。
 //   空栈（顶层）-> 按全局 @函数目标跳转，不压帧；
@@ -140,7 +140,7 @@ bool callLabelAt(PositionState& state, const ScriptView& view, const QString& sc
 // 亮位：空栈时同 jumpToLabel；非空栈时 callStackChanged、memorySpaceChanged?、
 //       positionChanged（**不亮 jumpRequested** —— 旧实现也不发）。
 bool jumpLabel(PositionState& state, const ScriptView& view, const QString& label,
-               PositionEffects& fx);
+			   PositionEffects& fx);
 
 // RETURN：空栈 -> false 且不动状态。否则弹帧 -> 切回 frame.script（非空且不同）
 // -> jumped=false + 强制定位到 frame.returnLine。
@@ -164,7 +164,7 @@ QString normalizeGotoLabel(QString label);
 // labelPositions 的「最后一条」改成「第一条」（C# 也是第一条）。
 // 返回的指针指向索引内部（view 必须活得比它久）。
 const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool callableOnly,
-                           const QString& onlyScript = QString());
+						   const QString& onlyScript = QString());
 
 // GOTO 的 $ 标签解析（C# LabelDictionary.GetLabelDollar(func.ParentLabelLine)）：
 //   * 只认 $标签（ref.isFunction == false）—— GOTO 到 @ 是另一条路径；
@@ -174,7 +174,7 @@ const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool cal
 // 顺序取索引里该名字的第一条命中 = 同脚本内行号最小的一条（全序固化后成立），
 // 与旧的「从函数入口行往下扫、第一个匹配」逐字一致，但不再扫行。
 const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
-                               const QString& script, int functionSegmentLine);
+							   const QString& script, int functionSegmentLine);
 
 // 解析 CALL/JUMP 的目标：只查全局 @函数索引的全序第一条。调用者所在脚本
 // 不参与择一，与 userFunction 的形参、私有变量声明选中同一份函数。
@@ -189,16 +189,16 @@ const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
 //     callableOnly 把这一条变成了索引查询的结构性事实。
 // 不改任何状态；保留 state 参数以统一位置区查询接口。
 bool resolveCallableLabel(const PositionState& state, const ScriptView& view, const QString& label,
-                         QString& targetScript, int& targetLine);
+						 QString& targetScript, int& targetLine);
 
 // GOTO 目标解析：先本脚本，未命中则查同一张索引的全序第一条；
 // 命中时**切到那个脚本**（亮 memorySpaceChanged）。position 只在成功时写入。
 bool resolveJumpTarget(PositionState& state, const ScriptView& view, const QString& label,
-                       int& position, PositionEffects& fx);
+					   int& position, PositionEffects& fx);
 
 // 指定脚本内的标签解析；成功时切到该脚本（同名也 no-op）。
 bool resolveJumpToScript(PositionState& state, const ScriptView& view, const QString& script,
-                         const QString& label, int& position, PositionEffects& fx);
+						 const QString& label, int& position, PositionEffects& fx);
 
 // 当前执行行所属的**段身份**（eravar::ScopeId；kGlobalScope = 顶层）。
 // 直接读当前行的装载期 ScopeId，无位置或越界时返回 kGlobalScope。

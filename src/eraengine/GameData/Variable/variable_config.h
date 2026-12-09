@@ -26,34 +26,34 @@
 #include <QMap>
 
 struct VariableSizeInfo {
-    int size1D = 0;
-    QPair<int, int> size2D;
-    QVector<int> size3D;
-    bool is2D = false;
-    bool is3D = false;
+	int size1D = 0;
+	QPair<int, int> size2D;
+	QVector<int> size3D;
+	bool is2D = false;
+	bool is3D = false;
 };
 
 class VariableConfig
 {
 private:
-    QMap<QString, VariableSizeInfo> variableSizes;
-    QMap<QString, QStringList> extensionSaveKeys;
-    
+	QMap<QString, VariableSizeInfo> variableSizes;
+	QMap<QString, QStringList> extensionSaveKeys;
+
 public:
-    VariableConfig();
-    
-    // 只解析：字节已由 CsvTextTable 读过（一次）——见 csv_text_table.h
-    // 协调主变量/名称数组尺寸；CDFLAG 声明冲突或名称维度乘积超限时
-    // 返回 false 并保留本次调用前的尺寸。单行整数解析失败仍忽略该行。
-    bool loadFromText(const QString& text);
-    void loadDefaults();
-    void loadExtensionSettings(const QStringList& texts, bool ignoreCase);
-    [[nodiscard]] QStringList extensionKeys(bool global, const QString& family) const;
-    [[nodiscard]] QStringList staticExtensionKeys(const QString& family) const;
-    
-    int getSize1D(const QString& name) const;
-    QPair<int, int> getSize2D(const QString& name) const;
-    QVector<int> getSize3D(const QString& name) const;
+	VariableConfig();
+
+	// 只解析：字节已由 CsvTextTable 读过（一次）——见 csv_text_table.h
+	// 协调主变量/名称数组尺寸；CDFLAG 声明冲突或名称维度乘积超限时
+	// 返回 false 并保留本次调用前的尺寸。单行整数解析失败仍忽略该行。
+	bool loadFromText(const QString& text);
+	void loadDefaults();
+	void loadExtensionSettings(const QStringList& texts, bool ignoreCase);
+	[[nodiscard]] QStringList extensionKeys(bool global, const QString& family) const;
+	[[nodiscard]] QStringList staticExtensionKeys(const QString& family) const;
+
+	int getSize1D(const QString& name) const;
+	QPair<int, int> getSize2D(const QString& name) const;
+	QVector<int> getSize3D(const QString& name) const;
 };
 
 #endif // VARIABLE_CONFIG_H

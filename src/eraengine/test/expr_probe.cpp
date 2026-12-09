@@ -27,33 +27,33 @@
 #include "ast/tables/variable_table.h"
 
 int main(int argc, char* argv[]) {
-    QCoreApplication app(argc, argv);
-    ExpressionLexer lexer;
-    for (int i = 1; i < argc; ++i) {
-        const QString expr = QString::fromLocal8Bit(argv[i]);
-        const QList<ExpressionToken> tokens = lexer.tokenize(expr, 1);
-        QStringList toks;
-        for (const auto& t : tokens) toks << QStringLiteral("%1(%2)").arg(int(t.type())).arg(t.value());
-        qDebug().noquote() << "EXPR:" << expr;
-        qDebug().noquote() << "  tokens:" << toks.join(' ');
-        ExpressionParser parser;
-        // 与 EraParseTable::expressionAst 相同的接线
-        std::function<QSharedPointer<ExpressionNode>(const QString&)> resolve =
-            [&parser, &lexer](const QString& e) -> QSharedPointer<ExpressionNode> {
-                return parser.parse(lexer.tokenize(e, 1));
-            };
-        parser.setFormProvider([&resolve](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
-            if (yenAt) return StrFormParser::parseYenAt(text, resolve);
-            return QSharedPointer<ExpressionNode>(StrFormParser::parse(text, resolve));
-        });
-        QSharedPointer<ExpressionNode> ast = parser.parse(tokens);
-        if (!ast) {
-            qDebug().noquote() << "  AST: <null>  (解析失败)";
-            continue;
-        }
-        qDebug().noquote() << "  AST: kind=" << int(ast->kind())
-                           << " valueType=" << operandTypeName(ast->valueType())
-                           << " dump=" << ast->toString();
-    }
-    return 0;
+	QCoreApplication app(argc, argv);
+	ExpressionLexer lexer;
+	for (int i = 1; i < argc; ++i) {
+		const QString expr = QString::fromLocal8Bit(argv[i]);
+		const QList<ExpressionToken> tokens = lexer.tokenize(expr, 1);
+		QStringList toks;
+		for (const auto& t : tokens) toks << QStringLiteral("%1(%2)").arg(int(t.type())).arg(t.value());
+		qDebug().noquote() << "EXPR:" << expr;
+		qDebug().noquote() << "  tokens:" << toks.join(' ');
+		ExpressionParser parser;
+		// 与 EraParseTable::expressionAst 相同的接线
+		std::function<QSharedPointer<ExpressionNode>(const QString&)> resolve =
+			[&parser, &lexer](const QString& e) -> QSharedPointer<ExpressionNode> {
+				return parser.parse(lexer.tokenize(e, 1));
+			};
+		parser.setFormProvider([&resolve](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
+			if (yenAt) return StrFormParser::parseYenAt(text, resolve);
+			return QSharedPointer<ExpressionNode>(StrFormParser::parse(text, resolve));
+		});
+		QSharedPointer<ExpressionNode> ast = parser.parse(tokens);
+		if (!ast) {
+			qDebug().noquote() << "  AST: <null>  (解析失败)";
+			continue;
+		}
+		qDebug().noquote() << "  AST: kind=" << int(ast->kind())
+						   << " valueType=" << operandTypeName(ast->valueType())
+						   << " dump=" << ast->toString();
+	}
+	return 0;
 }

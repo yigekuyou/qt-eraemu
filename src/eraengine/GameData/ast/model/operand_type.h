@@ -29,22 +29,22 @@
 //   此处在 AST 上显式建模，供解析期类型检查与求值期严格分派使用。
 // ---------------------------------------------------------------------------
 enum class OperandType : quint8 {
-    Unknown = 0,   // 尚未推断
-    Int,           // 整数（C# Int64）
-    Float,         // 双精度浮点（SK 扩展）
-    Str,           // 字符串（C# string）
-    Void           // 无返回值（C# void）
+	Unknown = 0,   // 尚未推断
+	Int,           // 整数（C# Int64）
+	Float,         // 双精度浮点（SK 扩展）
+	Str,           // 字符串（C# string）
+	Void           // 无返回值（C# void）
 };
 
 [[nodiscard]] constexpr std::string_view operandTypeName(OperandType t) noexcept {
-    switch (t) {
-    case OperandType::Int:  return "Int";
-    case OperandType::Float: return "Float";
-    case OperandType::Str:  return "Str";
-    case OperandType::Void: return "Void";
-    case OperandType::Unknown: break;
-    }
-    return "Unknown";
+	switch (t) {
+	case OperandType::Int:  return "Int";
+	case OperandType::Float: return "Float";
+	case OperandType::Str:  return "Str";
+	case OperandType::Void: return "Void";
+	case OperandType::Unknown: break;
+	}
+	return "Unknown";
 }
 
 [[nodiscard]] constexpr bool isInteger(OperandType t) noexcept { return t == OperandType::Int; }
@@ -55,7 +55,7 @@ enum class OperandType : quint8 {
 
 // 数值上下文：Unknown 视为 Int（宽松），Void 非法
 [[nodiscard]] constexpr OperandType asNumeric(OperandType t) noexcept {
-    return t == OperandType::Unknown ? OperandType::Int : t;
+	return t == OperandType::Unknown ? OperandType::Int : t;
 }
 
 #endif // AST_OPERAND_TYPE_H

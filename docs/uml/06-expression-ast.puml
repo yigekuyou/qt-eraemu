@@ -59,19 +59,8 @@ package "GameData/ast" {
     + accessKey : VariableKey
   }
 
-  struct VariableKey {
-    + scope : quint32
-    + name : quint32
-    + isPrivate() : bool
-  }
-
-  enum AccessKind {
-    Dynamic
-    GlobalInt / GlobalStr
-    LocalSlot / ArgSlot
-    LocalStr / ArgStr
-    Param / Pseudo / System / Chara / Const
-  }
+  class "VariableKey（定义见 07-variable-resolution）" as VariableKey
+  enum "AccessKind（定义见 07-variable-resolution）" as AccessKind
 
   class AstBuilder {
     + build(source, position, resolve) : LogicalLine

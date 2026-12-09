@@ -54,19 +54,19 @@
 // 最后仍不可用则明确报错（canDecode/canEncode 返回 false），绝不静默丢内容。
 // ---------------------------------------------------------------------------
 enum class TextEncoding {
-    Auto = 0,     // 仅用于「请求」：交给检测
-    Utf8,
-    Utf8Bom,
-    Utf16LE,
-    Utf16BE,
-    Utf32LE,
-    Utf32BE,
-    ShiftJis,     // CP932（Windows-31J）；ICU 名字见文件头
-    Gbk,          // GB18030 / CP936
-    Big5,         // CP950
-    EucKr,        // CP949
-    System,       // 操作系统本地编码（Windows=ANSI 代码页；Unix=UTF-8）——对齐 C# Config.Encode
-    Latin1,
+	Auto = 0,     // 仅用于「请求」：交给检测
+	Utf8,
+	Utf8Bom,
+	Utf16LE,
+	Utf16BE,
+	Utf32LE,
+	Utf32BE,
+	ShiftJis,     // CP932（Windows-31J）；ICU 名字见文件头
+	Gbk,          // GB18030 / CP936
+	Big5,         // CP950
+	EucKr,        // CP949
+	System,       // 操作系统本地编码（Windows=ANSI 代码页；Unix=UTF-8）——对齐 C# Config.Encode
+	Latin1,
 };
 
 namespace TextCodecUtil {
@@ -123,7 +123,7 @@ void setFallbackEncoding(TextEncoding enc);
 // hint != Auto 时强制使用该编码；否则先检测。
 // detected（可空）输出实际使用的编码（BOM 会被剥离）。
 [[nodiscard]] QString decode(const QByteArray& data, TextEncoding hint = TextEncoding::Auto,
-                            TextEncoding* detected = nullptr);
+							TextEncoding* detected = nullptr);
 // 严格校验：该字节流在指定编码下是否完全合法（Flag::Stateless + finalize）
 [[nodiscard]] bool isValidInEncoding(const QByteArray& data, TextEncoding enc);
 // 编码为字节流。ok（可空）：字节流能否**忠实**表示原文本
@@ -132,12 +132,12 @@ void setFallbackEncoding(TextEncoding enc);
 // 那里（如 LangManager 的字节长度）只是拿不到该字符的宽度，不是「编码问题」，
 // 不该往 stderr 刷告警（编码只在装载/读取期间转换，之后不存在编码问题）。
 [[nodiscard]] QByteArray encode(const QString& text, TextEncoding enc = TextEncoding::Utf8,
-                                bool* ok = nullptr, bool report = true);
+								bool* ok = nullptr, bool report = true);
 
 // 便捷：读/写文件（自动嗅探 / 默认 UTF-8）
 // detected（可空）输出**实际按哪个编码读的** —— 调用方据此与声明值比较（见上）。
 [[nodiscard]] QString readFile(const QString& filePath, TextEncoding hint = TextEncoding::Auto,
-                              TextEncoding* detected = nullptr, bool* ok = nullptr);
+							  TextEncoding* detected = nullptr, bool* ok = nullptr);
 // 写文件。目标编码不可用或无法忠实表示时**拒绝写入**并返回 false
 bool writeFile(const QString& filePath, const QString& text, TextEncoding enc = TextEncoding::Utf8);
 

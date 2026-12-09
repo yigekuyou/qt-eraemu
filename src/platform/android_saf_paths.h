@@ -4,9 +4,9 @@
 #include <QList>
 
 struct SafDirectoryEntry {
-    QString name;
-    QString path;
-    bool directory;
+	QString name;
+	QString path;
+	bool directory;
 };
 
 namespace AndroidSafPaths {

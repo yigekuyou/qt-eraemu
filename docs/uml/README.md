@@ -10,19 +10,24 @@
 2. 一条结构边需要说明时写进边标签（`A --> B : label`），不加旁注。
 3. 不写 `legend`。跨图导航走本页表格与结构行上的 `[[文件.puml]]`。
 4. 只在一处成立的结论先落到对应 `.md`，图中用 `[[...]]` 指向它，不把结论抄进图。
+5. 一图一责。一张图只回答一个问题；出现两个可以独立阅读的主题时，按 `NNx-` 拆开（已有 02b、09b、10b、12b、17b、20b、20c、26b、28b、31b）。
+6. 成员表只写一次，写在类型的归属图里。其他图只画节点，用边标签或 `..（定义见 NN-xxx）..` 指向归属图，不复制成员名、枚举值和方法签名。
+7. 结构图以约 15 个类型、20 条关系为界（同一继承树的子类按一个主题计）；时序/流程图按主题计，一张图一条主流程，分支嵌套不超过 3 层，失败与取消用 `break` 在发生点退出，不写成 `alt/else` 把主流程埋进分支。超限说明主题还没切开：先拆图，再补细节，不靠缩小字号解决。超过结构上限而刻意不拆的只有 `00`（总览：节点即模块，拆开就失去依赖方向）与 `23`（测试流水线：跨 4 组组件的端到端链，拆开后无法回答“哪份契约由谁执行”）。
 
 | 源码图 | 责任 |
 | --- | --- |
 | [00-overview](00-overview.puml) | 模块依赖总览与依赖方向 |
 | [01-load-classes](01-load-classes.puml) | 装载类型与模块结构 |
-| [02-runtime-step](02-runtime-step.puml) | 按 PC 取可执行 IR、步进、调用栈与求值入口（含 `Instruction`/`SsaIr` 程序形态） |
+| [02-runtime-step](02-runtime-step.puml) | 按 PC 取可执行 IR、步进、调用栈与求值入口 |
+| [02b-executable-ir](02b-executable-ir.puml) | 可执行 IR 的程序形态（`SsaIr`/`Instruction`/`Exit`/`Segment`）与 `ScriptData` 持有关系 |
 | [03-runtime-system](03-runtime-system.puml) | 状态机、宿主；`ExecState` 与 `ProcessState` 的唯一 owner |
 | [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合（只画装配接线，成员表见 02、03） |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
 | [06-expression-ast](06-expression-ast.puml) | 表达式AST结构与共享编译契约（含函数绑定、单行校验） |
 | [07-variable-resolution](07-variable-resolution.puml) | 装载期访问分类（accessKind/accessKey）、按键与按名分派、整数/字符串 locus 与 CSV 关键词下标 |
 | [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何、角色CSV模板快照与映射 |
-| [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
+| [09-diagnostics](09-diagnostics.puml) | 装载/编译期诊断的单一 sink、能级与来源（含 LSP 派生） |
+| [09b-runtime-diagnostics](09b-runtime-diagnostics.puml) | 运行期诊断现场：D-Bus 协议适配、调用栈快照与宿主限制 |
 | [10-static-checks](10-static-checks.puml) | 装载期检查 Pass 目录与诊断汇聚 |
 | [10b-program-analysis](10b-program-analysis.puml) | 循环候选、段 CFG、效果摘要与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
@@ -33,7 +38,8 @@
 | [14-system-host-capabilities](14-system-host-capabilities.puml) | SystemHost能力边界 |
 | [15-console-qml-handshake](15-console-qml-handshake.puml) | 呈现确认、pending计时、fallback与detach |
 | [16-variable-persistence-boundaries](16-variable-persistence-boundaries.puml) | 解析、存储与持久化边界 |
-| [17-extension-boundaries](17-extension-boundaries.puml) | 扩展装配与分派边界 |
+| [17-extension-boundaries](17-extension-boundaries.puml) | 扩展声明目录、注册表与实例装配 |
+| [17b-extension-runtime](17b-extension-runtime.puml) | 运行期分派、SQL/CSV 查询与存档采集恢复 |
 | [18-literal-decoding](18-literal-decoding.puml) | 字面量解码 |
 | [19-undeclared-names](19-undeclared-names.puml) | 未声明名字诊断 |
 | [20-wait-result-contract](20-wait-result-contract.puml) | 取值输入与无取值等待的RESULT/RESULTS责任 |
@@ -61,13 +67,16 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | 具体符号 / 入口 | 唯一责任图 |
 | --- | --- |
 | `loadpass::parseExpressionSource` / `parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeForm` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
-| `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand` / `stepOnce` / `executeLine`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`（`LogicalLine` 与 `execution::Instruction` 两个重载）；`SsaIr::instructionAt` / `exit`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：IR 程序形态、共享取值、指令执行与调用上下文 |
+| `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand` / `stepOnce` / `executeLine`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`（`LogicalLine` 与 `execution::Instruction` 两个重载）；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
+| `SsaIr::instructionAt` / `exit` / `buildSegment`、`ScriptData::ssaIr` / `irFragments`、`Exit` 的 `LoopPolicy` / `IfConversion` | [02b-executable-ir](02b-executable-ir.puml)：IR 程序形态与段构造 |
 | `computeVariableAccess`、`VariableStorage::resolveVariableAccess`（accessKind/accessKey 定型）；`resolveSlot` / `resolveCell`；`ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`ExecutionEngine::LhsRef` / `readLhs` / `writeLhs`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：装载期分类、运行期按键/按名分派与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
-| `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
+| `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09b-runtime-diagnostics](09b-runtime-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
+| `ParseDiagnostics::add` / `replaceOrigin` / `removeOriginFiles`、`DiagnosticPass::run`、`ErbAnalyzer::analyzeWorkspace` | [09-diagnostics](09-diagnostics.puml)：装载期诊断汇聚与 LSP 派生 |
 | `ErbLoader::loadDirectory` / `loadDirectoryAsync`、`buildScriptAst`、`loadScript` | [12-load-pipeline](12-load-pipeline.puml) 文件读入、声明就绪与 AST 安装 |
 | `markLoadComplete(mode, astRetention)`、`loadpass::finalizeBindings` / `finalizeValidation`、`ScriptData::executableIrAt` | [12-load-finalization](12-load-finalization.puml) 定型、IR 发布与 AST 生命周期 |
-| `ExtensionRegistry` / `ExtensionDispatcher` / `ExtensionContext` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明、实现及实例装配 |
+| `ExtensionRegistry` / `ExtensionContext` / `ExtensionAstAdapter` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明目录与实例装配 |
+| `ExtensionDispatcher` / `ExtensionSaveAdapter` / `SqlProvider` | [17b-extension-runtime](17b-extension-runtime.puml)：运行期分派、查询与扩展存档 |
 | `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments` | [31-print-path](31-print-path.puml)：排版串编译、指令执行与行提交 |
 | `flattenLine` / `lineBlocks`、帧发布与图片请求 | [31b-print-publication](31b-print-publication.puml)：模型投影与 QML 发布 |
 
@@ -112,7 +121,7 @@ done
 exit "$failed"
 ```
 
-图使用 `!pragma layout smetana`；无需为检查生成图片。`10-static-checks` 与 `10b-program-analysis` 分成两张，是因为合成一张时 PlantUML 1.2025.2 的 smetana 会在 mincross 阶段抛 `IllegalStateException`；拆开后两张都远小于该阈值。
+图使用 `!pragma layout smetana`；无需为检查生成图片。`10-static-checks` 与 `10b-program-analysis` 分成两张，是因为合成一张时 PlantUML 1.2025.2 的 smetana 会在 mincross 阶段抛 `IllegalStateException`；拆开后两张都远小于该阈值。`02`/`02b`、`09`/`09b`、`17`/`17b` 按主题拆开（步进 vs IR 形态、编译期 sink vs 运行期现场、声明装配 vs 运行期分派），理由是一图一责：合成一张时读者要同时读两套无关的成员表。
 
 ### 指令词头与构建选项
 

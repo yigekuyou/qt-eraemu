@@ -42,6 +42,23 @@
 // 同一条理由也适用于 jumpTo 本身：它曾经是「行号 -> 目标」的 QHash，与
 // lines[i].jumpTo 双写；现在**只有行字段**，读侧是降级器（Exit::target）。
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Address —— 执行位置
+//
+//   script   : 内存空间（脚本名）
+//   fragment : 该脚本的第几个 SsaIr 片段（装载期固定；无分片时只有 0）
+//   node     : 片段内的 NodeId
+//
+// 没有行号字段：源行只在降级/诊断时出现，控制转移完全由 IR 的节点边决定。
+// ---------------------------------------------------------------------------
+struct Address {
+	QString script;
+	int fragment = -1;
+	execution::NodeId node;
+	[[nodiscard]] bool valid() const { return fragment >= 0 && !script.isEmpty() && node.valid(); }
+	friend bool operator==(const Address&, const Address&) = default;
+};
+
 struct ScriptData {
 	QList<LogicalLine> lines; // load-time AST, optionally discarded after lowering
 	// A lowering job can own just one slice while keeping script-relative PCs.
@@ -101,14 +118,33 @@ struct ScriptData {
 	// Background mode indexes each function (or preamble) by its original first PC.
 	// The map is fixed before runtime. Only the engine thread publishes results.
 	QMap<int, IrFragment> irFragments;
+	// 片段的稳定序号（= irFragments 的键序）。Address.fragment 就是这个下标，
+	// 运行期不再用行号定位片段。
+	QList<int> irFragmentKeys;
 	int irSourceRows = 0;
 	// perf：区间查询入口。顺序推进时同一函数段连续命中，省掉 irFragmentAt 的
 	// QMap 上界查找。缓存本身由 EraParseTable 持有并随当前脚本指针一起失效
 	// （见 era_parse_table.h 的 m_irCache*），ScriptData 不参与拷贝语义。
 	using FragmentIterator = QMap<int, IrFragment>::const_iterator;
 	[[nodiscard]] FragmentIterator irFragmentAt(int pc) const;
-	[[nodiscard]] bool executableIrReady(int pc) const;
-	[[nodiscard]] const execution::SsaIr* executableIrAt(int pc) const;
+
+	// ---- IR 寻址（运行期唯一入口）--------------------------------------
+	[[nodiscard]] int fragmentCount() const;
+	// 片段的 SsaIr。后台片段尚未完成时在这里等（与旧 executableIrAt 同语义）。
+	[[nodiscard]] const execution::SsaIr* fragmentAt(int ordinal) const;
+	[[nodiscard]] int fragmentOrdinalAtSourceRow(int pc) const;   // 装载期/标签解析
+	[[nodiscard]] const execution::SsaIr* fragmentForSourceRow(int pc) const;
+	[[nodiscard]] Address addressOf(const QString& scriptName, int ordinal, execution::NodeId node) const;
+	// 顺序后继：读当前节点的 fallthrough 边（不碰行号）。
+	[[nodiscard]] Address advanceFrom(const Address&) const;
+	// 热路径：不构造 Address，直接返回下一节点下标（-1 = 段结束）。
+	[[nodiscard]] int nextNode(int fragment, int node) const;
+	// 标签 -> 地址：先定位片段，再查片段内的符号表。
+	[[nodiscard]] Address labelAddress(const QString& scriptName, const QString& name,
+										bool functionLabel, int sourceRow) const;
+	[[nodiscard]] const execution::Instruction* instructionAt(const Address&) const;
+
+	[[nodiscard]] bool executableIrReady(int pc) const;   // 装载期判定（工具/诊断）
 	const execution::SsaIr& ir() const;
 	QString             path;           // 源文件路径（供入口点/诊断显示）
 };

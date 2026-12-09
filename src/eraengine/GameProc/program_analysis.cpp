@@ -469,8 +469,8 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 			for (int i = begin; i < end; ++i) {
 				const auto op = data.lines.at(i).runnerInstruction;
 				if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
-				for (const auto& member : ir.arms(ir.exit(i)))
-					listOps.insert(member.source, op);
+				for (const auto& member : ir.arms(ir.exit(ir.nodeAtSourceRow(i))))
+					listOps.insert(ir.sourceRowOf(member.predicate), op);
 			}
 			for (int i = begin; i < end; ++i) {
 				const auto& line = data.lines.at(i);

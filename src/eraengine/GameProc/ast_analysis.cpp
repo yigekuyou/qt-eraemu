@@ -303,7 +303,7 @@ void lowerExecutable(execution::SsaIr& ir, const ScriptData& script, const execu
 	ir.lowerExecutableValues(script);
 	const auto apply = [&](int pc, const LoopFact& fact) {
 		if (fact.stableCounter || fact.maxIterations)
-			ir.setLoopPolicy(pc, {fact.maxIterations, fact.stableCounter});
+			ir.setLoopPolicy(ir.nodeAtSourceRow(pc), {fact.maxIterations, fact.stableCounter});
 	};
 	if (loops.size() < end - begin) {
 		for (auto loop = loops.cbegin(); loop != loops.cend(); ++loop)

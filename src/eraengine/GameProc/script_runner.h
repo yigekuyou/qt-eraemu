@@ -171,8 +171,9 @@ private:
 	// 运行时循环状态（循环计数是运行期数据，不放进只读 AST）
 	struct LoopFrame {
 		enum class Kind { Repeat, For, While, Do } kind = Kind::Repeat;
-		int    startLine = -1;   // REPEAT / FOR / WHILE 行
-		int    endLine   = -1;   // LOOP / NEXT / WEND 行
+		execution::NodeId start;    // REPEAT / FOR / WHILE 节点
+		execution::NodeId endNode;  // LOOP / NEXT / WEND 节点（CONTINUE 的落点）
+		execution::NodeId exitNode; // 循环之后的第一个节点（BREAK / 条件失败）
 		int depth = 0;
 		QString script;
 		execution::Argument counter;
@@ -184,7 +185,7 @@ private:
 	};
 	void applyLoopPolicy(LoopFrame&, const execution::LoopPolicy*) const;
 	bool enterLoopBody(LoopFrame&);
-	bool allowJump(const execution::Instruction& source, int target);
+	bool allowJump(const execution::Instruction& source, execution::NodeId target);
 
 	// 执行一步（取 PC 处的一行）；返回 false 表示已挂起/结束/出错
 	bool stepOnce(int* sliceRemaining = nullptr);
@@ -220,8 +221,7 @@ private:
 		QList<QList<LabelRef>> groups;    // [0]=#PRI [1]=普通 [2]=#LATER
 		int group = -1;
 		int counter = -1;
-		QString returnScript;             // 续点 = CALLEVENT 的下一行
-		int returnLine = -1;
+		Address returnAddress;            // 续点 = CALLEVENT 的下一节点
 		int depth = 0;                    // CALLEVENT 时的调用深度
 	};
 	[[nodiscard]] bool startEventCallChain(const QString& label);
@@ -238,10 +238,10 @@ private:
 
 	// 表达式求值（优先缓存 AST）
 	bool evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out);
-	const execution::Instruction& fragmentInstructionAt(const execution::SsaIr&, const QString&, int pc) const;
-	bool evalCondition(const execution::SsaIr&, int pc, bool& out);
-	void advanceIfLookahead(const execution::SsaIr&, int pc) noexcept;
-	std::optional<bool> takeIfLookahead(const execution::SsaIr&, int pc) noexcept;
+	const execution::Instruction& fragmentInstructionAt(const execution::SsaIr&, execution::NodeId) const;
+	bool evalCondition(const execution::SsaIr&, execution::NodeId, bool& out);
+	void advanceIfLookahead(const execution::SsaIr&, execution::NodeId) noexcept;
+	std::optional<bool> takeIfLookahead(const execution::SsaIr&, execution::NodeId) noexcept;
 
 	// 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
 	// 统一实现。
@@ -250,21 +250,17 @@ private:
 	//   isJump: JUMP/TRYJUMP/TRYJUMPLIST —— 不产生新的返回地址（继承当前帧）
 	//   returnLine >= 0：以该行为返回地址压帧（TRYCALLLIST 用 ENDFUNC 之后）
 	ExecState doCallLine(const execution::Instruction& line, bool isForm, bool isTry,
-						 bool isJump = false, int returnLine = -1);
+						 bool isJump = false, const Address& returnAddress = {});
 	// TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST：依次尝试体内 FUNC 条目（对齐 C#
 	// doFlowControlFunction）；全部失败 -> 跳到配对 ENDFUNC 之后。
 	ExecState doTryListLine(const execution::Instruction& line, const execution::SsaIr& ir);
 	// 在当前函数段内找 $ 标签（对齐 C# LabelDictionary.GetLabelDollar：
-	// $ 标签只在本函数作用域内有效），返回行号；找不到返回 -1。
-	// 一次索引查表（EraParseTable::firstGotoLabelPosition）：段身份由当前位置
-	// 决定（有帧 = 帧的 entryLine，没帧 = 行上 ownerFunction 的第一条声明），
-	// 运行期不扫行、不解析、不逐行比较。同一脚本里不同函数的同名 $ 标签
-	// （eraTW COMMON.ERB 有 4 个 $INPUT_LOOP）互不干扰。
-	[[nodiscard]] int findGotoLabelInFunction(const QString& label) const;
+	// $ 标签只在本函数作用域内有效），返回 IR 节点；找不到返回无效 NodeId。
+	// 符号表在降级期按段建好，运行期一次查表、不扫行。同一脚本里不同函数的
+	// 同名 $ 标签（eraTW COMMON.ERB 有 4 个 $INPUT_LOOP）互不干扰。
+	[[nodiscard]] execution::NodeId findGotoLabelInFunction(const QString& label) const;
 	ExecState doGotoLine(const execution::Instruction& line, const execution::SsaIr* ir,
 						 bool isForm, bool isTry);
-	// 标签/函数
-	int  labelLine(const QString& label) const;
 	// GAMEBASE_* 等需要 GameBase 数据（经 ExecutionEngine 取得）
 	[[nodiscard]] GameBaseData* baseData() const;
 	// 绑定实参到 LOCAL，并把形参名注册为局部别名（供表达式解析）。
@@ -305,10 +301,10 @@ private:
 	// 快照由引擎线程取，运算是纯整数的（见 SsaExecutor 的三条契约）。
 	struct IfLookaheadPending {
 		execution::SsaExecutor::Job job;
-		int launch = -1;
-		int next = -1;
+		execution::NodeId launch;
+		execution::NodeId next;
 		int depth = 0;
-		int target = -1;
+		execution::NodeId target;
 	};
 	// 通常只有 0~1 条在飞，所以用线性表：每步都要遍历，哈希在这里是纯成本。
 	// 4 条以内不分配（QVarLengthArray 的内联容量）。
@@ -327,7 +323,7 @@ private:
 	eravar::ScopeId m_currentScopeId = eravar::kGlobalScope;
 	qint64 m_steps = 0;
 	qint64 m_stepLimit = 0;   // 0 = 不限
-	QHash<QPair<QString, int>, quint64> m_backwardJumps;
+	QHash<QPair<QString, int>, quint64> m_backwardJumps;   // (脚本, 节点下标)
 	// 已发具体错误消息的累计计数（stepOnce 的泛化兜底据此去重）。
 	// 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
 	// 清零会把外层的「已报过」抹掉。执行前取快照，执行后未变才发兜底。
@@ -350,7 +346,7 @@ private:
 	struct CallContext { int depth; int loops; eravar::ScopeId scope; VariableStorage::LocalContext locals;
 						 bool dynamicScope = false;
 						 int previousVariadicArgumentCount = 0;
-						 QString label; QString script; int line = -1; };
+						 QString label; Address position; int sourceLine = 0; };
 	// 本轮挂起是否为「需要用户输入」的等待（AWAIT / TWAIT skip!=0 的纯计时不算，
 	// 不发 inputRequested：C# InputType.Void 不是用户输入请求，UI 不显示）
 	bool m_waitNotifiesUser = true;

@@ -728,7 +728,7 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
 		const auto op = line(head).runnerInstruction;
 		auto& fact = m_loopFacts[m_segment.begin + head];
 		fact.head = id(head);
-		const int latch = m_data.ir().exit(candidate.head).secondary - m_segment.begin;
+		const int latch = m_data.ir().sourceRowOf(m_data.ir().exit(m_data.ir().nodeAtSourceRow(candidate.head)).secondary) - m_segment.begin;
 		fact.tail = {m_script, -1};
 		const bool isFor = op == Op::FOR;
 		if (isFor) {
@@ -1497,11 +1497,11 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 	for (Segment::Id value = 0; value < m_segment.size(); ++value) {
 		const auto& def = m_segment.value(value);
 		if (def.op != ValueOp::Store && def.op != ValueOp::Clobber) continue;
-		const auto& st = m_statements[size_t(def.row)];
+		const auto& st = m_statements[size_t(def.site)];
 		if (st.slot < 0 || m_segment.cell(def.cell).sourceSlot != st.slot || !st.overwrite
-			|| st.barrier || line(def.row).runnerInstruction == Op::FOR)
+			|| st.barrier || line(def.site).runnerInstruction == Op::FOR)
 			continue;
-		if (m_variables[size_t(st.targetId)].frameLocal && !used.at(value)) dead[size_t(def.row)] = true;
+		if (m_variables[size_t(st.targetId)].frameLocal && !used.at(value)) dead[size_t(def.site)] = true;
 	}
 	for (int i = 0; i < m_lines; ++i) {
 		if (dead[size_t(i)])

@@ -7,6 +7,8 @@
 //   3. 提交/复核协议在多线程下确定：同一 (program, snapshot) 在任何线程、
 //      任何时刻都得到同一个值；池饱和时 submit 返回 nullopt 而不是排队等待。
 #include "ssa_executor.h"
+#include "era_parse_table.h"
+#include "process_state.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -246,6 +248,123 @@ void checkRandomDags() {
 }
 
 // ---- 3. 提交/复核协议 -----------------------------------------------------
+// ---- 3. 控制流图与支配树 ------------------------------------------------
+void checkControlFlow() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("CFG.ERB");
+	const QStringList source{
+		QStringLiteral("@CFGTEST"),
+		QStringLiteral("IF LOCAL:0"),
+		QStringLiteral("LOCAL:1 = 1"),
+		QStringLiteral("ELSE"),
+		QStringLiteral("LOCAL:1 = 2"),
+		QStringLiteral("ENDIF"),
+		QStringLiteral("REPEAT 3"),
+		QStringLiteral("LOCAL:1 += 1"),
+		QStringLiteral("REND"),
+		QStringLiteral("RETURN 1"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "cfg fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	expect(data != nullptr, "cfg fixture script exists");
+	if (!data) return;
+	const auto& ir = data->ir();
+	const auto& cfg = ir.controlFlow();
+	const auto& dom = ir.dominators();
+
+	expect(ir.nodeCount() == source.size(), "one node per source row");
+	expect(cfg.blocks().size() > 1, "basic blocks are split at branches");
+	expect(dom.built(), "dominator tree is built");
+	expect(dom.entry() == execution::NodeId(0), "entry is the first node");
+
+	// 节点 -> 块是满射，块内首尾同块。
+	int mismatchedBlocks = 0;
+	for (int i = 0; i < ir.nodeCount(); ++i) {
+		const int block = cfg.blockOf(execution::NodeId(i));
+		if (block < 0 || block >= cfg.blocks().size()) ++mismatchedBlocks;
+	}
+	expect(mismatchedBlocks == 0, "every node belongs to a block");
+
+	// 前驱/后继互为逆关系。
+	int brokenEdges = 0;
+	for (int b = 0; b < cfg.blocks().size(); ++b)
+		for (const int next : cfg.successors(b))
+			if (!cfg.predecessors(next).contains(b)) ++brokenEdges;
+	expect(brokenEdges == 0, "successor/predecessor edges are symmetric");
+
+	// 支配：自反；入口支配所有可达节点；n 的 idom 支配 n。
+	int notDominated = 0, badIdom = 0;
+	for (int i = 0; i < ir.nodeCount(); ++i) {
+		const execution::NodeId node(i);
+		if (!dom.dominates(node, node)) ++badIdom;
+		const int block = cfg.blockOf(node);
+		if (block < 0 || !cfg.reachable(block)) continue;
+		if (!dom.dominates(dom.entry(), node)) ++notDominated;
+		const auto idom = dom.immediateDominator(node);
+		if (node != dom.entry() && (!idom.valid() || !dom.dominates(idom, node))) ++badIdom;
+	}
+	expect(notDominated == 0, "entry dominates every reachable node");
+	expect(badIdom == 0, "immediate dominators dominate their nodes");
+
+	// 节点级边：块内隐式连到下一个节点；块尾连到后继块的首节点。
+	QList<QList<int>> nodeSuccessors(ir.nodeCount());
+	for (int b = 0; b < cfg.blocks().size(); ++b) {
+		const auto& block = cfg.blocks().at(b);
+		for (int n = block.first.index(); n < block.last.index(); ++n) nodeSuccessors[n].append(n + 1);
+		for (const int next : cfg.successors(b)) nodeSuccessors[block.last.index()].append(cfg.blocks().at(next).first.index());
+	}
+	QList<int> nodePredecessors(ir.nodeCount(), 0);
+	for (int n = 0; n < ir.nodeCount(); ++n)
+		for (const int next : std::as_const(nodeSuccessors).at(n))
+			if (next >= 0 && next < ir.nodeCount()) ++nodePredecessors[next];
+
+	// 结构断言：汇合点 = 第一个多前驱节点（IF 的两条臂在这里合流）。
+	int ifNode = -1, mergeNode = -1, repeatNode = -1;
+	for (int i = 0; i < ir.nodeCount(); ++i) {
+		const auto* line = ir.instructionAt(execution::NodeId(i));
+		if (!line) continue;
+		if (line->runnerInstruction == RunnerInstruction::If && ifNode < 0) ifNode = i;
+		if (line->runnerInstruction == RunnerInstruction::REPEAT) repeatNode = i;
+	}
+	for (int i = 1; i < ir.nodeCount(); ++i)
+		if (nodePredecessors.at(i) >= 2) { mergeNode = i; break; }
+	expect(ifNode >= 0, "IF node is present");
+	expect(mergeNode > ifNode, "IF branches have a merge node");
+	if (ifNode >= 0 && mergeNode > ifNode) {
+		const execution::NodeId branch(ifNode), merge(mergeNode);
+		expect(dom.dominates(branch, execution::NodeId(ifNode + 1)), "IF dominates then-arm");
+		expect(dom.immediateDominator(merge) == branch, "merge is immediately dominated by IF");
+		// IF 支配汇合点，所以汇合点不在 IF 自己的边界里；它在**臂**的边界里。
+		bool armFrontierHasMerge = false;
+		for (int i = ifNode + 1; i < mergeNode && !armFrontierHasMerge; ++i) {
+			const auto frontier = dom.frontier(execution::NodeId(i));
+			for (const auto& node : frontier) armFrontierHasMerge = armFrontierHasMerge || node == merge;
+		}
+		expect(armFrontierHasMerge, "an IF arm has the merge in its dominance frontier");
+	}
+
+	// 自然循环：REND 的回边指向循环体首节点（REPEAT + 1），头节点支配 latch。
+	expect(repeatNode >= 0, "REPEAT node is present");
+	bool loopFound = false;
+	for (const auto& loop : dom.naturalLoops()) {
+		// 回边目标是循环体首节点（REPEAT + 1）；REPEAT 本身在循环外（入口判断）。
+		if (!loop.body.contains(execution::NodeId(repeatNode + 1))) continue;
+		loopFound = true;
+		expect(!loop.latches.isEmpty(), "natural loop has a latch");
+		expect(dom.dominates(loop.header, loop.latches.front()), "loop header dominates its latch");
+		bool latchLoopsBack = false;
+		for (const int next : std::as_const(nodeSuccessors).at(loop.latches.front().index()))
+			latchLoopsBack = latchLoopsBack || next == loop.header.index();
+		expect(latchLoopsBack, "latch branches back to the loop header");
+	}
+	expect(loopFound, "REPEAT/REND is detected as a natural loop");
+}
+
 void checkExecutor() {
 	QThreadPool::globalInstance()->setMaxThreadCount(qMax(2, QThread::idealThreadCount()));
 	std::mt19937 rng(7);
@@ -321,6 +440,7 @@ int main(int argc, char** argv) {
 	QCoreApplication app(argc, argv);
 	checkHandwritten();
 	checkRandomDags();
+	checkControlFlow();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

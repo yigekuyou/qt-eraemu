@@ -110,7 +110,7 @@ QString EraDBusDebug::state() {
 		.arg(console ? console->waitingInput() : false)
 		.arg(console ? console->inputKind() : QString())
 		.arg(table ? table->currentScript() : QString())
-		.arg(table ? table->currentLine() : -1)
+		.arg(table ? table->currentSourceLine() : -1)
 		.arg(table ? table->depth() : -1);
 }
 
@@ -135,7 +135,7 @@ QString EraDBusDebug::stack() {
 	if (table)
 		ts << QStringLiteral("\ncurrent %1:%2 depth=%3")
 				  .arg(table->currentScript())
-				  .arg(table->currentLine())
+				  .arg(table->currentSourceLine())
 				  .arg(table->depth());
 	return out;
 }

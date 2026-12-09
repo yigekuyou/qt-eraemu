@@ -4,6 +4,7 @@
 
 #include "expression_ir.h"
 #include "command_id.h"
+#include <functional>
 
 namespace execution {
 
@@ -179,6 +180,8 @@ struct Instruction {
 	const QString& errMes() const;
 	const QList<ExprPtr>& columnDefaults() const;
 	const QList<QList<int>>& printDataGroups() const;
+	// 降级期把 DATA 组成员从源行改写成本段的节点下标：运行期只按 NodeId 取。
+	void rebindPrintDataGroups(const std::function<int(int)>& map);
 	const UserFunctionDecl* staticCallee() const { return details ? details->callee : nullptr; }
 };
 

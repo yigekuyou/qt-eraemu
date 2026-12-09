@@ -446,4 +446,12 @@ const QList<QList<int>>& Instruction::printDataGroups() const {
 	static const QList<QList<int>> empty;
 	return details ? details->printDataGroups : empty;
 }
+
+void Instruction::rebindPrintDataGroups(const std::function<int(int)>& map) {
+	if (!details || details->printDataGroups.isEmpty()) return;
+	auto copy = std::make_shared<Details>(*details);
+	for (auto& group : copy->printDataGroups)
+		for (int& row : group) row = map(row);
+	details = std::move(copy);
+}
 } // namespace execution

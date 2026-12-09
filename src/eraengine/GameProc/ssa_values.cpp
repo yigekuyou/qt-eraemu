@@ -22,10 +22,10 @@ std::span<const SsaIr::Values::Id> SsaIr::Values::operands(Id id) const {
 	return {m_inputs.constData() + node.first, size_t(node.count)};
 }
 
-SsaIr::Values::Id SsaIr::Values::addLiteral(int row, OperandType type, QVariant payload) {
+SsaIr::Values::Id SsaIr::Values::addLiteral(int site, OperandType type, QVariant payload) {
 	const int index = int(m_literals.size());
 	m_literals.append(std::move(payload));
-	Value value{Op::Literal, type, TokenType::UNKNOWN, row};
+	Value value{Op::Literal, type, TokenType::UNKNOWN, site};
 	value.literal = index;
 	return add(value);
 }
@@ -165,7 +165,7 @@ void SsaIr::Segment::lowerValues(std::span<const QList<int>> feasibleSuccessors,
 	for (Id id = 0; id < operations; ++id) {
 		const auto node = value(id);
 		for (int i = node.first; i < node.first + node.count; ++i) {
-			const Id input = resolve(node.row, m_inputs.at(i));
+			const Id input = resolve(node.site, m_inputs.at(i));
 			m_inputs[i] = input;
 		}
 	}
@@ -174,7 +174,7 @@ void SsaIr::Segment::lowerValues(std::span<const QList<int>> feasibleSuccessors,
 		const Id id = phis.at(i);
 		const auto node = value(id);
 		const int first = int(m_inputs.size());
-		const auto& preds = m_predecessors.at(node.row);
+		const auto& preds = m_predecessors.at(node.site);
 		for (int pred : preds)
 			m_inputs.append(pred < 0 ? entry(node.cell) : read(pred, node.cell, true));
 		m_values[id].first = first;

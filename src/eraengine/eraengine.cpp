@@ -971,8 +971,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 				[this](const QString& resourceName) {
 			// 位置取当前逻辑行自己的 position（与 D-Bus state 的取值同源：
 			// PC = currentScript()/currentLine()）。
-			const auto* line = m_parseTable.instructionAt(m_parseTable.currentScript(),
-														 m_parseTable.currentLine());
+			const auto* line = m_parseTable.instructionAt(m_parseTable.currentAddress());
 			const QString at = line
 				? line->position.filename + QLatin1Char(':')
 					  + QString::number(line->position.lineNumber)

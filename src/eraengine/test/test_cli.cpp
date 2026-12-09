@@ -413,7 +413,7 @@ QStringList test_cli::debugInfo() {
 		QStringLiteral("execState=%1").arg(m_state ? int(m_state->getExecState()) : -1),
 		QStringLiteral("inputKind=%1").arg(m_console ? m_console->inputKind() : QString()),
 		QStringLiteral("script=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->currentScript() : QString()),
-		QStringLiteral("line=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->currentLine() : -1),
+		QStringLiteral("line=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->currentSourceLine() : -1),
 		QStringLiteral("depth=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->depth() : -1),
 		QStringLiteral("screenLines=%1").arg(m_console ? m_console->buffer().count() : 0),
 		QStringLiteral("logicalLines=%1").arg(m_console ? m_console->logicalLineCount() : 0),
@@ -895,9 +895,9 @@ int test_cli::run() {
 			const QString currentScript = engine.getParseTable()
 				? engine.getParseTable()->currentScript() : QString();
 			const int currentLine = engine.getParseTable()
-				? engine.getParseTable()->currentLine() : -1;
+				? engine.getParseTable()->currentSourceLine() : -1;
 			const auto* sourceLine = engine.getParseTable()
-				? engine.getParseTable()->instructionAt(currentScript, currentLine) : nullptr;
+				? engine.getParseTable()->instructionAt(engine.getParseTable()->currentAddress()) : nullptr;
 			std::cout << "  systemState="
 					  << (state ? SystemStateMachine::stateName(state->getSystemState())
 										: QStringLiteral("-")).toStdString()
@@ -975,13 +975,18 @@ int test_cli::run() {
 				std::cout << "  脚本不存在: " << scriptName.toStdString() << "\n";
 				return true;
 			}
-			for (int i = 0; i < table->scriptLineCount(scriptName); ++i) {
-				const auto& ll = *table->instructionAt(scriptName, i);
-				if (ll.kind != LineKind::Instruction) continue;
-				const QString fn = ll.functionName;
-				if (fn == "CASE" || fn == "CASEELSE" || fn == "SELECTCASE" || fn == "ENDSELECT") {
-					std::cout << "  " << i << " " << fn.toStdString() << "  "
-							  << ll.raw.left(70).toStdString() << "\n";
+			const ScriptData* data = table->script(scriptName);
+			for (int ordinal = 0; data && ordinal < data->fragmentCount(); ++ordinal) {
+				const auto* ir = data->fragmentAt(ordinal);
+				if (!ir) continue;
+				for (int n = 0; n < ir->nodeCount(); ++n) {
+					const auto* ll = ir->instructionAt(execution::NodeId(n));
+					if (!ll || ll->kind != LineKind::Instruction) continue;
+					const QString fn = ll->functionName;
+					if (fn == "CASE" || fn == "CASEELSE" || fn == "SELECTCASE" || fn == "ENDSELECT") {
+						std::cout << "  " << ll->position.lineNumber << " " << fn.toStdString() << "  "
+								  << ll->raw.left(70).toStdString() << "\n";
+					}
 				}
 			}
 			return true;
@@ -1079,7 +1084,7 @@ int test_cli::run() {
 					  << (face7.isNull() ? 0 : face7.pixelColor(0, 0).rgba())
 					  << " script="
 					  << (engine.getParseTable() ? engine.getParseTable()->currentScript().toStdString() : std::string())
-					  << ":" << (engine.getParseTable() ? engine.getParseTable()->currentLine() : -1)
+					  << ":" << (engine.getParseTable() ? engine.getParseTable()->currentSourceLine() : -1)
 					  << "\n";
 			QList<QString> dummy;
 			renderScreen(console, dummy, true, true, QStringLiteral("立绘模型"), withPlane,

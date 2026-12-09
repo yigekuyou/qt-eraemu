@@ -57,7 +57,7 @@ bool run(const char* label, const QString& command, const QString& text,
 		if (!loaded || std::any_of(loaded->lines.cbegin(), loaded->lines.cend(),
 								   [](const auto& line) { return line.isError; })) return false;
 		if (expectedSource) {
-			const auto* instruction = table.instructionAt(script, 2);
+			const auto* instruction = table.instructionForSourceLine(script, 3);
 			if (!instruction || instruction->print.source != *expectedSource) {
 				qCritical() << label << "did not lower to the expected print source";
 				return false;
@@ -131,7 +131,7 @@ bool checkFormLowering(EraParseTable::IrLoadMode mode)
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) return false;
 	table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
 	const auto operand = [&](int pc) -> execution::ExprPtr {
-		const auto* line = table.instructionAt(script, pc);
+		const auto* line = table.instructionForSourceLine(script, pc + 1);
 		return line && !line->isError && !line->arguments.isEmpty() ? line->arguments.first().value : nullptr;
 	};
 	const auto constant = operand(1);

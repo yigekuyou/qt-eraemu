@@ -463,8 +463,8 @@ bool SystemStateMachine::callLabelRef(const LabelRef& ref) {
 	// 参数是**段身份**（脚本, 段起点行）——不是函数名：同名 @F 的两份各有
 	// 自己的私有域；函数名文本在这里查不到任何声明（会静默丢掉全部初值）。
 	m_table->applyPrivateVariableDefaults(eravar::segmentKeyText(ref.script, ref.line));
-	const int retLine = m_table->scriptLineCount(ref.script);
-	return m_table->callLabelAt(ref.script, ref.line, ref.script, retLine, true);
+	const Address target = m_table->addressOfLabel(ref.name, ref);
+	return m_table->callLabelAt(ref.name, target, m_table->endAddress(ref.script), true);
 }
 
 // ---------------------------------------------------------------------------

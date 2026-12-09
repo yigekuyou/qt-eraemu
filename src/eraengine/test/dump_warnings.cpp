@@ -231,7 +231,7 @@ int main(int argc, char* argv[]) {
 		for (auto it = allScripts.constBegin(); it != allScripts.constEnd(); ++it) {
 			++scripts;
 			if (!it.value().ssaIr) continue;
-			rows += it.value().ssaIr->instructions().size();
+			rows += it.value().ssaIr->nodeCount();
 			values += it.value().ssaIr->valueCount();
 		}
 		fprintf(stderr, "IRSIZE\tscripts=%lld\trows=%lld\tvalues=%lld\tinstructionBytes=%lld\tvalueBytes=%lld\n",

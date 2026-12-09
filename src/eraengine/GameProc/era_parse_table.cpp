@@ -110,47 +110,80 @@ ScriptData::FragmentIterator ScriptData::irFragmentAt(int pc) const {
 }
 
 bool ScriptData::executableIrReady(int pc) const {
-	if (irFragments.isEmpty()) return ssaIr && ssaIr->instructionAt(pc);
-	const auto fragment = irFragmentAt(pc);
-	return fragment != irFragments.cend() && fragment->ready();
+	return fragmentForSourceRow(pc) != nullptr;
 }
 
-const execution::SsaIr* ScriptData::executableIrAt(int pc) const {
-	if (irFragments.isEmpty()) {
-		if (ssaIr && ssaIr->instructionAt(pc)) return &*ssaIr;
-		return pc >= 0 && pc < lines.size() ? &ir() : nullptr;
-	}
-	const auto fragment = irFragmentAt(pc);
-	if (fragment == irFragments.cend()) return nullptr;
-	if (!fragment->executable) {
+int ScriptData::fragmentCount() const {
+	return irFragments.isEmpty() ? 1 : int(irFragmentKeys.size());
+}
+
+const execution::SsaIr* ScriptData::fragmentAt(int ordinal) const {
+	if (ordinal < 0) return nullptr;
+	if (irFragments.isEmpty()) return ordinal == 0 ? &ir() : nullptr;
+	if (ordinal >= irFragmentKeys.size()) return nullptr;
+	const auto it = irFragments.constFind(irFragmentKeys.at(ordinal));
+	if (it == irFragments.cend()) return nullptr;
+	auto& fragment = it.value();
+	if (!fragment.executable) {
 		QElapsedTimer timer;
-		const bool traceWait = !fragment->ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+		const bool traceWait = !fragment.ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
 		if (traceWait) timer.start();
-		fragment->executable = fragment->pending.takeResult();
-		fragment->pending = {};
+		fragment.executable = fragment.pending.takeResult();
+		fragment.pending = {};
+		if (fragment.executable) fragment.executable->seal();
 		if (traceWait)
-			qInfo().noquote() << "[parse] background IR wait" << path << fragment.key() << timer.elapsed() << "ms";
+			qInfo().noquote() << "[parse] background IR wait" << path << it.key() << timer.elapsed() << "ms";
 	}
-	return &*fragment->executable;
+	return fragment.executable ? &*fragment.executable : nullptr;
+}
+
+int ScriptData::fragmentOrdinalAtSourceRow(int pc) const {
+	if (irFragments.isEmpty()) return 0;
+	if (irFragmentKeys.isEmpty()) return -1;
+	const auto next = std::upper_bound(irFragmentKeys.cbegin(), irFragmentKeys.cend(), pc);
+	if (next == irFragmentKeys.cbegin()) return -1;
+	return int(std::distance(irFragmentKeys.cbegin(), std::prev(next)));
+}
+
+const execution::SsaIr* ScriptData::fragmentForSourceRow(int pc) const {
+	return fragmentAt(fragmentOrdinalAtSourceRow(pc));
+}
+
+Address ScriptData::addressOf(const QString& scriptName, int ordinal, execution::NodeId node) const {
+	return {scriptName, ordinal, node};
+}
+
+int ScriptData::nextNode(int fragment, int node) const {
+	const auto* ir = fragmentAt(fragment);
+	return ir ? ir->nextNodeIndex(node) : -1;
+}
+
+Address ScriptData::advanceFrom(const Address& address) const {
+	const auto* ir = fragmentAt(address.fragment);
+	if (!ir) return {};
+	const auto next = ir->nextNode(address.node);
+	return {address.script, address.fragment, next.valid() ? next : ir->exitNode()};
+}
+
+Address ScriptData::labelAddress(const QString& scriptName, const QString& name,
+								 bool functionLabel, int sourceRow) const {
+	const int ordinal = fragmentOrdinalAtSourceRow(sourceRow);
+	const auto* ir = fragmentAt(ordinal);
+	if (!ir) return {};
+	// @ 标签用「段起点」选中同名声明中的那一份；$ 标签用所在函数段。
+	auto node = ir->labelNode(name, functionLabel, sourceRow);
+	if (!node.valid()) node = ir->entryNode();
+	return {scriptName, ordinal, node};
+}
+
+const execution::Instruction* ScriptData::instructionAt(const Address& address) const {
+	const auto* ir = fragmentAt(address.fragment);
+	return ir ? ir->instructionAt(address.node) : nullptr;
 }
 
 const execution::SsaIr& ScriptData::ir() const {
 	if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
 	return *ssaIr;
-}
-
-// 顺序推进的热点：同一片段的 pc 区间命中即复用，避免每指令一次 QMap 上界查找。
-// 缓存的 SsaIr 地址在 irFragments 装载后固定，且随当前脚本指针重解析而失效。
-const execution::SsaIr* EraParseTable::executableIrCached(const ScriptData* data, int pc) const
-{
-	if (m_irCache && m_irCacheData == data && m_irCacheBegin <= pc && pc < m_irCacheEnd)
-		return m_irCache;
-	const auto* ir = data->executableIrAt(pc);
-	m_irCacheData = data;
-	m_irCache = ir;
-	m_irCacheBegin = ir ? ir->begin() : pc;
-	m_irCacheEnd = ir ? ir->end() : pc;
-	return ir;
 }
 
 bool EraParseTable::ignoreTripleSymbols() const {
@@ -382,7 +415,7 @@ void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNod
 	if (source) {
 		line.ownerFunction = source->ownerFunction;
 		line.segmentStart = source->segmentStart;
-	} else if (const auto* current = instructionAt(currentScript(), currentLine())) {
+	} else if (const auto* current = instructionAt(currentAddress())) {
 		line.ownerFunction = current->ownerFunction;
 		line.segmentStart = current->segmentStart;
 	}
@@ -402,7 +435,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 		}, resolve, ignoreTripleSymbols(), m_variables.extensionSelection());
 	line.scopeKey = scope;
 	line.lineIndex = 0; // A real compiled line, including strict identifier validation.
-	if (const auto* current = instructionAt(currentScript(), currentLine())) {
+	if (const auto* current = instructionAt(currentAddress())) {
 		line.ownerFunction = current->ownerFunction;
 		line.segmentStart = current->segmentStart;
 	}
@@ -485,9 +518,8 @@ bool EraParseTable::hasLabel(const QString& label) const {
 // 现在直接静默跳过 —— 结果相同，还省掉了 enterCall 副作用（setPrivateScope
 // 会为每个失败名字在 m_privateScopeCache 里留一个空作用域条目）。
 bool EraParseTable::hasCallableLabel(const QString& label) const {
-	QString targetScript;
-	int targetLine = -1;
-	return resolveCallableLabel(label, targetScript, targetLine);
+	Address target;
+	return resolveCallableLabel(label, target);
 }
 
 // 每函数的形参名集合（大写）。**装载期唯一写入点**是 loadScript 注册 @label 的
@@ -502,10 +534,26 @@ const QSet<QString>* EraParseTable::paramNamesOf(const QString& scopeKey) const
 	return loadpass::paramNamesOf(m_paramNamesBySegment, scopeKey);
 }
 
-const execution::Instruction* EraParseTable::instructionAt(const QString& scriptName, int pc) const {
+const execution::Instruction* EraParseTable::instructionAt(const Address& address) const {
+	const auto* data = script(address.script);
+	return data ? data->instructionAt(address) : nullptr;
+}
+
+const execution::Instruction* EraParseTable::instructionForSourceLine(const QString& scriptName,
+																	 int sourceLine) const {
 	const auto* data = script(scriptName);
-	const auto* ir = data ? data->executableIrAt(pc) : nullptr;
-	return ir ? ir->instructionAt(pc) : nullptr;
+	if (!data) return nullptr;
+	// 源行自省：扫节点上的诊断位置。**不是**用「行号 = 节点下标」，
+	// 这条路径只服务调试/编辑器，不参与控制流。
+	for (int ordinal = 0; ordinal < data->fragmentCount(); ++ordinal) {
+		const auto* ir = data->fragmentAt(ordinal);
+		if (!ir) continue;
+		for (int index = 0; index < ir->nodeCount(); ++index) {
+			const auto* instruction = ir->instructionAt(execution::NodeId(index));
+			if (instruction && instruction->position.lineNumber == sourceLine) return instruction;
+		}
+	}
+	return nullptr;
 }
 
 const LogicalLine* EraParseTable::lineAt(const QString& scriptName, int line) const {
@@ -589,20 +637,6 @@ QString EraParseTable::labelNameAt(const QString& scriptName, int line) const {
 	return data ? data->labelNameAt(line) : QString{};
 }
 
-bool EraParseTable::callLabelAt(const QString& scriptName, int line, int returnLine) {
-	return callLabelAt(scriptName, line, m_position.script, returnLine);
-}
-
-bool EraParseTable::callLabelAt(const QString& scriptName, int line,
-								const QString& returnScript, int returnLine, bool returnsToSystem) {
-	// 压帧（callLabel/entryLine 取自目标行）+ 跨脚本切空间 + 强制定位，
-	// 三处直接写状态全部在 position::callLabelAt 里（越界 -> false 且不动状态）。
-	PositionEffects fx;
-	const bool ok = position::callLabelAt(m_position, makeScriptView(), scriptName, line,
-										  returnScript, returnLine, fx, returnsToSystem);
-	emitEffects(fx);
-	return ok;
-}
 
 // ---------------------------------------------------------------------------
 // 只读区：条件求值（优先使用缓存 AST）
@@ -625,8 +659,8 @@ bool EraParseTable::evaluateValue(const execution::ExprPtr& value, bool& out,
 	return true;
 }
 
-bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool& out, int argIndex) {
-	const auto* ll = instructionAt(scriptName, line);
+bool EraParseTable::evaluateCondition(const Address& address, bool& out, int argIndex) {
+	const auto* ll = instructionAt(address);
 	if (!ll) {
 		return false;
 	}
@@ -994,6 +1028,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 			//  本函数内」这条规则于是变成索引上的一个字段比较，运行期不再扫行。
 			LabelRef ref;
 			ref.script = scriptName;
+			ref.name = line.labelName;
 			ref.line = i;
 			ref.loadIndex = loadIndex;
 			ref.functionLine = currentFunctionLine;   // 段身份（同段所有标签共享）
@@ -1349,17 +1384,13 @@ void EraParseTable::setEntryPoint(const QString& label) {
 	}
 
 	if (!m_position.script.isEmpty()) {
-		// 入口行同样取自索引（同一条目），不再回头查 labelPositions
-		//（那张表对同名多份记的是最后一条，和这里的「第一条」会是两个答案）。
-		const int entryLine = entry ? entry->line : -1;
-		// 信号仍是 3 条，顺序仍是旧顺序：
-		//   resetPosition()   -> callStackChanged(0)、positionChanged(script, 0)
-		//   setPosition(...)  -> positionChanged(script, entryLine)
+		// 入口地址取自索引（同一条目），不再回头查 labelPositions：
+		// 标签名 -> 片段 -> 片段内符号节点。
+		const Address entryAddress = entry ? addressOfLabel(m_entryPoint, *entry) : Address{};
 		resetPosition();
 		// 入口是「跳转」落点：标签行应被跳过。
 		PositionEffects fx;
-		position::setPosition(m_position, makeScriptView(), m_position.script,
-							  entryLine >= 0 ? entryLine : 0, /*jumped=*/true, fx);
+		position::setPosition(m_position, entryAddress, /*jumped=*/true, fx);
 		emitEffects(fx);
 	}
 
@@ -1383,39 +1414,46 @@ int EraParseTable::getLabelPosition(const QString& scriptName, const QString& la
 	return ref ? ref->line : -1;
 }
 
-int EraParseTable::firstGotoLabelPosition(const QString& scriptName, int functionSegmentLine,
-										  const QString& labelName) const {
-	// 一次索引查询 + 声明数次字段比较：名字折叠与「属于哪一段」都在装载期写进
-	// 索引（LabelRef::functionLine），运行期不再碰 ScriptData::lines。
-	if (!script(scriptName)) return -1;   // 脚本不存在 -> 段行号没有意义
-	const LabelRef* ref = position::firstGotoLabel(makeScriptView(), labelName, scriptName,
-												  functionSegmentLine);
-	return ref ? ref->line : -1;
+Address EraParseTable::endAddress(const QString& scriptName) const {
+	const auto* data = script(scriptName);
+	if (!data) return {};
+	const int ordinal = data->fragmentCount() - 1;
+	const auto* ir = data->fragmentAt(ordinal);
+	return {scriptName, ordinal, ir ? ir->exitNode() : execution::NodeId()};
 }
 
-int EraParseTable::currentFunctionSegment() const {
-	// 有帧：帧里记的就是「进入的是哪个 @声明」（callLabelAt 可以指定同名函数的
-	// 非首份声明），这正是段的身份。
-	if (!m_position.callStack.isEmpty()) return m_position.callStack.last().entryLine;
-	// 没有帧（系统入口的直接执行）：直接读行的 segmentStart —— 装载期写入的
-	// 段起点下标；**不再按函数名回查**（同名 @F 的两段会回查到错误的那一份）。
-	const auto* line = instructionAt(m_position.script, m_position.line);
-	return line ? line->segmentStart : -1;
+Address EraParseTable::addressOfLabel(const QString& name, const LabelRef& ref) const {
+	const auto* data = script(ref.script);
+	const QString& label = ref.name.isEmpty() ? name : ref.name;
+	return data ? data->labelAddress(ref.script, label, ref.isFunction, ref.line) : Address{};
 }
 
-bool EraParseTable::resolveJumpTarget(const QString& label, int& position) {
-	PositionEffects fx;
-	const bool ok = position::resolveJumpTarget(m_position, makeScriptView(), label, position, fx);
-	emitEffects(fx);   // 跨脚本命中时会亮 memorySpaceChanged（旧实现同样发）
-	return ok;
+bool EraParseTable::resolveJumpTarget(const QString& label, Address& target) {
+	// GOTO 先认**本片段**的 $标签（段 = 函数，名字段内唯一），再走全局索引。
+	const QString gotoName = position::normalizeGotoLabel(label);
+	const auto* current = instructionAt(currentAddress());
+	if (const auto* ir = currentIr()) {
+		const auto node = ir->labelNode(gotoName, /*functionLabel=*/false,
+										current ? current->segmentStart : -1);
+		if (node.valid()) {
+			target = {m_position.script, m_position.fragment, node};
+			return true;
+		}
+	}
+	const ScriptView view = makeScriptView();
+	const LabelRef* ref = position::firstLabel(view, label, /*callableOnly=*/false, m_position.script);
+	if (!ref) ref = position::firstLabel(view, label, /*callableOnly=*/false);
+	if (!ref) return false;
+	target = addressOfLabel(label, *ref);
+	return target.valid();
 }
 
-bool EraParseTable::resolveJumpToScript(const QString& scriptName, const QString& label, int& position) {
-	PositionEffects fx;
-	const bool ok =
-		position::resolveJumpToScript(m_position, makeScriptView(), scriptName, label, position, fx);
-	emitEffects(fx);
-	return ok;
+bool EraParseTable::resolveJumpToScript(const QString& scriptName, const QString& label, Address& target) {
+	const LabelRef* ref = position::firstLabel(makeScriptView(), label,
+											   /*callableOnly=*/false, scriptName);
+	if (!ref) return false;
+	target = addressOfLabel(label, *ref);
+	return target.valid();
 }
 
 QString EraParseTable::getCurrentScript() const {
@@ -1454,8 +1492,8 @@ void EraParseTable::emitEffects(const PositionEffects& fx, const QString& jumpLa
 	if (!m_positionSignalsObserved) return;
 	if (fx.callStackChanged)   emit callStackChanged(m_position.callStack.size());
 	if (fx.memorySpaceChanged) emit memorySpaceChanged(m_position.script);
-	if (fx.positionChanged)    emit positionChanged(m_position.script, m_position.line);
-	if (fx.jumpRequested)      emit jumpRequested(m_position.script, jumpLabel, m_position.line);
+	if (fx.positionChanged)    emit positionChanged(m_position.script, currentSourceLine());
+	if (fx.jumpRequested)      emit jumpRequested(m_position.script, jumpLabel, currentSourceLine());
 }
 
 void EraParseTable::connectNotify(const QMetaMethod& signal) {
@@ -1481,8 +1519,11 @@ const QString& EraParseTable::currentScript() const {
 	return m_position.script;
 }
 
-int EraParseTable::currentLine() const {
-	return m_position.line;
+int EraParseTable::currentSourceLine() const {
+	// 只用于诊断/显示：节点上的源位置。段尾（exitNode）没有指令。
+	const auto* ir = currentIr();
+	const auto* instruction = ir ? ir->instructionAt(m_position.node) : nullptr;
+	return instruction ? instruction->position.lineNumber : 0;
 }
 
 int EraParseTable::depth() const {
@@ -1515,18 +1556,9 @@ bool EraParseTable::hasPosition() const {
 }
 
 QString EraParseTable::executionScopeKey() const {
-	// 段身份文本 = 装载期写进行里的 scopeKey（不是函数名）。空 = 尚未装载/手工行。
-	const auto* data = currentScriptData();
-	const int pc = m_position.line;
-	if (!data || pc < 0) return {};
-	if (data->ssaIr && !data->ssaIr->instructions().isEmpty()) {
-		const auto& code = data->ssaIr->instructions();
-		return pc < code.size() ? code.at(pc).scopeKey : QString{};
-	}
-	if (pc < data->lines.size()) return data->lines.at(pc).scopeKey;
-	const auto* ir = data->executableIrAt(pc);
-	const auto* row = ir ? ir->instructionAt(pc) : nullptr;
-	return row ? row->scopeKey : QString{};
+	// 段身份文本 = 装载期写进指令的 scopeKey（不是函数名）。空 = 尚未装载/手工行。
+	const auto* instruction = instructionAt(currentAddress());
+	return instruction ? instruction->scopeKey : QString{};
 }
 
 eravar::ScopeId EraParseTable::executionScopeId() const {
@@ -1538,9 +1570,9 @@ void EraParseTable::resetPosition() {
 	emitEffects(position::reset(m_position));
 }
 
-void EraParseTable::setPosition(const QString& script, int line, bool jumped) {
+void EraParseTable::setPosition(const Address& address, bool jumped) {
 	PositionEffects fx;
-	position::setPosition(m_position, makeScriptView(), script, line, jumped, fx);
+	position::setPosition(m_position, address, jumped, fx);
 	emitEffects(fx);
 }
 
@@ -1551,66 +1583,87 @@ bool EraParseTable::hasPositionObservers() const {
 
 void EraParseTable::advance() {
 	PositionEffects fx;
-	position::advance(m_position, fx);
+	position::advance(m_position, makeScriptView(), fx);
 	emitEffects(fx);
 }
 
-bool EraParseTable::jumpToLine(int line) {
+bool EraParseTable::jumpTo(const Address& target) {
+	if (!target.valid()) return false;
 	PositionEffects fx;
-	const bool ok = position::jumpToLine(m_position, makeScriptView(), line, fx);
+	position::jumpTo(m_position, target, fx);
 	emitEffects(fx);
-	return ok;
+	return true;
 }
 
 bool EraParseTable::jumpToLabel(const QString& label) {
+	Address target;
+	if (!resolveJumpTarget(label, target)) return false;
 	PositionEffects fx;
-	const bool ok = position::jumpToLabel(m_position, makeScriptView(), label, fx);
-	emitEffects(fx, label);   // jumpRequested 的载荷：label + 刚设好的 PC
-	return ok;
+	position::jumpTo(m_position, target, fx);
+	emitEffects(fx, label);
+	return true;
 }
 
 // @函数标签解析的具体判据（全局 first-wins / $ 标签不可调用 /
-// 全局索引 O(1) 而非 1500 脚本扫描 / eraMegaten 的同名 $PRINT_TITLE）见
-// position_state.h 的 resolveCallableLabel 契约；这里只做转发。
-bool EraParseTable::resolveCallableLabel(const QString& label, QString& targetScript,
-										 int& targetLine) const {
-	return position::resolveCallableLabel(m_position, makeScriptView(), label,
-										  targetScript, targetLine);
+// 全局索引 O(1) 而非 1500 脚本扫描）见 position_state.h。
+bool EraParseTable::resolveCallableLabel(const QString& label, Address& target) const {
+	const LabelRef* ref = position::firstLabel(makeScriptView(), label, /*callableOnly=*/true);
+	if (!ref) return false;
+	target = addressOfLabel(label, *ref);
+	return target.valid();
 }
 
 bool EraParseTable::callLabel(const QString& label, bool advanceWasCalled) {
+	Address target;
+	if (!resolveCallableLabel(label, target)) return false;
+	const Address returnAddress = advanceWasCalled ? currentAddress() : nextAddress();
 	PositionEffects fx;
-	const bool ok =
-		position::callLabel(m_position, makeScriptView(), label, advanceWasCalled, fx);
+	position::callAddress(m_position, label, target, returnAddress, fx);
 	emitEffects(fx);
-	return ok;
+	return true;
 }
 
-bool EraParseTable::callLabelWithReturn(const QString& label, int returnLine) {
+bool EraParseTable::callLabelWithReturn(const QString& label, const Address& returnAddress) {
+	Address target;
+	if (!resolveCallableLabel(label, target)) return false;
 	PositionEffects fx;
-	const bool ok =
-		position::callLabelWithReturn(m_position, makeScriptView(), label, returnLine, fx);
+	position::callAddressWithReturn(m_position, label, target, returnAddress, fx);
 	emitEffects(fx);
-	return ok;
+	return true;
+}
+
+bool EraParseTable::callLabelAt(const QString& label, const Address& target,
+								const Address& returnAddress, bool returnsToSystem) {
+	if (!target.valid() || !returnAddress.valid()) return false;
+	Frame frame(returnAddress, label, target);
+	frame.returnsToSystem = returnsToSystem;
+	PositionEffects fx;
+	position::pushFrame(m_position, frame, fx);
+	if (target.script != m_position.script)
+		position::switchToMemorySpace(m_position, target.script, fx);
+	m_position.jumped = true;
+	position::setAddressInternal(m_position, target, /*forceEmit=*/true, fx);
+	emitEffects(fx);
+	return true;
 }
 
 bool EraParseTable::jumpLabel(const QString& label) {
-	// 空栈退化 / 非空栈压 isJump 帧（继承当前帧返回地址）的完整契约见
-	// position_state.h 的 jumpLabel 注释（C# IsJump + Return 的递归语义）。
+	Address target;
+	if (!resolveCallableLabel(label, target)) return false;
 	PositionEffects fx;
-	const bool ok = position::jumpLabel(m_position, makeScriptView(), label, fx);
+	position::jumpToAddress(m_position, label, target, fx);
 	emitEffects(fx);
-	return ok;
+	return true;
 }
 
-void EraParseTable::transferToCallable(const QString& label, const QString& script, int line,
-									   bool jump, int returnLine) {
+void EraParseTable::transferToCallable(const QString& label, const Address& target,
+									   const Address& returnAddress, bool jump) {
 	PositionEffects fx;
 	if (jump) {
-		position::jumpToCallable(m_position, makeScriptView(), label, script, line, fx);
+		position::jumpToAddress(m_position, label, target, fx);
 	} else {
-		position::callCallable(m_position, label, script, line,
-							   returnLine >= 0 ? returnLine : m_position.line + 1, fx);
+		position::callAddress(m_position, label, target,
+							  returnAddress.valid() ? returnAddress : nextAddress(), fx);
 	}
 	// The name-based jumpLabel API emits an empty label for a top-level JUMP.
 	emitEffects(fx);
@@ -1915,6 +1968,16 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 	m_currentScriptData = nullptr;
 	m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
 	m_currentScriptData = nullptr;
+	// 收尾之后 IR 只按 NodeId 寻址：按源行的入口一律封死（运行期再调用会 qFatal）。
+	// 后台片段在第一次取用时补齐（见 ScriptData::fragmentAt）。
+	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {
+		if (it.value().ssaIr) it.value().ssaIr->seal();
+	}
+	// 源行 -> 片段序号在装载期固定。
+	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {
+		if (!it.value().irFragmentKeys.isEmpty()) continue;
+		it.value().irFragmentKeys = it.value().irFragments.keys();
+	}
 	// 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
 	// 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。
 	syncFunctionContributionsFromWinners();

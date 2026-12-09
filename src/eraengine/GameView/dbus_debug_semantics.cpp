@@ -154,13 +154,12 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
 		if (targetPc >= 0) return failure("ambiguous_line", "Multiple loaded lines have this source location");
 		targetPc = pc;
 	}
-	const auto* target = table->instructionAt(active, targetPc);
+	const auto* target = table->instructionForSourceLine(active, sourceLine);
 	if (!target) return failure("line_not_found", "No loaded line at this source location");
 	if (!target->is("HTML_PRINT") && !target->is("HTML_PRINT_ISLAND"))
 		return failure("not_html", "Expected HTML_PRINT or HTML_PRINT_ISLAND");
 	auto* storage = m_engine->getVariableStorage();
-	if (target->segmentStart < 0 || target->segmentStart != table->currentFunctionSegment()
-		|| target->scopeId != table->executionScopeId() || target->scopeId != storage->privateScopeId())
+	if (target->scopeId != table->executionScopeId() || target->scopeId != storage->privateScopeId())
 		return failure("inactive_frame", "The HTML instruction must belong to the active function scope");
 	if (target->isError || !target->argument.typeOk || target->arguments.isEmpty() || !target->arguments.first().value)
 		return failure("invalid_operand", "The loaded instruction has no valid HTML operand");

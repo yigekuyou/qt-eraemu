@@ -55,16 +55,18 @@ namespace loadpass { struct LoadContext; }
 // 对应官方 C# 的 CalledFunction.returnAddress 与 Process.functionList 栈。
 // ---------------------------------------------------------------------------
 struct Frame {
-	QString script;
-	int     returnLine = 0;
+	// 返回地址：CALL 的下一条节点 / 事件续点。调用发生处的脚本已经包含在
+	// returnAddress 里，不再单独存一份。
+	Address returnAddress;
 	QString callLabel;
-	int     entryLine = -1;   // 被调函数 @label 的行号（用于识别函数体边界）
+	// 被调函数入口（段身份 + 节点）。用于识别「顺序落入不是本帧入口的 @label」。
+	Address entry;
 	bool    isJump = false;   // JUMP 系帧：RETURN 时连同本帧一起递归弹出（C# IsJump）
 	bool    returnsToSystem = false; // 系统入口返回后立即交回状态机，不再执行文件尾
 
 	Frame() = default;
-	Frame(const QString& s, int line, const QString& label, int entry = -1, bool jump = false)
-		: script(s), returnLine(line), callLabel(label), entryLine(entry), isJump(jump) {}
+	Frame(Address ret, QString label, Address entry = {}, bool jump = false)
+		: returnAddress(std::move(ret)), callLabel(std::move(label)), entry(std::move(entry)), isJump(jump) {}
 };
 Q_DECLARE_METATYPE(Frame)
 
@@ -75,7 +77,8 @@ Q_DECLARE_METATYPE(Frame)
 // ---------------------------------------------------------------------------
 struct PositionState {
 	QString       script;              // 当前内存空间（空 = 还没有位置）
-	int           line = 0;            // PC
+	int           fragment = -1;       // 当前 SsaIr 片段序号（装载期固定）
+	execution::NodeId node;            // 片段内的节点地址
 	QList<Frame>  callStack;           // 栈深 = callStack.size()（唯一事实来源）
 	bool          jumped = false;      // 上一次位置变化是不是跳转
 };
@@ -105,6 +108,9 @@ using UserFunctionInfo = UserFunctionDecl;
 // ---------------------------------------------------------------------------
 struct LabelRef {
 	QString script;
+	// 标签名（原样）。符号解析到 IR 节点时用它查片段内的符号表 ——
+	// 名字是标签的身份，行号只用于装载期定位声明。
+	QString name;
 	int     line = -1;
 	// 所属函数段的起点（= 该段那个 @函数标签的行号；首个 @ 之前的文件头段 = -1）。
 	// 对齐 C# FunctionLabelLine.ParentLabelLine：GOTO 的 $ 标签只在**自己那一段**
@@ -314,22 +320,14 @@ public:
 	// 同名 @F 的第二份会歧义，因此**运行期路径绝不使用**本函数（变量作用域
 	// 一律读行上的 scopeKey）。
 
-	// GOTO 的 $ 标签解析：本脚本内、**同一函数段**（段起点行 == functionSegmentLine）
-	// 的 $ 标签里取行号最小的一条；找不到返回 -1。
-	// 运行期只做一次索引查询 + 声明数（通常 1~3）次字段比较 —— 不扫行、不解析、
-	// 不做逐行大小写比较（名字折叠与段归属都在装载期做完了）。
-	// functionSegmentLine = -1 表示「第一个 @ 之前的文件头段」。
-	[[nodiscard]] int firstGotoLabelPosition(const QString& scriptName, int functionSegmentLine,
-											 const QString& labelName) const;
-
 	// 当前执行位置所在的函数段起点行（= 当前行的 @标签行；文件头 = -1）。
-	// 有调用帧时帧里的 entryLine 就是段起点（事件导航用 callLabelAt 可以显式指定
+	// 有调用帧时帧里的 entry 就是段地址（事件导航用 callLabelAt 可以显式指定
 	// 同名函数的**非首份**声明，所以不能用名字回查索引）；栈空（系统入口）时
-	// 直接读行上的 segmentStart（装载期写入的段起点下标）。
-	[[nodiscard]] int currentFunctionSegment() const;
+	// 同样读当前地址的片段。
+	[[nodiscard]] int currentFragment() const { return m_position.fragment; }
 
-	bool resolveJumpTarget(const QString& label, int& position);
-	bool resolveJumpToScript(const QString& scriptName, const QString& label, int& position);
+	bool resolveJumpTarget(const QString& label, Address& target);
+	bool resolveJumpToScript(const QString& scriptName, const QString& label, Address& target);
 
 	QString getCurrentScript() const;
 
@@ -406,7 +404,10 @@ public:
 	// 位掩码 1=整型 2=字符串 4=常量 8=二维 16=三维；0 = 不存在。
 	[[nodiscard]] int variableFlags(const QString& name) const;
 
-	[[nodiscard]] const execution::Instruction* instructionAt(const QString& scriptName, int pc) const;
+	[[nodiscard]] const execution::Instruction* instructionAt(const Address& address) const;
+	// 调试/编辑器用：按**源行**找到指令（源行自省，不是控制流寻址）。
+	[[nodiscard]] const execution::Instruction* instructionForSourceLine(const QString& scriptName,
+																		int sourceLine) const;
 	[[nodiscard]] const LogicalLine* lineAt(const QString& scriptName, int line) const;
 	// 标记区的读侧（跳转/分支/CATCH/FUNC 列表查表）见 jump_markings.h ——
 	// 输入只有 ScriptData*，不需要经由本类的成员函数。
@@ -435,11 +436,9 @@ public:
 	// 某行上的标签名（函数标签；用于取函数私有变量初值）
 	[[nodiscard]] QString labelNameAt(const QString& scriptName, int line) const;
 
-	// 以显式返回地址跳到「某脚本的某一行」（事件分组导航用）
-	bool callLabelAt(const QString& script, int line, int returnLine);
-	// 同上，但显式指定返回脚本。系统层入口传 returnsToSystem=true：
-	// 返回时直接交回状态机，返回地址仅作位置占位，不再当脚本续点执行。
-	bool callLabelAt(const QString& script, int line, const QString& returnScript, int returnLine,
+	// 以显式返回地址进入一个已解析的标签地址（事件分组导航用）。
+	// 系统层入口传 returnsToSystem=true：返回时直接交回状态机。
+	bool callLabelAt(const QString& label, const Address& target, const Address& returnAddress,
 					 bool returnsToSystem = false);
 
 	// 解析期诊断（分级 + 代码 + 位置；对齐 C# ParserMediator 的结构化告警）。
@@ -504,7 +503,7 @@ public:
 	void applyScopedVariableLine(LogicalLine& line);
 
 	// 用缓存 AST 求值条件；返回 false 表示求值失败。
-	bool evaluateCondition(const QString& scriptName, int line, bool& out, int argIndex = -1);
+	bool evaluateCondition(const Address& address, bool& out, int argIndex = -1);
 	// scope 必须显式给出（无默认参数：杜绝「忘了传就静默用当前位置」）。
 	bool evaluateValue(const execution::ExprPtr& value, bool& out,
 					 eravar::ScopeId scope);
@@ -515,21 +514,20 @@ public:
 	[[nodiscard]] const QString& currentScript() const;
 	[[nodiscard]] const execution::SsaIr* currentIr() const {
 		const auto* data = currentScriptData();
-		return data ? executableIrCached(data, m_position.line) : nullptr;
+		return data ? data->fragmentAt(m_position.fragment) : nullptr;
 	}
 	[[nodiscard]] const ScriptData* currentScriptData() const {
-		if (!m_currentScriptData) {
-			m_currentScriptData = script(m_position.script);
-			// 重新解析当前脚本指针 = 表被清过或脚本被替换过：片段区间缓存一并作废。
-			m_irCacheData = nullptr;
-			m_irCache = nullptr;
-			m_irCacheBegin = m_irCacheEnd = 0;
-		}
+		if (!m_currentScriptData) m_currentScriptData = script(m_position.script);
 		return m_currentScriptData;
 	}
-	// perf：顺序推进时同一段连续命中，省掉 ScriptData::irFragmentAt 的 QMap 上界查找。
-	[[nodiscard]] const execution::SsaIr* executableIrCached(const ScriptData* data, int pc) const;
-	[[nodiscard]] int currentLine() const;
+	// 当前地址（脚本 + 片段 + NodeId）。
+	[[nodiscard]] Address currentAddress() const {
+		return {m_position.script, m_position.fragment, m_position.node};
+	}
+	// 热路径：只要节点，不复制脚本名。
+	[[nodiscard]] execution::NodeId currentNode() const { return m_position.node; }
+	// 当前节点的源行号 —— **只用于诊断/显示**，不是地址。
+	[[nodiscard]] int currentSourceLine() const;
 	[[nodiscard]] int depth() const;
 	[[nodiscard]] const QList<Frame>& callStack() const;
 	[[nodiscard]] Frame currentFrame() const;
@@ -544,6 +542,23 @@ public:
 	// 作为显式作用域参数，不依赖存储层的「当前帧」。
 	[[nodiscard]] eravar::ScopeId executionScopeId() const;
 
+	// 脚本末尾的哨兵地址（最后一个片段的 exitNode）：系统入口的「返回地址」
+	// 与「段已走完」共用它。
+	[[nodiscard]] Address endAddress(const QString& scriptName) const;
+	// 标签声明 -> IR 地址（装载期行号只用来定位片段与节点，不参与控制流）。
+	[[nodiscard]] Address addressOfLabel(const QString& name, const LabelRef& ref) const;
+	// 已静态绑定的 @label -> IR 地址（执行链同步调用用户函数时用）。
+	[[nodiscard]] Address addressOfCallable(const QString& name, const QString& scriptName,
+											int labelLine) const {
+		const auto* data = script(scriptName);
+		return data ? data->labelAddress(scriptName, name, /*functionLabel=*/true, labelLine) : Address{};
+	}
+	// 当前节点的顺序后继（CALL 的返回地址）：读 IR 的 fallthrough 边。
+	[[nodiscard]] Address nextAddress() const {
+		const auto* data = currentScriptData();
+		return data ? data->advanceFrom(currentAddress()) : Address{};
+	}
+
 	// 段身份自检：解析线程（parseOneFileReadOnly）写进 logical line 的 scopeKey
 	// 与 loadScript 按 (脚本名, 段起点) 重算的值不一致的累计条数。必须是 0；
 	// 新测试 test_segment_scope 直接断言它，作为「两侧同值」的可执行证据。
@@ -557,6 +572,7 @@ public:
 
 signals:
 	void entryPointReached(const QString& label);
+	// targetPosition 现在是**源行号**（只用于显示/诊断，不是地址）。
 	void jumpRequested(const QString& targetScript, const QString& label, int targetPosition);
 	void memorySpaceChanged(const QString& scriptName);
 	void positionChanged(const QString& script, int line);
@@ -564,31 +580,26 @@ signals:
 
 public slots:
 	void resetPosition();
-	void setPosition(const QString& script, int line, bool jumped = true);
+	// 位置是 Address（脚本 + 片段 + NodeId），不是行号。
+	void setPosition(const Address& address, bool jumped = true);
 	void advance();
-	bool jumpToLine(int line);
+	bool jumpTo(const Address& target);
 	bool jumpToLabel(const QString& label);
 	bool callLabel(const QString& label, bool advanceWasCalled = false);
 	// 以显式返回地址压帧并跳转（执行链同步调用用户函数时使用）
-	bool callLabelWithReturn(const QString& label, int returnLine);
+	bool callLabelWithReturn(const QString& label, const Address& returnAddress);
 	// JUMP / TRYJUMP / TRYJUMPLIST：跳转但**不产生新的返回地址** —— 新帧继承
 	// 当前帧的返回地址（对齐 C# CalledFunction.IsJump + ProcessState.Return 的
 	// 「JUMP 帧弹出后立刻递归 Return」效果：JUMP 目标函数 RETURN 时直接回到
 	// 当前函数的调用者）。
 	bool jumpLabel(const QString& label);
-	// @函数标签解析（callLabel / jumpLabel / hasCallableLabel 的共用实现）：
-	// 查唯一全局标签索引（m_labelIndex）里该名字的第一份 FunctionLabel；
-	// 调用者脚本不参与择一。与 userFunction 同按装载序号、脚本名回退、行号
-	// 排序，保证函数体、形参和私有作用域对应同一份声明。
-	// 旧实现是 for(m_scripts) 全量扫描 + 每脚本一次 label.toUpper() ——
-	// 1500+ 脚本的语料上每次跨文件 CALL/式中调用都要 ~0.7ms。
-	[[nodiscard]] bool resolveCallableLabel(const QString& label, QString& targetScript,
-											 int& targetLine) const;
+	// @函数标签解析：唯一全局标签索引里该名字的第一份 @声明 -> IR 地址。
+	[[nodiscard]] bool resolveCallableLabel(const QString& label, Address& target) const;
 	// 函数私有变量初值（#DIM X = 7）——进入函数时由执行侧调用
 	void applyPrivateVariableDefaults(const QString& scopeKey);
 	// Enter an already resolved @label while preserving CALL/JUMP frame semantics.
-	void transferToCallable(const QString& label, const QString& script, int line,
-							bool jump, int returnLine = -1);
+	void transferToCallable(const QString& label, const Address& target,
+							const Address& returnAddress, bool jump);
 	// 每函数的形参名集合（大写）；键 = 段身份文本，装载期一次建好，只查不插。
 	// 「变量分词」的形参判定用：
 	// 形参的值绑定（Parameter）/ ARG 别名 / REF 引用绑定都是运行期语义，
@@ -768,11 +779,6 @@ private:
 	std::unique_ptr<QThreadPool> m_irWorkers;
 	// Cached only until a script switch or a load operation that can move QHash values.
 	mutable const ScriptData* m_currentScriptData = nullptr;
-	// executableIrCached 的一格缓存（随 m_currentScriptData 重解析一并失效）。
-	mutable const ScriptData* m_irCacheData = nullptr;
-	mutable const execution::SsaIr* m_irCache = nullptr;
-	mutable int m_irCacheBegin = 0;
-	mutable int m_irCacheEnd = 0;
 	// 用户函数的**当前投影**（大写函数名 -> 获胜声明）：查询端唯一读的口径。
 	// 内容完全由 m_functionDeclsByScript 派生，见 refreshUserFunction()。
 	QHash<QString, UserFunctionInfo> m_functions;

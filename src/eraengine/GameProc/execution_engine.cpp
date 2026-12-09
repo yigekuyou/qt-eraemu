@@ -286,7 +286,7 @@ ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const execution::Expr* as
 	if (!ast || ast->kind() != NodeKind::Variable) {
 		const execution::Instruction* line = m_activeInstruction;
 		if (!line && m_parseTable)
-			line = m_parseTable->instructionAt(m_parseTable->currentScript(), m_parseTable->currentLine());
+			line = m_parseTable->instructionAt(m_parseTable->currentAddress());
 		QStringList parameters;
 		if (line) for (const auto& operand : line->arguments) parameters.append(operand.raw);
 		reportError(QCoreApplication::translate("ExecutionWarnings", "变量引用缺少装载期 VariableNode；指令 %1；参数 [%2]；节点 %3")
@@ -660,7 +660,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 }
 
 bool ExecutionEngine::executeInstruction(const execution::Instruction& line, eravar::ScopeId scope,
-										 const execution::SsaIr* ir, int pc) {
+										 const execution::SsaIr* ir, execution::NodeId node) {
 	if (line.skipDebugExecution) return true;
 	QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
 	QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
@@ -1628,7 +1628,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 			}
 			return handleAssignment(args[0].value.data(), args[1].raw, args[1].value,
 									line.assignmentValues, line.scopeKey, ir,
-									ir ? ir->expression(pc) : -1, line.scopeId);
+									ir ? ir->expression(node) : -1, line.scopeId);
 		}
 		return true;
 	}

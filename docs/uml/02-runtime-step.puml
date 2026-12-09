@@ -1,6 +1,6 @@
 @startuml 02-runtime-step
 !pragma layout smetana
-' 运行时责任 1/4：按 PC 取可执行 IR 并逐步执行（调用栈、循环帧、求值入口）
+' 运行时责任 1/4：按 Address（脚本 + 片段 + NodeId）取可执行 IR 并逐步执行
 ' 可执行 IR 的程序形态见 02b-executable-ir；IR 的发布与按需取用见 12-load-finalization。
 ' 来源：GameProc/{script_runner,execution_engine,era_parse_table,process_state}.h
 
@@ -32,7 +32,7 @@ package "GameProc" {
     - doGotoLine(line, ir, isForm, isTry) : ExecState
     - enterCall(function, scopeKey, scope, decl, variadic)
     - returnFromCall() : bool
-    - advanceIfLookahead(ir, pc)
+    - advanceIfLookahead(ir, node)
     - applyLoopPolicy(frame, policy)
     - enterLoopBody(frame) : bool
     .. suspended(state) / finished() / errorOccurred(message) ..
@@ -67,12 +67,12 @@ package "GameProc" {
   }
 
   class EraParseTable {
-    + instructionAt(script, pc) : const Instruction*
-    + currentIr() : const SsaIr*
-    + callLabel(label) / callLabelWithReturn(label, returnLine)
-    + callLabelAt(script, line, returnScript, returnLine)
+    + instructionAt(Address) : const Instruction*
+    + currentIr() / currentNode() / currentAddress()
+    + callLabel(label) / callLabelWithReturn(label, returnAddress)
+    + callLabelAt(label, target, returnAddress)
     + returnFromCall() : bool
-    + setPosition(script, line, forceEmit) / advance()
+    + setPosition(Address) / advance()（读 fallthrough 边）
   }
 
   class ProcessState {
@@ -95,9 +95,9 @@ EraEngine *-- ExecutionEngine
 EraEngine *-- ScriptRunner
 EraEngine *-- ProcessState
 ScriptRunner --> ExecutionEngine : executeInstruction(line, scope)
-ScriptRunner --> EraParseTable : currentIr() / instructionAt(script, pc)
+ScriptRunner --> EraParseTable : currentIr() / instructionAt(Address)
 ScriptRunner --> EraParseTable : callLabel / callLabelWithReturn / returnFromCall
-ScriptRunner --> SsaIr : 当前 PC 所在段（形态见 02b-executable-ir）
+ScriptRunner --> SsaIr : 当前 Address 的片段（形态见 02b-executable-ir）
 ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
 ScriptRunner --> ExpressionEvaluator : 条件与用户函数回调

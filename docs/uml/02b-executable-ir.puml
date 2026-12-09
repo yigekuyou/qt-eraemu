@@ -1,6 +1,6 @@
 @startuml 02b-executable-ir
 !pragma layout smetana
-' 可执行 IR 的程序形态：一行一个 PC，终结符稀疏存放，段由 CFG 构造。
+' 可执行 IR 的程序形态：节点按 NodeId 寻址，显式 CFG + 支配树；源行不是地址。
 ' 降级与循环候选见 10b-program-analysis，解释执行见 02-runtime-step，片段发布见 12-load-finalization。
 ' 来源：GameProc/{instruction_ir,ssa_ir}.h；持有者 GameProc/era_parse_table.h::ScriptData
 
@@ -8,13 +8,36 @@ title 可执行 IR：指令、终结符与段
 
 package "GameProc/execution（可执行 IR）" {
   class SsaIr {
-    - m_begin / m_end : int
-    - m_instructions : QList<Instruction>
-    - m_exits : QList<Exit>
-    + instructionAt(pc) : const Instruction*
-    + exit(pc) : const Exit&
-    + arms(exit) / ifConversion(exit) / loopPolicy(exit)
-    + buildSegment(script, begin, end) : Segment
+    - m_nodes : QList<SsaNode>
+    - m_cfg : ControlFlow
+    - m_dom : DominatorTree
+    + instructionAt(NodeId) : const Instruction*
+    + exit(NodeId) / fallthrough(NodeId) / nextNode(NodeId)
+    + labelNode(name, functionLabel, segment) : NodeId
+    + controlFlow() : const ControlFlow&
+    + dominators() : const DominatorTree&
+    + nodeAtSourceRow(row) : NodeId   ' 仅装载期；seal 后 qFatal
+    + seal()
+  }
+
+  class SsaNode {
+    instruction : Instruction
+    exit : Exit
+    fallthrough : NodeId
+    entrySuccessor : NodeId
+  }
+
+  class ControlFlow {
+    blocks : QList<SsaBlock>
+    blockOf(NodeId) : int
+    successors(block) / predecessors(block)
+  }
+
+  class DominatorTree {
+    immediateDominator(NodeId) : NodeId
+    dominates(a, b) : bool
+    frontier(NodeId) : QList<NodeId>
+    naturalLoops() : QList<NaturalLoop>
   }
 
   class Instruction {
@@ -30,7 +53,8 @@ package "GameProc/execution（可执行 IR）" {
   }
 
   struct Exit {
-    target / secondary / missingTarget
+    target / secondary / missingTarget : NodeId
+    gotoUnbound / gotoMissing : bool
     armsBegin / armsCount
     expression / detail
     test : Test
@@ -49,7 +73,8 @@ package "GameProc/execution（可执行 IR）" {
 
   class Segment {
     begin : int
-    lines : QList<Block>
+    lines : QList<Block>      ' 装载期分析视图（段内行索引）
+    fallthrough / bodyEntry : QList<int>
     uncertain : bool
   }
 }
@@ -61,11 +86,12 @@ class ExecutionEngine
 
 ScriptData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes）
 Pipeline --> SsaIr : 优化后的 AST 降级（见 10b-program-analysis）
-SsaIr *-- Instruction : 一行一个 PC
-SsaIr *-- Exit : 稀疏终结符
+SsaIr *-- SsaNode : 节点按 NodeId 寻址
+SsaIr *-- ControlFlow : 显式边（无 pc+1）
+SsaIr *-- DominatorTree : idom / 支配边界 / 自然循环
 SsaIr *-- Segment
 Exit ..> LoopPolicy : detail
 Exit ..> IfConversion : detail
-ScriptRunner --> SsaIr : 取当前 PC 所在段（见 02-runtime-step）
+ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
 ExecutionEngine --> SsaIr : exit / expression 求值（见 02-runtime-step）
 @enduml

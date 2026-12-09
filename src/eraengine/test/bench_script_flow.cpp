@@ -6,6 +6,7 @@
 
 #include "ast/eval/expression_evaluator.h"
 #include "era_parse_table.h"
+#include "ast/model/runner_instruction.h"
 #include "execution_engine.h"
 #include "process_state.h"
 #include "script_runner.h"
@@ -54,7 +55,19 @@ int main(int argc, char** argv) {
 	}
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) return 1;
 	table.markLoadComplete();
-	if (lookaheadOnly && !table.script(script)->ir().ifLookahead(4)) return 1;
+	if (lookaheadOnly) {
+		// 按节点找 IF 的前瞻计划（IR 只按 NodeId 寻址）。
+		const auto& ir = table.script(script)->ir();
+		// 前瞻按**发起节点**索引：找一条计划，它的目标节点是 IF。
+		bool found = false;
+		for (int i = 0; i < ir.nodeCount() && !found; ++i) {
+			const auto* plan = ir.ifLookahead(execution::NodeId(i));
+			if (!plan) continue;
+			const auto* target = ir.instructionAt(plan->target);
+			found = target && target->runnerInstruction == RunnerInstruction::If;
+		}
+		if (!found) return 1;
+	}
 	const struct { const char* entry; qint64 result; } scenarios[] = {
 		{"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_MELDED", 1600000},
 		{"BENCH_SELECT", 1600000}, {"BENCH_LINEAR", 2000000}, {"BENCH_CONCAT", 1},

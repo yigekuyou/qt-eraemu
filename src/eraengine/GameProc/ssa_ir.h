@@ -117,26 +117,48 @@ public:
 		QList<QVariant> m_literals;
 	};
 
-	// The worker sees only the compiled integer operations and copied cells.
-	// Bindings stay with the IR and are checked on the interpreter thread.
-	struct IfLookahead {
-		using Snapshot = std::array<qint64, 8>;
+	// 纯整数程序：把值图线性化成「快照槽 + 整数运算」。
+	// 叶子（RuntimeValue）不在这里求值——快照由引擎线程按 reads 串行取得；
+	// 之后的运算不读存储、不碰求值器的缓存，**因此可以在任意线程上求值**。
+	// 装载期编译一次，运行期只读共享；绑定仍留在 IR 里，由解释器线程核对。
+	struct Program {
 		struct Node {
-			Values::Op op;
-			TokenType token;
+			Values::Op op = Values::Op::Literal;
+			TokenType token = TokenType::UNKNOWN;
 			int left = -1;
 			int right = -1;
-			qint64 value = 0;
+			qint64 value = 0;   // Literal 常量 / BitAnd 掩码 / RuntimeValue 的快照槽号
 		};
-		struct Program {
-			QList<Node> nodes;
-			[[nodiscard]] std::optional<bool> evaluate(const Snapshot&) const;
+		// 读集在装载期有硬上界，所以快照是**定长值**：取快照不分配，
+		// 提交/复核在解释器每条指令的尺度上不能有堆操作。
+		static constexpr qsizetype maxReads = 16;
+		struct Snapshot {
+			std::array<qint64, maxReads> values{};
+			qsizetype count = 0;
+			[[nodiscard]] std::span<const qint64> span() const {
+				return {values.data(), size_t(count)};
+			}
+			friend bool operator==(const Snapshot&, const Snapshot&) = default;
 		};
-		int target;
-		eravar::ScopeId scope;
-		QList<ExprPtr> reads;
-		std::shared_ptr<const Program> program;
+		QList<Node> nodes;
+		QList<ExprPtr> reads;            // 快照槽 -> 已定型的整型变量读
+		eravar::ScopeId scope = eravar::kGlobalScope;
+		int root = -1;
+		// 任一个槽读不出来（或该名字装载期是常量）就返回 nullopt：调用方退回串行求值。
 		[[nodiscard]] std::optional<Snapshot> snapshot(VariableStorage&, ExpressionEvaluator&) const;
+		[[nodiscard]] std::optional<qint64> evaluate(std::span<const qint64> snapshot) const;
+		// 消费前的复核：快照必须仍然是提交时那一份。
+		[[nodiscard]] bool matches(VariableStorage&, ExpressionEvaluator&, const Snapshot&) const;
+	};
+
+	// IF 前瞻：在条件行之前若干行的位置提前开算。target 是条件行本身。
+	struct IfLookahead {
+		int target = -1;
+		std::shared_ptr<const Program> program;
+		[[nodiscard]] std::optional<Program::Snapshot> snapshot(VariableStorage& storage,
+															   ExpressionEvaluator& evaluator) const {
+			return program ? program->snapshot(storage, evaluator) : std::nullopt;
+		}
 	};
 
 	const IfLookahead* ifLookahead(int launch) const {

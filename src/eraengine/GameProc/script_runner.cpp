@@ -180,14 +180,6 @@ bool reportTryFailureOnce(const QString& key, const QString& label,
 
 } // namespace
 
-struct ScriptRunner::IfLookaheadJob {
-	enum class Result { Pending, Failed, False, True };
-	std::shared_ptr<const execution::SsaIr::IfLookahead::Program> program;
-	execution::SsaIr::IfLookahead::Snapshot inputs;
-	int target;
-	std::atomic<Result> result{Result::Pending};
-};
-
 ScriptRunner::~ScriptRunner() {
 	flushTryFailureSummary();
 }
@@ -213,7 +205,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 		// **唯一副本**：LOADDATA 指令（executeLine）与系统菜单读档（LOADGAME）都经
 		// loadSaveSnapshot -> gameStateLoaded 走到这里，调用点不再各清一遍。
 		connect(m_engine, &ExecutionEngine::gameStateLoaded, this, [this] {
-			m_ifLaunch = -1;
+			m_ifPending.clear();
 			m_loops.clear();
 			unwindCallContexts();
 			m_functionLocals.clear();
@@ -552,7 +544,7 @@ void ScriptRunner::clearForReload() {
 }
 
 void ScriptRunner::onHaltRequested() {
-	m_ifLaunch = -1;
+	m_ifPending.clear();
 	m_eventChain.active = false;   // 停止时放弃未完成的 CALLEVENT 事件链
 	m_state->requestHalt();
 }
@@ -804,7 +796,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 			&& (m_callContexts.isEmpty()
 			|| m_callContexts.last().depth != m_table->depth() - 1))
 			initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
-		if (m_ifLookaheadEnabled && (sd->hasIfLookaheads() || m_ifLaunch >= 0))
+		if (m_ifLookaheadEnabled && (sd->hasIfLookaheads() || !m_ifPending.isEmpty()))
 			advanceIfLookahead(*sd, pc);
 		r = line.imageEffect == execution::ImageEffect::Ordered
 			? imageops::invoke([&] { return executeLine(line, sd, sliceRemaining); })
@@ -831,7 +823,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 	// Complete pixels before input/halt notifications can publish a frame.
 	imageops::complete();
 	// 挂起 / 结束
-	m_ifLaunch = -1;
+	m_ifPending.clear();
 	m_state->setExecState(r);
 	if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
 		&& m_waitNotifiesUser) {
@@ -937,55 +929,58 @@ bool ScriptRunner::evalInt(const QSharedPointer<execution::Expr>& ast, const QSt
 }
 
 void ScriptRunner::advanceIfLookahead(const execution::SsaIr& ir, int pc) noexcept {
-	if (m_ifLaunch >= 0) {
-		if (!m_diagnosticErrors && pc == m_ifNext && pc <= m_ifLookahead->target
-			&& m_ifDepth == m_table->depth()) {
-			++m_ifNext;
-			return;
+	// 1) 推进/淘汰已开算的作业。前瞻只覆盖「从发起行到条件行的直线段」：
+	//    到达的行必须正好是 next，且调用深度不变；否则这条路径走岔了，丢弃。
+	//    通常表里只有一条，线性扫描比哈希更便宜（本函数每条指令都进来）。
+	bool advanced = false;
+	for (qsizetype i = 0; i < m_ifPending.size();) {
+		auto& pending = m_ifPending[i];
+		if (!m_diagnosticErrors && pc == pending.next && pc <= pending.target
+			&& pending.depth == m_table->depth()) {
+			++pending.next;
+			advanced = true;
+			++i;
+			continue;
 		}
-		m_ifLaunch = -1;
+		m_ifPending.remove(i);
 	}
+	// 已经在某条前瞻的窗口里：这一步不可能又是发起行，省掉一次按行查表。
+	if (advanced) return;
 	const auto* plan = ir.ifLookahead(pc);
-	if (!plan || m_diagnosticErrors || !m_table->isFinalized() || !m_storage
-		|| (m_ifLookahead && m_ifLookahead->result.load(std::memory_order_acquire) == IfLookaheadJob::Result::Pending)
-		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread()) return;
+	if (!plan || !plan->program || m_diagnosticErrors || !m_table->isFinalized() || !m_storage
+		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread()
+		|| std::ranges::any_of(m_ifPending, [&](const IfLookaheadPending& p) { return p.target == plan->target; }))
+		return;
 	try {
-		const auto snapshot = plan->snapshot(*m_storage, getEvaluator());
+		auto snapshot = plan->snapshot(*m_storage, getEvaluator());
 		if (!snapshot) return;
-		auto job = std::make_shared<IfLookaheadJob>();
-		job->program = plan->program;
-		job->inputs = *snapshot;
-		job->target = plan->target;
-		// No queuing. A saturated pool would only duplicate work on arrival.
-		if (!QThreadPool::globalInstance()->tryStart([job] {
-			auto result = IfLookaheadJob::Result::Failed;
-			try {
-				if (const auto value = job->program->evaluate(job->inputs))
-					result = *value ? IfLookaheadJob::Result::True : IfLookaheadJob::Result::False;
-			} catch (...) {
-				// Diagnostics belong to serial execution at the IF.
-			}
-			job->result.store(result, std::memory_order_release);
-		})) return;
-		m_ifLookahead = std::move(job);
-		m_ifLaunch = pc;
-		m_ifNext = pc + 1;
-		m_ifDepth = m_table->depth();
+		auto job = execution::SsaExecutor::submit(pc, plan->program, *snapshot);
+		if (!job) return;   // 池饱和：到达时串行算一遍，不排队
+		m_ifPending.append(IfLookaheadPending{std::move(*job), pc, pc + 1, m_table->depth(), plan->target});
 	} catch (...) {
 		// An unavailable snapshot or task leaves the original IF path intact.
 	}
 }
 
 std::optional<bool> ScriptRunner::takeIfLookahead(const execution::SsaIr& ir, int pc) noexcept {
-	if (m_ifLaunch < 0 || pc != m_ifLookahead->target || pc + 1 != m_ifNext || m_diagnosticErrors) return {};
-	const int launch = std::exchange(m_ifLaunch, -1);
-	const auto result = m_ifLookahead->result.load(std::memory_order_acquire);
-	if (result != IfLookaheadJob::Result::True && result != IfLookaheadJob::Result::False) return {};
-	const auto* plan = ir.ifLookahead(launch);
-	if (!plan || plan->program != m_ifLookahead->program || !m_table->isFinalized()) return {};
+	if (m_diagnosticErrors) return {};
+	qsizetype index = -1;
+	for (qsizetype i = 0; i < m_ifPending.size(); ++i)
+		if (m_ifPending.at(i).target == pc) {
+			index = i;
+			break;
+		}
+	if (index < 0) return {};
+	const auto pending = m_ifPending.at(index);
+	m_ifPending.remove(index);
+	if (pending.next != pc + 1) return {};   // 到达路径不是那条直线段
+	const auto* plan = ir.ifLookahead(pending.launch);
+	if (!plan || plan->program != pending.job.shared->program || !m_table->isFinalized()) return {};
+	const auto value = execution::SsaExecutor::take(pending.job);
+	if (!value) return {};   // 未算完或失败：串行求值仍会给出同一答案
 	try {
-		if (plan->snapshot(*m_storage, getEvaluator()) == m_ifLookahead->inputs)
-			return result == IfLookaheadJob::Result::True;
+		if (plan->program->matches(*m_storage, getEvaluator(), pending.job.shared->inputs))
+			return *value != 0;
 	} catch (...) {
 		// Revalidation is optional. An invalid snapshot falls back at this PC.
 	}

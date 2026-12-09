@@ -194,6 +194,8 @@ qt_add_qml_module(eraengine
     GameProc/script_runner.h
     GameProc/sql_provider.cpp
     GameProc/sql_provider.h
+    GameProc/ssa_executor.cpp
+    GameProc/ssa_executor.h
     GameProc/ssa_ir.cpp
     GameProc/ssa_ir.h
     GameProc/ssa_values.cpp

@@ -22,6 +22,7 @@
 #include <QString>
 #include <QSet>
 #include <QList>
+#include <QVarLengthArray>
 #include <QSharedPointer>
 #include <functional>
 #include <memory>
@@ -29,6 +30,7 @@
 #include "variable_storage.h"
 #include "ast/model/logical_line.h"
 #include "era_parse_table.h"   // LabelRef（CALLEVENT 事件链）
+#include "ssa_executor.h"
 
 class EraParseTable;
 class ExecutionEngine;
@@ -297,9 +299,19 @@ private:
 	ExecutionEngine* m_engine;
 	ProcessState*    m_state;
 	VariableStorage* m_storage;
-	struct IfLookaheadJob;
-	std::shared_ptr<IfLookaheadJob> m_ifLookahead;
-	int m_ifLaunch = -1, m_ifNext = -1, m_ifDepth = 0;
+	// 在飞的 SSA 前瞻作业。按**目标行**索引，因此嵌套/连续的大 IF 可以同时在算；
+	// next 是「下一行必须正好走到这里」的游标，一旦跳转/分支就丢弃该作业。
+	// 快照由引擎线程取，运算是纯整数的（见 SsaExecutor 的三条契约）。
+	struct IfLookaheadPending {
+		execution::SsaExecutor::Job job;
+		int launch = -1;
+		int next = -1;
+		int depth = 0;
+		int target = -1;
+	};
+	// 通常只有 0~1 条在飞，所以用线性表：每步都要遍历，哈希在这里是纯成本。
+	// 4 条以内不分配（QVarLengthArray 的内联容量）。
+	QVarLengthArray<IfLookaheadPending, 4> m_ifPending;
 	bool m_ifLookaheadEnabled = false;
 	ExpressionEvaluator* m_evaluator = nullptr;
 	std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;

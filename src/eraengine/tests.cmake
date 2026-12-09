@@ -81,6 +81,10 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_script_flow)
     eraengine_test_target(bench_print)
     eraengine_test_target(test_publication_thread)
+    # SSA 多线程执行器：线性化程序的整型语义 + 提交/复核协议（TSan 友好）。
+    eraengine_test_target(test_ssa_executor)
+    add_test(NAME test_ssa_executor COMMAND test_ssa_executor)
+    set_tests_properties(test_ssa_executor PROPERTIES LABELS "SSA")
     eraengine_test_target(bench_gui_thread)
     target_compile_definitions(bench_gui_thread PRIVATE
         CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml")

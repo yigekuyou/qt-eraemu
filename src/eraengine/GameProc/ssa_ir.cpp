@@ -413,6 +413,7 @@ void SsaIr::lowerIfLookahead(int pc) {
 	using Kind = Variable::AccessKind;
 	constexpr int minOperations = 32;
 	constexpr int maxDistance = 64;
+	constexpr qsizetype maxReads = SsaIr::Program::maxReads;
 	const auto& head = m_instructions.at(pc - m_begin);
 	const int windowStart = std::max(m_begin, pc - maxDistance);
 	int preceding = pc - 1;
@@ -421,13 +422,15 @@ void SsaIr::lowerIfLookahead(int pc) {
 	if (preceding < windowStart || !executable(m_instructions.at(preceding - m_begin))
 		|| m_instructions.at(preceding - m_begin).runnerInstruction != Op::Other) return;
 
-	IfLookahead plan{pc, head.conditionNeedsScope ? head.scopeId : eravar::kGlobalScope, {}, {}};
-	IfLookahead::Program program;
+	IfLookahead plan;
+	plan.target = pc;
+	Program program;
+	program.scope = head.conditionNeedsScope ? head.scopeId : eravar::kGlobalScope;
 	int operations = 0;
 	const auto lower = [&](auto&& self, Values::Id id, int depth) -> int {
 		if (depth > 128 || program.nodes.size() >= 1024) return -1;
 		const auto& input = m_expressions.value(id);
-		IfLookahead::Node node{input.op, input.token};
+		Program::Node node{input.op, input.token};
 		const auto args = m_expressions.operands(id);
 		switch (input.op) {
 		case ValueOp::Literal:
@@ -446,11 +449,13 @@ void SsaIr::lowerIfLookahead(int pc) {
 				const auto& cell = static_cast<const Variable&>(*other);
 				return cell.binding == var.binding && cell.name() == var.name() && cell.fixedIndices == var.fixedIndices;
 			};
-			const auto it = std::ranges::find_if(std::as_const(plan.reads), same);
-			node.value = it - plan.reads.cbegin();
-			if (it == plan.reads.cend()) {
-				if (plan.reads.size() == std::tuple_size_v<IfLookahead::Snapshot>) return -1;
-				plan.reads.append(expr);
+			const auto it = std::ranges::find_if(std::as_const(program.reads), same);
+			node.value = it - program.reads.cbegin();
+			if (it == program.reads.cend()) {
+				// 快照在引擎线程上是串行取的：每次前瞻的读集必须小，否则收益被
+				// 「先串行读一遍」吃掉。
+				if (program.reads.size() == maxReads) return -1;
+				program.reads.append(expr);
 			}
 			break;
 		}
@@ -473,7 +478,8 @@ void SsaIr::lowerIfLookahead(int pc) {
 		program.nodes.append(node);
 		return int(program.nodes.size() - 1);
 	};
-	if (lower(lower, exit(pc).expression, 0) < 0 || operations < minOperations || plan.reads.isEmpty()) return;
+	if (lower(lower, exit(pc).expression, 0) < 0 || operations < minOperations || program.reads.isEmpty()) return;
+	program.root = int(program.nodes.size() - 1);
 
 	// Start after the closest direct write to an input. Indirect writes and
 	// host callbacks can still change it, so the consumer must recheck every cell.
@@ -487,7 +493,7 @@ void SsaIr::lowerIfLookahead(int pc) {
 			const auto& dest = line.arguments.first().value;
 			if (dest && dest->kind() == NodeKind::Variable) {
 				const auto& var = static_cast<const Variable&>(*dest);
-				if (std::ranges::any_of(std::as_const(plan.reads), [&](const ExprPtr& read) {
+				if (std::ranges::any_of(std::as_const(program.reads), [&](const ExprPtr& read) {
 					const auto& src = static_cast<const Variable&>(*read);
 					if (var.binding && src.binding == var.binding && var.fixedOffset)
 						return src.fixedOffset == var.fixedOffset;
@@ -498,32 +504,37 @@ void SsaIr::lowerIfLookahead(int pc) {
 		launch = row;
 	}
 	if (launch == pc) return;
-	plan.program = std::make_shared<const IfLookahead::Program>(std::move(program));
+	plan.program = std::make_shared<const Program>(std::move(program));
 	m_ifLookaheads.insert(launch, std::move(plan));
 }
 
-std::optional<SsaIr::IfLookahead::Snapshot> SsaIr::IfLookahead::snapshot(
-	VariableStorage& storage, ExpressionEvaluator& evaluator) const {
-	if (!evaluator.canSnapshotVariables()) return {};
-	Snapshot values{};
-	for (int i = 0; i < reads.size(); ++i) {
-		const auto& var = static_cast<const Variable&>(*reads.at(i));
+// 快照只能在引擎线程上取：它读存储、也读求值器的常量表。
+// 之后 Program::evaluate 完全不碰这两者 —— 这是「可以放到 worker 上」的全部依据。
+std::optional<SsaIr::Program::Snapshot> SsaIr::Program::snapshot(VariableStorage& storage,
+																 ExpressionEvaluator& evaluator) const {
+	if (!evaluator.canSnapshotVariables() || reads.size() > maxReads) return {};
+	Snapshot values;
+	for (const auto& read : reads) {
+		const auto& var = static_cast<const Variable&>(*read);
 		const auto value = storage.tryReadFixedInt(var, scope);
 		if (!value) return {};
 		auto context = evaluator.makeDynamicContext(var, &storage, nullptr, var.accessKind, false, scope);
 		QVariant constant;
 		if (Variable::mayBeConstant(var.accessKind) && evaluator.readConst(context, constant)) return {};
-		values[i] = *value;
+		values.values[size_t(values.count++)] = *value;
 	}
 	return values;
 }
 
-std::optional<bool> SsaIr::IfLookahead::Program::evaluate(const Snapshot& snapshot) const {
+std::optional<qint64> SsaIr::Program::evaluate(std::span<const qint64> snapshot) const {
 	using ValueOp = Values::Op;
 	const auto eval = [&](auto&& self, int id) -> std::optional<qint64> {
 		const auto& node = nodes.at(id);
 		if (node.op == ValueOp::Literal) return node.value;
-		if (node.op == ValueOp::RuntimeValue) return snapshot[size_t(node.value)];
+		if (node.op == ValueOp::RuntimeValue) {
+			if (node.value < 0 || size_t(node.value) >= snapshot.size()) return {};
+			return snapshot[size_t(node.value)];
+		}
 		if (node.op == ValueOp::BitAndImmediate) {
 			if (const auto value = self(self, node.left)) return *value & node.value;
 			return {};
@@ -560,8 +571,13 @@ std::optional<bool> SsaIr::IfLookahead::Program::evaluate(const Snapshot& snapsh
 		const auto result = ExpressionEvaluator::evaluateIntBinary(node.token, *left, *right);
 		return result.isValid() ? std::optional<qint64>(result.toLongLong()) : std::nullopt;
 	};
-	if (const auto value = eval(eval, int(nodes.size() - 1))) return *value != 0;
-	return {};
+	return eval(eval, root >= 0 ? root : int(nodes.size() - 1));
+}
+
+bool SsaIr::Program::matches(VariableStorage& storage, ExpressionEvaluator& evaluator,
+							 const Snapshot& snapshot) const {
+	const auto current = this->snapshot(storage, evaluator);
+	return current && *current == snapshot;
 }
 
 QVariant SsaIr::evaluate(Values::Id id, const execution::Expr& source, ExpressionEvaluator& evaluator,

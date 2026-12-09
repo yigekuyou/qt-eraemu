@@ -27,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include "process_state.h"
+#include "instruction_ir.h"
 #include "variable_storage.h"
 #include "ast/model/logical_line.h"
 #include "era_parse_table.h"   // LabelRef（CALLEVENT 事件链）
@@ -136,7 +137,7 @@ signals:
 	// 需要用户输入（INPUT/ONEINPUT/…）。defaultValue 是本次等待的**缺省值**
 	//（C# InputRequest.HasDefValue/DefIntValue/DefStrValue）：它决定「空回车」的
 	// 语义 —— 有缺省就交缺省，没有就忽略输入继续等（见 ConsoleBackend::submitIntegerText）。
-	void inputRequested(const QString& kind, const QVariant& defaultValue, InstructionToken token);
+	void inputRequested(const QString& kind, const QVariant& defaultValue, execution::InputPlan input);
 	void instructionExecuted(const QString& script, int line);
 
 public slots:

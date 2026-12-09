@@ -211,6 +211,48 @@ const QHash<QString, BareCommand>& bareCommandTable()
 }
 } // namespace
 
+InputPlan inputPlanOf(const InstructionToken& token)
+{
+	InputPlan plan;
+	using Kind = InputPlan::Kind;
+	switch (token.keyword) {
+	case InstructionKeyword::Wait:
+		switch (token.mode<WaitKind>()) {
+		case WaitKind::Key:
+			plan.kind = token.has(InstructionSuffix::AnyKey) ? Kind::AnyKey : Kind::EnterKey;
+			// WAIT / WAITANYKEY 可被跳过功能略过；FORCEWAIT 不可（且会清掉跳过状态）。
+			plan.stopSkip = token.prefix == InstructionPrefix::Force;
+			break;
+		case WaitKind::Timed:
+			plan.kind = Kind::TimedWait;
+			plan.timed = true;
+			break;
+		case WaitKind::Async:
+			plan.kind = Kind::Async;
+			plan.timed = true;
+			plan.stopSkip = true;
+			break;
+		}
+		break;
+	case InstructionKeyword::Input:
+		plan.timed = token.mode<InputKind>() == InputKind::Timed;
+		plan.string = token.has(InstructionSuffix::String);
+		plan.oneInput = token.has(InstructionSuffix::OneInput);
+		plan.noFocus = token.has(InstructionSuffix::NoFocus);
+		switch (token.mode<InputKind>()) {
+		case InputKind::Normal: plan.kind = Kind::Value; break;
+		case InputKind::Button: plan.kind = Kind::Button; break;
+		case InputKind::Any: plan.kind = Kind::Any; break;
+		case InputKind::MouseKey: plan.kind = Kind::MouseKey; break;
+		case InputKind::Timed: plan.kind = Kind::Value; break;
+		}
+		break;
+	default:
+		break;
+	}
+	return plan;
+}
+
 BareCommand bareCommandOf(const QString& name)
 {
 	const auto& table = bareCommandTable();
@@ -232,6 +274,7 @@ Instruction Instruction::lowerShell(const LogicalLine& line) {
 	result.segmentStart = line.segmentStart;
 	result.runnerInstruction = line.runnerInstruction;
 	result.instructionToken = line.instructionToken;
+	result.input = inputPlanOf(line.instructionToken);
 	return result;
 }
 
@@ -257,6 +300,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
 	result.instructionToken = line.instructionToken;
+	result.input = inputPlanOf(line.instructionToken);
 	result.isFunctionCall = line.isFunctionCall;
 	result.conditionNeedsScope = line.conditionNeedsScope;
 	result.conditionValidated = line.conditionValidated;

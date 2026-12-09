@@ -226,7 +226,7 @@ static_assert(std::size(prefixSpellings) == static_cast<size_t>(Prefix::Count));
 
 enum class Tail {
 	None, NF, Single, Plain, Form, S, V, C, LC, K, D, N, L, W,
-	F, Str, Event, U, Size, List, Sharp, ByName, Volume, Ex, Count,
+	F, Str, Event, U, Size, List, Sharp, ByName, Volume, Ex, AnyKey, Count,
 };
 struct SuffixRule {
 	std::u16string_view spelling;
@@ -243,6 +243,7 @@ constexpr SuffixRule suffixRules[] = {
 	{u"STR", Suffix::StringTarget}, {u"EVENT", Suffix::Event}, {u"U", Suffix::Unicode},
 	{instructionSizeSuffix, Suffix::Size}, {u"LIST", Suffix::List}, {u"SHARP", Suffix::Sharp},
 	{u"BYNAME", Suffix::ByName}, {u"VOLUME", Suffix::Volume}, {u"EX", Suffix::Ex},
+	{u"ANYKEY", Suffix::AnyKey},
 };
 static_assert(std::size(suffixRules) == static_cast<size_t>(Tail::Count));
 
@@ -393,7 +394,8 @@ const auto& instructionHeads() {
 		add(Key::Input, u"INPUTANY", none, InputKind::Any);
 		add(Key::Input, u"INPUTMOUSEKEY", none, InputKind::MouseKey);
 		add(Key::Wait, u"WAIT", none, WaitKind::Key);
-		add(Key::Wait, u"WAITANYKEY", none, WaitKind::Key);
+		// WAIT + ANYKEY：两个 token 拼出 WAITANYKEY，token 本身就能区分两者。
+		add(Key::Wait, u"WAIT", none, WaitKind::Key, {Tail::AnyKey});
 		add(Key::Wait, u"WAIT", Prefix::Force, WaitKind::Key);
 		add(Key::Wait, u"TWAIT", none, WaitKind::Timed);
 		add(Key::Wait, u"AWAIT", none, WaitKind::Async);

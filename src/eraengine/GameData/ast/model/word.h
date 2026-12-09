@@ -86,6 +86,9 @@ enum class InstructionSuffix : quint32 {
 	Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
 	Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
 	ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22, OneInput = 1 << 23,
+	// 组合式修饰：WAIT + ANYKEY = WAITANYKEY。拼写由「基词 + 修饰」拼出来，
+	// 于是两个命令的 token 不同 —— 运行期不必再拿整串名字比对来区分它们。
+	AnyKey = 1 << 24,
 };
 inline constexpr char16_t instructionSizeSuffix[] = u"SIZE";
 
@@ -176,6 +179,7 @@ private:
 	static constexpr unsigned independentBits = 13;
 	static constexpr quint32 independentFlags = (1u << independentBits) - 1;
 	static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::OneInput)) - independentBits + 1 < 16);
+	static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::AnyKey)) - independentBits + 1 < 16);
 	static constexpr unsigned suffixChoice(quint32 flag) {
 		return std::countr_zero(flag) - independentBits + 1;
 	}

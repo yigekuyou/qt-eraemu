@@ -51,6 +51,51 @@ struct PrintPlan {
 	bool operandsValidated : 1 = false;
 };
 
+// 输入 / 等待：装载期把「基词 + 修饰」的拼写拆成结构化事实。
+//
+// WAIT / WAITANYKEY / FORCEWAIT / TWAIT / AWAIT、INPUT / INPUTS / BINPUT /
+// ONEBINPUT / TINPUT / TONEINPUT / INPUTANY / INPUTMOUSEKEY 这些命令的区别，
+// 在字面上全部落在「基词 + 修饰」（前缀 FORCE/T、后缀 S/NF/ANYKEY）上。
+// token 已经把修饰拆开（见 ast_builder.cpp 的 add()），这里再把它定型成
+// 运行期唯一的事实：kind 说明等待什么，标志位说明怎么等。
+//
+// 运行期（ScriptRunner / ExecutionEngine / ConsoleBackend）只读本结构，
+// 不再拿 InstructionToken 或整串名字反推「这是哪种输入」。
+struct InputPlan {
+	// 与 C# InputType 一一对应，外加本引擎的「按值/按钮」组合。
+	enum class Kind : quint8 {
+		None,        // 不是输入/等待指令
+		Value,       // INPUT 族：交一个值（string 区分 IntValue / StrValue）
+		Button,      // BINPUT 族：交按钮值（string 区分 IntButton / StrButton）
+		Any,         // INPUTANY：任意类型的值
+		MouseKey,    // INPUTMOUSEKEY：原始鼠标键
+		EnterKey,    // WAIT / FORCEWAIT：Enter 或点击
+		AnyKey,      // WAITANYKEY：任意键
+		TimedWait,   // TWAIT：可被按键打断的定时等待
+		Async,       // AWAIT：纯延时，不可打断、不可跳过
+	};
+	Kind kind = Kind::None;
+	bool string : 1 = false;     // 需要字符串值（INPUT* 的 S 后缀）
+	bool oneInput : 1 = false;   // ONE / TONE 前缀
+	bool noFocus : 1 = false;    // NF 后缀：输入框不抢焦点
+	bool stopSkip : 1 = false;   // 跳过功能不可略过（FORCEWAIT / AWAIT）
+	bool timed : 1 = false;      // T 前缀：带超时
+
+	[[nodiscard]] constexpr bool present() const { return kind != Kind::None; }
+	[[nodiscard]] constexpr bool isButton() const { return kind == Kind::Button; }
+	[[nodiscard]] constexpr bool isMouseKey() const { return kind == Kind::MouseKey; }
+	[[nodiscard]] constexpr bool isAnyValue() const { return kind == Kind::Any; }
+	// 只要一个键就能继续（WAIT / WAITANYKEY / TWAIT），不产生值。
+	[[nodiscard]] constexpr bool waitsForKey() const {
+		return kind == Kind::EnterKey || kind == Kind::AnyKey || kind == Kind::TimedWait;
+	}
+	[[nodiscard]] constexpr bool expectsString() const { return string; }
+	bool operator==(const InputPlan&) const = default;
+};
+
+// 装载期一次定型（Instruction::lower 调用）；运行期只读 Instruction::input。
+InputPlan inputPlanOf(const InstructionToken& token);
+
 struct Instruction {
 	ScriptPosition position;
 	QString raw;
@@ -70,6 +115,7 @@ struct Instruction {
 	// 语句命令/运算符的分派 id（装载期由 functionName 查表一次，见 command_id.h）。
 	BareCommand command = BareCommand::Other;
 	PrintPlan print;
+	InputPlan input;
 	InstructionToken instructionToken;
 	bool isFunctionCall = false;
 	bool conditionNeedsScope = false;

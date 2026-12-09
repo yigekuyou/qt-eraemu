@@ -44,6 +44,7 @@
 #include "console_command.h"
 #include "key_map.h"
 #include "ast/model/logical_line.h"
+#include "GameProc/instruction_ir.h"
 #include "console_buffer.h"
 #include "console_layout.h"
 #include "GameProc/timing_samples.h"
@@ -631,7 +632,7 @@ public:
 	void notifyInputRequested(const QString& kind, const QVariant& defaultValue = QVariant(),
 							  bool mouseInput = false, const QString& lineKey = QString(),
 							  bool noFocus = false, bool timed = false);
-	void notifyInputRequested(InstructionToken token, const QString& kind,
+	void notifyInputRequested(execution::InputPlan input, const QString& kind,
 							  const QVariant& defaultValue = QVariant(), bool mouseInput = false,
 							  const QString& lineKey = QString(), bool noFocus = false, bool timed = false,
 							  quint64 timedWait = 0);
@@ -1004,7 +1005,7 @@ private:
 	bool m_islandMode = false;                 // renderTemplate 期间：行提交走岛层
 
 	QString m_inputKind;
-	InstructionToken m_inputToken;
+	execution::InputPlan m_inputPlan;
 	bool m_inputNoFocus = false;
 	bool m_timedInput = false;
 	quint64 m_inputRequest = 0;

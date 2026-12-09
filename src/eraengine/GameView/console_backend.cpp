@@ -104,17 +104,9 @@ bool appendGridPaintRuns(QVariantList& runs, const ConsoleSpan::TextRun& run,
 	return adjusted;
 }
 
-bool isInputKind(InstructionToken token, InputKind kind) {
-	return token.keyword == InstructionKeyword::Input && token.mode<InputKind>() == kind;
-}
-
-bool inputExpectsString(InstructionToken token) {
-	return token.keyword == InstructionKeyword::Input && token.has(InstructionSuffix::String);
-}
-
-bool inputExpectsAnyKey(InstructionToken token) {
-	return token.keyword == InstructionKeyword::Wait && token.mode<WaitKind>() != WaitKind::Async;
-}
+// 输入请求的全部判定都读 InputPlan（装载期在 AST->IR 降级时拆好）。
+// 这里不再有「拿词法 token 反推这是哪种输入」的分支。
+using InputPlan = execution::InputPlan;
 
 // Expand the Skia textbox repeat syntax before splitting into submissions.
 // Bound script-driven expansion independently of the recursion depth.
@@ -166,10 +158,10 @@ bool expandInputMacro(QStringView source, qsizetype& pos, QString& result, int d
 // PrimitiveMouseKey（INPUTMOUSEKEY）虽然需要值，却不属于上述两个分支。
 enum class InputGenerationKind { NoValue, MouseKey, String, Integer };
 
-InputGenerationKind inputGenerationKind(InstructionToken token) {
-	if (inputExpectsAnyKey(token)) return InputGenerationKind::NoValue;
-	if (isInputKind(token, InputKind::MouseKey)) return InputGenerationKind::MouseKey;
-	if (inputExpectsString(token) || isInputKind(token, InputKind::Any))
+InputGenerationKind inputGenerationKind(const InputPlan& input) {
+	if (input.waitsForKey()) return InputGenerationKind::NoValue;
+	if (input.isMouseKey()) return InputGenerationKind::MouseKey;
+	if (input.expectsString() || input.isAnyValue())
 		return InputGenerationKind::String;
 	return InputGenerationKind::Integer;
 }
@@ -472,7 +464,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 		m_islandLines = m_islandLines,
 		m_islandMode = m_islandMode,
 		m_inputKind = m_inputKind,
-		m_inputToken = m_inputToken,
+		m_inputPlan = m_inputPlan,
 		m_inputNoFocus = m_inputNoFocus,
 		m_timedInput = m_timedInput,
 		m_timedWait = m_timedWait,
@@ -626,7 +618,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 		target.m_islandLines = m_islandLines;
 		target.m_islandMode = m_islandMode;
 		target.m_inputKind = m_inputKind;
-		target.m_inputToken = m_inputToken;
+		target.m_inputPlan = m_inputPlan;
 		target.m_inputNoFocus = m_inputNoFocus;
 		target.m_timedInput = m_timedInput;
 		target.m_inputRequest = m_inputRequest;
@@ -1027,15 +1019,15 @@ bool ConsoleBackend::hasEnabledButton(bool integersOnly) const {
 }
 
 bool ConsoleBackend::acceptsInputValue(qint64 value) const {
-	if (!m_waitingInput || !isInputKind(m_inputToken, InputKind::Button)) return true;
-	return !inputExpectsString(m_inputToken) && anyEnabledButton([=](const ConsoleSegment& seg) {
+	if (!m_waitingInput || !m_inputPlan.isButton()) return true;
+	return !m_inputPlan.expectsString() && anyEnabledButton([=](const ConsoleSegment& seg) {
 		return seg.isInteger && seg.intValue == value;
 	});
 }
 
 bool ConsoleBackend::acceptsInputValue(const QString& value) const {
-	if (!m_waitingInput || !isInputKind(m_inputToken, InputKind::Button)) return true;
-	return inputExpectsString(m_inputToken) && anyEnabledButton([&](const ConsoleSegment& seg) {
+	if (!m_waitingInput || !m_inputPlan.isButton()) return true;
+	return m_inputPlan.expectsString() && anyEnabledButton([&](const ConsoleSegment& seg) {
 		return (seg.isInteger ? QString::number(seg.intValue) : seg.strValue) == value;
 	});
 }
@@ -2775,19 +2767,19 @@ QVariantList ConsoleBackend::imageBlocksInRange(double first, double last, bool 
 }
 
 bool ConsoleBackend::anyKeyInput() const {
-	return m_waitingInput && inputExpectsAnyKey(m_inputToken);
+	return m_waitingInput && m_inputPlan.waitsForKey();
 }
 
 bool ConsoleBackend::stringInput() const {
-	return m_waitingInput && inputExpectsString(m_inputToken);
+	return m_waitingInput && m_inputPlan.expectsString();
 }
 
 bool ConsoleBackend::oneInput() const {
-	return hasQueuedInput() && m_inputToken.has(InstructionSuffix::OneInput);
+	return hasQueuedInput() && m_inputPlan.oneInput;
 }
 
 bool ConsoleBackend::primitiveInput() const {
-	return hasQueuedInput() && isInputKind(m_inputToken, InputKind::MouseKey);
+	return hasQueuedInput() && m_inputPlan.isMouseKey();
 }
 
 bool ConsoleBackend::acceptsTextboxInput() const {
@@ -2848,9 +2840,8 @@ bool ConsoleBackend::buttonValueAccepted(bool isIntegerButton) const {
 
 bool ConsoleBackend::canQueueButton(bool isInteger) const {
 	if ((!m_waitingInput || m_inputSubmitted) && !repeatableInput()) return false;
-	const auto token = m_inputToken;
-	if (isInputKind(token, InputKind::MouseKey)) return false;
-	return isInteger || isInputKind(token, InputKind::Any) || inputExpectsString(token);
+	if (m_inputPlan.isMouseKey()) return false;
+	return isInteger || m_inputPlan.isAnyValue() || m_inputPlan.expectsString();
 }
 
 // D-Bus 调试探针：一次看清世代两个计数器与两个粘滞标志。
@@ -2887,14 +2878,14 @@ void ConsoleBackend::advanceGenerationForInput(const QString& lineKey) {
 	//   backend.clickableGeneration），于是每个按钮的 MouseArea 全部
 	//   enabled=false / currentButtons=NoButton —— 界面真的「点不动」，
 	//   而且不会自行恢复（FL3.8 的常驻命令菜单正是这种情况）。
-	const InputGenerationKind generationKind = inputGenerationKind(m_inputToken);
+	const InputGenerationKind generationKind = inputGenerationKind(m_inputPlan);
 	if (generationKind == InputGenerationKind::NoValue) return;
 	const bool lineChanged = lineKey.isEmpty() || lineKey != m_lastValueInputLine;
 	m_lastValueInputLine = lineKey;
 
 	// The runner already found usable buttons in this generation for BINPUT(S).
 	// Keep that generation active, even across a change of input line or type.
-	if (isInputKind(m_inputToken, InputKind::Button)) {
+	if (m_inputPlan.isButton()) {
 		m_updatedGeneration = false;
 		if (m_lastGeneration == m_newGeneration) ++m_newGeneration;
 		m_lastButtonIsInput = generationKind == InputGenerationKind::Integer;
@@ -2936,16 +2927,21 @@ void ConsoleBackend::advanceGenerationForInput(const QString& lineKey) {
 void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& defaultValue,
 										  bool mouseInput, const QString& lineKey,
 										  bool noFocus, bool timed) {
-	// Compatibility for hosts supplying a name instead of an IR token.
-	auto token = AstBuilder::tokenizeInstruction(kind.toUpper());
+	// 兼容入口：宿主只给名字（测试/系统层）。名字在这里还原成同一个 InputPlan，
+	// 之后的一切判定与脚本路径完全一致，仍然是「装载期拆好、运行期只读」。
+	InputPlan input;
 	if (kind.compare(QLatin1String("ANYKEY"), Qt::CaseInsensitive) == 0)
-		token = InstructionToken::keyWait();
+		input.kind = InputPlan::Kind::AnyKey;
 	else if (kind.contains(QLatin1String("ARGS"), Qt::CaseInsensitive))
-		token = InstructionToken::input(InputKind::Normal, true);
-	notifyInputRequested(token, kind, defaultValue, mouseInput, lineKey, noFocus, timed);
+		input = InputPlan{InputPlan::Kind::Value, true};
+	else
+		input = execution::inputPlanOf(AstBuilder::tokenizeInstruction(kind.toUpper()));
+	input.noFocus = noFocus;
+	input.timed = timed;
+	notifyInputRequested(input, kind, defaultValue, mouseInput, lineKey, noFocus, timed);
 }
 
-void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString& kind,
+void ConsoleBackend::notifyInputRequested(InputPlan input, const QString& kind,
 										  const QVariant& defaultValue, bool mouseInput,
 										  const QString& lineKey, bool noFocus, bool timed, quint64 timedWait) {
 	if (m_sequenceSkipping) {
@@ -2953,7 +2949,7 @@ void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString&
 		emit sequenceSkipChanged(false);
 	}
 	const auto request = ++m_inputRequest;
-	if (lineKey.isEmpty() || lineKey != m_inputLine || token != m_inputToken
+	if (lineKey.isEmpty() || lineKey != m_inputLine || input != m_inputPlan
 		|| timed != m_timedInput || mouseInput != m_mouseInput) {
 		++m_inputSeries;
 		m_queuedInput.clear();
@@ -2964,7 +2960,7 @@ void ConsoleBackend::notifyInputRequested(InstructionToken token, const QString&
 	// never consumes text. endTimer (:874-885) bypasses updateInputs, so both
 	// script text and user edits survive a timeout. Clear only at submission.
 	m_inputKind = kind;
-	m_inputToken = token;
+	m_inputPlan = input;
 	m_inputNoFocus = noFocus;
 	m_timedInput = timed;
 	m_timedWait = timedWait;
@@ -3015,7 +3011,7 @@ void ConsoleBackend::queueSequenceInput(const QString& text) {
 
 void ConsoleBackend::submitTextboxText(const QString& text) {
 	if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitTextboxText(text); }); return; }
-	if (!m_waitingInput || m_inputSubmitted || isInputKind(m_inputToken, InputKind::MouseKey)) return;
+	if (!m_waitingInput || m_inputSubmitted || m_inputPlan.isMouseKey()) return;
 	queueSequenceInput(text);
 	submitSequenceInput(m_inputRequest);
 }
@@ -3030,7 +3026,7 @@ void ConsoleBackend::clearSequenceInput() {
 
 void ConsoleBackend::submitSequenceInput(quint64 request) {
 	if (!m_waitingInput || m_inputSubmitted || request != m_inputRequest
-		|| isInputKind(m_inputToken, InputKind::MouseKey)) return;
+		|| m_inputPlan.isMouseKey()) return;
 	if (m_pendingSequenceInput) {
 		m_sequenceInputParsesMacros = m_inputMacroEnabled;
 		QString text = std::move(*m_pendingSequenceInput);
@@ -3046,8 +3042,8 @@ void ConsoleBackend::submitSequenceInput(quint64 request) {
 			m_sequenceInput = text.split(breaks);
 		}
 	}
-	const bool anyKey = inputExpectsAnyKey(m_inputToken);
-	const bool stringValue = inputExpectsString(m_inputToken);
+	const bool anyKey = m_inputPlan.waitsForKey();
+	const bool stringValue = m_inputPlan.expectsString();
 	const QString skipMarker = QStringLiteral("\\e");
 	while (!m_sequenceInput.isEmpty()) {
 		QString text = m_sequenceInput.takeFirst();
@@ -3058,7 +3054,7 @@ void ConsoleBackend::submitSequenceInput(quint64 request) {
 		}
 		if (anyKey) submitAnyKey();
 		else if (stringValue) submitStringText(text, m_sequenceInputParsesMacros);
-		else if (isInputKind(m_inputToken, InputKind::Any)) {
+		else if (m_inputPlan.isAnyValue()) {
 			bool integer = false;
 			text.toLongLong(&integer);
 			if (integer) submitIntegerText(text, m_sequenceInputParsesMacros);
@@ -3135,8 +3131,8 @@ void ConsoleBackend::sealInputAccountingLine(const QString& text) {
 // 那两条路 C# 结尾的 PrintFlush(false) 在缓冲为空时是空操作，不产出行。
 bool ConsoleBackend::inputAccountingLineNeeded() const {
 	if (!m_waitingInput) return false;
-	if (inputExpectsAnyKey(m_inputToken)) return false;
-	return !isInputKind(m_inputToken, InputKind::MouseKey);
+	if (m_inputPlan.waitsForKey()) return false;
+	return !m_inputPlan.isMouseKey();
 }
 
 // ---------------------------------------------------------------------------
@@ -3669,7 +3665,7 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
 	// WAIT/ANYKEY 系：点击任意位置（含按钮文本）都视为「按任意键」继续。
 	// 对齐 C# IsWaitingEnterKey —— EnterKey 等待时点击按钮也不会选中按钮，
 	// 只会 PressEnterKey 结束等待（SelectedString 对 EnterKey 请求恒为 null）。
-	if (m_waitingInput && inputExpectsAnyKey(m_inputToken)) {
+	if (m_waitingInput && m_inputPlan.waitsForKey()) {
 		submitAnyKey();
 		return;
 	}
@@ -3728,8 +3724,8 @@ void ConsoleBackend::deliverButton(const ConsoleSegment& button, int mouseButton
 void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
 	if (m_commandSink) { m_commandSink([mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlank(mouseButton, qtModifiers); }); return; }
 	const int button = KeyMap::emuMouseButton(mouseButton);
-	if (!m_mouseInput || !m_waitingInput || inputExpectsAnyKey(m_inputToken)
-		|| isInputKind(m_inputToken, InputKind::MouseKey) || button < 1 || button > 3)
+	if (!m_mouseInput || !m_waitingInput || m_inputPlan.waitsForKey()
+		|| m_inputPlan.isMouseKey() || button < 1 || button > 3)
 		return;
 	// fork MainWindow.cs:664-694: clear the field, cancel the old timer, write
 	// only mouse slots, then press Enter. Integer parsing of empty text waits.
@@ -3737,10 +3733,10 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
 	clearTextboxForSubmission();
 	emit timedWaitCancelRequested();
 	emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false, true);
-	if (isInputKind(m_inputToken, InputKind::Button)) {
-		if (inputExpectsString(m_inputToken)) submitStringText(QString());
+	if (m_inputPlan.isButton()) {
+		if (m_inputPlan.expectsString()) submitStringText(QString());
 		else submitIntegerText(QString());
-	} else if (inputExpectsString(m_inputToken)) {
+	} else if (m_inputPlan.expectsString()) {
 		submitInputString(QString());
 	}
 }
@@ -3765,13 +3761,13 @@ void ConsoleBackend::notifyKeyUp(int qtModifiers) {
 //   字符串按钮 -> 交字符串（整数型等待下已在 buttonValueAccepted 被拒）。
 void ConsoleBackend::submitButton(const ConsoleSegment& button) {
 	if (!button.isInteger) { submitInputString(button.strValue); return; }
-	if (inputExpectsString(m_inputToken)) submitInputString(QString::number(button.intValue));
+	if (m_inputPlan.expectsString()) submitInputString(QString::number(button.intValue));
 	else submitInput(button.intValue);
 }
 
 void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
 	if (m_commandSink) { m_commandSink([type, r1, r2, r3, r4](ConsoleBackend& t) { t.submitMouseKey(type, r1, r2, r3, r4); }); return; }
-	if (!m_waitingInput || !isInputKind(m_inputToken, InputKind::MouseKey)) {
+	if (!m_waitingInput || !m_inputPlan.isMouseKey()) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 鼠标键提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
 		return;
 	}
@@ -3810,7 +3806,7 @@ void ConsoleBackend::clearTextboxForSubmission() {
 
 void ConsoleBackend::submitAnyKey() {
 	if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.submitAnyKey(); }); return; }
-	if (!m_waitingInput || m_inputSubmitted || !inputExpectsAnyKey(m_inputToken)) {
+	if (!m_waitingInput || m_inputSubmitted || !m_inputPlan.waitsForKey()) {
 		return;
 	}
 	qDebug() << "[input] 任意键/点击继续 kind" << m_inputKind;
@@ -3831,7 +3827,7 @@ void ConsoleBackend::submitInput(qint64 value) {
 void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
 	// 类型分支限制：整数提交只在等待整数型输入（INPUT/TINPUT/ONEINPUT…）时有效。
 	// 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
-	if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputToken)) {
+	if (!m_waitingInput || m_inputSubmitted || m_inputPlan.expectsString()) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput
 				   << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
 		return;
@@ -3865,7 +3861,7 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
 
 void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInput) {
 	if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitIntegerText(text, truncateOneInput); }); return; }
-	if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputToken)) {
+	if (!m_waitingInput || m_inputSubmitted || m_inputPlan.expectsString()) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数文本提交被拒：kind") << m_inputKind
 				   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
 		return;
@@ -3906,7 +3902,7 @@ void ConsoleBackend::submitStringText(const QString& text) {
 void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput) {
 	if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitStringText(text, truncateOneInput); }); return; }
 	if (!m_waitingInput
-		|| !(inputExpectsString(m_inputToken) || isInputKind(m_inputToken, InputKind::Any))) {
+		|| !(m_inputPlan.expectsString() || m_inputPlan.isAnyValue())) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串文本提交被拒：kind") << m_inputKind
 				   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
 		return;
@@ -3931,7 +3927,7 @@ void ConsoleBackend::submitInputString(const QString& value) {
 	// EE INPUTANY（AnyValue）双通道，字符串提交同样有效（写 RESULTS）。
 	// 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
 	if (!m_waitingInput || m_inputSubmitted
-		|| !(inputExpectsString(m_inputToken) || isInputKind(m_inputToken, InputKind::Any))) {
+		|| !(m_inputPlan.expectsString() || m_inputPlan.isAnyValue())) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串提交被拒：kind") << m_inputKind
 				   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
 		return;

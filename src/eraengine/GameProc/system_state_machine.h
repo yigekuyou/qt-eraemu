@@ -29,6 +29,7 @@
 #include <utility>
 
 #include "process_state.h"
+#include "instruction_ir.h"
 #include "era_parse_table.h"
 
 class ScriptRunner;
@@ -240,9 +241,9 @@ signals:
 	void timedInputCommitted(const QString& text); // default echo, without clearing textbox
 	void stateChanged(SystemStateCode oldState, SystemStateCode newState);
 	void inputRequested(SystemStateCode state);   // 请求系统输入（TRAIN/SHOP/…）
-	// kind is the display name. The token controls input validation and routing.
+	// kind 是显示名；input 是装载期拆好的结构化请求（校验与路由只看它）。
 	// An invalid defaultValue means there is no default for an empty submission.
-	void inputKindRequested(const QString& kind, const QVariant& defaultValue, InstructionToken token);
+	void inputKindRequested(const QString& kind, const QVariant& defaultValue, execution::InputPlan input);
 	void stateAdvanced(SystemStateCode state);    // 每次处理函数执行后
 	void errorOccurred(const QString& message);
 	// 脚本 QUIT：pump() 任何调用方（含定时器驱动的 pacing pump）都能收到，

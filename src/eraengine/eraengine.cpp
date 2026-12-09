@@ -765,7 +765,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		connect(&m_systemStateMachine, &SystemStateMachine::restartRequestedByScript,
 				this, &EraEngine::scheduleRestart);
 		connect(&m_scriptRunner, &ScriptRunner::inputRequested, this,
-				[this](const QString& kind, const QVariant& def, InstructionToken token) {
+				[this](const QString& kind, const QVariant& def, execution::InputPlan input) {
 			qDebug() << "[ScriptRunner] waiting for user input:" << kind
 					 << "state=" << static_cast<int>(m_processState.getExecState());
 			// 把「本次等待是否接受鼠标输入」（INPUTS 族第 2 实参）一并交给控制台；
@@ -777,7 +777,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			if (!position.filename.isEmpty())
 				lineKey = position.filename + QLatin1Char(':')
 						  + QString::number(position.lineNumber);
-			m_console.notifyInputRequested(token, kind, def, m_scriptRunner.waitMouseInput(), lineKey,
+			m_console.notifyInputRequested(input, kind, def, m_scriptRunner.waitMouseInput(), lineKey,
 										   m_scriptRunner.waitNoFocus(), m_systemStateMachine.hasTimedWait(),
 										   m_systemStateMachine.pendingTimedWait());
 		});
@@ -1011,8 +1011,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 					if (!m_scriptRunner.captureDiagnosticError(message)) m_statusManager.onError(message);
 				});
 		connect(&m_systemStateMachine, &SystemStateMachine::inputKindRequested, this,
-				[this](const QString& kind, const QVariant& def, InstructionToken token) {
-					m_console.notifyInputRequested(token, kind, def);
+				[this](const QString& kind, const QVariant& def, execution::InputPlan input) {
+					m_console.notifyInputRequested(input, kind, def);
 				});
 		connect(&m_systemStateMachine, &SystemStateMachine::errorOccurred,
 				this, &EraEngine::reportExecutionError);

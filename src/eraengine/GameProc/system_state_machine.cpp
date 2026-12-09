@@ -27,6 +27,8 @@
 #include <chrono>
 #include <QCoreApplication>
 
+using execution::InputPlan;
+
 namespace {
 
 // C# Process.AutoSaveIndex：自动存档的固定编号
@@ -297,9 +299,9 @@ void SystemStateMachine::setWaitInput() {
 		emit inputKindRequested(strMode ? QStringLiteral("INPUTS") : QStringLiteral("INPUT"),
 								strMode ? QVariant(m_state->flowInputDefString())
 										: QVariant(m_state->flowInputDef()),
-								InstructionToken::input(InputKind::Normal, strMode));
+								InputPlan{InputPlan::Kind::Value, strMode});
 	} else {
-		emit inputKindRequested(QStringLiteral("INPUT"), {}, InstructionToken::input());
+		emit inputKindRequested(QStringLiteral("INPUT"), {}, InputPlan{InputPlan::Kind::Value});
 	}
 }
 
@@ -308,7 +310,7 @@ void SystemStateMachine::setWait() {
 	m_atFloor = true;
 	if (m_host.readAnyKey) m_host.readAnyKey();
 	emit inputRequested(m_state->getSystemState());
-	emit inputKindRequested(QStringLiteral("ANYKEY"), {}, InstructionToken::keyWait());
+	emit inputKindRequested(QStringLiteral("ANYKEY"), {}, InputPlan{InputPlan::Kind::AnyKey});
 	m_state->requestWaitSystemInput();
 }
 

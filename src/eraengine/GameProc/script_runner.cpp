@@ -828,13 +828,15 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 	if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
 		&& m_waitNotifiesUser) {
 		m_waitPosition = line.position;
-		m_waitNoFocus = line.instructionToken.has(InstructionSuffix::NoFocus);
+		m_waitNoFocus = line.input.noFocus;
 		// 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
-		const auto token = m_printWait ? InstructionToken::keyWait() : line.instructionToken;
+		// PRINTW/PRINTN 的等待与 WAIT 同义（都要一个键），所以直接给 AnyKey 计划。
+		const execution::InputPlan input = m_printWait
+			? execution::InputPlan{execution::InputPlan::Kind::AnyKey} : line.input;
 		QString kind = m_printWait ? QStringLiteral("ANYKEY") : line.functionName;
-		// Keep the legacy display name; the IR token still carries all suffixes.
-		if (m_waitNoFocus && token.keyword == InstructionKeyword::Input) kind.chop(2);
-		emit inputRequested(kind, m_waitDefault, token);
+		// 显示名保留原文拼写（INPUTNF -> INPUT）；路由只看 input。
+		if (input.noFocus && kind.endsWith(QLatin1String("NF"))) kind.chop(2);
+		emit inputRequested(kind, m_waitDefault, input);
 	} else if (r == ExecState::Halt) {
 		emit finished();
 	} else if (r == ExecState::Error) {
@@ -2120,7 +2122,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		//   FORCEWAIT（ReadAnyKey(false,true) 的 StopMesskip）-> 不可跳过，
 		//   但会把跳过状态清掉（C# 循环 break 后 MesSkip = false）。
 		if (m_engine && m_engine->mesSkip()) {
-			if (line.instructionToken.prefix == InstructionPrefix::Force) {
+			if (line.input.stopSkip) {
 				m_engine->setMesSkip(false);
 			} else {
 				qCDebug(eraTrace) << "[skiplog]" << name << "跳过中自动放行，行"
@@ -2142,7 +2144,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	// 落空分支由脚本自己的流程兜底（SELECTCASE 落空 -> RESTART/GOTO
 	// 重画菜单再等输入），引擎只负责把 RESTART/GOTO 跑对。
 	case RunnerInstruction::ReadValue: {
-		const bool isStr = line.instructionToken.has(InstructionSuffix::String);
+		const bool isStr = line.input.expectsString();
 		// C# INPUT_Instruction：**给了实参**才 HasDefValue=true（DefIntValue=实参）。
 		// 这个缺省值决定「空回车」的语义 —— 有缺省交缺省、没有则忽略输入继续等
 		//（C# doInputToEmueraProgram）。eraTW 的外出列表用的是无参 `INPUT`：
@@ -2234,7 +2236,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	// BINPUT(S) waits for values on eligible buttons. With no eligible button,
 	// it returns the supplied default immediately or reports a script error.
 	case RunnerInstruction::ReadButton: {
-		const bool isStr = line.instructionToken.has(InstructionSuffix::String);
+		const bool isStr = line.input.expectsString();
 		const auto args = inputArgs(line);
 		const auto hasArg = [&args](qsizetype index) {
 			return index < args.size() && !args.at(index).omitted;
@@ -2310,9 +2312,8 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			return stringText(evaluateLoadedOperand(getEvaluator(), args.at(index), m_storage,
 													baseData(), m_currentScopeId));
 		};
-		const auto token = line.instructionToken;
-		const bool isString = token.has(InstructionSuffix::String);
-		const bool oneInput = token.has(InstructionSuffix::OneInput);
+		const bool isString = line.input.expectsString();
+		const bool oneInput = line.input.oneInput;
 		qint64 timeout = 0;
 		qint64 mouse = 0;
 		qint64 defaultInt = 0;
@@ -2346,7 +2347,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		if ((!args.isEmpty() && !evalInt(args.at(0).value, args.at(0).raw, timeout))
 			|| (args.size() > 1 && !evalInt(args.at(1).value, args.at(1).raw, skip)))
 			return ExecState::Error;
-		const bool acceptsKey = line.instructionToken.mode<WaitKind>() == WaitKind::Timed && skip == 0;
+		const bool acceptsKey = line.input.kind == execution::InputPlan::Kind::TimedWait && skip == 0;
 		m_waitNotifiesUser = acceptsKey;
 		advance();
 		if (acceptsKey && m_engine && m_engine->mesSkip()) {

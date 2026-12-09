@@ -63,8 +63,9 @@ struct Instruction {
 	eravar::ScopeId scopeId = eravar::kGlobalScope;
 	LineKind kind = LineKind::Null;
 	ImageEffect imageEffect = ImageEffect::None;
-	GuiAccess guiAccess = GuiAccess::None;
-	eravar::VariableKey printPosition; // implicit GUI state key
+	// GUI 分类（GuiAccess / 打印位置变量）只在装载期的分析与 SSA 里用；运行期
+	// 分派读的是 RunnerInstruction / command / print。把它们复制进这里只会让
+	// 「运行期 IR 还带着装载期概念」这件事看起来成立，所以不复制。
 	RunnerInstruction runnerInstruction = RunnerInstruction::Other;
 	// 语句命令/运算符的分派 id（装载期由 functionName 查表一次，见 command_id.h）。
 	BareCommand command = BareCommand::Other;

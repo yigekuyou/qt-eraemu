@@ -150,6 +150,8 @@ public:
 	[[nodiscard]] int begin() const { return m_begin; }
 	[[nodiscard]] int end() const { return m_end; }
 	const QList<Instruction>& instructions() const { return m_instructions; }
+	// 装载期 IR 的体积基线（dump_warnings --sizeof 的唯一消费者）。
+	qsizetype valueCount() const { return m_expressions.size(); }
 	const Instruction* instructionAt(int pc) const {
 		const auto index = qsizetype(pc) - m_begin;
 		return index >= 0 && index < m_instructions.size() ? &m_instructions.at(index) : nullptr;

@@ -2084,3 +2084,42 @@ g1 的 profile 里只剩下 provider 自身的 `std::_Function_handler` 壳子�
 `ctest --test-dir build/gcc-release -j` 8/9 通过，`test_unified`（含 `suite_flow`、
 `suite_language` 与五种语料）通过；`test_qml_console` 在并行负载下失败（35 s），
 单独重跑通过（20.7 s），与本节改动无关（该用例不触碰表达式求值）。
+
+## 运行期 IR 的体积基线（2026-12-09）
+
+IR 瘦身（`docs/uml/02b-executable-ir.puml`）要以「行结构多大、值结构多大」为基线，
+否则「从数百字节降到几十字节」只是一句愿望。探针用 `dump_warnings --sizeof`：它本来
+就打印 `ScriptData` / `LogicalLine`，现在补上运行期那一侧。
+
+```sh
+QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/dump_warnings \
+    <gameDir> /tmp/w.out --sizeof
+```
+
+eraTW 78（2,260 脚本、2,111,139 行、472,579 个 SSA 值）：
+
+```
+SIZEOF  ScriptData=560   LogicalLine=480
+SIZEOF  InstructionToken=8  Instruction=416  PrintPlan=3  Argument=64  Value=36
+IRSIZE  scripts=2260  rows=2111139  values=472579
+        instructionBytes=878233824  valueBytes=17012844
+```
+
+即 **`Instruction` 数组单独就占 878 MB**（416 B/行），`Values::Value` 17 MB。
+两个数都只算结构体本体，不含 `QString` / `QList` 的堆载荷——所以真实占用只会更高。
+`PrintPlan` 只有 3 B，说明位数打包本身没问题；贵的是 `Instruction` 里那 6 个 `QString`、
+5 个 `QList` / `QSharedPointer` 的固定开销。
+
+### 同步清掉的两个只写字段
+
+`Instruction::guiAccess` 与 `Instruction::printPosition` 由 `Instruction::lower()` 写入，
+**运行期没有任何读者**（`guiAccess` 只被 `ast_analysis` / `program_values` 读
+`LogicalLine` 上的同名方法）。它们是「装载期概念渗进运行期 IR」的实例，留着会让 02b 的
+成员表看起来比实际多两个字段，所以直接删。同一构建下前后各量一次：`Instruction`
+424 B → 416 B（`GuiAccess` 落在原有 padding 里，省下的是 8 B 的 `VariableKey`），
+eraTW 规模上约 17 MB。
+
+### 验证
+
+`cmake --build build/gcc-release` 无 error / warning（`-Werror`）；`ctest -j 4` 9/9 通过
+（`test_unified` 约 135 s、`test_qml_console` 21.0 s）。

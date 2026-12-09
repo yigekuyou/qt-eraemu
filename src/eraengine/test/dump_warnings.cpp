@@ -217,6 +217,28 @@ int main(int argc, char* argv[]) {
 	if (opt.sizeofProbe) {
 		fprintf(stderr, "SIZEOF\tScriptData=%zu\tLogicalLine=%zu\n",
 				sizeof(ScriptData), sizeof(LogicalLine));
+		// 装载期 -> 运行期每一段表示的固定开销。IR 瘦身（docs/uml/02b-executable-ir）
+		// 用这一行做基线：删字段前后各跑一次，差值必须正好是「行数 × 省下的字节」，
+		// 出现别的变化就说明动到了不该动的东西。
+		fprintf(stderr, "SIZEOF\tInstructionToken=%zu\tInstruction=%zu\tPrintPlan=%zu\tArgument=%zu\tValue=%zu\n",
+				sizeof(InstructionToken), sizeof(execution::Instruction),
+				sizeof(execution::PrintPlan), sizeof(execution::Argument),
+				sizeof(execution::SsaIr::Values::Value));
+		// IR 总量：行数（Instruction 条数）与 SSA 值个数。两者都是「每行/每值」
+		// 的乘数，只有和上面的 sizeof 一起看才有意义。
+		qsizetype scripts = 0, rows = 0, values = 0;
+		const auto& allScripts = engine.getParseTable()->scripts();
+		for (auto it = allScripts.constBegin(); it != allScripts.constEnd(); ++it) {
+			++scripts;
+			if (!it.value().ssaIr) continue;
+			rows += it.value().ssaIr->instructions().size();
+			values += it.value().ssaIr->valueCount();
+		}
+		fprintf(stderr, "IRSIZE\tscripts=%lld\trows=%lld\tvalues=%lld\tinstructionBytes=%lld\tvalueBytes=%lld\n",
+				static_cast<long long>(scripts), static_cast<long long>(rows),
+				static_cast<long long>(values),
+				static_cast<long long>(rows) * static_cast<long long>(sizeof(execution::Instruction)),
+				static_cast<long long>(values) * static_cast<long long>(sizeof(execution::SsaIr::Values::Value)));
 	}
 	// ROM 编码探测（只读；用于展示「这个游戏是什么编码」）
 	if (opt.probe) {

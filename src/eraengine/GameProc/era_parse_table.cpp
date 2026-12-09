@@ -18,6 +18,7 @@
 #include "era_parse_table.h"
 #include "ast_optimizer.h"
 #include <QCoreApplication>
+#include <QMetaMethod>
 #include "parse_checks.h"   // 收尾步骤 4/5/6 的自由函数实现（只读 IR 视图）
 #include "load_passes.h"    // 收尾步骤 1/2/3 的自由函数实现（可写 IR 视图 = LoadContext）
 #include "declaration_scan.h"   // 声明扫描（唯一判据）/ 登记的唯一实现
@@ -1445,11 +1446,35 @@ void EraParseTable::emitEffects(const PositionEffects& fx, const QString& jumpLa
     // 载荷取自转移**之后**的状态：旧实现 emit 时读的正是同一批值
     //（jumpRequested 的 targetPosition 就是刚设好的 PC）。
     // 实参 = 发信号这一刻的栈深（emit 同步；栈深只有 callStack.size() 一个来源）。
+    if (!fx.memorySpaceChanged && !fx.callStackChanged && !fx.positionChanged && !fx.jumpRequested)
+        return;
     if (fx.memorySpaceChanged) m_currentScriptData = nullptr;
+    // 没有接收者时 emit 什么也不做（同步直连/排队连接都一样）：整组跳过。
+    if (m_positionObservationDirty) refreshPositionObservation();
+    if (!m_positionSignalsObserved) return;
     if (fx.callStackChanged)   emit callStackChanged(m_position.callStack.size());
     if (fx.memorySpaceChanged) emit memorySpaceChanged(m_position.script);
     if (fx.positionChanged)    emit positionChanged(m_position.script, m_position.line);
     if (fx.jumpRequested)      emit jumpRequested(m_position.script, jumpLabel, m_position.line);
+}
+
+void EraParseTable::connectNotify(const QMetaMethod& signal) {
+    QObject::connectNotify(signal);
+    m_positionObservationDirty = true;
+}
+
+void EraParseTable::disconnectNotify(const QMetaMethod& signal) {
+    QObject::disconnectNotify(signal);
+    m_positionObservationDirty = true;
+}
+
+void EraParseTable::refreshPositionObservation() const {
+    m_positionObservationDirty = false;
+    m_positionSignalsObserved =
+        isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged))
+        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::callStackChanged))
+        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::memorySpaceChanged))
+        || isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::jumpRequested));
 }
 
 const QString& EraParseTable::currentScript() const {
@@ -1520,6 +1545,7 @@ void EraParseTable::setPosition(const QString& script, int line, bool jumped) {
 }
 
 bool EraParseTable::hasPositionObservers() const {
+    if (m_positionObservationDirty) refreshPositionObservation();
     return isSignalConnected(QMetaMethod::fromSignal(&EraParseTable::positionChanged));
 }
 

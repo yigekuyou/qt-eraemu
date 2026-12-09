@@ -335,6 +335,9 @@ QVariant ExpressionEvaluator::evaluate(const execution::Expr &node, VariableStor
         return QVariant();
     }
 
+    // 装载期已校验（loadpass 3/6）：校验只取决于节点的静态形态，不必每次执行重来。
+    if (node.validatedAtLoad()) return evaluateValidated(node, storage, gameBaseData, scope);
+
     try {
         const QString error = validateExpression(node);
         if (!error.isEmpty()) throw std::runtime_error(error.toStdString());

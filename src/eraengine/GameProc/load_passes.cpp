@@ -1390,6 +1390,11 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     issueKind.reset();   // 作用域事实不属于下标处置表
                 });
             }
+            if (error.isEmpty() && requireIndices) {
+                // 校验通过：整棵子树与运行期 validateExpression 同构，标记后
+                // 运行期 evaluate() 直接走求值路径（不再逐节点重判下标/维数）。
+                walkExpression(*ast, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
+            }
             if (!error.isEmpty()) {
                 // severity / effect 由 index_bounds 的处置表决定（数据）；非下标
                 // 事实（类型/作用域/解析）沿用 Error + RejectLine。effect 在
@@ -1525,6 +1530,8 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 if (!issue.message.isEmpty()) {
                     message = QCoreApplication::translate("ParseDiagnostics",
                         "赋值左值必须为有效变量项（%1：%2）").arg(dest.left(60), issue.message);
+                } else {
+                    walkExpression(*target, [](ExpressionNode& node) { node.markValidatedAtLoad(); });
                 }
             }
             if (!message.isEmpty()) {

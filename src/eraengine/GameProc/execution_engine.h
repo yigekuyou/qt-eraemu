@@ -341,9 +341,13 @@ private:
                           const QSharedPointer<execution::Expr>& ast = {},
                           const QList<QSharedPointer<execution::Expr>>& values = {},
                           const QString& scopeKey = QString(),
-                          const execution::SsaIr* ir = nullptr, int expression = -1);
+                          const execution::SsaIr* ir = nullptr, int expression = -1,
+                          eravar::ScopeId scopeId = eravar::kGlobalScope);
+    // scopeId = 该行装载期定下的段身份（Instruction::scopeId）。运行期需要
+    // 「作用域 -> id」时直接用它，不再按 scopeKey 文本重新 intern（toUpper + 互斥量）。
     bool writeAssignmentValues(const execution::Expr* lhs, const QString& scopeKey,
-                               std::span<const QVariant> values);
+                               std::span<const QVariant> values,
+                               eravar::ScopeId scopeId = eravar::kGlobalScope);
     // 字符串赋值（目的变量是字符串变量时）：右侧按字符串求值后写入字符串容器
     bool handleStringAssignment(const execution::Expr* lhs, const QString& rhs,
                                 const QSharedPointer<execution::Expr>& ast = {},

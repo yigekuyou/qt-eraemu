@@ -55,10 +55,16 @@ public:
     indexbounds::ConstantIndex constantIndex;
     bool constantDivisionByZero = false; // only consulted for invalid constant indices
 
+    // 装载期结构校验结论（见 ExpressionNode::validatedAtLoad）：Lowering 从已校验的
+    // AST 复制到 IR 根节点；运行期 evaluate() 据此跳过 validateExpression 的整树遍历。
+    [[nodiscard]] bool validatedAtLoad() const noexcept { return m_validated; }
+    void markValidatedAtLoad() const noexcept { m_validated = true; }
+
 protected:
     Expr(NodeKind op, OperandType type) : m_op(op), m_type(type) {}
     NodeKind m_op;
     OperandType m_type;
+    mutable bool m_validated = false;
 };
 
 using ExprPtr = QSharedPointer<Expr>;

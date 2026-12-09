@@ -727,6 +727,10 @@ private:
     // 载荷全部取自转移**之后**的状态（旧实现 emit 时读的也是同一批值）。
     void emitEffects(const PositionEffects& fx, const QString& jumpLabel = QString());
 
+    // 位置信号观察计数：连接/断开只把标志标脏（见 m_positionObservationDirty）。
+    void connectNotify(const QMetaMethod& signal) override;
+    void disconnectNotify(const QMetaMethod& signal) override;
+
     // ---- 用户函数表（m_functions）的装载期维护 --------------------------
     // 唯一写入口是 loadScript：先按脚本名精确删掉旧贡献（返回被删掉的函数名），
     // 扫描新行时重建本脚本的贡献，再对「旧 ∪ 新」的每个名字重算获胜者。
@@ -807,6 +811,14 @@ private:
     // const 方法只读它（executionScopeId 每次现算，不再有缓存要回写）。
     PositionState m_position;
     quint64 m_segmentIdentityMismatches = 0;
+
+    // ---- 位置信号是否有人接收 ----
+    // 位置区每执行一条指令至少发一次 positionChanged；没有接收者时 emit 只是
+    // 「遍历空连接表」的纯开销。connectNotify/disconnectNotify 只把本标志标脏，
+    // 下一次 emitEffects 才重算（与 Qt 内部何时真正摘除连接无关，故不依赖顺序）。
+    mutable bool m_positionSignalsObserved = false;
+    mutable bool m_positionObservationDirty = true;
+    void refreshPositionObservation() const;
 
     struct RuntimePrintFormEntry {
         QString text;

@@ -108,8 +108,17 @@ public:
     // 两处各自辨认）。
     indexbounds::ConstantIndex constantIndex;
 
+    // ---- 装载期结构校验结论 ----
+    // 收尾 3/6（loadpass::validateLines 的 validateExpressionIssue）通过后，由同一
+    // 处标记整棵子树。校验只取决于节点的静态形态（下标个数/维数、常量下标越界、
+    // 常量除零），与执行期的值域无关，因此运行期可以直接跳过重复校验。
+    // 未标记 = 尚未证明，运行期仍按原路径校验一次。
+    [[nodiscard]] bool validatedAtLoad() const noexcept { return m_validated; }
+    void markValidatedAtLoad() const noexcept { m_validated = true; }
+
 private:
     SourceSpan m_span;
+    mutable bool m_validated = false;
 };
 
 // SingleTerm：字面量（整数或字符串）

@@ -67,7 +67,10 @@ ExpressionEvaluator& ExecutionEngine::getEvaluator() {
     if (!m_expressionEvaluator && !m_fallbackEvaluator)
         m_fallbackEvaluator = std::make_unique<ExpressionEvaluator>();
     ExpressionEvaluator& ev = m_expressionEvaluator ? *m_expressionEvaluator : *m_fallbackEvaluator;
-    ev.setVariableStorage(m_storage);   // 幂等：维数 provider + 节点级整数分派
+    // 幂等：维数 provider 与节点级整数分派都要指向本引擎的存储。指针没变就跳过 ——
+    // setVariableStorage 每次都会重建 storage 上的 std::function（一次分配），
+    // 而 getEvaluator 是每条指令的入口。
+    if (ev.variableStorage() != m_storage) ev.setVariableStorage(m_storage);
     return ev;
 }
 
@@ -1624,7 +1627,8 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
                                               line.scopeKey);
             }
             return handleAssignment(args[0].value.data(), args[1].raw, args[1].value,
-                                    line.assignmentValues, line.scopeKey, ir, ir ? ir->expression(pc) : -1);
+                                    line.assignmentValues, line.scopeKey, ir,
+                                    ir ? ir->expression(pc) : -1, line.scopeId);
         }
         return true;
     }
@@ -1690,7 +1694,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
                 return true;
             }
             return writeAssignmentValues(args[0].value.data(), line.scopeKey,
-                                         {values.constData(), size_t(values.size())});
+                                         {values.constData(), size_t(values.size())}, line.scopeId);
         }
         return true;
     }
@@ -1838,7 +1842,8 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         if (!target || target->kind() != NodeKind::Variable) return true;
         return cmd == execution::BareCommand::VARS
             ? handleStringAssignment(target, args.at(1).raw, args.at(1).value, line.scopeKey)
-            : handleAssignment(target, args.at(1).raw, args.at(1).value, {}, line.scopeKey);
+            : handleAssignment(target, args.at(1).raw, args.at(1).value, {}, line.scopeKey,
+                               nullptr, -1, line.scopeId);
     }
 
     // ---- 扩展分派器（普通语句形态：扩展语句在这里分发）----
@@ -2194,7 +2199,8 @@ bool ExecutionEngine::writeStringValue(const LhsRef& ref, const QString& value,
 
 bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString& rhs, const QSharedPointer<execution::Expr>& ast,
                                        const QList<QSharedPointer<execution::Expr>>& nodes,
-                                       const QString& scopeKey, const execution::SsaIr* ir, int expression) {
+                                       const QString& scopeKey, const execution::SsaIr* ir, int expression,
+                                       eravar::ScopeId scopeId) {
     Q_UNUSED(rhs);
     ExpressionEvaluator& evaluator = getEvaluator();
     const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<execution::Expr>>{ast} : nodes;
@@ -2206,7 +2212,7 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
         if (!value.isValid() || isStringValue(value)) return false;
         values.append(value);
     }
-    return writeAssignmentValues(lhs, scopeKey, {values.constData(), size_t(values.size())});
+    return writeAssignmentValues(lhs, scopeKey, {values.constData(), size_t(values.size())}, scopeId);
 }
 
 void ExecutionEngine::executePredicatedAssignment(const execution::Instruction& line, qint64 value,
@@ -2216,11 +2222,12 @@ void ExecutionEngine::executePredicatedAssignment(const execution::Instruction& 
     ++m_totalInstructionsExecuted;
     ++m_executionPosition;
     const auto number = QVariant::fromValue(value);
-    writeAssignmentValues(line.arguments.first().value.data(), line.scopeKey, {&number, 1});
+    writeAssignmentValues(line.arguments.first().value.data(), line.scopeKey, {&number, 1},
+                          line.scopeId);
 }
 
 bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QString& scopeKey,
-                                             std::span<const QVariant> values) {
+                                             std::span<const QVariant> values, eravar::ScopeId scopeId) {
     if (!m_storage) return false;
     if (lhs && lhs->kind() == NodeKind::Variable && lhs->isString()) {
         const auto& target = static_cast<const execution::Variable&>(*lhs);
@@ -2275,8 +2282,11 @@ bool ExecutionEngine::writeAssignmentValues(const execution::Expr* lhs, const QS
     int size = decl && !decl->lengths.isEmpty() ? decl->lengths.last() : 0;
     if (size <= 0) {
         // 与声明一致地取**最后一维**：连续赋值沿最后一个下标铺开。
-        const VariableStorage::ArrayShape shape =
-            m_storage->shapeOf(ref.name, eravar::internName(scopeKey));
+        // 段身份在装载期已经定过（Instruction::scopeId）；只有调用方没带 id 的
+        // 旧路径才按文本重新 intern（toUpper + 互斥量 + 哈希）。
+        const eravar::ScopeId scope = scopeId != eravar::kGlobalScope || scopeKey.isEmpty()
+            ? scopeId : eravar::internName(scopeKey);
+        const VariableStorage::ArrayShape shape = m_storage->shapeOf(ref.name, scope);
         if (!shape.isEmpty()) size = shape.lengths.last();
     }
     if (values.size() > 1 && size > 0 && (start < 0 || qint64(start) + qint64(values.size()) > size)) {

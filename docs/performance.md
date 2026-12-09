@@ -100,6 +100,43 @@ QT_LOGGING_RULES='*.debug=false;*.info=false' build/gcc-release/src/eraengine/be
 
 Release CTest 通过 27/28 项，含 `suite_flow` 和 `test_unified`。`suite_language` 的两条 `PRINT_PALAM` 47 列折行与布局断言在基线和优化后均失败。
 
+### 装载期定型结论直接进执行（2026-12-09）
+
+这一轮不动指令语义，只把「装载期已经算过、执行期却每次重算」的四件事改成一次定型、运行期直取。四处都在 [docs/uml](../uml) 的结构边界上：前三处在 `06-expression-ast` 的共享编译/校验契约与 `12-load-finalization` 的定型顺序，第四处在 `02-runtime-step` 的位置区与求值入口。
+
+- **段身份直取**（`ExecutionEngine::writeAssignmentValues`）。整数赋值在声明给不出长度时（`LOCAL:n`、未定维的数组）要问运行期形状，原实现每次按 `line.scopeKey` 文本 `eravar::internName(scopeKey)`：`QString::toUpper()` 分配 + 名字池互斥量 + 哈希。段身份本来就是装载期写进行里的 `Instruction::scopeId`，现在直接用它；只有调用方没带 id 的旧路径才回退到按文本 intern。
+- **校验结论随节点走**（`ExpressionNode::validatedAtLoad` / `Expr::validatedAtLoad`）。运行期 `ExpressionEvaluator::evaluate(IR)` 每次都先跑一遍 `validateExpression`（整树递归，每个变量节点还要 `name().toUpper()`）再求值。装载收尾 3/6（`loadpass` 的 `validateExpressionIssue`）本来就对同一棵树做过同一套判定，通过时把结论标在 AST 上，`ExpressionLowering` 再把它带到 IR 根节点；运行期只读这一个位，直接进求值。校验只看节点的静态形态（下标个数/维数、常量下标越界、常量除零），与执行值无关，所以结论可以复用；未标记的节点（运行期新解析的表达式）仍按原路径校验一次。
+- **位置信号无接收者时整组跳过**（`EraParseTable::emitEffects`）。位置区每步至少发一次 `positionChanged`，而位置信号在本仓库里没有接收者（调试器/测试会连）。`connectNotify`/`disconnectNotify` 只把标志标脏，下一次 `emitEffects` 才用 `isSignalConnected` 重算一次组内是否有人听；没人听就不 emit（`memorySpaceChanged` 对 `m_currentScriptData` 的失效仍照做）。信号载荷、顺序与 `position_state.h` 的契约不变。
+- **求值器存储绑定幂等跳过**（`ExecutionEngine::getEvaluator`）。它原先每次 `setVariableStorage(m_storage)`，每次重建存储上的 `std::function`（一次分配）。改成指针不同才重设。
+
+复现与测量（Release `-O3 -DNDEBUG`、LTO 关闭、同一构建目录、`taskset -c 5` 固定单核；优化前后各留一份 `bench_script_flow` + `liberaengine.so.0.1`，`LD_LIBRARY_PATH` 分目录交替加载；每轮每项预热一次后执行七次，校验脚本返回值，表中为三轮中位数的中位数）：
+
+```sh
+for round in 1 2 3; do
+  for dir in /tmp/benchbase /tmp/benchnew; do
+    QT_LOGGING_RULES='*.debug=false;*.info=false' LD_LIBRARY_PATH=$dir \
+      taskset -c 5 $dir/bench_script_flow
+  done
+done
+```
+
+| 场景（200,000 次迭代） | 优化前 (ms) | 优化后 (ms) | 耗时下降 |
+| --- | ---: | ---: | ---: |
+| `IF` / `ELSEIF` 分支 | 55.471 | 50.137 | 9.6% |
+| 动态选择值和整数 `CASE` | 56.263 | 47.918 | 14.8% |
+| `IF` + 局部标量赋值（复合赋值） | 144.893 | 91.577 | 36.8% |
+| 三目选择 + 局部标量赋值 | 142.956 | 90.201 | 36.9% |
+| 连续整数复合赋值 | 58.860 | 53.837 | 8.5% |
+| 字符串拼接链 | 193.667 | 175.557 | 9.4% |
+
+下降幅度与前三处一一对应，不是整体比例：赋值密集的两项只多付了「每次赋值一次 intern」，去掉后是 36.8%；纯复合赋值项（右值是字面量、不走 `writeAssignmentValues`）只吃到位置信号与求值器两处，所以是 8.5%。同一台机器上重复一轮 A/B（同样分目录交替）得到的方向一致，逐项差异在 1～5 个百分点内，属于该机器上其他进程的噪声。字符串拼接项的收益来自拼接过程中的变量读不再逐次重校验（`validateExpression` 的 `toUpper` 就在这条路径上）。
+
+同一轮的 `callgrind` 采样（优化前，2,187,570,892 Ir）：`writeAssignmentValues` 下 `eravar::internName` 占 11.7%（80,010 次，全部来自每行一次赋值）、`QString::toUpper` 合计 13.0%、`validateExpression`/`validateOperands` 5.5%（160,042 次）、`positionChanged` 触发的 `QMetaObject::activate` 3.8%（920,062 次）。这四项正是本轮改动的目标，不是按函数名猜出来的。
+
+验证：Release 全量构建通过；`ctest` 9/9 通过（`test_unified` 跑完整示例脚本，`test_qml_console` 覆盖控制台与后处理接线）。位置信号的顺序、载荷与 `position_state.h` 的契约由 `position_state.cpp` 原样保留；`clear()` 里手工发出的两条信号不受影响。
+
+未做的方向（保持原状，记录原因）：字符串拼接仍为两侧 `PrintTemplatePart` 数组各复制一次，`+` 的 `detachAndGrow` 是这条负载的主要成本。把「双方都只有纯文本」时合并成单个 Text 分片能省掉这两次复制，但 Text 分片边界会改变 `ConsoleSpan` 的段数与 QML 委托的文本对象数（`console_layout` 按 span 分别测量），属于渲染可见变化，需要连同 span 计数断言一起改，本轮不动。
+
 ### `IF` 条件预计算
 
 设置 `EMUERA_IF_LOOKAHEAD=1` 可启用运行时预计算。装载期 IR 标记较重、只读固定整数槽的 `IF` 条件，并在同一段内向前寻找最多 64 行的派发位置。派发位置在已知的最近依赖写入之后。线程池有空闲线程时，解释器复制槽值并提交求值。解释器抵达 `IF` 后，只有任务已完成且槽值仍一致时才采用结果。线程池忙、槽值变化或求值需要发出诊断时，按原执行路径求值。分支内的指令由解释器按脚本顺序执行。

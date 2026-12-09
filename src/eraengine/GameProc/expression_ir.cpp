@@ -235,6 +235,8 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
     }
     result->constantIndex = node.constantIndex;
     if (node.constantIndex.isInvalid()) result->constantDivisionByZero = indexbounds::hasConstantDivisionByZero(node);
+    // 装载期已校验的 AST 其 IR 同形：把结论带到根节点，运行期 evaluate() 不再重复校验。
+    if (node.validatedAtLoad()) result->markValidatedAtLoad();
     // Register before lowering the alternate markup view, which can share operands.
     m_values.insert(&node, result);
     if (node.markupTemplate) result->markupTemplate = lower(*node.markupTemplate);

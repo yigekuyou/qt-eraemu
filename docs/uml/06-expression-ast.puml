@@ -34,6 +34,7 @@ package "GameData/ast" {
   abstract class ExpressionNode {
     + kind() : NodeKind
     + valueType() : OperandType
+    + validatedAtLoad() : bool
   }
 
   class LiteralNode

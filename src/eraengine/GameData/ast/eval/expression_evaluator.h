@@ -52,7 +52,11 @@ public:
 
     using FormIgnoreProvider = std::function<bool()>;
     void setFormIgnoreProvider(FormIgnoreProvider provider) { m_formIgnoreProvider = std::move(provider); }
-    bool ignoreTripleSymbols() const { return m_formIgnoreProvider && m_formIgnoreProvider(); }
+    [[nodiscard]] bool ignoreTripleSymbols() const { return m_formIgnoreProvider && m_formIgnoreProvider(); }
+
+    // 已安装的存储目标：调用方据此判断是否还要 setVariableStorage（幂等但带
+    // std::function 重建，逐指令调用会白付一次分配）。
+    [[nodiscard]] VariableStorage* variableStorage() const { return m_storage; }
 
 
     // Standalone front-end clients lower at the boundary. Installed scripts

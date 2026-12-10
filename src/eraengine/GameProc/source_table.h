@@ -45,14 +45,27 @@ public:
 	}
 	// 装载期分析专用：源行 -> 节点。IR 发布后行号不是地址。
 	[[nodiscard]] int nodeAtRow(int row) const {
+		requireLoading();
+		return row >= m_beginRow && row < endRow() ? row - m_beginRow : -1;
+	}
+	// 装载期：紧跟在 row 之后的那一行的节点（-1 = 越界）。
+	//
+	// 降级器读的是「跳转标记」（它按源行记事实），要落到节点上就得做
+	// 「行的下一条」。以前这句话写成 at(row + 1)，散在 ssa_ir.cpp 里；
+	// 现在它只在本表内部存在 —— 表是唯一知道「行与节点怎么对应」的地方。
+	[[nodiscard]] int nodeAfterRow(int row) const { return nodeAtRow(row + 1); }
+	// 装载期：紧挨在 row 之前的那一行的节点。跳转标记给的是「结构收尾行之后」，
+	// 收尾行本身要靠这个查回来（同样只在本表里做减法）。
+	[[nodiscard]] int nodeBeforeRow(int row) const { return nodeAtRow(row - 1); }
+
+private:
+	void requireLoading() const {
 		if (m_sealed) {
 			qFatal("SourceTable: source-row addressing is disabled after seal(); "
 				   "control flow is addressed by NodeId only");
 		}
-		return row >= m_beginRow && row < endRow() ? row - m_beginRow : -1;
 	}
 
-private:
 	int m_beginRow = 0;
 	QList<ScriptPosition> m_positions;
 	bool m_sealed = false;

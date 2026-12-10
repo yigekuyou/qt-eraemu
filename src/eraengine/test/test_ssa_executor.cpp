@@ -278,6 +278,14 @@ void checkControlFlow() {
 	const auto& dom = ir.dominators();
 
 	expect(ir.nodeCount() == source.size(), "one node per source row");
+	// 段身份是**节点地址**，不是源行：@标签节点指向自己，段内其它节点指向它。
+	expect(ir.labels().size() == 1, "one label declaration recorded");
+	expect(ir.instructionAt(execution::NodeId(0))
+			&& ir.instructionAt(execution::NodeId(0))->segmentLabel == execution::NodeId(0),
+		   "segment identity is the label node itself");
+	expect(ir.instructionAt(execution::NodeId(3))
+			&& ir.instructionAt(execution::NodeId(3))->segmentLabel == execution::NodeId(0),
+		   "every node of a segment points at the same segment label node");
 	expect(cfg.blocks().size() > 1, "basic blocks are split at branches");
 	expect(dom.built(), "dominator tree is built");
 	expect(dom.entry() == execution::NodeId(0), "entry is the first node");

@@ -405,6 +405,9 @@ public:
 	[[nodiscard]] int variableFlags(const QString& name) const;
 
 	[[nodiscard]] const execution::Instruction* instructionAt(const Address& address) const;
+	// 段起点行：只服务「运行期临时编译一行」的装载期校验（作用域键 / $ 标签
+	// 绑定）。行号从 IR 之外的 SourceTable 查，Instruction 里没有行号。
+	[[nodiscard]] int segmentSourceRow(const Address& address) const;
 	// 调试/编辑器用：按**源行**找到指令（源行自省，不是控制流寻址）。
 	[[nodiscard]] const execution::Instruction* instructionForSourceLine(const QString& scriptName,
 																		int sourceLine) const;

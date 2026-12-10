@@ -3,6 +3,7 @@
 #define ERAENGINE_GAMEPROC_SSA_IR_H
 
 #include "instruction_ir.h"
+#include "node_id.h"
 #include "ast/syntax/expression_lexer.h"
 #include "ast/model/name_interner.h"
 #include "ast/model/operand_type.h"
@@ -27,28 +28,8 @@ namespace execution {
 
 class SourceTable;   // IR 之外：源位置表（GameProc/source_table.h）
 
-// ---------------------------------------------------------------------------
-// NodeId —— IR 自己的地址空间
-//
-// 一个 SsaIr 是一张控制流图：节点是「会执行的指令」，边是终结符给出的
-// 后继。**行号不是地址**：源行只在降级（lower）阶段用来读 AST，降级完成后
-// 节点只按 NodeId 索引，控制转移只走 Exit 里的 NodeId 与 Node::fallthrough。
-//
-// 这个类型刻意没有算术运算符，也没有到 int 的隐式转换：任何「row + 1」
-// 式的行号行为都过不了编译。源行 -> 节点只在装载期查 SourceTable（IR 之外），
-// IR 发布后那里会 qFatal。
-// ---------------------------------------------------------------------------
-class NodeId {
-public:
-	constexpr NodeId() = default;
-	explicit constexpr NodeId(int index) : m_index(index) {}
-	// 只有 IR 内部构造节点时才需要「下一个」。公开代码不拿到这个工厂。
-	[[nodiscard]] constexpr int index() const { return m_index; }
-	[[nodiscard]] constexpr bool valid() const { return m_index >= 0; }
-	friend constexpr bool operator==(NodeId, NodeId) = default;
-private:
-	int m_index = -1;
-};
+// NodeId 在 node_id.h：Instruction 也要带「段身份 = 一个节点地址」，
+// 而 Instruction 不该 include 整个 SsaIr。
 
 enum class Test : quint8 { Evaluate, Never, Always };
 
@@ -316,11 +297,21 @@ public:
 			? n->entrySuccessor : n->fallthrough;
 	}
 	// 段内符号：@函数标签 / $GOTO 标签（名字大写折叠）。运行期片段 IR = 一个
-	// 函数段，名字段内唯一；整表 IR 里同名 @ 可有多份，用「段起点」区分。
-	// $GOTO 标签只在**本函数段**内有效：段身份 = 该段 @标签的源行（装载期事实，
-	// 只当身份用）。同名 $ 标签在不同函数里是不同符号。
+	// 函数段，名字段内唯一；整表 IR 里同名 @ 可有多份。
+	// $GOTO 标签只在**本函数段**内有效，段身份 segmentLabel 是该段 @标签自己的
+	// **节点地址**（不是源行）。片段 IR 只有一段，可以省掉这个参数。
 	[[nodiscard]] NodeId labelNode(const QString& name, bool functionLabel,
-								   int functionSegment = -1) const;
+								   NodeId segmentLabel = {}) const;
+	// 脚本级查询（不指定段）：@ 第一份声明；$ 节点序最早的一份。
+	[[nodiscard]] NodeId firstLabelNode(const QString& name, bool functionLabel) const;
+	// 全部标签声明（行序）。这张列表只给装载期建「声明行 -> 执行地址」的外部索引
+	// 用：行在那张索引里，节点在这里，两者只在装载期见一次面。
+	struct LabelEntry {
+		QString name;
+		NodeId node;
+		bool function = true;
+	};
+	[[nodiscard]] const QList<LabelEntry>& labels() const { return m_labelDeclarations; }
 	bool hasLabels() const { return !m_functionLabels.isEmpty() || !m_gotoLabels.isEmpty(); }
 	// ---- 控制流图 / 支配树 ----------------------------------------------
 	[[nodiscard]] const ControlFlow& controlFlow() const { return m_cfg; }
@@ -392,8 +383,10 @@ private:
 	DominatorTree m_dom;
 	// 节点级边（值 = 节点下标；== nodeCount 表示段尾）。CFG/支配树共用一份。
 	QList<QVarLengthArray<int, 2>> m_successors;
+	QList<LabelEntry> m_labelDeclarations;            // 行序的全部声明（行 -> 地址建表用）
 	QHash<QString, NodeId> m_functionLabels;          // 名字 -> 第一份声明（查询用）
-	QHash<int, NodeId> m_segmentEntries;              // 段起点 -> 该段的 @标签节点
+	// 段身份 -> 节点：键是该段 @标签自己的节点下标（-1 = 文件头段），不是源行。
+	QHash<int, NodeId> m_segmentEntries;
 	QHash<int, QHash<QString, NodeId>> m_gotoLabels;
 	// fallthrough 是函数式的（每个节点至多一个顺序后继），反向边用于前瞻。
 	QHash<int, int> m_fallthroughPrev;
@@ -481,6 +474,16 @@ public:
 	const Cell& cell(int id) const { return m_cells.at(id); }
 	const QList<Observation>& observations() const { return m_observations; }
 	QList<bool> usedValues() const;
+
+	// 循环收尾行（REND/NEXT/WEND/LOOP）的回边目标 = 循环头行；不是收尾给 -1。
+	// 分析 Pass 以前用 `lines[closer].jumpTo - begin` 求这个值（源行减法），
+	// 现在直接读段视图里的回边 —— 段视图的边就是 CFG 的边。
+	[[nodiscard]] int loopHeadRow(int row) const {
+		if (row < 0 || row >= lines.size()) return -1;
+		for (const int next : lines.at(row).next)
+			if (next < row) return next;
+		return -1;
+	}
 
 private:
 	void prunePhis(std::span<const Id> phis);

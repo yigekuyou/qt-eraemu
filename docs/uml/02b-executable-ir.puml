@@ -14,7 +14,9 @@ package "GameProc/execution（可执行 IR）" {
     - m_dom : DominatorTree
     + instructionAt(NodeId) : const Instruction*
     + exit(NodeId) / fallthrough(NodeId) / nextNode(NodeId)
-    + labelNode(name, functionLabel, segment) : NodeId
+    + labelNode(name, functionLabel, segmentLabel : NodeId) : NodeId
+    + firstLabelNode(name, functionLabel) : NodeId
+    + labels() : const QList<LabelEntry>&   ' 行序声明（装载期建表用）
     + controlFlow() : const ControlFlow&
     + dominators() : const DominatorTree&
   }
@@ -48,8 +50,9 @@ package "GameProc/execution（可执行 IR）" {
   }
 
   class Instruction {
-    ' 没有 position：位置只查 SourceTable
+    ' 没有 position、没有 segmentStart：位置与段起点行都只查 SourceTable
     kind : LineKind
+    segmentLabel : NodeId    ' 段身份 = 该段 @标签的节点地址
     functionName / labelName / ownerFunction
     scopeId : ScopeId
     runnerInstruction : RunnerInstruction
@@ -74,8 +77,8 @@ package "GameProc/execution（可执行 IR）" {
   }
 
   struct IfConversion {
-    continuation : int
-    source / values : int[2]
+    continuation : NodeId
+    source : NodeId[2] / values : qint64[2]
   }
 
   class Segment {
@@ -95,6 +98,7 @@ ScriptData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes
 Pipeline --> SsaIr : 优化后的 AST 降级（见 10b-program-analysis）
 SsaIr *-- SsaNode : 节点按 NodeId 寻址
 ScriptData *-- SourceTable : 位置表独立于 IR（整表一份、每片段一份）
+ScriptData *-- "labelAddresses" : 声明行 -> Address（装载期建好，运行期只查）
 SourceTable ..> SsaIr : 按 NodeId 查
 SsaIr *-- ControlFlow : 显式边（无 pc+1）
 SsaIr *-- DominatorTree : idom / 支配边界 / 自然循环

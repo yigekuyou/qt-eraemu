@@ -556,8 +556,11 @@ void ScriptRunner::onHaltRequested() {
 QList<ScriptRunner::StackFrame> ScriptRunner::callStack() const {
 	QList<StackFrame> frames;
 	frames.reserve(m_callContexts.size());
-	for (const auto& ctx : m_callContexts)
-		frames.append({ctx.label, ctx.position.script, ctx.sourceLine});
+	for (const auto& ctx : m_callContexts) {
+		// 帧上只有地址；行号是诊断信息，从 IR 之外的源位置表现查。
+		const ScriptPosition* position = m_table->sourcePosition(ctx.position);
+		frames.append({ctx.label, ctx.position.script, position ? position->lineNumber : -1});
+	}
 	return frames;
 }
 
@@ -569,11 +572,12 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
 	const bool dynamicScope = m_storage->hasDynamicPrivateVars(scope);
 	if (dynamicScope) m_storage->enterDynamicPrivateScope(scope);
 	// 调用点：进段之前的位置就是「谁调用了它」，供调试接口的 stack() 用。
+	// 调用点是**地址**（脚本+片段+NodeId）：行号在 IR 之外的表里，
+	// 调试接口要显示时现查，帧上不再存行号。
 	m_callContexts.append({m_table->depth(), int(m_loops.size()), scope,
 						   m_storage->localContext(), dynamicScope,
 						   m_variadicArgumentCount,
-						   function, m_table->currentAddress(),
-						   m_table->currentSourceLine()});
+						   function, m_table->currentAddress()});
 	// Only the legacy integer and string slots are retained per function.
 	const auto lit = m_functionLocals.constFind(scope);
 	if (lit == m_functionLocals.constEnd()) {
@@ -3054,7 +3058,7 @@ execution::NodeId ScriptRunner::findGotoLabelInFunction(const QString& label) co
 	const auto* current = m_table->instructionAt(m_table->currentAddress());
 	if (!ir || !current) return {};
 	return ir->labelNode(position::normalizeGotoLabel(label), /*functionLabel=*/false,
-						 current->segmentStart);
+						 current->segmentLabel);
 }
 
 // ---------------------------------------------------------------------------

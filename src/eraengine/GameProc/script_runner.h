@@ -347,10 +347,12 @@ private:
 	// label / script / line：**调用点**（C# ProcessState.CalledFunction 的
 	// LabelName + Position）。调试接口的 stack() 就靠它报帧；此前
 	// ProcessState::m_functionList 从来没被 push 过，frames 恒为 0。
+	// position 就是调用点地址（脚本 + 片段 + NodeId）；人读行号在报错/调试时
+	// 查 IR 之外的 SourceTable，帧上不存行号。
 	struct CallContext { int depth; int loops; eravar::ScopeId scope; VariableStorage::LocalContext locals;
 						 bool dynamicScope = false;
 						 int previousVariadicArgumentCount = 0;
-						 QString label; Address position; int sourceLine = 0; };
+						 QString label; Address position; };
 	// 本轮挂起是否为「需要用户输入」的等待（AWAIT / TWAIT skip!=0 的纯计时不算，
 	// 不发 inputRequested：C# InputType.Void 不是用户输入请求，UI 不显示）
 	bool m_waitNotifiesUser = true;

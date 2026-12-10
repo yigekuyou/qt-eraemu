@@ -182,13 +182,30 @@ Address ScriptData::advanceFrom(const Address& address) const {
 
 Address ScriptData::labelAddress(const QString& scriptName, const QString& name,
 								 bool functionLabel, int sourceRow) const {
+	// 源行在这里只做一件事：选出**片段**（标签索引是 IR 之外的表）。
+	// 片段内的定位是 NodeId；找不到就是找不到，不回退到入口节点。
+	// 声明行已经在装载期解析成执行地址：运行期一次哈希查询，不做行 -> 节点换算。
+	const auto known = labelAddresses.constFind(sourceRow);
+	if (known != labelAddresses.cend()) return known.value();
+	// 后台片段还没定型时走片段内的符号表（片段 = 一个函数段，名字段内唯一）。
 	const int ordinal = fragmentOrdinalAtSourceRow(sourceRow);
 	const auto* ir = fragmentAt(ordinal);
 	if (!ir) return {};
-	// @ 标签用「段起点」选中同名声明中的那一份；$ 标签用所在函数段。
-	auto node = ir->labelNode(name, functionLabel, sourceRow);
-	if (!node.valid()) node = ir->entryNode();
-	return {scriptName, ordinal, node};
+	const auto node = ir->firstLabelNode(name, functionLabel);
+	return node.valid() ? Address{scriptName, ordinal, node} : Address{};
+}
+
+void ScriptData::resolveLabelAddresses(const QString& scriptName) {
+	labelAddresses.clear();
+	// 片段模式：每个片段自带符号表（片段 = 一个函数段），运行期按名字查即可。
+	if (!irFragments.isEmpty() || !ssaIr) return;
+	// 整表 IR：把每条标签声明翻成执行地址。节点 -> 行是**表**的查询方向
+	//（行 -> 节点在装载后已封死），所以这里不需要假设「行 == 节点」。
+	for (const auto& label : ssaIr->labels()) {
+		const int row = sourceTable.rowOf(label.node.index());
+		if (row < 0) continue;
+		labelAddresses.insert(row, Address{scriptName, 0, label.node});
+	}
 }
 
 const execution::Instruction* ScriptData::instructionAt(const Address& address) const {
@@ -432,7 +449,8 @@ void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNod
 		line.segmentStart = source->segmentStart;
 	} else if (const auto* current = instructionAt(currentAddress())) {
 		line.ownerFunction = current->ownerFunction;
-		line.segmentStart = current->segmentStart;
+		// 段起点行只用于装载期校验（作用域键 / $ 标签绑定），从源位置表查。
+		line.segmentStart = segmentSourceRow(currentAddress());
 	}
 	QList<LogicalLine> lines{std::move(line)};
 	loadpass::validateLines(makeLoadContext(), lines, diagnostics);
@@ -452,7 +470,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 	line.lineIndex = 0; // A real compiled line, including strict identifier validation.
 	if (const auto* current = instructionAt(currentAddress())) {
 		line.ownerFunction = current->ownerFunction;
-		line.segmentStart = current->segmentStart;
+		line.segmentStart = segmentSourceRow(currentAddress());
 	}
 	QList<LogicalLine> lines{std::move(line)};
 	loadpass::validateLines(makeLoadContext(), lines, diagnostics);
@@ -552,6 +570,15 @@ const QSet<QString>* EraParseTable::paramNamesOf(const QString& scopeKey) const
 const execution::Instruction* EraParseTable::instructionAt(const Address& address) const {
 	const auto* data = script(address.script);
 	return data ? data->instructionAt(address) : nullptr;
+}
+
+int EraParseTable::segmentSourceRow(const Address& address) const {
+	const auto* data = script(address.script);
+	if (!data) return -1;
+	const auto* instruction = data->instructionAt(address);
+	if (!instruction || !instruction->segmentLabel.valid()) return -1;
+	const auto* table = data->sourceTableAt(address.fragment);
+	return table ? table->rowOf(instruction->segmentLabel.index()) : -1;
 }
 
 const execution::Instruction* EraParseTable::instructionForSourceLine(const QString& scriptName,
@@ -1451,7 +1478,7 @@ bool EraParseTable::resolveJumpTarget(const QString& label, Address& target) {
 	const auto* current = instructionAt(currentAddress());
 	if (const auto* ir = currentIr()) {
 		const auto node = ir->labelNode(gotoName, /*functionLabel=*/false,
-										current ? current->segmentStart : -1);
+										current ? current->segmentLabel : execution::NodeId());
 		if (node.valid()) {
 			target = {m_position.script, m_position.fragment, node};
 			return true;
@@ -1995,6 +2022,9 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 	m_currentScriptData = nullptr;
 	m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
 	m_currentScriptData = nullptr;
+	// 标签声明行 -> 执行地址：收尾前把整表 IR 的符号翻成地址（此后运行期只查这张表）。
+	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it)
+		it.value().resolveLabelAddresses(it.key());
 	// 收尾之后 IR 只按 NodeId 寻址：源位置表的行寻址一律封死（再调用会 qFatal）。
 	// 后台片段在第一次取用时补齐（见 ScriptData::fragmentAt）。
 	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {

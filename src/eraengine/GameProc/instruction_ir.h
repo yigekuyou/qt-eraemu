@@ -4,6 +4,7 @@
 
 #include "expression_ir.h"
 #include "command_id.h"
+#include "node_id.h"
 #include <functional>
 
 namespace execution {
@@ -105,7 +106,9 @@ struct Instruction {
 	QString ownerFunction;
 	QString assignOperator;
 	QString scopeKey;
-	int segmentStart = -1;
+	// 段身份 = 本段 @标签 的节点地址（不是源行）。同名 @ 的多份声明、$ 标签
+	// 的段内作用域都靠它区分；文件头段 = 无效 NodeId。
+	NodeId segmentLabel;
 	eravar::ScopeId scopeId = eravar::kGlobalScope;
 	LineKind kind = LineKind::Null;
 	ImageEffect imageEffect = ImageEffect::None;

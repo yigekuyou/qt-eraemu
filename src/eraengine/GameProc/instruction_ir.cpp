@@ -263,14 +263,14 @@ BareCommand bareCommandOf(const QString& name)
 Instruction Instruction::lowerShell(const LogicalLine& line) {
 	// 只复制运行期真会用到的事实（源位置不在其中：它在 IR 之外的 SourceTable）：
 	//   kind —— executeLine 的非命令文分支；
-	//   scopeId/segmentStart —— 换段时同步私有作用域；runnerInstruction/instructionToken
+	//   scopeId —— 换段时同步私有作用域；runnerInstruction/instructionToken
 	//   —— 结构行（IF/ENDIF 等）的分派与配对查询。
 	// 原文 raw、functionName/labelName/ownerFunction/assignOperator/scopeKey 留空：
 	// 空行与注释没有任何按名分派，文本只会让 IR 永久持有整个源文件。
 	Instruction result;
 	result.kind = line.kind;
 	result.scopeId = line.scopeId;
-	result.segmentStart = line.segmentStart;
+	// segmentLabel 由降级器按 SourceTable 填（行 -> 节点只在装载期发生）。
 	result.runnerInstruction = line.runnerInstruction;
 	result.instructionToken = line.instructionToken;
 	result.input = inputPlanOf(line.instructionToken);
@@ -292,7 +292,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.ownerFunction = line.ownerFunction;
 	result.assignOperator = line.assignOperator;
 	result.scopeKey = line.scopeKey;
-	result.segmentStart = line.segmentStart;
+	// segmentLabel 由降级器按 SourceTable 填（行 -> 节点只在装载期发生）。
 	result.scopeId = line.scopeId;
 	result.kind = line.kind;
 	result.runnerInstruction = line.runnerInstruction;

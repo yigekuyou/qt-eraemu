@@ -83,7 +83,8 @@ struct ScriptData {
 	[[nodiscard]] QString labelNameAt(int pc) const;
 	void keepSourceIndex();
 	// 循环配对：开块行（REPEAT/FOR/WHILE/DO） -> 收尾行（REND/NEXT/WEND/LOOP）。
-	// **唯一**的开块 -> 收尾索引（读侧 jumpmark::loopEndTarget，运行期 5 处）。
+	// **唯一**的开块 -> 收尾索引（读侧 jumpmark::loopEndTarget；只有装载期用：
+	// 降级器把配对写进 Exit，分析 Pass 读段视图，运行期不再碰行）。
 	// 反方向（收尾 -> 开块）是行字段 lines[closer].jumpTo 的回边；两个方向在
 	// jump_markings.cpp 的同一个 if 分支里成对写入，不许各自演化。
 	// 为什么不能只留 jumpTo：jumpTo 是控制转移目标，反向多对一（IF 的 jumpTo
@@ -148,7 +149,11 @@ struct ScriptData {
 	[[nodiscard]] Address advanceFrom(const Address&) const;
 	// 热路径：不构造 Address，直接返回下一节点下标（-1 = 段结束）。
 	[[nodiscard]] int nextNode(int fragment, int node) const;
-	// 标签 -> 地址：先定位片段，再查片段内的符号表。
+	// 标签声明行 -> 执行地址（IR 之外的索引：装载期建好，运行期只查）。
+	// 同名 @ 的多份声明各有自己的行，因此这里按行区分，而不是「名字 -> 第一份」。
+	QHash<int, Address> labelAddresses;
+	void resolveLabelAddresses(const QString& scriptName);
+	// 标签 -> 地址：先查声明行索引，再退回片段内的符号表（后台片段尚未定型时）。
 	[[nodiscard]] Address labelAddress(const QString& scriptName, const QString& name,
 										bool functionLabel, int sourceRow) const;
 	[[nodiscard]] const execution::Instruction* instructionAt(const Address&) const;

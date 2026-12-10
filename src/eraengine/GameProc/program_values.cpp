@@ -1623,7 +1623,8 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSs
 			st.overwrite = st.target && st.slot >= 0 && st.source && zeroCell(*st.target);
 			recordType(st.targetId, OperandType::Int);
 		} else if (current.runnerInstruction == Op::NEXT) {
-			const int head = current.jumpTo - m_segment.begin;
+			// 循环头 = NEXT 回到的那个块（段视图的回边），不是「jumpTo 减段起点」。
+			const int head = m_segment.loopHeadRow(i);
 			if (head >= 0 && head < i && line(head).runnerInstruction == Op::FOR) {
 				prepareTarget(st, variable(arg(line(head).argument.params, 0)));
 				if (st.target) noteAccess(*st.target, false);
@@ -1640,7 +1641,7 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSs
 			st.barrier = !readOnlyInstruction(current) || m_segment.lines.at(i).advancesCounterOnBreak;
 			if (m_function) {
 				const auto op = current.runnerInstruction;
-				const int head = current.jumpTo - m_segment.begin;
+				const int head = m_segment.loopHeadRow(i);
 				const bool repeatLatch = op == Op::REND || (op == Op::LOOP && head >= 0 && head < i
 														   && line(head).runnerInstruction == Op::REPEAT);
 				const auto effects = instructionEffects(current, repeatLatch);

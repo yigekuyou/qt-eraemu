@@ -10,6 +10,7 @@
 #include "ir_optimizer.h"
 #include "era_parse_table.h"
 #include "process_state.h"
+#include "program_analysis.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -311,9 +312,9 @@ void checkControlFlow() {
 	int notDominated = 0, badIdom = 0;
 	for (int i = 0; i < ir.nodeCount(); ++i) {
 		const execution::NodeId node(i);
-		if (!dom.dominates(node, node)) ++badIdom;
 		const int block = cfg.blockOf(node);
 		if (block < 0 || !cfg.reachable(block)) continue;
+		if (!dom.dominates(node, node)) ++badIdom;
 		if (!dom.dominates(dom.entry(), node)) ++notDominated;
 		const auto idom = dom.immediateDominator(node);
 		if (node != dom.entry() && (!idom.valid() || !dom.dominates(idom, node))) ++badIdom;
@@ -368,11 +369,14 @@ void checkControlFlow() {
 		if (sites.size() == 1) {
 			const auto& site = sites.front();
 			expect(site.node == execution::NodeId(mergeNode), "phi sits on the merge node");
-			expect(site.operands.size()
-				   == cfg.predecessors(cfg.blockOf(execution::NodeId(mergeNode))).size(),
-				   "phi has one operand per predecessor");
-			expect(site.operands.contains(execution::NodeId(ifNode + 1))
-				   && site.operands.contains(execution::NodeId(mergeNode - 1)),
+			QList<execution::NodeId> writes;
+			QList<int> predecessors;
+			for (const auto& input : site.inputs) {
+				predecessors.append(input.predecessor);
+				if (input.value.kind == execution::SsaIr::Version::Kind::Write) writes.append(input.value.node);
+			}
+			expect(predecessors == cfg.predecessors(site.block), "phi has one operand per predecessor in order");
+			expect(writes.contains(execution::NodeId(ifNode + 1)) && writes.contains(execution::NodeId(mergeNode - 1)),
 				   "each arm flows its own definition into the phi");
 			expect(!site.trivial(), "phi over two different definitions is not trivial");
 		}
@@ -579,9 +583,132 @@ void checkEntryPhi() {
 	expect(sites.size() == 1, "backedge to the entry creates a phi");
 	if (sites.size() == 1) {
 		expect(sites.front().node == execution::NodeId(0), "entry phi is at node zero");
-		expect(sites.front().operands == QList<execution::NodeId>{execution::NodeId(), execution::NodeId(1)},
-			   "entry phi has the implicit undef and the loop definition in predecessor order");
+		const auto& inputs = sites.front().inputs;
+		using Version = execution::SsaIr::Version;
+		expect(inputs.size() == 2 && inputs.at(0).predecessor == -1 && inputs.at(0).value == Version{}
+			   && inputs.at(1).value == Version{Version::Kind::Write, execution::NodeId(1)},
+			   "entry phi has the initial value and the loop definition in predecessor order");
 	}
+}
+
+void checkValueVersions() {
+	SsaIr::Segment segment;
+	const QList<int> edges[]{{1, 2}, {3}, {3}, {4, 6}, {3}, {3}, {}};
+	segment.lines.resize(std::size(edges));
+	const SsaIr::Segment::Cell cells[]{{OperandType::Int, {}, {}, -1}};
+	segment.lowerValues(edges, cells, [](int line, SsaIr::Segment::Row& row) {
+		if (line == 1 || line == 2) {
+			const auto constant = row.literal(OperandType::Int, QVariant(line));
+			row.define(Op::Store, 0, constant);
+		} else if (line == 4) {
+			const auto sum = row.operation(Op::Binary, OperandType::Int, {row.current(0), row.current(0)}, TokenType::PLUS);
+			row.define(Op::Store, 0, sum);
+			row.observe(row.current(0));
+		} else if (line == 3 || line == 6) {
+			row.observe(row.current(0));
+		} else if (line == 5) {
+			expect(false, "unreachable row does not define an SSA value");
+		}
+	});
+	const auto& uses = segment.observations();
+	expect(uses.size() == 3, "reachable rows publish three observations");
+	if (uses.size() != 3) return;
+	const int phi = uses.at(0).input;
+	expect(segment.value(phi).op == Op::Phi && segment.value(phi).site == 3, "join and loop share one phi definition");
+	expect(segment.predecessors(3) == QList<int>{1, 2, 4}, "unreachable predecessor cannot supply a phi operand");
+	const auto incoming = segment.operands(phi);
+	expect(incoming.size() == 3, "all reachable incoming edges have one value");
+	if (incoming.size() != 3) return;
+	for (size_t i = 0; i < incoming.size(); ++i) {
+		const auto& write = segment.value(incoming[i]);
+		expect(write.op == Op::Store && write.site == segment.predecessors(3).at(qsizetype(i)),
+			   "each incoming write dominates the end of its own predecessor");
+	}
+	const auto loopWrite = uses.at(1).input;
+	expect(loopWrite == incoming[2], "a same-row read sees the new write");
+	const auto update = segment.operands(loopWrite);
+	if (update.size() == 1) {
+		const auto previous = segment.operands(update[0]);
+		expect(previous.size() == 2 && previous[0] == phi && previous[1] == phi,
+			   "the loop body update consumes the dominating phi");
+	} else expect(false, "the loop write has one value operand");
+	expect(uses.at(2).input == phi, "the exit uses the dominating phi version");
+}
+
+void checkMultiFunctionSsa() {
+	using execution::NodeId;
+	const QString script = QStringLiteral("MULTI_SSA.ERB");
+	const QStringList source{
+		QStringLiteral("@FIRST"),
+		QStringLiteral("LOCAL:0 = 5"),
+		QStringLiteral("@SECOND"),
+		QStringLiteral("IF LOCAL:0"),
+		QStringLiteral("LOCAL:1 = 1"),
+		QStringLiteral("GOTO JOIN"),
+		QStringLiteral("ELSE"),
+		QStringLiteral("LOCAL:1 = 2"),
+		QStringLiteral("GOTO JOIN"),
+		QStringLiteral("ENDIF"),
+		QStringLiteral("LOCAL:1 = 3"),
+		QStringLiteral("$JOIN"),
+		QStringLiteral("RETURN LOCAL:1"),
+		QStringLiteral("@THIRD"),
+		QStringLiteral("REPEAT 3"),
+		QStringLiteral("LOCAL:0 += 1"),
+		QStringLiteral("REND"),
+		QStringLiteral("RETURN 1"),
+	};
+	auto* pool = QThreadPool::globalInstance();
+	const int previousLimit = pool->maxThreadCount();
+	std::optional<astanalysis::ProgramFacts> serial;
+	for (const int threads : {1, 4}) {
+		pool->setMaxThreadCount(threads);
+		ProcessState state;
+		EraParseTable table(&state);
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "multi-function SSA fixture loads");
+			break;
+		}
+		table.markLoadComplete();
+		const auto* data = table.script(script);
+		const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+		expect(data && facts, "load publishes IR and program facts");
+		if (!data || !facts) break;
+		const auto& ir = data->ir();
+		const auto& cfg = ir.controlFlow();
+		const auto& dom = ir.dominators();
+		expect(cfg.entries() == QList<NodeId>{NodeId(0), NodeId(2), NodeId(13)}, "each function is a CFG entry");
+		expect(dom.dominates(NodeId(2), NodeId(12)) && !dom.dominates(NodeId(0), NodeId(12)),
+			   "the second function has its own dominance root");
+		expect(ir.nextNode(NodeId(1)) == NodeId(2), "the runner still reaches the next label for natural return");
+		const auto sites = ir.placePhis({NodeId(4), NodeId(7), NodeId(10)});
+		expect(sites.size() == 1 && sites.front().node == NodeId(11), "the second function gets a phi at its join");
+		if (sites.size() == 1) {
+			const auto& site = sites.front();
+			expect(site.inputs.size() == 2, "the join phi omits the unreachable predecessor");
+			for (const auto& input : site.inputs) {
+				const auto predEnd = cfg.blocks().at(input.predecessor).last;
+				expect(input.value.kind == SsaIr::Version::Kind::Write && dom.dominates(input.value.node, predEnd),
+					   "the incoming definition dominates its predecessor's exit");
+			}
+		}
+		const auto opt = table.irOptimization();
+		expect(opt.ok() && opt.phiSites == 2, "the optimizer includes both later functions");
+		if (!serial) serial = *facts;
+		else {
+			expect(facts->functions.size() == serial->functions.size() && facts->unreachable == serial->unreachable,
+				   "parallel analysis publishes facts in serial order");
+			expect(facts->values.size() == serial->values.size() && facts->deadStores.size() == serial->deadStores.size(),
+				   "value analysis and dead-store results match serial analysis");
+			for (qsizetype i = 0; i < facts->values.size() && i < serial->values.size(); ++i) {
+				const auto& a = facts->values.at(i);
+				const auto& b = serial->values.at(i);
+				expect(a.line == b.line && a.variable == b.variable && a.value.min == b.value.min && a.value.max == b.value.max,
+					   "the same value facts are produced with multiple workers");
+			}
+		}
+	}
+	pool->setMaxThreadCount(previousLimit);
 }
 
 void checkExecutor() {
@@ -663,6 +790,8 @@ int main(int argc, char** argv) {
 	checkThisSeparatesCells();
 	checkPrunedPhis();
 	checkEntryPhi();
+	checkValueVersions();
+	checkMultiFunctionSsa();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

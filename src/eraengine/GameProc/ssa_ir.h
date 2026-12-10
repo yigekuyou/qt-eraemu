@@ -92,9 +92,6 @@ struct SsaNode {
 	Exit exit;
 	// 顺序执行的下一步（普通节点）。
 	NodeId fallthrough;
-	// @函数标签被「进入」（CALL/JUMP/入口）时的第一条体节点。标签不是
-	// 顺序落入的目标：顺序落入标签 = 上一函数自然结束。两者因此分成两条边。
-	NodeId entrySuccessor;
 	// 本节点在**谁的 this** 上操作（下标进 SsaIr::m_thisScopes，0 = 全局）。
 	// 顺序执行不改变它：段内所有节点共享段首 @标签定义的那一份 this，
 	// 于是「这条指令动的是哪个 this」是一次查表，不看运行期作用域栈。
@@ -115,6 +112,7 @@ class ControlFlow {
 public:
 	[[nodiscard]] const QList<SsaBlock>& blocks() const { return m_blocks; }
 	[[nodiscard]] bool empty() const { return m_blocks.isEmpty(); }
+	[[nodiscard]] const QList<NodeId>& entries() const { return m_entries; }
 	[[nodiscard]] int blockOf(NodeId node) const {
 		return node.valid() && node.index() < m_blockOfNode.size() ? m_blockOfNode.at(node.index()) : -1;
 	}
@@ -125,11 +123,13 @@ public:
 private:
 	friend class SsaIr;
 	QList<SsaBlock> m_blocks;
+	QList<NodeId> m_entries;
 	QList<int> m_blockOfNode;
 	QList<bool> m_reachable;
 };
 
-// 支配树：Cooper-Harvey-Kennedy 迭代式 idom，再加 DFS 前后序做 O(1) 支配判定。
+// 支配森林：每个函数入口自支配，跨函数的节点互不支配。
+// Cooper-Harvey-Kennedy 计算 idom，DFS 前后序用于 O(1) 支配判定。
 // 自然循环 = 回边（header 支配 latch）的 body 并集。
 class DominatorTree {
 public:
@@ -285,21 +285,13 @@ public:
 		const auto* n = nodeAt(node);
 		return n ? n->fallthrough : NodeId();
 	}
-	// 运行期「advance」：进入的 @函数标签走体入口，其余走 fallthrough。
+	// 运行期「advance」沿显式顺序边前进。
 	// 热路径用：节点下标进、节点下标出（-1 = 无效）。不构造 NodeId/Address。
 	[[nodiscard]] int nextNodeIndex(int index) const {
 		if (index < 0 || index >= m_nodes.size()) return -1;
-		const SsaNode& n = m_nodes.at(index);
-		const NodeId next = n.entrySuccessor.valid() && n.instruction.kind == LineKind::FunctionLabel
-			? n.entrySuccessor : n.fallthrough;
-		return next.valid() ? next.index() : -1;
+		return m_nodes.at(index).fallthrough.index();
 	}
-	[[nodiscard]] NodeId nextNode(NodeId node) const {
-		const auto* n = nodeAt(node);
-		if (!n) return NodeId();
-		return n->entrySuccessor.valid() && n->instruction.kind == LineKind::FunctionLabel
-			? n->entrySuccessor : n->fallthrough;
-	}
+	[[nodiscard]] NodeId nextNode(NodeId node) const { return fallthrough(node); }
 	// 段内符号：@函数标签 / $GOTO 标签（名字大写折叠）。运行期片段 IR = 一个
 	// 函数段，名字段内唯一；整表 IR 里同名 @ 可有多份。
 	// $GOTO 标签只在**本函数段**内有效，段身份 segmentLabel 是该段 @标签自己的
@@ -382,17 +374,30 @@ public:
 	// 边界**上；插入的 φ 自己又定义了这个变量，所以沿边界继续传播到不动点。
 	// 再按活跃性剪枝（pruned SSA）：变量在块入口不活跃 => φ 的结果没人用，不插。
 	//
-	// 每个 φ 的操作数取其前驱块出口的定义，沿块支配关系向上查找。
-	// 无效 NodeId 表示该边没有定义。
+	// 版本身份由站点和定义类型共同组成。同一节点之前的 φ 与节点内
+	// 指令的写入是两份不同的定义。Entry 表示初始值，外部边没有前驱块。
+	struct Version {
+		enum class Kind : quint8 { Entry, Phi, Write };
+		Kind kind = Kind::Entry;
+		NodeId node;
+		friend bool operator==(const Version&, const Version&) = default;
+	};
+	struct PhiInput {
+		int predecessor = -1;
+		Version value;
+	};
 	struct PhiSite {
-		int block = -1;          // 块下标
-		NodeId node;             // 块首节点：φ 插在它**之前**
-		QList<NodeId> operands;  // 前驱顺序；入口块额外以一条 undef 表示首次进入
-		// 全部操作数相同（含「全都没有定义」）=> 这个 φ 只是搬运，可以删掉。
+		int block = -1;
+		NodeId node;
+		QList<PhiInput> inputs;
 		[[nodiscard]] bool trivial() const {
-			if (operands.size() < 2) return true;
-			for (const NodeId operand : operands)
-				if (operand != operands.front()) return false;
+			const Version self{Version::Kind::Phi, node};
+			const Version* same = nullptr;
+			for (const auto& input : inputs) {
+				if (input.value == self) continue;
+				if (same && input.value != *same) return false;
+				same = &input.value;
+			}
 			return true;
 		}
 	};
@@ -507,9 +512,6 @@ public:
 	// 直线后继（段内行；-1 = 没有）。这是「advance()」在 CFG 里的唯一来源，
 	// SsaIr 的 Node::fallthrough 由它翻译成 NodeId。
 	QList<int> fallthrough;
-	// @函数标签的体入口（段内行；-1 = 无）。不进入 CFG 边：标签的「顺序落入」
-	// 在段视图里是函数边界，进入是运行期事件。
-	QList<int> bodyEntry;
 	bool uncertain = false;
 
 	struct Cell {

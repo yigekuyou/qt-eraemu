@@ -885,7 +885,6 @@ public:
 
 	void build() {
 		segment.fallthrough.fill(-1, segment.lines.size());
-		segment.bodyEntry.fill(-1, segment.lines.size());
 		indexLines();
 		for (int pc = begin; pc < end; ++pc) addInstruction(pc);
 		// Non-loop edges can bypass frame pushes or pops. Establish that
@@ -973,13 +972,6 @@ private:
 			ordinaryEntry[pc - begin] = target == pc || target == end
 				? target : ordinaryEntry.at(target - begin);
 		}
-		// @函数标签的体入口：进入标签后从下一条「普通入口」节点开始。
-		// 必须在 ordinaryEntry 算完之后再读它。
-		for (int pc = begin; pc < end; ++pc) {
-			if (line(pc).kind != LineKind::FunctionLabel || pc == begin) continue;
-			const int next = pc + 1;
-			if (next <= end) segment.bodyEntry[pc - begin] = ordinaryEntry.at(next - begin);
-		}
 	}
 
 	void flagLoopUncertainty() {
@@ -1005,6 +997,7 @@ private:
 	int next(int source) {
 		const int target = next(source, source + 1);
 		if (target >= 0) segment.fallthrough[source - begin] = target;
+		else if (source + 1 == end) segment.fallthrough[source - begin] = end - begin;
 		return target;
 	}
 	int evaluate(int source, int target) { return edge(source, target, context(source), true); }
@@ -1264,6 +1257,7 @@ private:
 					// 运行期 REND/NEXT/LOOP 走 advance() 时必须读它。
 					const int after = edge(pc, pc + 1, context(opener));
 					if (after >= 0) segment.fallthrough[pc - begin] = after;
+					else if (pc + 1 == end) segment.fallthrough[pc - begin] = end - begin;
 				}
 			}
 		};
@@ -1309,19 +1303,23 @@ void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source
 	if (m_nodes.isEmpty()) return;
 
 	const int count = int(m_nodes.size());
-	const Segment segment = buildSegment(script, source, begin, end);
 	m_successors.resize(count);
-	for (int i = 0; i < count; ++i) {
-		for (const int next : std::as_const(segment.lines).at(i).next) {
-			if (next >= 0 && next <= count) m_successors[i].append(next);
+	for (int first = begin, last; first < end; first = last) {
+		for (last = first + 1; last < end && script.sourceLineAt(last).kind != LineKind::FunctionLabel; ++last) {}
+		const auto segment = buildSegment(script, source, first, last);
+		const int offset = source.nodeAtRow(first);
+		m_cfg.m_entries.append(NodeId(offset));
+		for (int row = 0; row < segment.lines.size(); ++row) {
+			const int index = offset + row;
+			for (const int next : segment.lines.at(row).next)
+				m_successors[index].append(offset + next);
+			const int next = segment.fallthrough.at(row);
+			if (next < 0 || offset + next >= count) continue;
+			// Falling into the next @label returns from this function at runtime.
+			// Keep that address for the runner and exclude it from intra-function data flow.
+			m_nodes[index].fallthrough = NodeId(offset + next);
+			if (next < segment.lines.size()) m_fallthroughPrev.insert(offset + next, index);
 		}
-		if (i < segment.fallthrough.size() && segment.fallthrough.at(i) >= 0) {
-			const int target = segment.fallthrough.at(i);
-			m_nodes[i].fallthrough = NodeId(target);
-			if (target < count) m_fallthroughPrev.insert(target, i);
-		}
-		if (i < segment.bodyEntry.size() && segment.bodyEntry.at(i) >= 0)
-			m_nodes[i].entrySuccessor = NodeId(segment.bodyEntry.at(i));
 	}
 
 	// 基本块 leader：段首、非常规前驱、多后继节点的目标；兜底给没被覆盖的节点。
@@ -1329,7 +1327,7 @@ void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source
 	for (int i = 0; i < count; ++i)
 		for (const int next : std::as_const(m_successors).at(i)) ++predecessorCount[next];
 	QList<bool> leader(count, false);
-	leader[0] = true;
+	for (const auto entry : m_cfg.entries()) leader[entry.index()] = true;
 	for (int i = 1; i < count; ++i)
 		if (predecessorCount[i] != 1) leader[i] = true;
 	for (int i = 0; i < count; ++i)
@@ -1375,16 +1373,18 @@ void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source
 
 	// 可达性：不可达块不参与支配关系。
 	m_cfg.m_reachable.fill(false, m_cfg.m_blocks.size());
-	if (!m_cfg.m_blocks.isEmpty()) {
-		QList<int> work{0};
-		m_cfg.m_reachable[0] = true;
-		while (!work.isEmpty()) {
-			const int block = work.takeLast();
-			for (const int next : m_cfg.blocks().at(block).successors)
-				if (!m_cfg.m_reachable.at(next)) {
-					m_cfg.m_reachable[next] = true;
-					work.append(next);
-				}
+	QList<int> work;
+	for (const auto entry : m_cfg.entries()) {
+		const int block = m_cfg.blockOf(entry);
+		m_cfg.m_reachable[block] = true;
+		work.append(block);
+	}
+	while (!work.isEmpty()) {
+		const int block = work.takeLast();
+		for (const int next : m_cfg.successors(block)) {
+			if (m_cfg.reachable(next)) continue;
+			m_cfg.m_reachable[next] = true;
+			work.append(next);
 		}
 	}
 }
@@ -1399,22 +1399,25 @@ void SsaIr::buildDominators() {
 	postorder.reserve(count);
 	QList<qint8> state(count, 0); // 0 = 未访问，1 = 在栈上，2 = 已完成
 	struct Frame { int node; int next; };
-	QList<Frame> stack{{0, 0}};
-	state[0] = 1;
-	while (!stack.isEmpty()) {
-		Frame& frame = stack.last();
-		const auto& successors = m_successors.at(frame.node);
-		if (frame.next < successors.size()) {
-			const int next = successors.at(frame.next++);
-			if (next < count && state.at(next) == 0) {
-				state[next] = 1;
-				stack.append({next, 0});
+	QList<Frame> stack;
+	for (const auto entry : m_cfg.entries()) {
+		stack.append({entry.index(), 0});
+		state[entry.index()] = 1;
+		while (!stack.isEmpty()) {
+			Frame& frame = stack.last();
+			const auto& successors = m_successors.at(frame.node);
+			if (frame.next < successors.size()) {
+				const int next = successors.at(frame.next++);
+				if (next < count && state.at(next) == 0) {
+					state[next] = 1;
+					stack.append({next, 0});
+				}
+				continue;
 			}
-			continue;
+			state[frame.node] = 2;
+			postorder.append(frame.node);
+			stack.removeLast();
 		}
-		state[frame.node] = 2;
-		postorder.append(frame.node);
-		stack.removeLast();
 	}
 	const int reachable = int(postorder.size());
 	QList<int> rpo(reachable);
@@ -1424,7 +1427,7 @@ void SsaIr::buildDominators() {
 
 	m_dom.m_entry = NodeId(0);
 	m_dom.m_idom.fill(NodeId(), count);
-	m_dom.m_idom[0] = NodeId(0);
+	for (const auto entry : m_cfg.entries()) m_dom.m_idom[entry.index()] = entry;
 
 	// 前置边（CSR）：支配算法与自然循环都要频繁问「谁是 node 的前驱」。
 	QList<int> predStart(count + 1, 0);
@@ -1453,8 +1456,8 @@ void SsaIr::buildDominators() {
 	bool changed = true;
 	while (changed) {
 		changed = false;
-		for (int position = 1; position < reachable; ++position) {
-			const int node = rpo.at(position);
+		for (const int node : std::as_const(rpo)) {
+			if (m_dom.m_idom.at(node) == NodeId(node)) continue;
 			int candidate = -1;
 			for (const int pred : predecessorsOf(node)) {
 				if (!m_dom.m_idom.at(pred).valid()) continue;
@@ -1469,37 +1472,43 @@ void SsaIr::buildDominators() {
 
 	// 3. 支配树上的深度 + DFS 前后序（O(1) 支配判定）。
 	QList<QList<int>> children(count);
-	for (int node = 1; node < count; ++node)
-		if (m_dom.m_idom.at(node).valid() && rpoNumber.at(node) >= 0)
-			children[m_dom.m_idom.at(node).index()].append(node);
+	for (int node = 0; node < count; ++node) {
+		const auto parent = m_dom.m_idom.at(node);
+		if (parent.valid() && parent.index() != node) children[parent.index()].append(node);
+	}
 	m_dom.m_depth.fill(-1, count);
 	m_dom.m_pre.fill(-1, count);
 	m_dom.m_post.fill(-1, count);
 	m_dom.m_clock = 0;
 	struct DomFrame { int node; int next; };
-	QList<DomFrame> walk{{0, 0}};
-	m_dom.m_depth[0] = 0;
-	m_dom.m_pre[0] = m_dom.m_clock++;
-	while (!walk.isEmpty()) {
-		DomFrame& frame = walk.last();
-		if (frame.next < children.at(frame.node).size()) {
-			const int child = children.at(frame.node).at(frame.next++);
-			m_dom.m_depth[child] = m_dom.m_depth.at(frame.node) + 1;
-			m_dom.m_pre[child] = m_dom.m_clock++;
-			walk.append({child, 0});
-			continue;
+	QList<DomFrame> walk;
+	for (const auto entry : m_cfg.entries()) {
+		walk.append({entry.index(), 0});
+		m_dom.m_depth[entry.index()] = 0;
+		m_dom.m_pre[entry.index()] = m_dom.m_clock++;
+		while (!walk.isEmpty()) {
+			DomFrame& frame = walk.last();
+			if (frame.next < children.at(frame.node).size()) {
+				const int child = children.at(frame.node).at(frame.next++);
+				m_dom.m_depth[child] = m_dom.m_depth.at(frame.node) + 1;
+				m_dom.m_pre[child] = m_dom.m_clock++;
+				walk.append({child, 0});
+				continue;
+			}
+			m_dom.m_post[frame.node] = m_dom.m_clock++;
+			walk.removeLast();
 		}
-		m_dom.m_post[frame.node] = m_dom.m_clock++;
-		walk.removeLast();
 	}
 
 	// 4. 支配边界（Cytron）：不可达的边不参与支配关系。
 	m_dom.m_frontier.resize(count);
 	for (int node = 0; node < count; ++node) {
 		const auto preds = predecessorsOf(node);
-		if ((node != 0 && preds.size() < 2) || !m_dom.m_idom.at(node).valid()) continue;
-		// The real entry has an additional incoming edge from outside the IR.
-		const int stop = node == 0 ? -1 : m_dom.m_idom.at(node).index();
+		const auto parent = m_dom.m_idom.at(node);
+		const bool entry = parent == NodeId(node);
+		if (!parent.valid() || (!entry && preds.size() < 2)) continue;
+		// Each function entry has an additional edge from outside the CFG.
+		const int stop = entry ? -1 : parent.index();
 		for (const int pred : preds) {
 			if (!m_dom.m_idom.at(pred).valid()) continue;
 			int runner = pred;
@@ -1507,8 +1516,9 @@ void SsaIr::buildDominators() {
 				auto& frontier = m_dom.m_frontier[runner];
 				if (!frontier.isEmpty() && frontier.last() == NodeId(node)) break;
 				frontier.append(NodeId(node));
-				if (runner == 0) break;
-				runner = m_dom.m_idom.at(runner).index();
+				const int parentOfRunner = m_dom.m_idom.at(runner).index();
+				if (parentOfRunner == runner) break;
+				runner = parentOfRunner;
 			}
 		}
 	}
@@ -1528,7 +1538,7 @@ void SsaIr::buildDominators() {
 			while (!work.isEmpty()) {
 				const int node = work.takeLast();
 				for (const int pred : predecessorsOf(node)) {
-					if (!inBody.at(pred)) {
+					if (m_dom.m_idom.at(pred).valid() && !inBody.at(pred)) {
 						inBody[pred] = true;
 						work.append(pred);
 					}
@@ -1551,7 +1561,6 @@ int DominatorTree::depth(NodeId node) const {
 
 bool DominatorTree::dominates(NodeId a, NodeId b) const {
 	if (!built() || !a.valid() || !b.valid()) return false;
-	if (a == b) return true;
 	const int first = a.index(), second = b.index();
 	if (first >= m_pre.size() || second >= m_pre.size()) return false;
 	if (m_pre.at(first) < 0 || m_pre.at(second) < 0) return false;
@@ -1594,7 +1603,8 @@ QList<NodeId> SsaIr::phiNodes(const QList<NodeId>& definitions,
 			if (!m_cfg.reachable(target) || seen.contains(target)) continue;
 			seen.insert(target);
 			const NodeId first = m_cfg.blocks().at(target).first;
-			if (!liveIn || liveIn(first)) nodes.append(first);
+			if (liveIn && !liveIn(first)) continue;
+			nodes.append(first);
 			if (!defined.contains(target)) work.append(target);
 		}
 	}
@@ -1612,17 +1622,18 @@ QList<SsaIr::PhiSite> SsaIr::placePhis(const QList<NodeId>& definitions,
 	// Cache the definition reaching each queried block's exit. A definition
 	// inside a block supersedes its entry φ. Dominator depth gives execution
 	// order within the block even when a jump skips or goes back over rows.
-	QHash<int, NodeId> reaching;
-	for (const NodeId node : targets) reaching.insert(m_cfg.blockOf(node), node);
+	QHash<int, Version> reaching;
+	for (const NodeId node : targets) reaching.insert(m_cfg.blockOf(node), {Version::Kind::Phi, node});
 	for (const NodeId node : definitions) {
 		const int block = m_cfg.blockOf(node);
 		if (!m_cfg.reachable(block)) continue;
 		auto& last = reaching[block];
-		if (m_dom.depth(last) <= m_dom.depth(node)) last = node;
+		if (last.kind != Version::Kind::Write || m_dom.depth(last.node) <= m_dom.depth(node))
+			last = {Version::Kind::Write, node};
 	}
 	QList<int> path;
 	const auto definitionAtExit = [&](int block) {
-		NodeId definition;
+		Version definition;
 		while (m_cfg.reachable(block)) {
 			const auto known = reaching.constFind(block);
 			if (known != reaching.cend()) {
@@ -1631,8 +1642,9 @@ QList<SsaIr::PhiSite> SsaIr::placePhis(const QList<NodeId>& definitions,
 			}
 			path.append(block);
 			const NodeId first = m_cfg.blocks().at(block).first;
-			if (first == m_dom.entry()) break;
-			block = m_cfg.blockOf(m_dom.immediateDominator(first));
+			const NodeId parent = m_dom.immediateDominator(first);
+			if (first == parent) break;
+			block = m_cfg.blockOf(parent);
 		}
 		for (const int visited : std::as_const(path)) reaching.insert(visited, definition);
 		path.clear();
@@ -1643,9 +1655,10 @@ QList<SsaIr::PhiSite> SsaIr::placePhis(const QList<NodeId>& definitions,
 	for (const NodeId node : targets) {
 		const int block = m_cfg.blockOf(node);
 		PhiSite site{block, node, {}};
-		if (node == m_dom.entry()) site.operands.append(NodeId());
-		for (const int predecessor : m_cfg.predecessors(block))
-			site.operands.append(definitionAtExit(predecessor));
+		if (node == m_dom.immediateDominator(node)) site.inputs.append(PhiInput{});
+		for (const int predecessor : m_cfg.predecessors(block)) {
+			if (m_cfg.reachable(predecessor)) site.inputs.append({predecessor, definitionAtExit(predecessor)});
+		}
 		sites.append(std::move(site));
 	}
 	return sites;

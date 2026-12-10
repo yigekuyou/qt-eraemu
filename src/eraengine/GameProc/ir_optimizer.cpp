@@ -132,18 +132,14 @@ QString blockProblem(const SsaIr& ir)
 			if (!cfg.predecessors(next).contains(block)) ++asymmetric;
 	if (asymmetric) return QStringLiteral("有 %1 条前驱/后继不对称的边").arg(asymmetric);
 
-	qsizetype undominated = 0;
-	for (int index = 0; index < ir.nodeCount(); ++index) {
-		const int block = cfg.blockOf(NodeId(index));
-		if (block < 0 || !cfg.reachable(block)) continue;
-		if (!dom.dominates(dom.entry(), NodeId(index))) ++undominated;
+	for (const auto entry : cfg.entries()) {
+		if (dom.immediateDominator(entry) != entry || dom.depth(entry) != 0)
+			return QStringLiteral("函数入口不是支配树的根");
 	}
-	if (undominated) return QStringLiteral("入口不支配 %1 个可达节点").arg(undominated);
-
 	qsizetype badIdom = 0;
-	for (int index = 1; index < ir.nodeCount(); ++index) {
+	for (int index = 0; index < ir.nodeCount(); ++index) {
 		const NodeId node(index);
-		if (!cfg.reachable(cfg.blockOf(node))) continue;
+		if (!cfg.reachable(cfg.blockOf(node)) || dom.depth(node) == 0) continue;
 		const auto idom = dom.immediateDominator(node);
 		if (!idom.valid() || !dom.dominates(idom, node) || dom.depth(idom) >= dom.depth(node)) ++badIdom;
 	}
@@ -284,8 +280,8 @@ CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
 		fact.node = site.node;
 		fact.block = site.block;
 		fact.trivial = site.trivial();
-		for (const NodeId operand : site.operands)
-			if (operand.valid()) ++fact.operands;
+		for (const auto& input : site.inputs)
+			if (input.value.kind != SsaIr::Version::Kind::Entry) ++fact.operands;
 		placement.phis.append(fact);
 	}
 	return placement;
@@ -375,7 +371,9 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 
 OptimizationSummary optimizeFragment(const SsaIr& ir, const QString& scope)
 {
-	return optimizeAll({{&ir, scope}}, nullptr);
+	QThreadPool pool;
+	pool.setMaxThreadCount(1);
+	return optimizeAll({{&ir, scope}}, &pool);
 }
 
 } // namespace execution

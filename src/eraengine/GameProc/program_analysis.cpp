@@ -398,26 +398,39 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 	ProgramFacts facts;
 	const auto directEntry = input.directEntry.toUpper();
 	QHash<QString, Names> names;
-	struct ScriptWork {
+	struct SegmentWork {
 		QString name;
 		const ScriptData* data;
-		qsizetype firstFunction;
+		const execution::SsaIr* ir;
+		int begin;
+		int end;
+		int function;
+		std::span<const LoopCandidate> loops;
 		ProgramFacts output;
 	};
-	QList<ScriptWork> scripts;
-	scripts.reserve(input.scripts.size());
+	std::vector<SegmentWork> segments;
 	input.forEachScript([&](const QString& script, const ScriptData& data) {
 		if (data.lines.isEmpty()) return;
-		scripts.append({script, &data, facts.functions.size(), {}});
-		for (int i = 0; i < data.lines.size(); ++i) {
+		const auto& ir = data.ir(); // initialize any lazy CFG before handing it to workers
+		std::span<const LoopCandidate> loops;
+		if (const auto it = candidates.constFind(script); it != candidates.cend())
+			loops = {it->constData(), size_t(it->size())};
+		const int lines = int(data.lines.size());
+		for (int i = 0, end; i < lines; i = end) {
+			for (end = i + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
 			const auto& line = data.lines.at(i);
-			if (line.kind != LineKind::FunctionLabel) continue;
+			const bool isFunction = line.kind == LineKind::FunctionLabel;
+			const int id = isFunction ? int(facts.functions.size()) : -1;
+			size_t count = 0;
+			while (count < loops.size() && loops[count].head < end) ++count;
+			segments.push_back({script, &data, &ir, i, end, id, loops.first(count), {}});
+			loops = loops.subspan(count);
+			if (!isFunction) continue;
 			const auto name = line.labelName.toUpper();
 			auto& entry = names[name];
 			const auto decl = input.functions.constFind(name);
 			const bool winner = decl != input.functions.cend() && decl->script == script && decl->labelLine == i;
 			const bool event = decl != input.functions.cend() && decl->isEvent;
-			const int id = int(facts.functions.size());
 			if (event) entry.events.append(id);
 			if (winner) {
 				entry.winner = id;
@@ -436,95 +449,87 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		}
 	});
 
-	// Function IDs and output order come from the serial label scan. Each job
-	// writes only its own function range and accumulates its own ordered facts.
+	// Each function owns its value graph and its output. Publish only after
+	// all jobs finish, in the same order as the serial label scan.
 	const std::span functions(facts.functions.data(), size_t(facts.functions.size()));
-	const auto analyzeScript = [&](ScriptWork& job) {
+	const auto analyzeSegment = [&](SegmentWork& job, QHash<const UserFunctionDecl*, bool>& frameSafe) {
 		const auto& script = job.name;
 		const auto& data = *job.data;
+		const auto& ir = *job.ir;
+		const int begin = job.begin, end = job.end, id = job.function;
 		auto& output = job.output;
-		auto functionIndex = job.firstFunction;
-		QHash<const UserFunctionDecl*, bool> frameSafe;
-		std::span<const LoopCandidate> loops;
-		if (const auto it = candidates.constFind(script); it != candidates.cend())
-			loops = {it->constData(), size_t(it->size())};
-		const auto& ir = data.ir();
-		const int lines = int(data.lines.size());
-		for (int begin = 0, end; begin < lines; begin = end) {
-			for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
-			auto segment = ir.buildSegment(data, data.sourceTable, begin, end);
-			detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
-			const int id = int(functionIndex);
-			FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
-				? &functions[functionIndex++] : nullptr;
-			const bool startup = fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry);
-			if (startup) output.startupRoots.append(id);
-			// Compute the bounded walk only for segments that actually call another function.
-			std::optional<QList<bool>> beforeWait;
-			size_t count = 0;
-			while (count < loops.size() && loops[count].head < end) ++count;
-			detail::analyzeVariables(input, script, data, segment, loops.first(count), fn, frameSafe, output, visitSsa);
-			loops = loops.subspan(count);
-			QHash<int, Op> listOps;
-			for (int i = begin; i < end; ++i) {
-				const auto op = data.lines.at(i).runnerInstruction;
-				if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
-				const auto& cfg = data.ir();
-				const execution::NodeId callNode(data.sourceTable.nodeAtRow(i));
-				for (const auto& member : cfg.arms(cfg.exit(callNode)))
-					listOps.insert(data.sourceTable.rowOf(member.predicate.index()), op);
-			}
-			for (int i = begin; i < end; ++i) {
-				const auto& line = data.lines.at(i);
-				if (line.kind != LineKind::Instruction) continue;
-				const auto& node = segment.lines.at(i - begin);
-				if (fn) {
-					++fn->instructionCount;
-					if (node.reachable) {
-						++fn->reachableInstructions;
-						fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
-					}
-					if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
-						const auto first = fn->callees.size();
-						scanCalls(line, listOps.value(i), names, *fn);
-						if (first != fn->callees.size()) {
-							if (!beforeWait)
-								beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);
-							if (beforeWait->isEmpty() || beforeWait->at(i - begin)) {
-								auto& targets = output.beforeWaitCallees[id];
-								for (auto n = first; n < fn->callees.size(); ++n)
-									targets.append(fn->callees.at(n));
-							}
+		auto segment = ir.buildSegment(data, data.sourceTable, begin, end);
+		detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
+		FunctionFacts* fn = id < 0 ? nullptr : &functions[id];
+		if (fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry)) output.startupRoots.append(id);
+		std::optional<QList<bool>> beforeWait;
+		detail::analyzeVariables(input, script, data, segment, job.loops, fn, frameSafe, output, visitSsa);
+		QHash<int, Op> listOps;
+		for (int i = begin; i < end; ++i) {
+			const auto op = data.lines.at(i).runnerInstruction;
+			if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
+			const execution::NodeId callNode(data.sourceTable.nodeAtRow(i));
+			for (const auto& member : ir.arms(ir.exit(callNode)))
+				listOps.insert(data.sourceTable.rowOf(member.predicate.index()), op);
+		}
+		for (int i = begin; i < end; ++i) {
+			const auto& line = data.lines.at(i);
+			if (line.kind != LineKind::Instruction) continue;
+			const auto& node = segment.lines.at(i - begin);
+			if (fn) {
+				++fn->instructionCount;
+				if (node.reachable) {
+					++fn->reachableInstructions;
+					fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
+				}
+				if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
+					const auto first = fn->callees.size();
+					scanCalls(line, listOps.value(i), names, *fn);
+					if (first != fn->callees.size()) {
+						if (!beforeWait)
+							beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);
+						if (beforeWait->isEmpty() || beforeWait->at(i - begin)) {
+							auto& targets = output.beforeWaitCallees[id];
+							for (auto n = first; n < fn->callees.size(); ++n)
+								targets.append(fn->callees.at(n));
 						}
 					}
 				}
-				switch (line.runnerInstruction) {
-				case Op::Else: case Op::ElseIf: case Op::EndIf:
-				case Op::Case: case Op::CaseElse: case Op::EndSelect:
-				case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
-					break; // Structural markers are not reported as dead statements.
-				default:
-					if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
-						output.unreachable.append({script, i});
-				}
 			}
-			if (fn) {
-				auto& callees = fn->callees;
-				std::sort(callees.begin(), callees.end());
-				callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
+			switch (line.runnerInstruction) {
+			case Op::Else: case Op::ElseIf: case Op::EndIf:
+			case Op::Case: case Op::CaseElse: case Op::EndSelect:
+			case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
+				break; // Structural markers are not reported as dead statements.
+			default:
+				if (fn && !segment.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
+					output.unreachable.append({script, i});
 			}
+		}
+		if (fn) {
+			auto& callees = fn->callees;
+			std::sort(callees.begin(), callees.end());
+			callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
 		}
 	};
 	// Visitors may own mutable state and observe the order of segment visits.
-	if (visitSsa || scripts.size() < 4 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
-		for (auto& job : scripts) analyzeScript(job);
+	if (visitSsa || segments.size() < 2 || QThreadPool::globalInstance()->maxThreadCount() <= 1) {
+		QHash<const UserFunctionDecl*, bool> frameSafe;
+		for (auto& job : segments) analyzeSegment(job, frameSafe);
 	} else {
-		QtConcurrent::blockingMap(scripts, [pool = eravar::currentNamePool(), &analyzeScript](ScriptWork& job) {
+		QList<SegmentWork*> scheduled;
+		scheduled.reserve(qsizetype(segments.size()));
+		for (auto& job : segments) scheduled.append(&job);
+		std::stable_sort(scheduled.begin(), scheduled.end(), [](const auto* a, const auto* b) {
+			return a->end - a->begin > b->end - b->begin;
+		});
+		QtConcurrent::blockingMap(scheduled, [pool = eravar::currentNamePool(), &analyzeSegment](SegmentWork* job) {
 			eravar::NamePoolScope scope(pool);
-			analyzeScript(job);
+			QHash<const UserFunctionDecl*, bool> frameSafe;
+			analyzeSegment(*job, frameSafe);
 		});
 	}
-	for (auto& job : scripts) {
+	for (auto& job : segments) {
 		auto& output = job.output;
 		facts.unreachable.append(std::move(output.unreachable));
 		facts.deadStores.append(std::move(output.deadStores));
@@ -535,7 +540,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		facts.indices.append(std::move(output.indices));
 		facts.startupRoots.append(std::move(output.startupRoots));
 		facts.beforeWaitCallees.insert(output.beforeWaitCallees);
-		if (!output.loops.isEmpty()) facts.loops.insert(job.name, std::move(output.loops[job.name]));
+		if (!output.loops.isEmpty()) facts.loops[job.name].insert(std::move(output.loops[job.name]));
 	}
 	analyzeCallGraph(facts);
 	mergeGlobalVariables(input.variables, facts);

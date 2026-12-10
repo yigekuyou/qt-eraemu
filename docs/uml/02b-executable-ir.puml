@@ -39,7 +39,6 @@ package "GameProc/execution（可执行 IR）" {
     instruction : Instruction
     exit : Exit
     fallthrough : NodeId
-    entrySuccessor : NodeId
     thisId : int    ' 本节点在谁的 this 上操作（0 = 全局）
   }
 
@@ -62,11 +61,17 @@ package "GameProc/execution（可执行 IR）" {
   struct PhiSite {
     block : int
     node : NodeId          ' φ 插在这个块首节点之前
-    operands : QList<NodeId>  ' 每个前驱流入的定义（无效 = undef）
+    inputs : QList<PhiInput>  ' 每个可达前驱的块下标与流入版本
     trivial() : bool
   }
 
+  struct PhiInput {
+    predecessor : int    ' -1 表示从函数外进入
+    value : Version      ' Entry / Phi(node) / Write(node)
+  }
+
   class ControlFlow {
+    entries : QList<NodeId>   ' 每个函数段有独立入口
     blocks : QList<SsaBlock>
     blockOf(NodeId) : int
     successors(block) / predecessors(block)
@@ -125,7 +130,7 @@ package "GameProc/execution（可执行 IR）" {
   class Segment {
     begin : int
     lines : QList<Block>      ' 装载期分析视图（段内行索引）
-    fallthrough / bodyEntry : QList<int>
+    fallthrough : QList<int>
     uncertain : bool
   }
 }

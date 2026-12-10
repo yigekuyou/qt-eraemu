@@ -529,6 +529,61 @@ void checkThisSeparatesCells() {
 	expect(summary.ok() && summary.phiSites == 0, "straight-line functions need no phi");
 }
 
+void checkPrunedPhis() {
+	const QString script = QStringLiteral("PRUNED.ERB");
+	const QStringList source{
+		QStringLiteral("@PRUNED"),
+		QStringLiteral("#DIM GRID, 2, 32"),
+		QStringLiteral("IF LOCAL:0"),
+		QStringLiteral("LOCAL:1 = 1"),
+		QStringLiteral("GRID:1:0 = 1"),
+		QStringLiteral("ELSE"),
+		QStringLiteral("LOCAL:1 = 2"),
+		QStringLiteral("GRID:1:0 = 2"),
+		QStringLiteral("ENDIF"),
+		QStringLiteral("LOCAL:1 = 3"),
+		QStringLiteral("GRID:0:31 = 3"),
+		QStringLiteral("RETURN LOCAL:1 + GRID:1:0"),
+	};
+	for (const auto mode : {EraParseTable::IrLoadMode::Eager, EraParseTable::IrLoadMode::Background}) {
+		ProcessState state;
+		EraParseTable table(&state);
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "pruned fixture loads");
+			return;
+		}
+		table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
+		const auto summary = table.irOptimization();
+		expect(summary.ok() && summary.cells == 3, "full array coordinates distinguish storage cells");
+		expect(summary.phiSites == 1, "overwrite prunes a local phi but preserves the array phi");
+	}
+}
+
+void checkEntryPhi() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("ENTRY_LOOP.ERB");
+	const QStringList source{
+		QStringLiteral("$LOOP"),
+		QStringLiteral("LOCAL:0 += 1"),
+		QStringLiteral("GOTO LOOP"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "entry loop fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	if (!data) return;
+	const auto sites = data->ir().placePhis({execution::NodeId(1)});
+	expect(sites.size() == 1, "backedge to the entry creates a phi");
+	if (sites.size() == 1) {
+		expect(sites.front().node == execution::NodeId(0), "entry phi is at node zero");
+		expect(sites.front().operands == QList<execution::NodeId>{execution::NodeId(), execution::NodeId(1)},
+			   "entry phi has the implicit undef and the loop definition in predecessor order");
+	}
+}
+
 void checkExecutor() {
 	QThreadPool::globalInstance()->setMaxThreadCount(qMax(2, QThread::idealThreadCount()));
 	std::mt19937 rng(7);
@@ -606,6 +661,8 @@ int main(int argc, char** argv) {
 	checkRandomDags();
 	checkControlFlow();
 	checkThisSeparatesCells();
+	checkPrunedPhis();
+	checkEntryPhi();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

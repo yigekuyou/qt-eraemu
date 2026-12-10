@@ -2007,6 +2007,24 @@ bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
 	return true;
 }
 
+execution::OptimizationSummary EraParseTable::irOptimization() const {
+	if (m_phase != LoadPhase::Finalized) return {};
+	auto names = m_scripts.keys();
+	std::sort(names.begin(), names.end());
+	QList<execution::OptimizationInput> inputs;
+	for (const auto& name : std::as_const(names)) {
+		const auto it = m_scripts.constFind(name);
+		const auto& script = it.value();
+		for (int fragment = 0; fragment < script.fragmentCount(); ++fragment) {
+			if (const auto* ir = script.fragmentAt(fragment)) {
+				inputs.append({ir, script.irFragments.isEmpty()
+					? name : QStringLiteral("%1#%2").arg(name).arg(fragment)});
+			}
+		}
+	}
+	return execution::optimizeAll(inputs);
+}
+
 void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 	// 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断。
 	// 必须在**全部**声明就绪后进行：跨文件前向引用（先装载的文件调用后装载文件的

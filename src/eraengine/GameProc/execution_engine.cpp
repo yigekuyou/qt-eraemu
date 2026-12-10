@@ -689,28 +689,11 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 		const auto& target = static_cast<const execution::Variable&>(*args.at(0).value);
 		// Resolve the live cell each time so call frames and REF bindings stay valid.
 		const auto slot = m_storage->resolveCell(target, update.indices, scope, OperandType::Int);
-		// 读-算-写按**原语序列**执行（ReadCell -> BinaryOp -> StoreCell）：
-		// `A += E` 在降级期已经被拆成这三步，运行期不必知道复合赋值这种写法。
-		qint64 accumulator = m_storage->readInt(slot);
-		for (const auto& step : line.primitiveSequence()) {
-			switch (step.op) {
-			case execution::PrimitiveOp::ReadCell:
-				accumulator = m_storage->readInt(slot);
-				break;
-			case execution::PrimitiveOp::BinaryOp:
-				accumulator = ExpressionEvaluator::evaluateIntBinary(
-					step.token, accumulator, update.value).toLongLong();
-				break;
-			case execution::PrimitiveOp::StoreCell:
-				if (slot.elementType != OperandType::Int
-					|| slot.access.kind == VariableNode::AccessKind::Const)
-					return false;
-				m_storage->writeInt(slot, accumulator);
-				break;
-			default:
-				return false;   // 序列里有本分派不认识的步骤：拒绝执行而不是猜
-			}
-		}
+		const auto value = ExpressionEvaluator::evaluateIntBinary(
+			update.operation, m_storage->readInt(slot), update.value);
+		if (slot.elementType != OperandType::Int || slot.access.kind == VariableNode::AccessKind::Const)
+			return false;
+		m_storage->writeInt(slot, value.toLongLong());
 		return true;
 	}
 

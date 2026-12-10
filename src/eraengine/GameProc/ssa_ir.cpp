@@ -1493,19 +1493,22 @@ void SsaIr::buildDominators() {
 		walk.removeLast();
 	}
 
-	// 4. 支配边界（Cytron）：只对多前驱节点有贡献。
+	// 4. 支配边界（Cytron）：不可达的边不参与支配关系。
 	m_dom.m_frontier.resize(count);
 	for (int node = 0; node < count; ++node) {
 		const auto preds = predecessorsOf(node);
-		if (preds.size() < 2 || !m_dom.m_idom.at(node).valid()) continue;
+		if ((node != 0 && preds.size() < 2) || !m_dom.m_idom.at(node).valid()) continue;
+		// The real entry has an additional incoming edge from outside the IR.
+		const int stop = node == 0 ? -1 : m_dom.m_idom.at(node).index();
 		for (const int pred : preds) {
+			if (!m_dom.m_idom.at(pred).valid()) continue;
 			int runner = pred;
-			while (runner != m_dom.m_idom.at(node).index()) {
-				if (!m_dom.m_frontier.at(runner).contains(NodeId(node)))
-					m_dom.m_frontier[runner].append(NodeId(node));
-				const NodeId next = m_dom.m_idom.at(runner);
-				if (!next.valid()) break;
-				runner = next.index();
+			while (runner != stop) {
+				auto& frontier = m_dom.m_frontier[runner];
+				if (!frontier.isEmpty() && frontier.last() == NodeId(node)) break;
+				frontier.append(NodeId(node));
+				if (runner == 0) break;
+				runner = m_dom.m_idom.at(runner).index();
 			}
 		}
 	}
@@ -1563,38 +1566,6 @@ QList<NodeId> DominatorTree::frontier(NodeId node) const {
 // φ 插入点
 // ---------------------------------------------------------------------------
 
-namespace {
-
-// 块的支配树：块 B 的 idom = blockOf(idom(B 的首节点))。
-// 单入口基本块的这个等式与可归约性无关（任何到 B 首节点的路径都经 idom(B)），
-// 所以不需要第二遍支配计算 —— 节点级的那棵树已经足够。
-struct BlockTree {
-	QList<int> idom;                 // 块下标；-1 = 不可达
-	QList<QList<int>> children;
-};
-
-BlockTree blockTreeOf(const ControlFlow& cfg, const DominatorTree& dom)
-{
-	BlockTree tree;
-	const int count = int(cfg.blocks().size());
-	tree.idom.fill(-1, count);
-	tree.children.resize(count);
-	if (count == 0) return tree;
-	tree.idom[0] = 0;
-	for (int block = 1; block < count; ++block) {
-		if (!cfg.reachable(block)) continue;
-		const auto idom = dom.immediateDominator(cfg.blocks().at(block).first);
-		if (!idom.valid()) continue;
-		const int parent = cfg.blockOf(idom);
-		if (parent < 0 || parent == block) continue;
-		tree.idom[block] = parent;
-		tree.children[parent].append(block);
-	}
-	return tree;
-}
-
-} // namespace
-
 QList<NodeId> SsaIr::phiNodes(const QList<NodeId>& definitions) const
 {
 	return phiNodes(definitions, {});
@@ -1603,121 +1574,79 @@ QList<NodeId> SsaIr::phiNodes(const QList<NodeId>& definitions) const
 QList<NodeId> SsaIr::phiNodes(const QList<NodeId>& definitions,
 							  const std::function<bool(NodeId)>& liveIn) const
 {
-	QList<PhiSite> sites = placePhis(definitions, liveIn);
+	// A block's internal nodes form a single-entry chain. Only its last node
+	// can have edges out, so its node frontier also gives the block frontier.
+	QSet<int> defined;
+	QList<int> work;
+	for (const NodeId node : definitions) {
+		const int block = m_cfg.blockOf(node);
+		if (!m_cfg.reachable(block) || defined.contains(block)) continue;
+		defined.insert(block);
+		work.append(block);
+	}
+	QSet<int> seen;
 	QList<NodeId> nodes;
-	nodes.reserve(sites.size());
-	for (const auto& site : sites) nodes.append(site.node);
+	while (!work.isEmpty()) {
+		const int block = work.takeLast();
+		const auto frontier = m_dom.frontier(m_cfg.blocks().at(block).last);
+		for (const NodeId boundary : frontier) {
+			const int target = m_cfg.blockOf(boundary);
+			if (!m_cfg.reachable(target) || seen.contains(target)) continue;
+			seen.insert(target);
+			const NodeId first = m_cfg.blocks().at(target).first;
+			if (!liveIn || liveIn(first)) nodes.append(first);
+			if (!defined.contains(target)) work.append(target);
+		}
+	}
+	std::sort(nodes.begin(), nodes.end(), [](NodeId a, NodeId b) { return a.index() < b.index(); });
 	return nodes;
 }
 
 QList<SsaIr::PhiSite> SsaIr::placePhis(const QList<NodeId>& definitions,
 									   const std::function<bool(NodeId)>& liveIn) const
 {
+	const auto targets = phiNodes(definitions, liveIn);
 	QList<PhiSite> sites;
-	if (!m_dom.built() || m_cfg.empty() || m_nodes.isEmpty()) return sites;
-
-	// 0) 定义点规范化：只留有效且落在块里的节点，去重后按节点序排序
-	//    （集合容器的迭代顺序不确定，结果必须与线程/哈希种子无关）。
-	QList<int> defs;
-	defs.reserve(definitions.size());
-	for (const NodeId node : definitions) {
-		if (!node.valid() || node.index() >= m_nodes.size()) continue;
-		if (m_cfg.blockOf(node) < 0) continue;
-		defs.append(node.index());
-	}
-	std::sort(defs.begin(), defs.end());
-	defs.erase(std::unique(defs.begin(), defs.end()), defs.end());
-	if (defs.isEmpty()) return sites;
-
-	// 1) Cytron 放置：定义点 -> 支配边界；边界上的 φ 自己也是定义点，
-	//    所以继续沿它的边界传播到不动点。
-	QSet<int> needsPhi;
-	QSet<int> queued;
-	QList<int> work = defs;
-	for (const int node : defs) queued.insert(node);
-	while (!work.isEmpty()) {
-		const int node = work.takeLast();
-		for (const NodeId boundary : m_dom.frontier(NodeId(node))) {
-			if (!boundary.valid() || boundary.index() >= m_nodes.size()) continue;
-			if (needsPhi.contains(boundary.index())) continue;
-			needsPhi.insert(boundary.index());
-			if (!queued.contains(boundary.index())) {
-				queued.insert(boundary.index());
-				work.append(boundary.index());
-			}
-		}
-	}
-	if (needsPhi.isEmpty()) return sites;
-
-	// 2) 活跃性剪枝：块入口不活跃的 φ 没有读者。只剪**结果**，不剪传播 ——
-	//    传播走的是支配边界（结构事实），剪枝问的是活跃性（数据事实）。
-	QList<int> targets;
-	targets.reserve(needsPhi.size());
-	for (const int node : needsPhi)
-		if (!liveIn || liveIn(NodeId(node))) targets.append(node);
-	std::sort(targets.begin(), targets.end());
 	if (targets.isEmpty()) return sites;
 
-	// 3) 重命名：沿块的支配树 DFS，维护「当前有效定义」栈。
-	const BlockTree tree = blockTreeOf(m_cfg, m_dom);
-	QHash<int, int> siteOfBlock;
-	for (const int node : targets) {
-		const int block = m_cfg.blockOf(NodeId(node));
-		if (block < 0) continue;
-		PhiSite site;
-		site.block = block;
-		site.node = NodeId(node);
-		site.operands.fill(NodeId(), m_cfg.blocks().at(block).predecessors.size());
-		siteOfBlock.insert(block, int(sites.size()));
-		sites.append(std::move(site));
+	// Cache the definition reaching each queried block's exit. A definition
+	// inside a block supersedes its entry φ. Dominator depth gives execution
+	// order within the block even when a jump skips or goes back over rows.
+	QHash<int, NodeId> reaching;
+	for (const NodeId node : targets) reaching.insert(m_cfg.blockOf(node), node);
+	for (const NodeId node : definitions) {
+		const int block = m_cfg.blockOf(node);
+		if (!m_cfg.reachable(block)) continue;
+		auto& last = reaching[block];
+		if (m_dom.depth(last) <= m_dom.depth(node)) last = node;
 	}
-	if (sites.isEmpty()) return sites;
-
-	QSet<int> defSet;
-	for (const int node : defs) defSet.insert(node);
-
-	QList<int> stack;   // 当前支配路径上「最新的一份定义」（节点下标）
-	// 进入块：φ 先于块内指令定义变量，然后是块内的定义点。
-	const auto pushBlock = [&](int block) {
-		const qsizetype mark = stack.size();
-		const auto site = siteOfBlock.constFind(block);
-		if (site != siteOfBlock.cend()) stack.append(sites.at(site.value()).node.index());
-		const auto& range = m_cfg.blocks().at(block);
-		for (int node = range.first.index(); node <= range.last.index(); ++node) {
-			if (m_cfg.blockOf(NodeId(node)) != block) continue;
-			if (defSet.contains(node)) stack.append(node);
+	QList<int> path;
+	const auto definitionAtExit = [&](int block) {
+		NodeId definition;
+		while (m_cfg.reachable(block)) {
+			const auto known = reaching.constFind(block);
+			if (known != reaching.cend()) {
+				definition = known.value();
+				break;
+			}
+			path.append(block);
+			const NodeId first = m_cfg.blocks().at(block).first;
+			if (first == m_dom.entry()) break;
+			block = m_cfg.blockOf(m_dom.immediateDominator(first));
 		}
-		return mark;
-	};
-	// 块执行完才「流出」：给每个后继的 φ 填本块出口处的栈顶。
-	const auto flowToSuccessors = [&](int block) {
-		for (const int next : m_cfg.successors(block)) {
-			const auto site = siteOfBlock.constFind(next);
-			if (site == siteOfBlock.cend()) continue;
-			const int position = int(m_cfg.blocks().at(next).predecessors.indexOf(block));
-			if (position < 0) continue;
-			sites[site.value()].operands[position] =
-				stack.isEmpty() ? NodeId() : NodeId(stack.last());
-		}
+		for (const int visited : std::as_const(path)) reaching.insert(visited, definition);
+		path.clear();
+		return definition;
 	};
 
-	// 迭代式 DFS：脚本的支配深度可以有几千层，递归会爆栈。
-	struct Frame { int block; int child; qsizetype mark; };
-	QList<Frame> frames;
-	frames.append({0, 0, pushBlock(0)});
-	flowToSuccessors(0);
-	while (!frames.isEmpty()) {
-		Frame& frame = frames.last();
-		const auto& children = tree.children.at(frame.block);
-		if (frame.child < children.size()) {
-			const int child = children.at(frame.child++);
-			const qsizetype mark = pushBlock(child);
-			flowToSuccessors(child);
-			frames.append({child, 0, mark});
-			continue;
-		}
-		while (stack.size() > frame.mark) stack.removeLast();
-		frames.removeLast();
+	sites.reserve(targets.size());
+	for (const NodeId node : targets) {
+		const int block = m_cfg.blockOf(node);
+		PhiSite site{block, node, {}};
+		if (node == m_dom.entry()) site.operands.append(NodeId());
+		for (const int predecessor : m_cfg.predecessors(block))
+			site.operands.append(definitionAtExit(predecessor));
+		sites.append(std::move(site));
 	}
 	return sites;
 }

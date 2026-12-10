@@ -409,10 +409,9 @@ public:
 	// 段起点行：只服务「运行期临时编译一行」的装载期校验（作用域键 / $ 标签
 	// 绑定）。行号从 IR 之外的 SourceTable 查，Instruction 里没有行号。
 	[[nodiscard]] int segmentSourceRow(const Address& address) const;
-	// IR 优化节点（装载期并行跑完的摘要）：结构不变量 + pruned-SSA 的 φ 站点。
-	// 并行单元见 ir_optimizer.h：阶段 A 每片段一条任务，阶段 B 每个
-	// (片段, 存储单元) 一条任务；合并按脚本名顺序，与线程调度无关。
-	[[nodiscard]] const execution::OptimizationSummary& irOptimization() const { return m_irOptimization; }
+	// 按需分析已降级的 IR。装载完成后在引擎线程调用，可能等待后台片段。
+	// φ 仅覆盖各 IR 自身入口可达的控制流。
+	[[nodiscard]] execution::OptimizationSummary irOptimization() const;
 	// 调试/编辑器用：按**源行**找到指令（源行自省，不是控制流寻址）。
 	[[nodiscard]] const execution::Instruction* instructionForSourceLine(const QString& scriptName,
 																		int sourceLine) const;
@@ -809,7 +808,6 @@ private:
 	// CALL/JUMP 解析、GOTO 解析、入口点挑选、hasLabel 全查这一张表。
 	QHash<QString, QList<LabelRef>> m_labelIndex;
 	ParseDiagnostics m_diagnostics;
-	execution::OptimizationSummary m_irOptimization;
 	const ConstantTable* m_constantTable = nullptr;
 	VariableTable m_variables;
 	astanalysis::Pipeline m_astAnalysisPipeline;

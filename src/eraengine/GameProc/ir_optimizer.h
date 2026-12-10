@@ -46,7 +46,7 @@ struct PhiPlacementFact {
 struct CellKey {
 	int thisId = 0;
 	quint64 name = 0;      // eravar::VariableKey::packed()（空键时退化为名字 intern id）
-	qint64 index = 0;      // 常数下标折叠（非字面量下标 = 0：保守合并）
+	QList<qint64> indices; // 完整常量下标元组
 	friend bool operator==(const CellKey&, const CellKey&) = default;
 };
 [[nodiscard]] size_t qHash(const CellKey& key, size_t seed = 0);
@@ -67,7 +67,7 @@ struct FragmentAnalysis {
 	[[nodiscard]] bool ok() const { return problems.isEmpty(); }
 };
 
-// 阶段 A：结构不变量 + 定义/使用表。纯函数，可并发调用。
+// 阶段 A：结构不变量 + 显式读写统计。带动态下标的变量跳过 φ 分析。
 [[nodiscard]] FragmentAnalysis analyzeFragment(const SsaIr& ir);
 
 // 阶段 B 的产物：一个单元的 φ 插入点。

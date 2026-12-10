@@ -382,13 +382,12 @@ public:
 	// 边界**上；插入的 φ 自己又定义了这个变量，所以沿边界继续传播到不动点。
 	// 再按活跃性剪枝（pruned SSA）：变量在块入口不活跃 => φ 的结果没人用，不插。
 	//
-	// 重命名（rename）沿**块的**支配树 DFS：进入块时把本块的 φ 与定义压栈，
-	// 给每个后继的 φ 填「本块出口处的栈顶」，离开块时弹回。于是每个 φ 的每个
-	// 操作数就是该前驱有效的那一份定义；没有定义可流入 = 无效 NodeId（undef）。
+	// 每个 φ 的操作数取其前驱块出口的定义，沿块支配关系向上查找。
+	// 无效 NodeId 表示该边没有定义。
 	struct PhiSite {
 		int block = -1;          // 块下标
 		NodeId node;             // 块首节点：φ 插在它**之前**
-		QList<NodeId> operands;  // 按 SsaBlock::predecessors 顺序；无效 = 该前驱未定义
+		QList<NodeId> operands;  // 前驱顺序；入口块额外以一条 undef 表示首次进入
 		// 全部操作数相同（含「全都没有定义」）=> 这个 φ 只是搬运，可以删掉。
 		[[nodiscard]] bool trivial() const {
 			if (operands.size() < 2) return true;

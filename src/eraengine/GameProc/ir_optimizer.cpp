@@ -2,6 +2,7 @@
 #include "ir_optimizer.h"
 
 #include "command_id.h"
+#include "ast/model/name_pool.h"
 
 #include <QtConcurrent/QtConcurrentMap>
 #include <QThreadPool>
@@ -13,44 +14,38 @@ namespace execution {
 
 size_t qHash(const CellKey& key, size_t seed)
 {
-	return qHashMulti(seed, key.thisId, key.name, key.index);
+	seed = qHashMulti(seed, key.thisId, key.name);
+	for (const auto index : key.indices) seed = qHashMulti(seed, index);
+	return seed;
 }
 
 namespace {
 
-// ---- 操作数里的存储单元 ---------------------------------------------------
-//
-// 单元键 = (this, 变量键, 常数下标)。this 参与键是必须的：整表 IR 里
-// `LOCAL:0` 在每个函数段都是同一个名字，但它们是**不同的存储**（不同帧）。
-// 少了 this，两个函数的局部变量会被并成一个单元，φ 就插到别的函数里去了。
-//
-// 键的精度是保守的：下标不是字面量时折叠成 0（`A[X]` 与 `A[Y]` 并成一个
-// 单元）。并单元只会让定义点集合变大 —— 多插 φ，不会少插。
-CellKey cellKeyOf(const Variable& variable, int thisId)
+struct Accesses {
+	QList<CellKey> reads;
+	QList<CellKey> writes;
+	QSet<CellKey>& dynamic;
+};
+
+void recordAccess(const Variable& variable, int thisId, QList<CellKey>& list, QSet<CellKey>& dynamic)
 {
 	CellKey key;
 	key.thisId = thisId;
 	key.name = variable.accessKey.isNull()
 		? quint64(eravar::internName(variable.name()))
 		: variable.accessKey.packed();
-	qint64 folded = 0;
 	for (const auto& index : variable.indices()) {
-		const auto* literal = index && !index->markupTemplate && index->kind() == NodeKind::Literal
-			&& index->isInteger() ? static_cast<const Literal*>(index.data()) : nullptr;
-		if (!literal) {
-			folded = 0;
-			break;
+		if (!index || index->markupTemplate || index->kind() != NodeKind::Literal || !index->isInteger()) {
+			key.indices.clear();
+			dynamic.insert(key);
+			return;
 		}
-		folded = folded * 31 + literal->intValue();
+		key.indices.append(static_cast<const Literal&>(*index).intValue());
 	}
-	key.index = folded;
-	return key;
+	// An omitted array subscript selects element zero for ordinary storage.
+	if (key.indices.isEmpty()) key.indices.append(0);
+	list.append(std::move(key));
 }
-
-struct Accesses {
-	QList<CellKey> reads;
-	QList<CellKey> writes;
-};
 
 void collectAccesses(const ExprPtr& expression, int thisId, Accesses& out, int depth = 0)
 {
@@ -58,7 +53,7 @@ void collectAccesses(const ExprPtr& expression, int thisId, Accesses& out, int d
 	switch (expression->kind()) {
 	case NodeKind::Variable: {
 		const auto& variable = static_cast<const Variable&>(*expression);
-		out.reads.append(cellKeyOf(variable, thisId));
+		recordAccess(variable, thisId, out.reads, out.dynamic);
 		for (const auto& index : variable.indices())
 			collectAccesses(index, thisId, out, depth + 1);
 		return;
@@ -186,35 +181,48 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 	// 定义/使用表：按单元聚合。每个节点只读它自己的指令，所以这一步与
 	// 别的片段、别的节点都无关 —— 这正是并行的来源。
 	QHash<CellKey, CellOccurrences> cells;
+	QSet<CellKey> dynamic;
 	for (int index = 0; index < ir.nodeCount(); ++index) {
 		const auto* instruction = ir.instructionAt(NodeId(index));
 		if (!instruction) continue;
 		const int thisId = ir.thisIdAt(NodeId(index));
-		Accesses accesses;
-		for (const auto& operand : instruction->arguments)
-			collectAccesses(operand.value, thisId, accesses);
+		Accesses accesses{{}, {}, dynamic};
+		const auto* target = assignmentTarget(*instruction);
+		for (qsizetype operand = 0; operand < instruction->arguments.size(); ++operand) {
+			const auto& value = instruction->arguments.at(operand).value;
+			if (operand == 0 && target) {
+				// The assignment target is a definition. Its dynamic indices are
+				// still reads because they select the destination cell.
+				for (const auto& index : target->indices())
+					collectAccesses(index, thisId, accesses);
+				continue;
+			}
+			collectAccesses(value, thisId, accesses);
+		}
 		collectAccesses(instruction->condition, thisId, accesses);
 		for (const auto& value : instruction->assignmentValues)
 			collectAccesses(value, thisId, accesses);
-		if (const auto* target = assignmentTarget(*instruction)) {
-			const CellKey key = cellKeyOf(*target, thisId);
-			accesses.writes.append(key);
-			// `A += E` 读 A；`A = E` 不读。写目标本身已经在操作数里被读过
-			// （左值也是操作数），这里只补「复合赋值必须读旧值」这一条。
+		for (const auto& test : instruction->cases) {
+			collectAccesses(test.valueA, thisId, accesses);
+			collectAccesses(test.valueB, thisId, accesses);
+		}
+		if (target) {
+			recordAccess(*target, thisId, accesses.writes, dynamic);
+			// 复合赋值先读取左值旧值。
 			if (instruction->command != BareCommand::Assign
 				&& instruction->command != BareCommand::FormAssign)
-				accesses.reads.append(key);
+				recordAccess(*target, thisId, accesses.reads, dynamic);
 		}
 		for (const auto& key : accesses.writes) cells[key].definitions.append(NodeId(index));
 		for (const auto& key : accesses.reads) {
-			auto& entry = cells[key];
-			entry.key = key;
-			entry.uses.append(NodeId(index));
+			auto& uses = cells[key].uses;
+			if (uses.isEmpty() || uses.last() != NodeId(index)) uses.append(NodeId(index));
 		}
 	}
 	analysis.cells.reserve(cells.size());
 	for (auto it = cells.cbegin(); it != cells.cend(); ++it) {
 		if (it.value().definitions.isEmpty()) continue;   // 只读单元不需要 φ
+		if (dynamic.contains(CellKey{it.key().thisId, it.key().name, {}})) continue;
 		CellOccurrences entry = it.value();
 		entry.key = it.key();
 		analysis.cells.append(std::move(entry));
@@ -222,7 +230,8 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 	std::sort(analysis.cells.begin(), analysis.cells.end(), [](const auto& a, const auto& b) {
 		if (a.key.thisId != b.key.thisId) return a.key.thisId < b.key.thisId;
 		if (a.key.name != b.key.name) return a.key.name < b.key.name;
-		return a.key.index < b.key.index;
+		return std::lexicographical_compare(a.key.indices.cbegin(), a.key.indices.cend(),
+			b.key.indices.cbegin(), b.key.indices.cend());
 	});
 	return analysis;
 }
@@ -233,49 +242,41 @@ CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
 	placement.key = cell.key;
 	if (cell.definitions.isEmpty()) return placement;
 	const auto& cfg = ir.controlFlow();
-	const int blocks = int(cfg.blocks().size());
-	if (blocks == 0) return placement;
+	placement.candidates = ir.phiNodes(cell.definitions).size();
+	if (placement.candidates == 0 || cell.uses.isEmpty()) return placement;
 
-	// 单元自己的活跃性：块级不动点
-	//   liveIn(b)  = use(b) ∪ (liveOut(b) − def(b))
-	//   liveOut(b) = ∪ liveIn(后继)
-	// 只有定义跨块的单元才可能产生 φ，其余直接返回（单块定义的 φ 是空的）。
-	QList<quint8> defined(blocks, 0);
-	QList<quint8> used(blocks, 0);
+	const auto& dom = ir.dominators();
+	QHash<int, int> firstDefinitionDepth;
 	for (const NodeId node : cell.definitions) {
 		const int block = cfg.blockOf(node);
-		if (block >= 0) defined[block] = 1;
+		if (!cfg.reachable(block)) continue;
+		const int depth = dom.depth(node);
+		auto first = firstDefinitionDepth.find(block);
+		if (first == firstDefinitionDepth.end()) firstDefinitionDepth.insert(block, depth);
+		else if (depth < first.value()) first.value() = depth;
 	}
+	// Seed with uses before the first definition. Reads on a defining node
+	// (including a compound assignment) occur before its write.
+	QSet<int> liveIn;
+	QList<int> work;
+	const auto markLive = [&](int block) {
+		if (!cfg.reachable(block) || liveIn.contains(block)) return;
+		liveIn.insert(block);
+		work.append(block);
+	};
 	for (const NodeId node : cell.uses) {
 		const int block = cfg.blockOf(node);
-		if (block >= 0) used[block] = 1;
+		const auto first = firstDefinitionDepth.constFind(block);
+		if (first == firstDefinitionDepth.cend() || dom.depth(node) <= first.value()) markLive(block);
 	}
-	placement.candidates = ir.phiNodes(cell.definitions).size();
-	if (placement.candidates == 0) return placement;
-
-	QList<quint8> liveIn(blocks, 0);
-	QList<quint8> liveOut(blocks, 0);
-	bool changed = true;
-	while (changed) {
-		changed = false;
-		for (int block = blocks - 1; block >= 0; --block) {
-			quint8 out = 0;
-			for (const int next : cfg.successors(block)) out = quint8(out || liveIn.at(next));
-			if (out != liveOut.at(block)) {
-				liveOut[block] = out;
-				changed = true;
-			}
-			const quint8 in = quint8(used.at(block) || (out && !defined.at(block)));
-			if (in != liveIn.at(block)) {
-				liveIn[block] = in;
-				changed = true;
-			}
-		}
+	while (!work.isEmpty()) {
+		const int block = work.takeLast();
+		for (const int predecessor : cfg.predecessors(block))
+			if (!firstDefinitionDepth.contains(predecessor)) markLive(predecessor);
 	}
 
 	const auto sites = ir.placePhis(cell.definitions, [&](NodeId node) {
-		const int block = cfg.blockOf(node);
-		return block >= 0 && block < liveIn.size() && liveIn.at(block) != 0;
+		return liveIn.contains(cfg.blockOf(node));
 	});
 	placement.phis.reserve(sites.size());
 	for (const auto& site : sites) {
@@ -308,7 +309,8 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 		std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
 			return inputs.at(a).ir->nodeCount() > inputs.at(b).ir->nodeCount();
 		});
-		QtConcurrent::blockingMap(workers, order, [&](int index) {
+		QtConcurrent::blockingMap(workers, order, [&, names = eravar::currentNamePool()](int index) {
+			eravar::NamePoolScope scope(names);
 			analysis[size_t(index)] = analyzeFragment(*inputs.at(index).ir);
 		});
 	} else {

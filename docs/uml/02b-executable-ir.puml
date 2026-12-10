@@ -131,7 +131,7 @@ package "GameProc/execution（可执行 IR）" {
 }
 
 class ScriptData
-class "astanalysis::Pipeline (optimizeAst -> lower -> optimize)" as Pipeline
+class "astanalysis::Pipeline (optimizeAst -> lower)" as Pipeline
 class "IrOptimizer (阶段 A/B，按单元并行)" as IrOptimizer
 class "FragmentAnalysis / CellPhiPlacement" as OptimizeFacts
 class ScriptRunner

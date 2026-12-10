@@ -191,10 +191,14 @@ private:
 	bool stepOnce(int* sliceRemaining = nullptr);
 	// 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
 	// "execution error"（一次失败只留一条有用消息）。
-	void reportError(const QString& message, const execution::Instruction* source = nullptr,
+	// 报错的定位只来自 CFG 位置：node 缺省 = 当前节点；位置查 IR 之外的表。
+	void reportError(const QString& message, execution::NodeId node = {},
 					 const QString& code = QLatin1String(DiagCode::kExecution));
 	void reportExpressionSurplus(const QString& message);
-	void reportUserCallSurplus(const QString& message, const execution::Instruction* source);
+	void reportUserCallSurplus(const QString& message, execution::NodeId node = {});
+	[[nodiscard]] const ScriptPosition* sourcePosition(execution::NodeId node) const;
+	[[nodiscard]] QString positionText(execution::NodeId node) const;
+	[[nodiscard]] QString positionText() const;
 	void reportEvaluationError(const QString& expression, const QString& message);
 	void unwindCallContexts();
 	bool restoreLastCallContext();

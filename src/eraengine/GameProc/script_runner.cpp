@@ -651,17 +651,37 @@ bool ScriptRunner::naturalReturn(const UserFunctionDecl* finfo) {
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
 	if (m_state) m_state->setErrorState();
-	reportError(QStringLiteral("表达式 %1：%2").arg(expression, message), nullptr, DiagCode::kEvaluation);
+	reportError(QStringLiteral("表达式 %1：%2").arg(expression, message), execution::NodeId(), DiagCode::kEvaluation);
 }
 
 void ScriptRunner::reportExpressionSurplus(const QString& message) {
-	reportUserCallSurplus(message, m_activeLine);
+	reportUserCallSurplus(message);
 }
 
-void ScriptRunner::reportUserCallSurplus(const QString& message, const execution::Instruction* source) {
+const ScriptPosition* ScriptRunner::sourcePosition(execution::NodeId node) const {
+	if (!m_table) return nullptr;
+	const execution::NodeId target = node.valid() ? node : m_table->currentNode();
+	return m_table->sourcePosition(
+		Address{m_table->currentScript(), m_table->currentFragment(), target});
+}
+
+QString ScriptRunner::positionText(execution::NodeId node) const {
+	const auto* position = sourcePosition(node);
+	return position ? position->toString() : QStringLiteral("<unknown>");
+}
+
+QString ScriptRunner::positionText() const {
+	return positionText(execution::NodeId());
+}
+
+void ScriptRunner::reportUserCallSurplus(const QString& message, execution::NodeId node) {
 	if (message.isEmpty()) return;
-	auto diagnostic = makeRuntimeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message, source ? &source->position : nullptr,
-		source ? source->raw : QString{});
+	const execution::NodeId target = node.valid() ? node
+		: m_table ? m_table->currentNode() : execution::NodeId();
+	const auto* ir = m_table ? m_table->currentIr() : nullptr;
+	const auto* instruction = ir ? ir->instructionAt(target) : nullptr;
+	auto diagnostic = makeRuntimeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message,
+		sourcePosition(target), instruction ? instruction->raw : QString{});
 	if (!m_diagnosticErrors && diagnostic.hasPosition() && diagnostic.file != QLatin1String("<runtime>")) {
 		const auto key = qMakePair(diagnostic.position, diagnostic.message);
 		if (m_reportedSurplus.contains(key)) return;
@@ -673,10 +693,13 @@ void ScriptRunner::reportUserCallSurplus(const QString& message, const execution
 	reportDiagnostic(std::move(diagnostic));
 }
 
-void ScriptRunner::reportError(const QString& message, const execution::Instruction* source, const QString& code) {
-	if (!source) source = m_activeLine;
+void ScriptRunner::reportError(const QString& message, execution::NodeId node, const QString& code) {
+	const execution::NodeId target = node.valid() ? node
+		: m_table ? m_table->currentNode() : execution::NodeId();
+	const auto* ir = m_table ? m_table->currentIr() : nullptr;
+	const auto* instruction = ir ? ir->instructionAt(target) : nullptr;
 	reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, code, message,
-		source ? &source->position : nullptr, source ? source->raw : QString{}));
+		sourcePosition(target), instruction ? instruction->raw : QString{}));
 }
 
 void ScriptRunner::reportDiagnostic(ScriptDiagnostic diagnostic) {
@@ -757,9 +780,10 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 	// EMUERA_QDBUG_TRACE=1 时启用；可用 EMUERA_QDBUG_TRACE_FILE 过滤脚本名
 	// （如 COMMON.ERB）把开销降到可控 —— 追查「CHOICE 体内 INPUT 未等待、
 	// 执行穿透到下一条指令」这类控制流缺陷时打开。
+	const auto* debugPosition = sourcePosition(node);
 	if (m_qdbugTrace
-		&& (m_qdbugTraceFile.isEmpty() || line.position.filename.contains(m_qdbugTraceFile))) {
-		qCDebug(eraTrace) << "[qdbug] line" << line.position.toString()
+		&& (m_qdbugTraceFile.isEmpty() || (debugPosition && debugPosition->filename.contains(m_qdbugTraceFile)))) {
+		qCDebug(eraTrace) << "[qdbug] line" << positionText()
 						  << "|" << line.raw.trimmed().left(60)
 						  << "| depth" << m_table->depth();
 	}
@@ -806,11 +830,11 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 		// 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
 		// 运行期契约破坏；此前异常直接越过执行循环，宿主只看到立绘停在 dummy。
 		m_state->setErrorState();
-		reportError(QStringLiteral("脚本执行异常：%1").arg(QString::fromUtf8(error.what())), &line);
+		reportError(QStringLiteral("脚本执行异常：%1").arg(QString::fromUtf8(error.what())), node);
 		r = ExecState::Error;
 	} catch (...) {
 		m_state->setErrorState();
-		reportError(QStringLiteral("脚本执行异常：未知异常"), &line);
+		reportError(QStringLiteral("脚本执行异常：未知异常"), node);
 		r = ExecState::Error;
 	}
 	if (m_state->getExecState() == ExecState::Error) r = ExecState::Error;
@@ -827,7 +851,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 	m_state->setExecState(r);
 	if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
 		&& m_waitNotifiesUser) {
-		m_waitPosition = line.position;
+		if (const auto* position = sourcePosition(node)) m_waitPosition = *position;
 		m_waitNoFocus = line.input.noFocus;
 		// 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
 		// PRINTW/PRINTN 的等待与 WAIT 同义（都要一个键），所以直接给 AnyKey 计划。
@@ -844,7 +868,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 		// 具体失败点（GOTO/ASSERT/THROW/参数检查/...）已经发过 message，重复发
 		// 只会让宿主 UI 的最后一条变成没有信息量的 "execution error"。
 		if (m_errorEpoch == errorEpochBefore)
-			reportError(QStringLiteral("execution error"), &line);
+			reportError(QStringLiteral("execution error"), node);
 	}
 	emit suspended(r);
 	return false;
@@ -879,13 +903,12 @@ bool ScriptRunner::enterLoopBody(LoopFrame& frame) {
 		++frame.iterations;
 		return true;
 	}
-	const auto* opener = m_table->instructionAt({frame.script, m_table->currentFragment(), frame.start});
 	m_state->setErrorState();
-	reportError(QStringLiteral("循环超过迭代上限（%1 次）").arg(frame.limit), opener);
+	reportError(QStringLiteral("循环超过迭代上限（%1 次）").arg(frame.limit), frame.start);
 	return false;
 }
 
-bool ScriptRunner::allowJump(const execution::Instruction& source, execution::NodeId target) {
+bool ScriptRunner::allowJump(const execution::Instruction&, execution::NodeId target) {
 	const int current = m_table->currentNode().index();
 	// 「向后」= IR 自己的节点序里回退（不是源行号比较）。
 	if (target.index() > current) return true;
@@ -897,7 +920,7 @@ bool ScriptRunner::allowJump(const execution::Instruction& source, execution::No
 		return true;
 	}
 	m_state->setErrorState();
-	reportError(QStringLiteral("向后跳转超过迭代上限（%1 次）").arg(kLoopIterationLimit), &source);
+	reportError(QStringLiteral("向后跳转超过迭代上限（%1 次）").arg(kLoopIterationLimit));
 	return false;
 }
 
@@ -1055,7 +1078,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	if (m_diagnosticErrors) {
 		const auto policy = diagnosticExecutionRestriction(line);
 		if (!policy.reason.isEmpty()) {
-			reportError(policy.reason, &line);
+			reportError(policy.reason, node);
 			return ExecState::Error;
 		}
 	}
@@ -1224,7 +1247,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		qint64 value = 0;
 		if (!line.arguments.isEmpty()) evalInt(line.arguments.first().value, line.arguments.first().raw, value);
 		if (m_engine) m_engine->setMesSkip(value != 0);
-		qCDebug(eraTrace) << "[skiplog]" << value << "行" << line.position.toString();
+		qCDebug(eraTrace) << "[skiplog]" << value << "行" << positionText();
 		advance();
 		return ExecState::Continue;
 	}
@@ -1556,7 +1579,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			m_state->requestQuit();
 		}
 		qCDebug(eraTrace) << "[quit]" << name << "重启标志" << m_state->restartRequested()
-						  << "行" << line.position.toString();
+						  << "行" << positionText();
 		emit finished();
 		return ExecState::Halt;
 	}
@@ -1704,7 +1727,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		// 只有 2/3 才是 CALLF 系列的目标 —— 与 C# 的 null 判定等价。
 		if (isTry && (!m_table || m_table->functionExistsKind(funcName, true) < 2)) {
 			qCDebug(eraTrace) << "[trycallf]" << funcName << "不存在（TRYCALLF 静默跳过）行"
-							  << line.position.toString();
+							  << positionText();
 			advance();
 			return ExecState::Continue;
 		}
@@ -1714,7 +1737,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		const auto* decl = resolution.isUserFunction ? m_table->userFunction(funcName) : nullptr;
 		const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
 		const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;
-		if (consumed < supplied) reportUserCallSurplus(userCallSurplusMessage(*decl, supplied), &line);
+		if (consumed < supplied) reportUserCallSurplus(userCallSurplusMessage(*decl, supplied));
 		QList<QSharedPointer<execution::Expr>> arguments;
 		QList<int> omittedArgs;
 		for (qsizetype i = 1; i < line.arguments.size() && arguments.size() < consumed; ++i) {
@@ -1732,7 +1755,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			}
 			if (!operand.value) {
 				reportError(QStringLiteral("CALLF 参数缺少装载期 AST at %1 raw[%2]=<%3> line=<%4>")
-					.arg(line.position.toString()).arg(i).arg(operand.raw, line.raw));
+					.arg(positionText()).arg(i).arg(operand.raw, line.raw));
 				return ExecState::Error;
 			}
 			arguments.append(operand.value);
@@ -1818,7 +1841,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		// [qdbug] RETURN 跟踪（保留的调试桩）：追查 eraTW「KOJO_MULTIPLE 返回 2 后
 		// ADD_ALL_CHARACTERS 的 FOR 循环未继续」类返回/弹栈异常；
 		// QT_LOGGING_RULES="era.trace.debug=true" 打开。
-		qCDebug(eraTrace) << "[qdbug] RETURN from" << line.position.toString()
+		qCDebug(eraTrace) << "[qdbug] RETURN from" << positionText()
 						  << "ret =" << m_lastReturnValue;
 		if (!returnFromCall()) {
 			// 顶层 RETURN：脚本结束
@@ -2131,7 +2154,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 				m_engine->setMesSkip(false);
 			} else {
 				qCDebug(eraTrace) << "[skiplog]" << name << "跳过中自动放行，行"
-								  << line.position.toString();
+								  << positionText();
 				advance();
 				return ExecState::Continue;
 			}
@@ -2332,7 +2355,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		m_waitMouseInput = mouse == 1;
 		m_waitDefault = isString ? QVariant(defaultString) : QVariant(defaultInt);
 		qCDebug(eraTrace) << "[tinput]" << name << "超时" << timeout << "ms 行"
-						  << line.position.toString();
+						  << positionText();
 		advance();
 		if (m_engine) m_engine->setMesSkip(false);
 		if (!m_machine) return ExecState::WaitInput;
@@ -2356,7 +2379,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		m_waitNotifiesUser = acceptsKey;
 		advance();
 		if (acceptsKey && m_engine && m_engine->mesSkip()) {
-			qCDebug(eraTrace) << "[skiplog] TWAIT 跳过中自动放行，行" << line.position.toString();
+			qCDebug(eraTrace) << "[skiplog] TWAIT 跳过中自动放行，行" << positionText();
 			return ExecState::Continue;
 		}
 		if (!m_machine || timeout <= 0) return ExecState::Continue;
@@ -2719,8 +2742,8 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 		label = stringText(getEvaluator().evaluate(*line.arguments.first().value, m_storage, baseData(), m_currentScopeId));
 	else if (isForm) throw std::runtime_error("FORM label has no load-time AST");
 	// [qdbug]（保留的调试桩）：CALL 增加脚本名与源码位置。currentLine() 是
-	// 0 基内部行号（比 ERB 源码行号小 1），line.position 才是源码位置；
-	// 两者并列便于对照 eraTW 原始代码。
+	// 源位置来自 IR 之外的 SourceTable（IR 里只有 NodeId）；与当前节点号并列，
+	// 便于对照 eraTW 原始代码。
 	// 注意用 eraTrace 而不是 qDebug()：这条是**每条 CALL** 都走的（eraTW 一帧
 	// 几万次），无条件 qDebug 会把 GUI 日志刷成 70%（每次还要走 Qt Creator 的
 	// QML/调试连接），既看不见重点也拖慢执行。要看时用
@@ -2728,7 +2751,7 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 	// 或运行期 D-Bus：setLoggingRules("era.trace.debug=true")。
 	qCDebug(eraTrace) << "[exec] CALL" << (isForm ? "(form)" : "") << label
 			 << (isTry ? "(try)" : "") << "line" << m_table->currentSourceLine()
-			 << "src" << line.position.toString()
+			 << "src" << positionText()
 			 << "script" << m_table->currentScript();
 
 	// TRY 系：目标不存在就静默跳过（对齐 C# isTry）。
@@ -2742,10 +2765,7 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 		const auto* sd = m_table->currentIr();
 		const execution::NodeId current = m_table->currentNode();
 		const execution::NodeId handler = sd ? sd->exit(current).missingTarget : execution::NodeId();
-		const execution::Instruction* instruction = sd ? sd->instructionAt(current) : nullptr;
-		const QString source = instruction
-			? instruction->position.toString()
-			: QStringLiteral("%1:%2").arg(sc).arg(m_table->currentSourceLine());
+		const QString source = positionText(current);
 		const QString key = sc.toUpper() + QLatin1Char('\x1f') + label.toUpper();
 		reportTryFailureOnce(key, label, source, handler.valid());
 		if (handler.valid()) {
@@ -2782,8 +2802,10 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 	const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
 	const qsizetype consumed = info ? info->consumedActualCount(supplied) : supplied;
 	if (consumed < supplied) {
-		const auto* source = line.position.filename == QLatin1String("<runtime>") ? m_activeLine : &line;
-		reportUserCallSurplus(userCallSurplusMessage(*info, supplied), source);
+		const execution::NodeId callNode = m_table->currentNode();
+		const auto* position = sourcePosition(callNode);
+		reportUserCallSurplus(userCallSurplusMessage(*info, supplied),
+			position && position->filename == QLatin1String("<runtime>") ? execution::NodeId() : callNode);
 	}
 	QList<execution::Argument> evaluated;
 	// 与 evaluated 对齐的 transport 值（下标 0 = 调用目标名，恒无效）。
@@ -2809,7 +2831,7 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 		if (param && param->isReference) {
 			const auto failArgument = [&](UserArgumentIssue issue) {
 				m_state->setErrorState();
-				reportError(userArgumentMessage(*info, i, issue), nullptr, DiagCode::kArgCheck);
+				reportError(userArgumentMessage(*info, i, issue), execution::NodeId(), DiagCode::kArgCheck);
 				return ExecState::Error;
 			};
 			QString actualName;
@@ -2849,7 +2871,7 @@ ExecState ScriptRunner::doCallLine(const execution::Instruction& line, bool isFo
 		if (param && param->typeKnown && param->type == OperandType::Int
 			&& source.value && source.value->valueType() == OperandType::Str) {
 			m_state->setErrorState();
-			reportError(userArgumentMessage(*info, i, UserArgumentIssue::StringToInteger), nullptr, DiagCode::kArgCheck);
+			reportError(userArgumentMessage(*info, i, UserArgumentIssue::StringToInteger), execution::NodeId(), DiagCode::kArgCheck);
 			return ExecState::Error;
 		}
 		execution::Argument arg(stringText(value));
@@ -3000,7 +3022,7 @@ ExecState ScriptRunner::doGotoLine(const execution::Instruction& line, const exe
 	if (target.valid()) {
 		if (!allowJump(line, target)) return ExecState::Error;
 		m_table->setPosition(Address{script, fragment, target}, true);
-		qCDebug(eraTrace) << "[qdbug] GOTO" << script << target.index() << "from" << line.position.toString();
+		qCDebug(eraTrace) << "[qdbug] GOTO" << script << target.index() << "from" << positionText();
 		return ExecState::Continue;
 	}
 	if (line.runnerInstruction != RunnerInstruction::GOTO) {

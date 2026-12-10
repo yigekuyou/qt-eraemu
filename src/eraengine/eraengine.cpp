@@ -488,6 +488,10 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 												   &m_gameBaseData,
 												   m_parseTable.executionScopeId());
 		};
+		extCtx.currentLocation = [this]() -> QString {
+			const ScriptPosition* position = m_parseTable.sourcePosition();
+			return position ? position->toString() : QStringLiteral("<unknown>");
+		};
 		extCtx.doingFunction = [this]() -> QString {
 			// 当前执行中的函数名：调用帧栈顶的 callLabel（EE：__FUNCTION__ 同义）。
 			// 深度 0（入口函数直接执行）时回退到入口标签。
@@ -971,10 +975,9 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 				[this](const QString& resourceName) {
 			// 位置取当前逻辑行自己的 position（与 D-Bus state 的取值同源：
 			// PC = currentScript()/currentLine()）。
-			const auto* line = m_parseTable.instructionAt(m_parseTable.currentAddress());
-			const QString at = line
-				? line->position.filename + QLatin1Char(':')
-					  + QString::number(line->position.lineNumber)
+			const ScriptPosition* position = m_parseTable.sourcePosition();
+			const QString at = position
+				? position->filename + QLatin1Char(':') + QString::number(position->lineNumber)
 				: QStringLiteral("<未知位置>");
 			const QString key = at + QLatin1Char('\n') + resourceName;
 			if (m_reportedMissingImages.contains(key)) return;

@@ -979,12 +979,14 @@ int test_cli::run() {
 			for (int ordinal = 0; data && ordinal < data->fragmentCount(); ++ordinal) {
 				const auto* ir = data->fragmentAt(ordinal);
 				if (!ir) continue;
+				const auto* positions = data->sourceTableAt(ordinal);
 				for (int n = 0; n < ir->nodeCount(); ++n) {
 					const auto* ll = ir->instructionAt(execution::NodeId(n));
 					if (!ll || ll->kind != LineKind::Instruction) continue;
 					const QString fn = ll->functionName;
 					if (fn == "CASE" || fn == "CASEELSE" || fn == "SELECTCASE" || fn == "ENDSELECT") {
-						std::cout << "  " << ll->position.lineNumber << " " << fn.toStdString() << "  "
+						const auto* position = positions ? positions->position(n) : nullptr;
+						std::cout << "  " << (position ? position->lineNumber : -1) << " " << fn.toStdString() << "  "
 								  << ll->raw.left(70).toStdString() << "\n";
 					}
 				}

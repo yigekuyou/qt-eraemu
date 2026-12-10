@@ -64,6 +64,8 @@ struct ExtensionContext {
 	// ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
 	std::function<int(const QString&, bool)> functionExists;
 	std::function<QString()> doingFunction;
+	// 当前执行位置（CFG 位置 -> 源位置表的翻译结果）；扩展层不持有行号。
+	std::function<QString()> currentLocation;
 	std::function<QString(int)> displayLine;
 	std::function<int(const QString&, const QString&)> csvNoByName;
 	std::function<QStringList()> enumFunctionNames;   // 非事件函数名（原样大小写）

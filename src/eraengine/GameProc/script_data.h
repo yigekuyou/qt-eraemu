@@ -24,6 +24,7 @@
 #include <QMap>
 #include <QString>
 #include "ast/model/logical_line.h"
+#include "source_table.h"
 #include "structure_issue.h"
 #include "ssa_ir.h"
 
@@ -110,9 +111,17 @@ struct ScriptData {
 	QList<LogicalLine> beforeOptimization;
 	// The full IR is used for analysis, loading-phase queries and eager execution.
 	mutable std::optional<execution::SsaIr> ssaIr;
+	// 整表 IR 的源位置表（独立于 IR；报错按 CFG 位置查这里）。
+	mutable execution::SourceTable sourceTable;
+	// 后台片段的编译结果：IR 与它的源位置表一起发布，表跟着 ScriptData 活。
+	struct FragmentIr {
+		execution::SsaIr ir;
+		execution::SourceTable source;
+	};
 	struct IrFragment {
 		mutable std::optional<execution::SsaIr> executable;
-		mutable QFuture<execution::SsaIr> pending;
+		mutable execution::SourceTable source;
+		mutable QFuture<FragmentIr> pending;
 		[[nodiscard]] bool ready() const { return executable || pending.isResultReadyAt(0); }
 	};
 	// Background mode indexes each function (or preamble) by its original first PC.
@@ -143,6 +152,10 @@ struct ScriptData {
 	[[nodiscard]] Address labelAddress(const QString& scriptName, const QString& name,
 										bool functionLabel, int sourceRow) const;
 	[[nodiscard]] const execution::Instruction* instructionAt(const Address&) const;
+	// ---- 源位置（IR 之外）------------------------------------------------
+	// CFG 位置 -> 源位置。运行期报错只认 NodeId；这里只负责把它翻译成人读位置。
+	[[nodiscard]] const execution::SourceTable* sourceTableAt(int ordinal) const;
+	[[nodiscard]] const ScriptPosition* sourcePosition(int fragment, int node) const;
 
 	[[nodiscard]] bool executableIrReady(int pc) const;   // 装载期判定（工具/诊断）
 	const execution::SsaIr& ir() const;

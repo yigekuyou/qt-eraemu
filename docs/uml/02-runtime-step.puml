@@ -1,6 +1,7 @@
 @startuml 02-runtime-step
 !pragma layout smetana
-' 运行时责任 1/4：按 Address（脚本 + 片段 + NodeId）取可执行 IR 并逐步执行
+' 运行时责任 1/4：按 Address（脚本 + 片段 + NodeId）取可执行 IR 并逐步执行；
+' 报错的定位也只来自这个 CFG 位置（源位置表在 IR 之外）
 ' 可执行 IR 的程序形态见 02b-executable-ir；IR 的发布与按需取用见 12-load-finalization。
 ' 来源：GameProc/{script_runner,execution_engine,era_parse_table,process_state}.h
 
@@ -68,6 +69,7 @@ package "GameProc" {
 
   class EraParseTable {
     + instructionAt(Address) : const Instruction*
+    + sourcePosition(Address) : const ScriptPosition*   ' 报错按 CFG 位置查表
     + currentIr() / currentNode() / currentAddress()
     + callLabel(label) / callLabelWithReturn(label, returnAddress)
     + callLabelAt(label, target, returnAddress)

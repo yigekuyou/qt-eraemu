@@ -128,9 +128,11 @@ const execution::SsaIr* ScriptData::fragmentAt(int ordinal) const {
 		QElapsedTimer timer;
 		const bool traceWait = !fragment.ready() && qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
 		if (traceWait) timer.start();
-		fragment.executable = fragment.pending.takeResult();
+		auto result = fragment.pending.takeResult();
 		fragment.pending = {};
-		if (fragment.executable) fragment.executable->seal();
+		fragment.source = std::move(result.source);
+		fragment.source.seal();
+		fragment.executable = std::move(result.ir);
 		if (traceWait)
 			qInfo().noquote() << "[parse] background IR wait" << path << it.key() << timer.elapsed() << "ms";
 	}
@@ -147,6 +149,19 @@ int ScriptData::fragmentOrdinalAtSourceRow(int pc) const {
 
 const execution::SsaIr* ScriptData::fragmentForSourceRow(int pc) const {
 	return fragmentAt(fragmentOrdinalAtSourceRow(pc));
+}
+
+const execution::SourceTable* ScriptData::sourceTableAt(int ordinal) const {
+	if (irFragments.isEmpty()) return ordinal == 0 ? &sourceTable : nullptr;
+	if (!fragmentAt(ordinal)) return nullptr;   // 后台片段先取齐（表随 IR 一起发布）
+	if (ordinal < 0 || ordinal >= irFragmentKeys.size()) return nullptr;
+	const auto it = irFragments.constFind(irFragmentKeys.at(ordinal));
+	return it == irFragments.cend() ? nullptr : &it.value().source;
+}
+
+const ScriptPosition* ScriptData::sourcePosition(int fragment, int node) const {
+	const auto* table = sourceTableAt(fragment);
+	return table ? table->position(node) : nullptr;
 }
 
 Address ScriptData::addressOf(const QString& scriptName, int ordinal, execution::NodeId node) const {
@@ -182,7 +197,7 @@ const execution::Instruction* ScriptData::instructionAt(const Address& address) 
 }
 
 const execution::SsaIr& ScriptData::ir() const {
-	if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, false);
+	if (!ssaIr) ssaIr = execution::SsaIr::lower(*this, sourceTable, false);
 	return *ssaIr;
 }
 
@@ -543,14 +558,16 @@ const execution::Instruction* EraParseTable::instructionForSourceLine(const QStr
 																	 int sourceLine) const {
 	const auto* data = script(scriptName);
 	if (!data) return nullptr;
-	// 源行自省：扫节点上的诊断位置。**不是**用「行号 = 节点下标」，
+	// 源行自省：查 IR 之外的源位置表。**不是**用「行号 = 节点下标」，
 	// 这条路径只服务调试/编辑器，不参与控制流。
 	for (int ordinal = 0; ordinal < data->fragmentCount(); ++ordinal) {
 		const auto* ir = data->fragmentAt(ordinal);
-		if (!ir) continue;
+		const auto* table = data->sourceTableAt(ordinal);
+		if (!ir || !table) continue;
 		for (int index = 0; index < ir->nodeCount(); ++index) {
-			const auto* instruction = ir->instructionAt(execution::NodeId(index));
-			if (instruction && instruction->position.lineNumber == sourceLine) return instruction;
+			const auto* position = table->position(index);
+			if (position && position->lineNumber == sourceLine)
+				return ir->instructionAt(execution::NodeId(index));
 		}
 	}
 	return nullptr;
@@ -1520,10 +1537,20 @@ const QString& EraParseTable::currentScript() const {
 }
 
 int EraParseTable::currentSourceLine() const {
-	// 只用于诊断/显示：节点上的源位置。段尾（exitNode）没有指令。
-	const auto* ir = currentIr();
-	const auto* instruction = ir ? ir->instructionAt(m_position.node) : nullptr;
-	return instruction ? instruction->position.lineNumber : 0;
+	// 只用于诊断/显示：当前 CFG 位置（片段 + 节点）查 IR 之外的源位置表。
+	// 段尾（exitNode）/没有表时返回 0，不猜行号。
+	const ScriptPosition* position = sourcePosition();
+	return position ? position->lineNumber : 0;
+}
+
+const ScriptPosition* EraParseTable::sourcePosition() const {
+	const auto* data = currentScriptData();
+	return data ? data->sourcePosition(m_position.fragment, m_position.node.index()) : nullptr;
+}
+
+const ScriptPosition* EraParseTable::sourcePosition(const Address& address) const {
+	const auto* data = script(address.script);
+	return data ? data->sourcePosition(address.fragment, address.node.index()) : nullptr;
 }
 
 int EraParseTable::depth() const {
@@ -1968,10 +1995,12 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 	m_currentScriptData = nullptr;
 	m_astAnalysisPipeline.runLoad(*this, mode == IrLoadMode::Background, ast == AstRetention::Release);
 	m_currentScriptData = nullptr;
-	// 收尾之后 IR 只按 NodeId 寻址：按源行的入口一律封死（运行期再调用会 qFatal）。
+	// 收尾之后 IR 只按 NodeId 寻址：源位置表的行寻址一律封死（再调用会 qFatal）。
 	// 后台片段在第一次取用时补齐（见 ScriptData::fragmentAt）。
 	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {
-		if (it.value().ssaIr) it.value().ssaIr->seal();
+		it.value().sourceTable.seal();
+		for (auto fragment = it.value().irFragments.begin(); fragment != it.value().irFragments.end(); ++fragment)
+			if (fragment.value().executable) fragment.value().source.seal();
 	}
 	// 源行 -> 片段序号在装载期固定。
 	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {

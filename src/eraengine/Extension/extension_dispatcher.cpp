@@ -81,7 +81,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const execution
 			// [未完成] 同一口径、同名只报一次）：此前只走 eraTrace 调试级，
 			// 默认运行时等于静默丢失功能。
 			qWarning() << QCoreApplication::translate("LoadWarnings", "[未完成] 扩展命令尚未实现（运行期跳过）:") << upperName
-					   << QCoreApplication::translate("LoadWarnings", "行:") << line.position.toString();
+					   << QCoreApplication::translate("LoadWarnings", "位置:")
+					   << (m_context.currentLocation ? m_context.currentLocation() : QString());
 		}
 		return true;
 	}

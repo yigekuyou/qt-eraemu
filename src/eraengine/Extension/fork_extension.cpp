@@ -305,7 +305,7 @@ void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& c
 		const auto method = context.callSharpMethods.constFind(name.toUpper());
 		if (method == context.callSharpMethods.constEnd()) {
 			throw std::runtime_error(QStringLiteral("No native method %1 found (CALLSHARP at %2)")
-				.arg(name, line.position.toString()).toStdString());
+				.arg(name, context.currentLocation ? context.currentLocation() : QString()).toStdString());
 		}
 		for (qsizetype i = 1; i < args.size(); ++i) {
 			const auto& arg = args.at(i);

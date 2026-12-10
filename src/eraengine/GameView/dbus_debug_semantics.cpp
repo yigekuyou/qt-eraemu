@@ -164,8 +164,10 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
 	if (target->isError || !target->argument.typeOk || target->arguments.isEmpty() || !target->arguments.first().value)
 		return failure("invalid_operand", "The loaded instruction has no valid HTML operand");
 
-	const QJsonObject location{{"script", active}, {"file", target->position.filename}, {"line", sourceLine},
-							   {"source", target->raw}};
+	// 位置来自源位置表（IR 没有行号）：文件用脚本自身的路径，行用查询到的源行。
+	const auto* scriptData = table->script(active);
+	const QJsonObject location{{"script", active}, {"file", scriptData ? scriptData->path : active},
+							   {"line", sourceLine}, {"source", target->raw}};
 	QJsonObject result = location;
 	result.insert("instruction", target->functionName);
 	result.insert("sideEffects", "retained");

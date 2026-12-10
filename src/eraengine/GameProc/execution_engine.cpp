@@ -663,6 +663,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 										 const execution::SsaIr* ir, execution::NodeId node) {
 	if (line.skipDebugExecution) return true;
 	QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
+	QScopedValueRollback<execution::NodeId> nodeContext(m_activeNode, node);
 	QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
 	const QString& name = line.functionName;
 	const auto cmd = line.command;   // perf：整数分派（command_id.h），name 仍用于错误文本
@@ -1415,7 +1416,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 		const QColor c(nm);
 		if (!c.isValid() || c.alpha() == 0) {
 			reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLORBYNAME: 无效的颜色名 \"%1\"（行 %2）")
-								   .arg(nm, line.position.toString()));
+								   .arg(nm, positionText()));
 			return true;
 		}
 		m_colorUsesDefault = false;
@@ -1444,7 +1445,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 		const auto& parts = line.argument.params;
 		if (!line.argument.typeOk || (parts.size() != 1 && parts.size() != 3)) {
 			reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 需要 1 个 RGB 参数或 3 个颜色分量（%1）")
-								   .arg(line.position.toString()));
+								   .arg(positionText()));
 			return true;
 		}
 		ExpressionEvaluator& ev = getEvaluator();
@@ -1455,7 +1456,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 			for (const qint64 component : rgb) {
 				if (component < 0 || component > 255) {
 					reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 的颜色分量必须在 0～255 范围内（%1）")
-										   .arg(line.position.toString()));
+										   .arg(positionText()));
 					return true;
 				}
 			}
@@ -1860,7 +1861,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 	//（如 SPLIT 此前被静默跳过、COLOREDMAP 的 TRY 失败等）。
 	if (m_qdbugTrace) {
 		qCDebug(eraTrace) << "[qdbug] other-instruction" << name
-						  << "行" << line.position.toString()
+						  << "行" << positionText()
 						  << "|" << line.raw.trimmed().left(60);
 	}
 	reportUnfinished(QStringLiteral("指令"), name, line);
@@ -1923,7 +1924,7 @@ bool ExecutionEngine::handleSplit(const execution::Instruction& line)
 		m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, elements.size());
 	}
 	qCDebug(eraTrace) << "[funcstmt] SPLIT ->" << elements.size() << "个元素 行"
-			 << line.position.toString();
+			 << positionText();
 	return true;
 }
 
@@ -1997,7 +1998,7 @@ bool ExecutionEngine::executeFunctionCall(const execution::Instruction& line)
 		// 清除显式背景色，GETBGCOLOR() 恢复读取配置默认值。
 		m_bgColorValue = -1;
 		emit consoleResetBgColor();
-		qCDebug(eraTrace) << "[display] RESETBGCOLOR" << "行" << line.position.toString();
+		qCDebug(eraTrace) << "[display] RESETBGCOLOR" << "行" << positionText();
 		return true;
 	}
 	if (upper == QLatin1String("INITRAND")) {
@@ -2009,7 +2010,7 @@ bool ExecutionEngine::executeFunctionCall(const execution::Instruction& line)
 		return true;
 	}
 	if (upper == QLatin1String("DEBUGCLEAR")) {
-		qCDebug(eraTrace) << "[debugprint] DEBUGCLEAR" << "行" << line.position.toString();
+		qCDebug(eraTrace) << "[debugprint] DEBUGCLEAR" << "行" << positionText();
 		return true;
 	}
 	// ---- 存档系（核心：C# 原版全量，BuiltInFunctionCode.cs 枚举内）----
@@ -2076,7 +2077,7 @@ bool ExecutionEngine::executeFunctionCall(const execution::Instruction& line)
 		m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, value.toLongLong());
 	}
 	qCDebug(eraTrace) << "[funcstmt]" << upper << "->" << (returnsStr ? "RESULTS" : "RESULT")
-			 << value << "行" << line.position.toString();
+			 << value << "行" << positionText();
 	return true;
 }
 
@@ -2152,7 +2153,7 @@ void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
 	if (m_reportedUnfinished.contains(name)) return;
 	m_reportedUnfinished.insert(name);
 	qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成]") << what << name
-			   << QCoreApplication::translate("ExecutionWarnings", "在运行期被忽略。行:") << line.position.toString()
+			   << QCoreApplication::translate("ExecutionWarnings", "在运行期被忽略。行:") << positionText()
 			   << QCoreApplication::translate("ExecutionWarnings", "原文:") << line.raw.left(100);
 }
 
@@ -2218,6 +2219,7 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
 void ExecutionEngine::executePredicatedAssignment(const execution::Instruction& line, qint64 value,
 													eravar::ScopeId scope) {
 	QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
+	QScopedValueRollback<execution::NodeId> nodeContext(m_activeNode, m_activeNode);
 	QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
 	++m_totalInstructionsExecuted;
 	++m_executionPosition;
@@ -2604,8 +2606,20 @@ bool ExecutionEngine::handleSaveGlobal() {
 qint64 ExecutionEngine::globalUniqueCode() const { return m_gameBaseData ? m_gameBaseData->scriptUniqueCode() : 0; }
 
 void ExecutionEngine::reportError(const QString& message) {
-	reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kExecution, message, m_activeInstruction ? &m_activeInstruction->position : nullptr,
+	reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kExecution, message, activePosition(),
 		m_activeInstruction ? m_activeInstruction->raw : QString{}));
+}
+
+const ScriptPosition* ExecutionEngine::activePosition() const {
+	if (!m_parseTable) return nullptr;
+	const execution::NodeId node = m_activeNode.valid() ? m_activeNode : m_parseTable->currentNode();
+	return m_parseTable->sourcePosition(
+		Address{m_parseTable->currentScript(), m_parseTable->currentFragment(), node});
+}
+
+QString ExecutionEngine::positionText() const {
+	const auto* position = activePosition();
+	return position ? position->toString() : QStringLiteral("<unknown>");
 }
 
 void ExecutionEngine::reportDiagnostic(const ScriptDiagnostic& diagnostic) {
@@ -2731,7 +2745,7 @@ void ExecutionEngine::handleChkData(const execution::Instruction& line)
 							  : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
 	const bool exists = chkData(idx) == 0;
 	qDebug() << "[save] CHKDATA" << idx << (exists ? "存在" : "不存在")
-			 << "行" << line.position.toString();
+			 << "行" << positionText();
 }
 
 // ---------------------------------------------------------------------------
@@ -3152,7 +3166,7 @@ bool ExecutionEngine::handleSaveVarCommand(const execution::Instruction& line)
 	if (fileName.isEmpty()) {
 		if (!varOps.isEmpty()) fileName = evalString(varOps.takeLast());
 		if (fileName.isEmpty()) {
-			qWarning() << QCoreApplication::translate("ExecutionWarnings", "[save] SAVEVAR 缺少文件名，忽略。行:") << line.position.toString();
+			qWarning() << QCoreApplication::translate("ExecutionWarnings", "[save] SAVEVAR 缺少文件名，忽略。行:") << positionText();
 			return true;
 		}
 	}

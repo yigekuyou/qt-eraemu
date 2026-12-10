@@ -527,7 +527,10 @@ public:
 	// 热路径：只要节点，不复制脚本名。
 	[[nodiscard]] execution::NodeId currentNode() const { return m_position.node; }
 	// 当前节点的源行号 —— **只用于诊断/显示**，不是地址。
+	// 位置不来自 IR：IR 只有 NodeId，这里查独立的 SourceTable。
 	[[nodiscard]] int currentSourceLine() const;
+	[[nodiscard]] const ScriptPosition* sourcePosition() const;
+	[[nodiscard]] const ScriptPosition* sourcePosition(const Address& address) const;
 	[[nodiscard]] int depth() const;
 	[[nodiscard]] const QList<Frame>& callStack() const;
 	[[nodiscard]] Frame currentFrame() const;

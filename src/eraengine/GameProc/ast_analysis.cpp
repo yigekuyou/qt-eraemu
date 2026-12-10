@@ -295,15 +295,16 @@ void insertPrintPositionVariable(ScriptData& script, const QSharedPointer<const 
 }
 
 void lowerExecutable(execution::SsaIr& ir, const ScriptData& script, const execution::SsaIr& cfg,
-					 execution::ExpressionLowering& expressions, const VariableTable& variables,
-					 const QString& title, const execution::SsaIr::HtmlVariants& variants,
+					 const execution::SourceTable& source, execution::ExpressionLowering& expressions,
+					 const VariableTable& variables, const QString& title,
+					 const execution::SsaIr::HtmlVariants& variants,
 					 const QHash<int, LoopFact>& loops, int begin, int end) {
 	const auto assignments = optimizeStringAssignments(variables, script, cfg, title, begin, end);
-	ir.lowerInstructions(script, &expressions, assignments, variants);
-	ir.lowerExecutableValues(script);
+	ir.lowerInstructions(script, source, &expressions, assignments, variants);
+	ir.lowerExecutableValues(script, source);
 	const auto apply = [&](int pc, const LoopFact& fact) {
 		if (fact.stableCounter || fact.maxIterations)
-			ir.setLoopPolicy(ir.nodeAtSourceRow(pc), {fact.maxIterations, fact.stableCounter});
+			ir.setLoopPolicy(execution::NodeId(source.nodeAtRow(pc)), {fact.maxIterations, fact.stableCounter});
 	};
 	if (loops.size() < end - begin) {
 		for (auto loop = loops.cbegin(); loop != loops.cend(); ++loop)
@@ -450,7 +451,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 		optimizeAst(*job.script);
 		insertPrintPositionVariable(*job.script, position);
 		job.loops = findLoopCandidates(*job.script);
-		job.script->ssaIr = execution::SsaIr::lower(*job.script, true);
+		job.script->ssaIr = execution::SsaIr::lower(*job.script, job.script->sourceTable, true);
 	});
 	LoopCandidates candidates;
 	for (auto& job : scripts)
@@ -510,8 +511,9 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			auto& script = *job.script;
 			if (releaseAst) script.beforeOptimization = QList<LogicalLine>();
 			execution::ExpressionLowering expressions(table.m_variableStorage);
-			lowerExecutable(*script.ssaIr, script, *script.ssaIr, expressions, input.variables, title,
-							variantsByScript.value(job.name), loopFacts.value(job.name), 0, script.sourceEnd());
+			lowerExecutable(*script.ssaIr, script, *script.ssaIr, script.sourceTable, expressions,
+							input.variables, title, variantsByScript.value(job.name),
+							loopFacts.value(job.name), 0, script.sourceEnd());
 			if (releaseAst) {
 				script.keepSourceIndex();
 				script.lines = QList<LogicalLine>();
@@ -557,9 +559,9 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 				auto& destination = script.irFragments[begin];
 				if (hot.contains(begin)) {
 					++immediateCount;
-					auto ir = execution::SsaIr::lower(script, true, begin, end);
-					lowerExecutable(ir, script, compileFacts->cfg, expressions, *variables, title,
-									compileFacts->variants, compileFacts->loops, begin, end);
+					auto ir = execution::SsaIr::lower(script, destination.source, true, begin, end);
+					lowerExecutable(ir, script, compileFacts->cfg, destination.source, expressions,
+									*variables, title, compileFacts->variants, compileFacts->loops, begin, end);
 					if (releaseAst)
 						for (int pc = begin; pc < end; ++pc) script.lines[pc] = LogicalLine{};
 					destination.executable = std::move(ir);
@@ -602,15 +604,16 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			for (auto& job : deferred) {
 				job.destination->irFragments.constFind(job.begin)->pending = QtConcurrent::run(table.m_irWorkers.get(),
 					[source = std::move(job.source), facts = std::move(job.facts),
-					 begin = job.begin, end = job.end, title, bindings, variables, names](QPromise<execution::SsaIr>& promise) mutable {
+					 begin = job.begin, end = job.end, title, bindings, variables, names](QPromise<ScriptData::FragmentIr>& promise) mutable {
 						if (promise.isCanceled()) return;
 						eravar::NamePoolScope scope(names);
 						execution::ExpressionLowering expressions(*bindings);
-						auto ir = execution::SsaIr::lower(*source, true, begin, end);
-						lowerExecutable(ir, *source, facts->cfg, expressions, *variables, title,
-										facts->variants, facts->loops, begin, end);
+						ScriptData::FragmentIr result;
+						result.ir = execution::SsaIr::lower(*source, result.source, true, begin, end);
+						lowerExecutable(result.ir, *source, facts->cfg, result.source, expressions,
+										*variables, title, facts->variants, facts->loops, begin, end);
 						source.reset();
-						promise.addResult(std::move(ir));
+						promise.addResult(std::move(result));
 					});
 			}
 		}

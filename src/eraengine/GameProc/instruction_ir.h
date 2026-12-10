@@ -98,7 +98,7 @@ struct InputPlan {
 InputPlan inputPlanOf(const InstructionToken& token);
 
 struct Instruction {
-	ScriptPosition position;
+	// 源位置不在这里：IR 只认 NodeId，文件:行:列 在 IR 之外的 SourceTable。
 	QString raw;
 	QString functionName;
 	QString labelName;

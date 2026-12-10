@@ -40,10 +40,11 @@ const LiteralNode* literal(const ExpressionNode* expr) {
 
 // Index only pure equalities. Mixing in even one dynamic arm would require
 // evaluating it in source order, including any side effects or errors.
-QList<IntegerCase> lowerIntegerCases(const ScriptData& script, const SsaIr& ir, std::span<const Arm> arms) {
+QList<IntegerCase> lowerIntegerCases(const ScriptData& script, const SourceTable& source,
+									 std::span<const Arm> arms) {
 	QList<IntegerCase> cases;
 	for (const auto& arm : arms) {
-		const auto& line = script.sourceLineAt(ir.rowOf(arm.predicate));
+		const auto& line = script.sourceLineAt(source.rowOf(arm.predicate.index()));
 		if (!line.caseCacheReady || line.caseCache.isEmpty()) return {};
 		for (const auto& clause : line.caseCache) {
 			const auto* value = literal(clause.astA.data());
@@ -65,15 +66,19 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 }
 } // namespace
 
-SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end) {
+SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specialize, int begin, int end) {
 	if (end < 0) end = script.sourceEnd();
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
 	SsaIr ir;
-	ir.m_begin = begin;
-	ir.m_end = end;
 	// 一行一个节点：降级期行号只是「构造节点的顺序」，节点一旦建成，
 	// 地址就是 NodeId，控制流只走 Exit/fallthrough 里的显式边。
+	// 源位置写进 IR 之外的 source 表；IR 自己不保存行号。
+	source.start(begin);
 	ir.m_nodes.resize(end - begin);
+	for (int pc = begin; pc < end; ++pc) {
+		source.append(script.sourceLineAt(pc).position);
+	}
+	const auto at = [&source](int row) { return NodeId(source.nodeAtRow(row)); };
 	for (int pc = begin; pc < end; ++pc) {
 		const auto& line = script.sourceLineAt(pc);
 		if (!line.isInstruction()) continue;
@@ -81,17 +86,17 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 		const auto op = line.runnerInstruction;
 		if (line.instructionToken.prefix == InstructionPrefix::TryCatch) {
 			const int handler = jumpmark::catchTarget(&script, pc);
-			if (handler >= 0) exit.missingTarget = ir.at(handler + 1);
+			if (handler >= 0) exit.missingTarget = at(handler + 1);
 		}
-		const auto addArm = [&](int source, int target) {
-			ir.m_arms.append(Arm{ir.at(source), ir.at(target)});
+		const auto addArm = [&](int from, int target) {
+			ir.m_arms.append(Arm{at(from), at(target)});
 			++exit.armsCount;
 		};
 		exit.armsBegin = ir.m_arms.size();
 		switch (op) {
 		case Op::If:
 		case Op::SelectCase: {
-			exit.target = ir.at(line.jumpTo);
+			exit.target = at(line.jumpTo);
 			if (op == Op::If) exit.test = specializeTest(line, specialize);
 			if (exit.test == Test::Always) break;
 			const auto branches = jumpmark::ifBranches(&script, pc);
@@ -104,14 +109,14 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 				// Preserve the order of all runtime predicates. A constant true
 				// arm becomes the default edge and makes later arms unreachable.
 				if (test == Test::Always) {
-					exit.target = ir.at(arm + 1);
+					exit.target = at(arm + 1);
 					break;
 				}
 				if (test == Test::Evaluate) addArm(arm, arm + 1);
 			}
 			if (!specialize || op != Op::SelectCase || line.jumpTo < 0) break;
 			const auto arms = ir.arms(exit);
-			auto integers = lowerIntegerCases(script, ir, arms);
+			auto integers = lowerIntegerCases(script, source, arms);
 			if (!integers.isEmpty()) {
 				const auto [first, last] = std::ranges::minmax_element(integers, {}, &IntegerCase::value);
 				const quint64 width = quint64(last->value) - quint64(first->value);
@@ -135,7 +140,7 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 				QHash<QString, NodeId> targets;
 				bool allLiteral = true;
 				for (const auto& arm : arms) {
-					const auto& predicate = script.sourceLineAt(ir.rowOf(arm.predicate));
+					const auto& predicate = script.sourceLineAt(source.rowOf(arm.predicate.index()));
 					if (!predicate.caseCacheReady) {
 						allLiteral = false;
 						break;
@@ -162,11 +167,11 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 			exit.test = specializeTest(line, specialize);
 			[[fallthrough]];
 		case Op::ElseIf: case Op::Else: case Op::Case: case Op::CaseElse:
-			exit.target = ir.at(line.jumpTo);
+			exit.target = at(line.jumpTo);
 			break;
 		case Op::Catch: {
 			const int close = jumpmark::endCatchTarget(&script, pc);
-			if (close >= 0) exit.target = ir.at(close + 1);
+			if (close >= 0) exit.target = at(close + 1);
 			break;
 		}
 		case Op::WHILE:
@@ -175,10 +180,10 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 		case Op::FOR: case Op::REPEAT: case Op::DO: {
 			const int close = jumpmark::loopEndTarget(&script, pc);
 			if (close >= 0) {
-				exit.secondary = ir.at(close);
-				exit.target = ir.at(close + 1);
+				exit.secondary = at(close);
+				exit.target = at(close + 1);
 			} else {
-				exit.target = ir.at(pc + 1);
+				exit.target = at(pc + 1);
 			}
 			break;
 		}
@@ -189,7 +194,7 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 			} else if (line.staticGotoLine < 0) {
 				exit.gotoMissing = true;
 			} else if (line.staticGotoLine >= begin && line.staticGotoLine < end) {
-				exit.secondary = ir.at(line.staticGotoLine);
+				exit.secondary = at(line.staticGotoLine);
 			} else {
 				// 静态绑定越段 = 目标缺失（运行期按名字重解析）。
 				exit.gotoMissing = true;
@@ -197,15 +202,15 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 			break;
 		case Op::TRYCALLLIST: case Op::TRYJUMPLIST: case Op::TRYGOTOLIST: case Op::GOTOLIST: {
 			const int close = jumpmark::endFuncTarget(&script, pc);
-			exit.target = ir.at(close >= 0 ? close + 1 : pc + 1);
+			exit.target = at(close >= 0 ? close + 1 : pc + 1);
 			for (int entry : jumpmark::funcEntryLines(&script, pc)) addArm(entry, -1);
 			break;
 		}
 		case Op::PrintData: case Op::StrData:
-			exit.target = ir.at(line.printDataEndLine() >= 0 ? line.printDataEndLine() + 1 : pc + 1);
+			exit.target = at(line.printDataEndLine() >= 0 ? line.printDataEndLine() + 1 : pc + 1);
 			break;
 		case Op::RESTART:
-			if (line.segmentStart >= 0) exit.target = ir.at(line.segmentStart + 1);
+			if (line.segmentStart >= 0) exit.target = at(line.segmentStart + 1);
 			break;
 		default:
 			if (!exit.missingTarget.valid()) continue;
@@ -218,28 +223,20 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize, int begin, int end
 		const QString key = line.labelName.toUpper();
 		if (key.isEmpty()) continue;
 		if (line.kind == LineKind::FunctionLabel) {
-			if (!ir.m_functionLabels.contains(key)) ir.m_functionLabels.insert(key, ir.at(pc));
+			if (!ir.m_functionLabels.contains(key)) ir.m_functionLabels.insert(key, at(pc));
 			// 同名 @ 可以有多个声明：段起点是每份声明的唯一身份。
 			const int segment = line.segmentStart >= 0 ? line.segmentStart : pc;
-			if (!ir.m_segmentEntries.contains(segment)) ir.m_segmentEntries.insert(segment, ir.at(pc));
+			if (!ir.m_segmentEntries.contains(segment)) ir.m_segmentEntries.insert(segment, at(pc));
 		} else {
 			auto& symbols = ir.m_gotoLabels[line.segmentStart];
-			if (!symbols.contains(key)) symbols.insert(key, ir.at(pc));
+			if (!symbols.contains(key)) symbols.insert(key, at(pc));
 		}
 	}
-	if (!specialize) ir.lowerInstructions(script);
-	ir.buildControlFlow(script);
+	if (!specialize) ir.lowerInstructions(script, source);
+	ir.buildControlFlow(script, source, begin, end);
 	ir.buildDominators();
 	return ir;
 }
-
-NodeId SsaIr::at(int row) const {
-	if (row < m_begin) return NodeId();
-	const int index = row - m_begin;
-	return index <= m_nodes.size() ? NodeId(index) : NodeId(int(m_nodes.size()));
-}
-
-int SsaIr::rowOf(NodeId node) const { return m_begin + node.index(); }
 
 std::optional<NodeId> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) const {
 	if (exit.caseLookup == CaseLookup::DenseInteger) {
@@ -255,28 +252,29 @@ std::optional<NodeId> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) 
 	return std::nullopt;
 }
 
-void SsaIr::lowerInstructions(const ScriptData& script, ExpressionLowering* finalized,
+void SsaIr::lowerInstructions(const ScriptData& script, const SourceTable& source,
+							  ExpressionLowering* finalized,
 							  const StringAssignments& stringAssignments, const HtmlVariants& htmlVariants) {
-	Q_ASSERT(int(m_nodes.size()) == m_end - m_begin);
+	Q_ASSERT(int(m_nodes.size()) == source.size());
 	ExpressionLowering defaultLowering;
 	auto& lowering = finalized ? *finalized : defaultLowering;
-	for (int pc = m_begin; pc < m_end; ++pc) {
-		const auto& source = script.sourceLineAt(pc);
-		Instruction& slot = m_nodes[pc - m_begin].instruction;
+	for (int pc = source.beginRow(); pc < source.endRow(); ++pc) {
+		const auto& line = script.sourceLineAt(pc);
+		Instruction& slot = m_nodes[pc - source.beginRow()].instruction;
 		Q_ASSERT(slot.kind == LineKind::Null && slot.raw.isEmpty());
 		// 空行/注释行（LineKind::Null）运行期只需要「这不是命令文」这一事实：
 		// executeLine 走 kind 分支直接推进，不需要原文、操作数与作用域文本。
 		// 以前这些行也复制 6 个 QString，等于把整个源文件的文本永久留在 IR 里，
 		// 「装载收尾释放 AST」并没有真的把文本放掉（注释占 ERB 行数的三到四成）。
-		if (source.kind == LineKind::Null && !source.isError) {
-			slot = Instruction::lowerShell(source);
+		if (line.kind == LineKind::Null && !line.isError) {
+			slot = Instruction::lowerShell(line);
 			continue;
 		}
 		const auto edit = stringAssignments.constFind(pc);
-		slot = Instruction::lower(source, lowering,
+		slot = Instruction::lower(line, lowering,
 			edit == stringAssignments.cend() ? nullptr : &edit.value(), htmlVariants.value(pc));
 		// DATA 组成员是源行索引；在降级期改写成节点下标，运行期不再按行取指令。
-		slot.rebindPrintDataGroups([this](int row) { return at(row).index(); });
+		slot.rebindPrintDataGroups([&source](int row) { return source.nodeAtRow(row); });
 	}
 }
 
@@ -340,38 +338,40 @@ bool sameIntegerDestination(const ExprPtr& a, const ExprPtr& b) {
 
 // Keep the canonical rows and CFG for diagnostics, labels and incremental
 // reload. Only the executable IF gains a shortcut to the common continuation.
-std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir, NodeId node) {
+std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir, const SourceTable& source,
+									  NodeId node) {
 	const auto& head = *ir.instructionAt(node);
 	// 降级期：这里读的是源 AST 的结构（IF/ELSE/ENDIF 的配对行），
-	// 产出的 IfConversion 只含 NodeId。
-	const int pc = ir.rowOf(node);
+	// 产出的 IfConversion 只含 NodeId。行 -> 节点只查源位置表。
+	const auto at = [&source](int row) { return NodeId(source.nodeAtRow(row)); };
+	const int pc = source.rowOf(node.index());
 	const int after = script.sourceLineAt(pc).jumpTo;
 	if (!head.conditionValidated || !head.condition || after <= pc + 1) return {};
-	const auto* tail = ir.instructionAt(ir.at(after - 1));
+	const auto* tail = ir.instructionAt(at(after - 1));
 	if (!tail) return {};
 	const auto& end = *tail;
 	if (!executable(end) || end.runnerInstruction != Op::EndIf || end.scopeId != head.scopeId) return {};
 	const auto arms = jumpmark::ifBranches(&script, pc);
-	if (arms.isEmpty() && after == pc + 2) return IfConversion{ir.at(after)};
+	if (arms.isEmpty() && after == pc + 2) return IfConversion{at(after)};
 	if (arms.size() != 1) return {};
 	const int middle = arms.front();
 	// Either IF / ELSE / ENDIF, or exactly one assignment in each arm.
 	const bool empty = middle == pc + 1 && after == pc + 3;
 	if (!empty && !(middle == pc + 2 && after == pc + 5)) return {};
-	const auto& otherwise = *ir.instructionAt(ir.at(middle));
+	const auto& otherwise = *ir.instructionAt(at(middle));
 	if (!executable(otherwise) || otherwise.runnerInstruction != Op::Else || otherwise.scopeId != head.scopeId)
 		return {};
-	if (empty) return IfConversion{ir.at(after)};
+	if (empty) return IfConversion{at(after)};
 
-	const auto& yes = *ir.instructionAt(ir.at(pc + 1));
-	const auto& no = *ir.instructionAt(ir.at(middle + 1));
+	const auto& yes = *ir.instructionAt(at(pc + 1));
+	const auto& no = *ir.instructionAt(at(middle + 1));
 	if (!executable(yes) || !executable(no) || yes.scopeId != head.scopeId || no.scopeId != head.scopeId
 		|| yes.runnerInstruction != Op::Other || no.runnerInstruction != Op::Other) return {};
 	const auto yesValue = assignmentValue(yes), noValue = assignmentValue(no);
 	const auto* l = irInteger(yesValue);
 	const auto* r = irInteger(noValue);
 	if (!l || !r || !sameIntegerDestination(yes.arguments.first().value, no.arguments.first().value)) return {};
-	return IfConversion{ir.at(after), {ir.at(middle + 1), ir.at(pc + 1)}, {r->intValue(), l->intValue()}};
+	return IfConversion{at(after), {at(middle + 1), at(pc + 1)}, {r->intValue(), l->intValue()}};
 }
 
 ExprPtr executableRoot(const Instruction& line) {
@@ -387,7 +387,7 @@ ExprPtr executableRoot(const Instruction& line) {
 
 } // namespace
 
-void SsaIr::lowerExecutableValues(const ScriptData& script) {
+void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source) {
 	Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
 	for (int index = 0; index < m_nodes.size(); ++index) {
 		const NodeId node(index);
@@ -395,7 +395,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script) {
 		if (!executable(line)) continue;
 		Exit& exit = m_nodes[index].exit;
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate) {
-			if (const auto conversion = convertIf(script, *this, node)) {
+			if (const auto conversion = convertIf(script, *this, source, node)) {
 				exit.detail = int(m_ifConversions.size());
 				m_ifConversions.append(*conversion);
 			}
@@ -815,10 +815,10 @@ std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& 
 
 class SegmentBuilder {
 public:
-	SegmentBuilder(const ScriptData& script, const SsaIr& ir, SsaIr::Segment& segment)
-		: script(script), ir(ir), segment(segment), begin(segment.begin), end(begin + int(segment.lines.size())),
-		  loopAt(segment.lines.size(), -1), ordinaryEntry(segment.lines.size()),
-		  inlineMember(segment.lines.size(), false) {}
+	SegmentBuilder(const ScriptData& script, const SsaIr& ir, const SourceTable& source, SsaIr::Segment& segment)
+		: script(script), ir(ir), source(source), segment(segment), begin(segment.begin),
+		  end(begin + int(segment.lines.size())), loopAt(segment.lines.size(), -1),
+		  ordinaryEntry(segment.lines.size()), inlineMember(segment.lines.size(), false) {}
 
 	void build() {
 		segment.fallthrough.fill(-1, segment.lines.size());
@@ -850,7 +850,7 @@ private:
 	bool contains(int pc) const { return pc >= begin && pc < end; }
 	const LogicalLine& line(int pc) const { return script.sourceLineAt(pc); }
 	// 段视图按段内行工作（分析 Pass 需要源行）；IR 的地址是 NodeId。
-	const Exit& exitAt(int pc) const { return ir.exit(ir.at(pc)); }
+	const Exit& exitAt(int pc) const { return ir.exit(NodeId(source.nodeAtRow(pc))); }
 	static int rowOfNode(NodeId node, int begin) { return node.valid() ? begin + node.index() : -1; }
 	int context(int pc) const { return contains(pc) ? loopAt.at(pc - begin) : -1; }
 	int loopEnd(int pc) const { return rowOfNode(exitAt(pc).secondary, begin); }
@@ -1217,6 +1217,7 @@ private:
 
 	const ScriptData& script;
 	const SsaIr& ir;
+	const SourceTable& source;
 	SsaIr::Segment& segment;
 	const int begin;
 	const int end;
@@ -1236,7 +1237,7 @@ private:
 // 控制流图 / 支配树
 // ---------------------------------------------------------------------------
 
-void SsaIr::buildControlFlow(const ScriptData& script) {
+void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end) {
 	m_cfg = ControlFlow{};
 	m_successors.clear();
 	m_fallthroughPrev.clear();
@@ -1244,7 +1245,7 @@ void SsaIr::buildControlFlow(const ScriptData& script) {
 	if (m_nodes.isEmpty()) return;
 
 	const int count = int(m_nodes.size());
-	const Segment segment = buildSegment(script, m_begin, m_end);
+	const Segment segment = buildSegment(script, source, begin, end);
 	m_successors.resize(count);
 	for (int i = 0; i < count; ++i) {
 		for (const int next : std::as_const(segment.lines).at(i).next) {
@@ -1510,35 +1511,12 @@ NodeId SsaIr::labelNode(const QString& name, bool functionLabel, int functionSeg
 	return it == segment.value().cend() ? NodeId() : it.value();
 }
 
-NodeId SsaIr::nodeAtSourceRow(int row) const {
-	// 这是**装载期分析**的唯一残留入口。IR 一旦发布给运行期就封死：
-	// 任何按源行寻址的路径都必须现在炸掉，而不是悄悄变成行号行为。
-	if (m_sealed) {
-		qFatal("SsaIr: source-row addressing is disabled once the IR is sealed; "
-			   "control flow is addressed by NodeId only");
-	}
-	if (row < m_begin || row > m_end) return NodeId();
-	return NodeId(row - m_begin);
-}
-
-int SsaIr::sourceRowOf(NodeId node) const {
-	if (m_sealed) {
-		qFatal("SsaIr: source-row addressing is disabled once the IR is sealed; "
-			   "control flow is addressed by NodeId only");
-	}
-	return node.valid() ? rowOf(node) : -1;
-}
-
-void SsaIr::seal() {
-	m_sealed = true;
-}
-
-SsaIr::Segment SsaIr::buildSegment(const ScriptData& script, int begin, int end) const {
+SsaIr::Segment SsaIr::buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const {
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
 	Segment segment;
 	segment.begin = begin;
 	segment.lines.resize(end - begin);
-	if (!segment.lines.isEmpty()) SegmentBuilder(script, *this, segment).build();
+	if (!segment.lines.isEmpty()) SegmentBuilder(script, *this, source, segment).build();
 	return segment;
 }
 

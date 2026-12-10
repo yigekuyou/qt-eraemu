@@ -215,7 +215,7 @@ QList<VariableDecl> localizeGlobals(const Input& input, QHash<QString, ScriptDat
 				if (opaque || candidates.isEmpty()) return {};
 			}
 			if (uses.isEmpty()) continue;
-			const auto cfg = data.ir().buildSegment(data, begin, end);
+			const auto cfg = data.ir().buildSegment(data, data.sourceTable, begin, end);
 			Segment segment{scriptName, begin, end, {}};
 			// Bound worst-case verifier work in large generated functions.
 			const bool withinBudget = qint64(uses.size()) * cfg.lines.size() <= 1'000'000;

@@ -460,7 +460,7 @@ emuera::extension::Call makeExtensionCall(const execution::Instruction& line,
 	call.name = line.functionName;
 	call.head = AstBuilder::extensionCompound(call.name);
 	call.source = line.raw;
-	call.location = line.position.toString();
+	call.location = context.currentLocation ? context.currentLocation() : QString();
 	call.arguments.reserve(line.arguments.size());
 	const bool imageLayer = call.head && call.head->base == QLatin1String("IMAGELAYER")
 						  && call.head->prefix == QLatin1String("SET");

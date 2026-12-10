@@ -728,7 +728,9 @@ void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
 		const auto op = line(head).runnerInstruction;
 		auto& fact = m_loopFacts[m_segment.begin + head];
 		fact.head = id(head);
-		const int latch = m_data.ir().sourceRowOf(m_data.ir().exit(m_data.ir().nodeAtSourceRow(candidate.head)).secondary) - m_segment.begin;
+		const execution::NodeId headNode(m_data.sourceTable.nodeAtRow(candidate.head));
+		const execution::NodeId latchNode = m_data.ir().exit(headNode).secondary;
+		const int latch = m_data.sourceTable.rowOf(latchNode.index()) - m_segment.begin;
 		fact.tail = {m_script, -1};
 		const bool isFor = op == Op::FOR;
 		if (isFor) {

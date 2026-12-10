@@ -1,6 +1,7 @@
 @startuml 02b-executable-ir
 !pragma layout smetana
-' 可执行 IR 的程序形态：节点按 NodeId 寻址，显式 CFG + 支配树；源行不是地址。
+' 可执行 IR 的程序形态：节点按 NodeId 寻址，显式 CFG + 支配树；源行不是地址，
+' 源位置在 IR 之外的 SourceTable（报错按 CFG 位置查它）。
 ' 降级与循环候选见 10b-program-analysis，解释执行见 02-runtime-step，片段发布见 12-load-finalization。
 ' 来源：GameProc/{instruction_ir,ssa_ir}.h；持有者 GameProc/era_parse_table.h::ScriptData
 
@@ -16,8 +17,14 @@ package "GameProc/execution（可执行 IR）" {
     + labelNode(name, functionLabel, segment) : NodeId
     + controlFlow() : const ControlFlow&
     + dominators() : const DominatorTree&
-    + nodeAtSourceRow(row) : NodeId   ' 仅装载期；seal 后 qFatal
-    + seal()
+  }
+
+  class SourceTable {
+    ' IR 之外：节点 -> 源位置；装载期 行 <-> 节点
+    position(node) : const ScriptPosition*
+    rowOf(node) : int
+    nodeAtRow(row) : int    ' seal 后 qFatal
+    seal()
   }
 
   class SsaNode {
@@ -41,7 +48,7 @@ package "GameProc/execution（可执行 IR）" {
   }
 
   class Instruction {
-    position : ScriptPosition
+    ' 没有 position：位置只查 SourceTable
     kind : LineKind
     functionName / labelName / ownerFunction
     scopeId : ScopeId
@@ -87,6 +94,8 @@ class ExecutionEngine
 ScriptData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes）
 Pipeline --> SsaIr : 优化后的 AST 降级（见 10b-program-analysis）
 SsaIr *-- SsaNode : 节点按 NodeId 寻址
+ScriptData *-- SourceTable : 位置表独立于 IR（整表一份、每片段一份）
+SourceTable ..> SsaIr : 按 NodeId 查
 SsaIr *-- ControlFlow : 显式边（无 pc+1）
 SsaIr *-- DominatorTree : idom / 支配边界 / 自然循环
 SsaIr *-- Segment

@@ -25,6 +25,8 @@ class GameBaseData;
 
 namespace execution {
 
+class SourceTable;   // IR 之外：源位置表（GameProc/source_table.h）
+
 // ---------------------------------------------------------------------------
 // NodeId —— IR 自己的地址空间
 //
@@ -33,8 +35,8 @@ namespace execution {
 // 节点只按 NodeId 索引，控制转移只走 Exit 里的 NodeId 与 Node::fallthrough。
 //
 // 这个类型刻意没有算术运算符，也没有到 int 的隐式转换：任何「row + 1」
-// 式的行号行为都过不了编译；运行期若还想按源行寻址，走 nodeAtSourceRow()
-// 的唯一入口，它在 IR 发布给运行期之后直接 qFatal（见 .cpp）。
+// 式的行号行为都过不了编译。源行 -> 节点只在装载期查 SourceTable（IR 之外），
+// IR 发布后那里会 qFatal。
 // ---------------------------------------------------------------------------
 class NodeId {
 public:
@@ -269,7 +271,9 @@ public:
 	bool hasIfLookaheads() const { return !m_ifLookaheads.isEmpty(); }
 
 
-	static SsaIr lower(const ScriptData& script, bool specialize, int begin = 0, int end = -1);
+	// 降级：positions 写进 IR 之外的 source；IR 自身不保存任何源行。
+	static SsaIr lower(const ScriptData& script, SourceTable& source, bool specialize,
+					   int begin = 0, int end = -1);
 
 	// ---- 节点访问（唯一的运行期寻址方式）---------------------------------
 	[[nodiscard]] qsizetype nodeCount() const { return m_nodes.size(); }
@@ -318,13 +322,6 @@ public:
 	[[nodiscard]] NodeId labelNode(const QString& name, bool functionLabel,
 								   int functionSegment = -1) const;
 	bool hasLabels() const { return !m_functionLabels.isEmpty() || !m_gotoLabels.isEmpty(); }
-	// 只读：装载期分析按源行取节点用。运行期（sealed 之后）调用会 qFatal。
-	[[nodiscard]] NodeId nodeAtSourceRow(int row) const;
-	// 降级期专用换算（public 仅因为 .cpp 里匿名命名空间的降级辅助要用）。
-	[[nodiscard]] NodeId at(int row) const;
-	[[nodiscard]] int rowOf(NodeId node) const;
-	[[nodiscard]] int sourceRowOf(NodeId node) const;
-
 	// ---- 控制流图 / 支配树 ----------------------------------------------
 	[[nodiscard]] const ControlFlow& controlFlow() const { return m_cfg; }
 	[[nodiscard]] const DominatorTree& dominators() const { return m_dom; }
@@ -351,9 +348,11 @@ public:
 
 	using StringAssignments = QHash<int, Instruction::StringAssignment>; // 源行 -> IR 替换
 	using HtmlVariants = QHash<int, QList<Instruction::HtmlVariant>>;
-	void lowerInstructions(const ScriptData& script, ExpressionLowering* finalized = nullptr,
+	// 降级期换算要查源位置表：表是唯一权威，IR 不存行号。
+	void lowerInstructions(const ScriptData& script, const SourceTable& source,
+						   ExpressionLowering* finalized = nullptr,
 						   const StringAssignments& stringAssignments = {}, const HtmlVariants& htmlVariants = {});
-	void lowerExecutableValues(const ScriptData& script);
+	void lowerExecutableValues(const ScriptData& script, const SourceTable& source);
 	void setLoopPolicy(NodeId node, LoopPolicy policy);
 
 	// 可执行、行局部的 SSA 每次使用都读运行期存储。
@@ -363,22 +362,16 @@ public:
 					  VariableStorage*, GameBaseData*, eravar::ScopeId) const;
 
 	// 装载期分析的段视图（源行索引）。运行期不使用。
-	Segment buildSegment(const ScriptData& script, int begin, int end) const;
-
-	// 把 IR 标记成运行期只读：之后 nodeAtSourceRow() 一律 qFatal。
-	void seal();
+	Segment buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const;
 
 private:
 		Values::Id lowerExpression(NodeId, const ExprPtr&);
 	void lowerIfLookahead(NodeId);
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
-	void buildControlFlow(const ScriptData& script);
+	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
 	void buildDominators();
 
-	int m_begin = 0;
-	int m_end = 0;
-	bool m_sealed = false;
 	QList<SsaNode> m_nodes;
 	Values m_expressions;
 	QList<ExprPtr> m_runtimeValues;

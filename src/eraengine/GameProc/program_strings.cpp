@@ -494,7 +494,7 @@ void propagateFixedStrings(const VariableTable& variables, const QString& script
 				const auto constant = constString(node, variables, line.scopeKey);
 				const auto cell = constant ? std::nullopt : stringCell(&node, &variables, line.scopeKey);
 				if (!constant && !cell) return {};
-				if (!segment) segment = ir.buildSegment(data, begin, end);
+				if (!segment) segment = ir.buildSegment(data, data.sourceTable, begin, end);
 				const int row = pc - begin;
 				if (segment->uncertain || !segment->lines.at(row).reachable) return {};
 				if (constant) return QSharedPointer<LiteralNode>::create(*constant);
@@ -626,7 +626,7 @@ execution::SsaIr::StringAssignments optimizeStringAssignments(const VariableTabl
 			// observable via VARSIZE. Require a fixed declared destination.
 			if (!cell || cell->key.isNull() || budget == 0
 				|| !fixedAssignmentText(*rhs, variables, line.scopeKey)) continue;
-			if (!segment) segment = cfg.buildSegment(data, begin, end);
+			if (!segment) segment = cfg.buildSegment(data, data.sourceTable, begin, end);
 			if (!segment->uncertain && segment->lines.at(pc - begin).reachable
 				&& overwrittenBeforeRead(data, *segment, pc, *cell, variables, budget))
 				result.insert(pc, {Assignment::Kind::Elide, {}});

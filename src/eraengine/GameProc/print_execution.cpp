@@ -33,7 +33,7 @@ QString ExecutionEngine::expandPrintForms(const execution::Instruction& line) {
 			break;
 		}
 		if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
-			reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line.position, line.raw));
+			reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, activePosition(), line.raw));
 	}
 	if (!form) {
 		QString message = QStringLiteral("%1: FORM expansion failed").arg(line.functionName);
@@ -293,10 +293,10 @@ bool ExecutionEngine::handleHtmlPrintInstruction(const execution::Instruction& l
 // 不一致的是强度：这里只告警，不中断打印，也不改变渲染结果。
 void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const execution::Instruction& line) {
 	if (markup.problems.isEmpty()) return;
-	const QString position = line.position.toString();
+	const QString position = positionText();
 	if (m_markupProblemsReported.contains(position)) return;   // 同一行只报一次
 	m_markupProblemsReported.insert(position);
 	for (const QString& problem : markup.problems)
-		reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line.position, line.raw));
+		reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, activePosition(), line.raw));
 }
 

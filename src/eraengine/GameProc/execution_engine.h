@@ -382,6 +382,8 @@ public:
 
 private:
 	const execution::Instruction* m_activeInstruction = nullptr; // scoped execution diagnostic context
+	// 当前 CFG 位置。报错时才拿它去查 IR 之外的源位置表（热路径不查表）。
+	execution::NodeId m_activeNode;
 	eravar::ScopeId m_activeScope = eravar::kGlobalScope; // 同上：当前行的显式作用域
 	[[nodiscard]] LhsRef resolveLhsRef(const execution::Expr* ast);
 	bool writeStructuredValue(const LhsRef& ref, const QVariant& value, const QString& scopeKey = {});
@@ -394,6 +396,9 @@ private:
 	void setError(const QString& message);
 	void reportError(const QString& message);
 	void reportDiagnostic(const ScriptDiagnostic& diagnostic);
+	// 「当前执行位置」的人读文本；没有表项时给占位符，不回退行号。
+	[[nodiscard]] const ScriptPosition* activePosition() const;
+	[[nodiscard]] QString positionText() const;
 
 	// Function system for execution
 

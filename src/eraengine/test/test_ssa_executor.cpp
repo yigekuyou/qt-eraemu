@@ -7,6 +7,7 @@
 //   3. 提交/复核协议在多线程下确定：同一 (program, snapshot) 在任何线程、
 //      任何时刻都得到同一个值；池饱和时 submit 返回 nullopt 而不是排队等待。
 #include "ssa_executor.h"
+#include "ir_optimizer.h"
 #include "era_parse_table.h"
 #include "process_state.h"
 
@@ -263,6 +264,7 @@ void checkControlFlow() {
 		QStringLiteral("REPEAT 3"),
 		QStringLiteral("LOCAL:1 += 1"),
 		QStringLiteral("REND"),
+		QStringLiteral("FORCEWAIT"),
 		QStringLiteral("RETURN 1"),
 	};
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
@@ -356,6 +358,117 @@ void checkControlFlow() {
 		expect(armFrontierHasMerge, "an IF arm has the merge in its dominance frontier");
 	}
 
+	// ---- φ 插入点（支配边界 + 活跃性剪枝 + 重命名）-------------------------
+	{
+		// LOCAL:1 在两条臂上各定义一次 => 汇合点必须有一个 φ，
+		// 两个操作数分别来自两条臂。
+		const QList<execution::NodeId> defs{execution::NodeId(ifNode + 1), execution::NodeId(mergeNode - 1)};
+		const auto sites = ir.placePhis(defs);
+		expect(sites.size() == 1, "IF arms produce exactly one phi");
+		if (sites.size() == 1) {
+			const auto& site = sites.front();
+			expect(site.node == execution::NodeId(mergeNode), "phi sits on the merge node");
+			expect(site.operands.size()
+				   == cfg.predecessors(cfg.blockOf(execution::NodeId(mergeNode))).size(),
+				   "phi has one operand per predecessor");
+			expect(site.operands.contains(execution::NodeId(ifNode + 1))
+				   && site.operands.contains(execution::NodeId(mergeNode - 1)),
+				   "each arm flows its own definition into the phi");
+			expect(!site.trivial(), "phi over two different definitions is not trivial");
+		}
+		// 剪枝：变量在块入口已经不活跃 => φ 没有读者，不插。
+		const auto pruned = ir.placePhis(defs, [](execution::NodeId) { return false; });
+		expect(pruned.isEmpty(), "phi is pruned when the cell is dead at block entry");
+		// phiNodes 是同一份放置的节点视图。
+		const auto nodes = ir.phiNodes(defs);
+		expect(nodes.size() == sites.size(), "phiNodes mirrors placePhis");
+		// 同一定义点重复给出不影响结果（集合语义）。
+		const auto repeated = ir.placePhis(defs + defs);
+		expect(repeated.size() == sites.size(), "duplicate definitions are collapsed");
+	}
+	{
+		// 循环携带的定义：循环体里的定义在**循环头**产生 φ（回边的支配边界）。
+		const auto sites = ir.placePhis({execution::NodeId(repeatNode + 1)});
+		bool atLoopHead = false;
+		for (const auto& site : sites)
+			atLoopHead = atLoopHead || site.node == execution::NodeId(repeatNode + 1);
+		expect(atLoopHead, "loop-carried definition gets a phi at the loop header");
+	}
+
+	// ---- 复合 token 的展开与 this ------------------------------------------
+	{
+		// FORCEWAIT 是一条复合 token：展开成「等一个键」+「不可跳过」两条原语，
+		// 两条共享同一个 this（同一次等待）。
+		const auto* wait = ir.instructionAt(execution::NodeId(9));
+		expect(wait && wait->primitives.size() == 2, "FORCEWAIT expands into two primitives");
+		if (wait && wait->primitives.size() == 2) {
+			expect(wait->primitives.at(0).op == execution::PrimitiveOp::WaitKey
+				   && wait->primitives.at(1).op == execution::PrimitiveOp::ModifierForce,
+				   "wait then the skip-blocking modifier");
+			expect(wait->primitives.at(0).self == wait->primitives.at(1).self,
+				   "every step of one expansion shares one this");
+			const auto* group = ir.primitiveThis(execution::NodeId(9));
+			expect(group && group->node == execution::NodeId(9) && group->count == 2,
+				   "the this table owns the expansion");
+			expect(group && group->thisId == ir.thisIdAt(execution::NodeId(9)),
+				   "primitive this carries the node's frame this");
+			expect(ir.primitiveThis(wait->primitives.at(0)) == group,
+				   "a primitive resolves back to its this");
+		}
+		// A += E 也是复合 token：读 -> 算 -> 写三步，共享一个 this。
+		const auto* compound = ir.instructionAt(execution::NodeId(7));
+		expect(compound && compound->primitives.size() == 3,
+			   "A += E expands into read/compute/store");
+		if (compound && compound->primitives.size() == 3) {
+			expect(compound->primitives.at(0).op == execution::PrimitiveOp::ReadCell
+				   && compound->primitives.at(1).op == execution::PrimitiveOp::BinaryOp
+				   && compound->primitives.at(2).op == execution::PrimitiveOp::StoreCell,
+				   "read-compute-store order");
+			expect(compound->primitives.at(0).self == compound->primitives.at(2).self,
+				   "read and store act on the same this");
+		}
+	}
+	{
+		// this 的继承关系：段首 @标签定义一份 this，段内节点全部继承它。
+		expect(ir.thisScopeCount() == 2, "one private this plus the global one");
+		const int id = ir.thisIdAt(execution::NodeId(1));
+		expect(id != 0, "nodes inside @CFGTEST run on a private this");
+		expect(ir.sameThis(execution::NodeId(1), execution::NodeId(10)),
+			   "every node of a segment inherits the same this");
+		const auto& scope = ir.thisScope(id);
+		expect(scope.origin == execution::NodeId(0), "the @label node is where this is defined");
+		expect(scope.depth == 1 && scope.parent == 0, "this inherits from the global this");
+		// 对 this 操作：LOCAL 的读写在 IR 里是明确的（不是运行期按名字猜）。
+		expect(ir.operatesOnThis(execution::NodeId(7)), "A += E on LOCAL touches this");
+		expect(!ir.operatesOnThis(execution::NodeId(9)), "FORCEWAIT does not touch this");
+	}
+
+	// ---- 优化节点：φ 放置 + 并行/串行结果一致 -----------------------------
+	{
+		const auto summary = execution::optimizeFragment(ir, QStringLiteral("CFG.ERB"));
+		expect(summary.ok(), "optimizer finds no structural problem");
+		if (!summary.ok()) std::printf("  problem: %s\n", qUtf8Printable(summary.problems.first()));
+		expect(summary.fragments == 1 && summary.nodes == ir.nodeCount(), "optimizer sees the whole fragment");
+		// 只有**有定义**的单元才可能产生 φ；IF LOCAL:0 只读 LOCAL:0，所以
+		// 分析里只有 LOCAL:1 一个单元（它是唯一被写过的）。
+		expect(summary.cells == 1, "optimizer keeps only cells that are written");
+		expect(summary.phiSites >= 2, "IF join and loop header both need a phi");
+		expect(summary.trivialPhis == 0, "no trivial phi in this fixture");
+
+		// 并行驱动必须与单线程结果逐项相等（合并按输入顺序，不看调度）。
+		QList<execution::OptimizationInput> inputs;
+		for (int i = 0; i < 8; ++i)
+			inputs.append({&ir, QStringLiteral("CFG.ERB#%1").arg(i)});
+		const auto parallel = execution::optimizeAll(inputs);
+		QThreadPool single;
+		single.setMaxThreadCount(1);
+		const auto serial = execution::optimizeAll(inputs, &single);
+		expect(parallel.phiSites == serial.phiSites && parallel.cells == serial.cells
+			   && parallel.nodes == serial.nodes && parallel.problems == serial.problems,
+			   "parallel merge equals serial merge");
+		expect(serial.phiSites == summary.phiSites * 8, "each fragment contributes its own sites");
+	}
+
 	// 自然循环：REND 的回边指向循环体首节点（REPEAT + 1），头节点支配 latch。
 	expect(repeatNode >= 0, "REPEAT node is present");
 	bool loopFound = false;
@@ -371,6 +484,49 @@ void checkControlFlow() {
 		expect(latchLoopsBack, "latch branches back to the loop header");
 	}
 	expect(loopFound, "REPEAT/REND is detected as a natural loop");
+}
+
+// ---- 4. this 把同名存储单元隔开 -------------------------------------------
+// 整表 IR 里两个函数的 `LOCAL:0` 是同一个名字，却是**不同的存储**（不同帧）。
+// 单元键必须带 this，否则 φ 会被插到别的函数里去。
+void checkThisSeparatesCells() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("TWOSEG.ERB");
+	const QStringList source{
+		QStringLiteral("@FIRST"),
+		QStringLiteral("LOCAL:0 = 1"),
+		QStringLiteral("RETURN 1"),
+		QStringLiteral("@SECOND"),
+		QStringLiteral("LOCAL:0 = 2"),
+		QStringLiteral("RETURN 1"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "two-segment fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	if (!data) {
+		expect(false, "two-segment fixture exists");
+		return;
+	}
+	const auto& ir = data->ir();
+	expect(ir.thisScopeCount() == 3, "two functions plus the global this");
+	expect(!ir.sameThis(execution::NodeId(1), execution::NodeId(4)),
+		   "the two functions run on different thises");
+	expect(ir.thisScope(ir.thisIdAt(execution::NodeId(1))).origin == execution::NodeId(0)
+		   && ir.thisScope(ir.thisIdAt(execution::NodeId(4))).origin == execution::NodeId(3),
+		   "each @label node defines its function's this");
+
+	const auto analysis = execution::analyzeFragment(ir);
+	expect(analysis.ok(), "two-segment structure is consistent");
+	expect(analysis.cells.size() == 2, "same LOCAL in two functions is two cells");
+	if (analysis.cells.size() == 2)
+		expect(analysis.cells.at(0).key.thisId != analysis.cells.at(1).key.thisId,
+			   "cell keys are separated by this");
+	const auto summary = execution::optimizeFragment(ir);
+	expect(summary.ok() && summary.phiSites == 0, "straight-line functions need no phi");
 }
 
 void checkExecutor() {
@@ -449,6 +605,7 @@ int main(int argc, char** argv) {
 	checkHandwritten();
 	checkRandomDags();
 	checkControlFlow();
+	checkThisSeparatesCells();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

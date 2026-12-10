@@ -9,7 +9,52 @@
 #include <utility>
 
 namespace execution {
-TokenType compoundAssignmentToken(const QString& op) {
+const char* primitiveName(PrimitiveOp op)
+{
+	switch (op) {
+	case PrimitiveOp::Atomic: return "Atomic";
+	case PrimitiveOp::WaitKey: return "WaitKey";
+	case PrimitiveOp::WaitAnyKey: return "WaitAnyKey";
+	case PrimitiveOp::WaitTimed: return "WaitTimed";
+	case PrimitiveOp::WaitAsync: return "WaitAsync";
+	case PrimitiveOp::InputValue: return "InputValue";
+	case PrimitiveOp::InputButton: return "InputButton";
+	case PrimitiveOp::InputAny: return "InputAny";
+	case PrimitiveOp::InputMouseKey: return "InputMouseKey";
+	case PrimitiveOp::ModifierForce: return "ModifierForce";
+	case PrimitiveOp::ModifierStopSkip: return "ModifierStopSkip";
+	case PrimitiveOp::ModifierTimed: return "ModifierTimed";
+	case PrimitiveOp::ModifierOne: return "ModifierOne";
+	case PrimitiveOp::ModifierString: return "ModifierString";
+	case PrimitiveOp::ModifierNoFocus: return "ModifierNoFocus";
+	case PrimitiveOp::Print: return "Print";
+	case PrimitiveOp::PrintForm: return "PrintForm";
+	case PrimitiveOp::PrintPlain: return "PrintPlain";
+	case PrimitiveOp::PrintSingle: return "PrintSingle";
+	case PrimitiveOp::PrintRightCell: return "PrintRightCell";
+	case PrimitiveOp::PrintLeftCell: return "PrintLeftCell";
+	case PrimitiveOp::PrintContinue: return "PrintContinue";
+	case PrimitiveOp::ModifierNewline: return "ModifierNewline";
+	case PrimitiveOp::ModifierWaitInput: return "ModifierWaitInput";
+	case PrimitiveOp::ModifierKana: return "ModifierKana";
+	case PrimitiveOp::ModifierDefaultColor: return "ModifierDefaultColor";
+	case PrimitiveOp::ReadCell: return "ReadCell";
+	case PrimitiveOp::BinaryOp: return "BinaryOp";
+	case PrimitiveOp::StoreCell: return "StoreCell";
+	case PrimitiveOp::Count: break;
+	}
+	return nullptr;
+}
+
+std::span<const Primitive> Instruction::atomicPrimitive()
+{
+	static const Primitive atomic{PrimitiveOp::Atomic};
+	return {&atomic, 1};
+}
+
+// 复合赋值运算符 -> 二元运算符。`A += E` 与 `A = A + E` 是同一件事。
+TokenType compoundAssignmentToken(const QString& op)
+{
 	static const QHash<QString, TokenType> operators = {
 		{"+=", TokenType::PLUS}, {"-=", TokenType::MINUS},
 		{"*=", TokenType::MULTIPLY}, {"/=", TokenType::DIVIDE},
@@ -74,6 +119,68 @@ std::optional<Instruction::IntegerCompound> lowerIntegerCompound(const Instructi
 	if (indices.isEmpty()) indices.append(0);
 	return Instruction::IntegerCompound{operation, rhs->intValue(), std::move(indices)};
 }
+// ---- this 操作判定 --------------------------------------------------------
+// 「对 this 操作」= 触碰当前帧的私有存储。判据只有定型后的访问类别/存储键，
+// 与变量名无关（同名变量在别的段里是另一个 this 的存储）。
+bool thisRelativeAccess(const VariableAccess& access)
+{
+	using Kind = VariableAccess::AccessKind;
+	switch (access.accessKind) {
+	case Kind::LocalSlot: case Kind::ArgSlot: case Kind::LocalStr: case Kind::ArgStr:
+	case Kind::Param:
+		return true;
+	case Kind::GlobalInt1: case Kind::GlobalInt2: case Kind::GlobalInt3:
+	case Kind::GlobalStr1: case Kind::GlobalStr2: case Kind::GlobalStr3:
+	case Kind::Const:
+		// 私有广域数组 / 私有常量的键自带段作用域；未声明名的 Const 键为空。
+		return access.accessKey.isPrivate();
+	case Kind::Dynamic: case Kind::Pseudo: case Kind::System: case Kind::Chara:
+		return false;
+	}
+	return false;
+}
+
+bool touchesThis(const ExprPtr& expression, int depth)
+{
+	if (!expression || depth > 32 || expression->markupTemplate) return false;
+	switch (expression->kind()) {
+	case NodeKind::Variable: {
+		const auto& variable = static_cast<const Variable&>(*expression);
+		if (thisRelativeAccess(variable)) return true;
+		for (const auto& index : variable.indices())
+			if (touchesThis(index, depth + 1)) return true;
+		return false;
+	}
+	case NodeKind::BinaryOp: {
+		const auto& binary = static_cast<const Binary&>(*expression);
+		return touchesThis(binary.left(), depth + 1) || touchesThis(binary.right(), depth + 1);
+	}
+	case NodeKind::UnaryOp:
+		return touchesThis(static_cast<const Unary&>(*expression).operand(), depth + 1);
+	case NodeKind::Function: {
+		for (const auto& argument : static_cast<const Call&>(*expression).arguments())
+			if (touchesThis(argument, depth + 1)) return true;
+		return false;
+	}
+	case NodeKind::If: {
+		const auto& branch = static_cast<const Select&>(*expression);
+		return touchesThis(branch.condition(), depth + 1)
+			|| touchesThis(branch.thenExpr(), depth + 1)
+			|| touchesThis(branch.elseExpr(), depth + 1);
+	}
+	case NodeKind::StrForm: {
+		for (const auto& part : static_cast<const Form&>(*expression).parts()) {
+			if (touchesThis(part.expression, depth + 1)) return true;
+			if (touchesThis(part.width, depth + 1)) return true;
+		}
+		return false;
+	}
+	case NodeKind::Literal:
+		return false;
+	}
+	return false;
+}
+
 // Plain PRINT usually has the same operand in both AST views. Reuse the
 // executable argument when it gives exactly the same text or evaluation.
 std::optional<PrintPlan::Source> singlePrintOperand(const LogicalLine& line) {
@@ -211,46 +318,145 @@ const QHash<QString, BareCommand>& bareCommandTable()
 }
 } // namespace
 
-InputPlan inputPlanOf(const InstructionToken& token)
+// ---------------------------------------------------------------------------
+// 复合 token -> 有序原语序列
+//
+// 这里是**唯一**拆解点。WAITANYKEY 不是「一个叫 WAITANYKEY 的命令」，而是
+// 「等任意键」这条原语；ONEBINPUT 是「交按钮值 + 只收一次」两条；A += 5 是
+// 「读 -> 加 -> 写」三步。运行期不再看拼写，只看序列。
+// ---------------------------------------------------------------------------
+QList<Primitive> expandInputPrimitives(const InstructionToken& token)
 {
-	InputPlan plan;
-	using Kind = InputPlan::Kind;
+	QList<Primitive> primitives;
+	using Op = PrimitiveOp;
 	switch (token.keyword) {
 	case InstructionKeyword::Wait:
 		switch (token.mode<WaitKind>()) {
 		case WaitKind::Key:
-			plan.kind = token.has(InstructionSuffix::AnyKey) ? Kind::AnyKey : Kind::EnterKey;
-			// WAIT / WAITANYKEY 可被跳过功能略过；FORCEWAIT 不可（且会清掉跳过状态）。
-			plan.stopSkip = token.prefix == InstructionPrefix::Force;
+			primitives.append(Primitive{token.has(InstructionSuffix::AnyKey) ? Op::WaitAnyKey : Op::WaitKey});
+			// WAIT / WAITANYKEY 可被跳过功能略过；FORCEWAIT 不可。
+			if (token.prefix == InstructionPrefix::Force) primitives.append(Primitive{Op::ModifierForce});
 			break;
 		case WaitKind::Timed:
-			plan.kind = Kind::TimedWait;
-			plan.timed = true;
+			primitives.append(Primitive{Op::WaitTimed});
+			primitives.append(Primitive{Op::ModifierTimed});
 			break;
 		case WaitKind::Async:
-			plan.kind = Kind::Async;
-			plan.timed = true;
-			plan.stopSkip = true;
+			// AWAIT 是纯延时：不可打断、不可跳过。
+			primitives.append(Primitive{Op::WaitAsync});
+			primitives.append(Primitive{Op::ModifierTimed});
+			primitives.append(Primitive{Op::ModifierStopSkip});
 			break;
 		}
 		break;
 	case InstructionKeyword::Input:
-		plan.timed = token.mode<InputKind>() == InputKind::Timed;
-		plan.string = token.has(InstructionSuffix::String);
-		plan.oneInput = token.has(InstructionSuffix::OneInput);
-		plan.noFocus = token.has(InstructionSuffix::NoFocus);
 		switch (token.mode<InputKind>()) {
-		case InputKind::Normal: plan.kind = Kind::Value; break;
-		case InputKind::Button: plan.kind = Kind::Button; break;
-		case InputKind::Any: plan.kind = Kind::Any; break;
-		case InputKind::MouseKey: plan.kind = Kind::MouseKey; break;
-		case InputKind::Timed: plan.kind = Kind::Value; break;
+		case InputKind::Normal: primitives.append(Primitive{Op::InputValue}); break;
+		case InputKind::Button: primitives.append(Primitive{Op::InputButton}); break;
+		case InputKind::Any: primitives.append(Primitive{Op::InputAny}); break;
+		case InputKind::MouseKey: primitives.append(Primitive{Op::InputMouseKey}); break;
+		case InputKind::Timed: primitives.append(Primitive{Op::InputValue}); break;
 		}
+		if (token.mode<InputKind>() == InputKind::Timed) primitives.append(Primitive{Op::ModifierTimed});
+		if (token.has(InstructionSuffix::OneInput)) primitives.append(Primitive{Op::ModifierOne});
+		if (token.has(InstructionSuffix::String)) primitives.append(Primitive{Op::ModifierString});
+		if (token.has(InstructionSuffix::NoFocus)) primitives.append(Primitive{Op::ModifierNoFocus});
 		break;
 	default:
 		break;
 	}
+	return primitives;
+}
+
+QList<Primitive> expandPrintPrimitives(const InstructionToken& token)
+{
+	QList<Primitive> primitives;
+	if (token.keyword != InstructionKeyword::Print) return primitives;
+	// token 的修饰位由 AstBuilder::printInfo 一处折出；这里只把它变成**有序**序列。
+	const auto info = AstBuilder::printInfo(token);
+	using Op = PrimitiveOp;
+	primitives.append(Primitive{Op::Print});
+	// FORM 是**拼写**上的修饰（PRINTFORM / PRINTFORMS / PRINTFORMW）：数据从哪来
+	// 由 print.source 决定，这里只记拼写被拆出了哪一条修饰。
+	if (token.has(InstructionSuffix::Form)) primitives.append(Primitive{Op::PrintForm});
+	if (info.plain) primitives.append(Primitive{Op::PrintPlain});
+	else if (info.clearPad) primitives.append(Primitive{info.padLeft ? Op::PrintRightCell : Op::PrintLeftCell});
+	else if (info.single) primitives.append(Primitive{Op::PrintSingle});
+	else if (info.continueLine) primitives.append(Primitive{Op::PrintContinue});
+	if (info.newline) primitives.append(Primitive{Op::ModifierNewline});
+	// 单行输出（PRINTS / PRINTFORMSS …）不进入等待：与旧字段生成规则同一判别。
+	if (info.waitInput && !info.single) primitives.append(Primitive{Op::ModifierWaitInput});
+	if (info.kana) primitives.append(Primitive{Op::ModifierKana});
+	if (info.debug) primitives.append(Primitive{Op::ModifierDefaultColor});
+	return primitives;
+}
+
+QList<Primitive> assignmentPrimitives(TokenType operation)
+{
+	return {{PrimitiveOp::ReadCell, TokenType::UNKNOWN, 0},
+			{PrimitiveOp::BinaryOp, operation, 1},
+			{PrimitiveOp::StoreCell, TokenType::UNKNOWN, 0}};
+}
+
+InputPlan foldInputPrimitives(std::span<const Primitive> primitives)
+{
+	InputPlan plan;
+	if (primitives.empty()) return plan;
+	using Kind = InputPlan::Kind;
+	switch (primitives.front().op) {
+	case PrimitiveOp::WaitKey: plan.kind = Kind::EnterKey; break;
+	case PrimitiveOp::WaitAnyKey: plan.kind = Kind::AnyKey; break;
+	case PrimitiveOp::WaitTimed: plan.kind = Kind::TimedWait; break;
+	case PrimitiveOp::WaitAsync: plan.kind = Kind::Async; break;
+	case PrimitiveOp::InputValue: plan.kind = Kind::Value; break;
+	case PrimitiveOp::InputButton: plan.kind = Kind::Button; break;
+	case PrimitiveOp::InputAny: plan.kind = Kind::Any; break;
+	case PrimitiveOp::InputMouseKey: plan.kind = Kind::MouseKey; break;
+	default: return plan;   // 不是输入/等待族
+	}
+	for (const auto& step : primitives.subspan(1)) {
+		switch (step.op) {
+		case PrimitiveOp::ModifierForce:
+		case PrimitiveOp::ModifierStopSkip: plan.stopSkip = true; break;
+		case PrimitiveOp::ModifierTimed: plan.timed = true; break;
+		case PrimitiveOp::ModifierOne: plan.oneInput = true; break;
+		case PrimitiveOp::ModifierString: plan.string = true; break;
+		case PrimitiveOp::ModifierNoFocus: plan.noFocus = true; break;
+		default: break;
+		}
+	}
 	return plan;
+}
+
+bool foldPrintPrimitives(std::span<const Primitive> primitives, PrintPlan& plan)
+{
+	if (primitives.empty() || primitives.front().op != PrimitiveOp::Print) return false;
+	for (const auto& step : primitives.subspan(1)) {
+		switch (step.op) {
+		case PrimitiveOp::PrintForm: break;                 // 按模板展开（数据选择，见 print.source）
+		case PrimitiveOp::PrintPlain: plan.output = PrintPlan::Output::Plain; break;
+		case PrimitiveOp::PrintSingle: plan.output = PrintPlan::Output::Single; break;
+		case PrimitiveOp::PrintRightCell: plan.output = PrintPlan::Output::RightCell; break;
+		case PrimitiveOp::PrintLeftCell: plan.output = PrintPlan::Output::LeftCell; break;
+		case PrimitiveOp::PrintContinue: plan.output = PrintPlan::Output::Continuing; break;
+		case PrimitiveOp::ModifierNewline: plan.newline = true; break;
+		case PrimitiveOp::ModifierWaitInput: plan.waitInput = true; break;
+		case PrimitiveOp::ModifierKana: plan.kana = true; break;
+		case PrimitiveOp::ModifierDefaultColor: plan.defaultColor = true; break;
+		default: break;
+		}
+	}
+	// 没有类别原语 = 普通文本输出。
+	if (plan.output == PrintPlan::Output::None) plan.output = PrintPlan::Output::Text;
+	return true;
+}
+
+InputPlan inputPlanOf(const InstructionToken& token)
+{
+	// 输入/等待只在一处展开（expandInputPrimitives），这里折叠回运行期读的结构。
+	// 两个方向不可能漂移：Plan 是序列的折叠，不是第二条判据。
+	const auto primitives = expandInputPrimitives(token);
+	return foldInputPrimitives(primitives);
 }
 
 BareCommand bareCommandOf(const QString& name)
@@ -298,7 +504,10 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
 	result.instructionToken = line.instructionToken;
-	result.input = inputPlanOf(line.instructionToken);
+	// 输入/等待族：展开一次，折叠一次。运行期读 input（折叠结果），装载期检查/
+	// 测试读 primitives（有序序列）—— 两者是同一份展开的两种视图。
+	result.primitives = expandInputPrimitives(line.instructionToken);
+	result.input = foldInputPrimitives(result.primitives);
 	result.isFunctionCall = line.isFunctionCall;
 	result.conditionNeedsScope = line.conditionNeedsScope;
 	result.conditionValidated = line.conditionValidated;
@@ -361,7 +570,6 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	if (printsText) {
 		const auto info = AstBuilder::printInfo(token);
 		using Source = PrintPlan::Source;
-		using Output = PrintPlan::Output;
 		auto& print = result.print;
 		const auto partCount = result.printTemplate ? result.printTemplate->parts.size() : 0;
 		if (const auto* prepared = line.preparedPrintForms()) {
@@ -380,15 +588,10 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 		else if (info.mode == AstBuilder::PrintArgMode::PrintV) print.source = Source::Values;
 		else if (info.mode != AstBuilder::PrintArgMode::Literal) print.source = Source::Value;
 
-		if (info.plain) print.output = Output::Plain;
-		else if (info.clearPad) print.output = info.padLeft ? Output::RightCell : Output::LeftCell;
-		else if (info.single) print.output = Output::Single;
-		else if (info.continueLine) print.output = Output::Continuing;
-		else print.output = Output::Text;
-		print.newline = info.newline;
-		print.waitInput = info.waitInput && !info.single;
-		print.defaultColor = info.debug;
-		print.kana = info.kana;
+		// 输出类别与修饰位来自**有序原语序列**（PRINTFORMW -> Print, PrintForm,
+		// ModifierNewline, ModifierWaitInput）。装载期只有这一处展开。
+		result.primitives = expandPrintPrimitives(token);
+		foldPrintPrimitives(result.primitives, print);
 
 		// An invalid expression stays on the regular evaluation path for its diagnostic.
 		if (!info.forms && !line.isError && line.argument.typeOk) {
@@ -411,6 +614,15 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 		result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,
 			expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
 	}
+	result.thisRelative = touchesThis(result.condition, 0);
+	for (const auto& operand : result.arguments) {
+		if (result.thisRelative) break;
+		result.thisRelative = touchesThis(operand.value, 0);
+	}
+	for (const auto& value : result.assignmentValues) {
+		if (result.thisRelative) break;
+		result.thisRelative = touchesThis(value, 0);
+	}
 	if (result.argument.typeOk) {
 		const QString error = validateLoweredStringAssignment(result);
 		if (!error.isEmpty()) {
@@ -419,6 +631,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 		}
 	}
 	auto integerCompound = lowerIntegerCompound(result);
+	if (integerCompound) result.primitives = assignmentPrimitives(integerCompound->operation);
 	const bool useHtmlVariants = printsHtml && !line.isError && !htmlOperations && !htmlVariants.isEmpty();
 	if (htmlOperations || useHtmlVariants || compiledPrintForms || integerCompound || !line.errMes().isEmpty()
 		|| !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee()) {

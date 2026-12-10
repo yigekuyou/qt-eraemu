@@ -19,6 +19,12 @@ package "GameProc/execution（可执行 IR）" {
     + labels() : const QList<LabelEntry>&   ' 行序声明（装载期建表用）
     + controlFlow() : const ControlFlow&
     + dominators() : const DominatorTree&
+    + thisScope(id) / thisIdAt(NodeId) / sameThis(a, b) : this 继承
+    + operatesOnThis(NodeId) : bool        ' 该指令是否对 this 操作
+    + primitiveGroups() : const QList<PrimitiveThis>&
+    + primitiveThis(NodeId) / primitiveThis(Primitive)  ' 原语在操作谁
+    + phiNodes(defs[, liveIn]) : QList<NodeId>
+    + placePhis(defs[, liveIn]) : QList<PhiSite>        ' 支配边界 + 活跃性剪枝
   }
 
   class SourceTable {
@@ -34,6 +40,30 @@ package "GameProc/execution（可执行 IR）" {
     exit : Exit
     fallthrough : NodeId
     entrySuccessor : NodeId
+    thisId : int    ' 本节点在谁的 this 上操作（0 = 全局）
+  }
+
+  class ThisScope {
+    ' this = 执行接收者（当前帧的私有作用域）。顺序执行不改变它，
+    ' 只有进入另一个段才换成对方的 this —— 继承关系就是这张表。
+    scope : ScopeId
+    origin : NodeId    ' 定义它的段首 @标签节点
+    parent : int       ' 上级 this（-1 = 全局）
+    depth : int
+  }
+
+  class PrimitiveThis {
+    ' 复合 token 展开出来的原语序列共享一个 this
+    node : NodeId
+    thisId : int
+    first / count : qint32
+  }
+
+  struct PhiSite {
+    block : int
+    node : NodeId          ' φ 插在这个块首节点之前
+    operands : QList<NodeId>  ' 每个前驱流入的定义（无效 = undef）
+    trivial() : bool
   }
 
   class ControlFlow {
@@ -59,7 +89,18 @@ package "GameProc/execution（可执行 IR）" {
     command : BareCommand
     instructionToken : InstructionToken
     print : PrintPlan
+    primitives : QList<Primitive>   ' 复合 token 的展开（有序；空 = 单 token）
+    thisRelative : bool             ' 是否对 this 操作（LOCAL/ARGS/私有变量）
     arguments / condition / assignmentValues
+  }
+
+  class Primitive {
+    ' 复合 token 拆成有序执行步骤：PRINTFORMW -> Print, PrintForm,
+    ' ModifierNewline, ModifierWaitInput；A += E -> ReadCell, BinaryOp, StoreCell
+    op : PrimitiveOp
+    token : TokenType     ' 只有 BinaryOp 用
+    argument : int
+    self : ThisRef        ' 这一条在操作谁（同一次展开共享）
   }
 
   struct Exit {
@@ -90,7 +131,9 @@ package "GameProc/execution（可执行 IR）" {
 }
 
 class ScriptData
-class "astanalysis::Pipeline (optimizeAst -> lower)" as Pipeline
+class "astanalysis::Pipeline (optimizeAst -> lower -> optimize)" as Pipeline
+class "IrOptimizer (阶段 A/B，按单元并行)" as IrOptimizer
+class "FragmentAnalysis / CellPhiPlacement" as OptimizeFacts
 class ScriptRunner
 class ExecutionEngine
 
@@ -102,7 +145,13 @@ ScriptData *-- "labelAddresses" : 声明行 -> Address（装载期建好，运�
 SourceTable ..> SsaIr : 按 NodeId 查
 SsaIr *-- ControlFlow : 显式边（无 pc+1）
 SsaIr *-- DominatorTree : idom / 支配边界 / 自然循环
+SsaIr *-- ThisScope : this 继承表（0 = 全局，每段一条）
+SsaIr *-- PrimitiveThis : 展开序列的 this 登记处
+SsaIr *-- PhiSite : 支配边界上的插入点
 SsaIr *-- Segment
+Instruction *-- Primitive : 复合 token 的展开
+IrOptimizer --> SsaIr : 只读（const SsaIr&），按 (片段, 单元) 并行
+IrOptimizer --> OptimizeFacts
 Exit ..> LoopPolicy : detail
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）

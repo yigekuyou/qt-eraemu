@@ -5,7 +5,9 @@
 #include "expression_ir.h"
 #include "command_id.h"
 #include "node_id.h"
+#include "primitive_op.h"
 #include <functional>
+#include <span>
 
 namespace execution {
 
@@ -97,6 +99,16 @@ struct InputPlan {
 
 // 装载期一次定型（Instruction::lower 调用）；运行期只读 Instruction::input。
 InputPlan inputPlanOf(const InstructionToken& token);
+// 输入/等待族的展开（唯一权威）：token -> 有序原语序列。
+QList<Primitive> expandInputPrimitives(const InstructionToken& token);
+// 打印族的展开（唯一权威）：token -> 有序原语序列。空序列 = 不是打印族。
+QList<Primitive> expandPrintPrimitives(const InstructionToken& token);
+// 折叠：有序原语序列 -> 运行期读的结构。与展开互为逆运算（见 test_instruction_primitives）。
+InputPlan foldInputPrimitives(std::span<const Primitive> primitives);
+// 打印族的输出类别 + 修饰位；序列不是打印族时返回 false 且不改动 plan。
+bool foldPrintPrimitives(std::span<const Primitive> primitives, struct PrintPlan& plan);
+// 赋值族（A op= E，右值为字面量）的读-算-写序列。
+QList<Primitive> assignmentPrimitives(TokenType operation);
 
 struct Instruction {
 	// 源位置不在这里：IR 只认 NodeId，文件:行:列 在 IR 之外的 SourceTable。
@@ -121,11 +133,21 @@ struct Instruction {
 	PrintPlan print;
 	InputPlan input;
 	InstructionToken instructionToken;
+	// 复合 token 的**降级产物**：按执行顺序排列的原语序列（见 primitive_op.h）。
+	// 空 = 单 token 指令，没有可拆的修饰 —— 绝大多数节点是空的，IR 不为它们
+	// 分配任何东西。非空时长度 >= 2，第一个原语决定族别，运行期只按序列执行，
+	// 不再从拼写或修饰位反推语义。
+	QList<Primitive> primitives;
 	bool isFunctionCall = false;
 	bool conditionNeedsScope = false;
 	bool conditionValidated = false;
 	bool isError = false;
 	bool skipDebugExecution = false;
+	// 这条指令是否**对 this 操作**：读或写当前帧的私有存储（LOCAL / ARGS /
+	// 形参 / 私有变量 / 私有常量）。装载期由操作数的定型结果算出（不看名字），
+	// 于是「这次操作用的是 this」是 IR 的事实 —— 运行期与优化 Pass 都不必
+	// 再按名字猜。SsaIr::operatesOnThis() 直接读这一位。
+	bool thisRelative = false;
 	bool caseCacheReady = false;
 	bool staticCallBound = false;
 
@@ -177,6 +199,13 @@ struct Instruction {
 	// 空行/注释行的最小 IR：只带位置、行类别与段身份，不复制原文/名字/作用域文本。
 	static Instruction lowerShell(const LogicalLine&);
 	bool isInstruction() const { return kind == LineKind::Instruction; }
+	// 稳定视图：空序列（单 token 指令）对一条 Atomic，不分配。
+	[[nodiscard]] static std::span<const Primitive> atomicPrimitive();
+	[[nodiscard]] std::span<const Primitive> primitiveSequence() const {
+		return primitives.isEmpty() ? atomicPrimitive() : std::span<const Primitive>(primitives);
+	}
+	// 这条指令是不是「复合 token」（拼写在降级期被拆成了多条原语）。
+	[[nodiscard]] bool isCompound() const { return !primitives.isEmpty(); }
 	bool is(const char* upperName) const {
 		return isInstruction() && functionName == QLatin1String(upperName);
 	}

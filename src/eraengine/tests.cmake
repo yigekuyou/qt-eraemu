@@ -85,6 +85,10 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(test_ssa_executor)
     add_test(NAME test_ssa_executor COMMAND test_ssa_executor)
     set_tests_properties(test_ssa_executor PROPERTIES LABELS "SSA")
+    # 复合 token 的降级契约：展开成有序原语序列 + 折叠回运行期结构。
+    eraengine_test_target(test_instruction_primitives)
+    add_test(NAME test_instruction_primitives COMMAND test_instruction_primitives)
+    set_tests_properties(test_instruction_primitives PROPERTIES LABELS "IR")
     eraengine_test_target(bench_gui_thread)
     target_compile_definitions(bench_gui_thread PRIVATE
         CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml")

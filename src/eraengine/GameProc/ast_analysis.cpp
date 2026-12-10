@@ -458,6 +458,30 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 		if (!job.loops.isEmpty()) candidates.insert(job.name, std::move(job.loops));
 	mark("ast-cfg");
 
+	// ---- IR 优化节点（并行）------------------------------------------------
+	// 并行粒度不是脚本/片段，而是**存储单元**：片段的体积极不均匀（一个脚本
+	// 可能就是一个三千行的函数），按片段派活会让线程池空转。φ 放置只看单个
+	// 单元自己的定义点与活跃性，于是每个 (片段, 单元) 都是一条独立任务。
+	// 两个阶段都是单层并行，阶段之间是屏障（A 的产物不可变，B 只读）。
+	{
+		QList<execution::OptimizationInput> inputs;
+		inputs.reserve(scripts.size());
+		for (const auto& job : scripts)
+			if (job.script->ssaIr) inputs.append({&*job.script->ssaIr, job.name});
+		table.m_irOptimization = execution::optimizeAll(inputs);
+		if (!table.m_irOptimization.ok()) {
+			qWarning().noquote() << "[parse] IR 优化节点发现结构问题:"
+								 << table.m_irOptimization.problems.first();
+		}
+		qInfo().noquote() << "[parse] IR 优化: 片段" << table.m_irOptimization.fragments
+						  << "节点" << table.m_irOptimization.nodes
+						  << "块" << table.m_irOptimization.blocks
+						  << "单元" << table.m_irOptimization.cells
+						  << "φ 站点" << table.m_irOptimization.phiSites
+						  << "(可删" << table.m_irOptimization.trivialPhis << ")";
+	}
+	mark("ir-optimize");
+
 	auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
 		? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
 	table.m_hasLocalizedGlobals = !locals.isEmpty();

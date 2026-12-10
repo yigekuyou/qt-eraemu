@@ -95,6 +95,10 @@ struct SsaNode {
 	// @函数标签被「进入」（CALL/JUMP/入口）时的第一条体节点。标签不是
 	// 顺序落入的目标：顺序落入标签 = 上一函数自然结束。两者因此分成两条边。
 	NodeId entrySuccessor;
+	// 本节点在**谁的 this** 上操作（下标进 SsaIr::m_thisScopes，0 = 全局）。
+	// 顺序执行不改变它：段内所有节点共享段首 @标签定义的那一份 this，
+	// 于是「这条指令动的是哪个 this」是一次查表，不看运行期作用域栈。
+	int thisId = 0;
 };
 
 // ---- 控制流图 ------------------------------------------------------------
@@ -317,6 +321,90 @@ public:
 	[[nodiscard]] const ControlFlow& controlFlow() const { return m_cfg; }
 	[[nodiscard]] const DominatorTree& dominators() const { return m_dom; }
 
+	// ---- this（执行接收者 / 继承关系）------------------------------------
+	// ERB 的 this = 当前执行帧的私有作用域（LOCAL / ARGS / 私有变量 / 私有常量）。
+	// 它在**顺序执行**里不变：只有进入另一个段（CALL/JUMP 到别的 @标签 / 入口）
+	// 才换成对方的 this。所以 IR 不需要每个节点各存一份作用域 —— 每段由段首
+	// @标签**定义**一份 this（scope 取自该段），段内节点按**继承**共享它。
+	//
+	// 于是三件事都是查表，而不是运行期推栈：
+	//   thisScope(thisIdAt(node))   这条指令在谁的 this 上操作
+	//   sameThis(a, b)              两条指令是不是同一个 this（顺序段判定）
+	//   operatesOnThis(node)        这条指令是否**触碰** this 的私有存储
+	//                               （装载期由操作数定型结果算出，不看名字）
+	struct ThisScope {
+		eravar::ScopeId scope = eravar::kGlobalScope;
+		NodeId origin;      // 定义它的段首节点；无效 = 全局 this（文件头段）
+		int parent = -1;    // 上级 this（-1 = 根，即全局 this）——继承关系在这里
+		int depth = 0;      // 全局 this = 0，函数段 = 1（ERB 没有嵌套函数）
+	};
+	// 0 号恒为全局 this，所以「没有私有作用域」不需要哨兵值。
+	[[nodiscard]] const ThisScope& thisScope(int id) const;
+	[[nodiscard]] int thisIdAt(NodeId node) const {
+		const auto* n = nodeAt(node);
+		return n ? n->thisId : 0;
+	}
+	[[nodiscard]] bool sameThis(NodeId a, NodeId b) const { return thisIdAt(a) == thisIdAt(b); }
+	// 该指令是否对 this 操作（读写私有存储）。装载期定型结果，运行期只读。
+	[[nodiscard]] bool operatesOnThis(NodeId node) const {
+		const auto* n = nodeAt(node);
+		return n && n->instruction.thisRelative;
+	}
+	[[nodiscard]] qsizetype thisScopeCount() const { return m_thisScopes.size(); }
+
+	// ---- 原语的 this ------------------------------------------------------
+	// 复合 token 展开出来的原语序列共享一个 this：它们操作的是同一条指令的
+	// 同一份操作数、同一个执行帧。这张表是 IR 里**所有** this 的登记处：
+	//   node   —— 操作数在哪
+	//   thisId —— 执行接收者（ThisScope 下标，即「在谁的帧上」）
+	//   first/count —— 该 this 覆盖的原语区间
+	// 于是任何一条原语（Primitive::self）都能落到这里，回答「我在操作谁」。
+	struct PrimitiveThis {
+		NodeId node;
+		int thisId = 0;
+		qint32 first = 0;
+		qint32 count = 0;
+	};
+	[[nodiscard]] const QList<PrimitiveThis>& primitiveGroups() const { return m_primitiveGroups; }
+	[[nodiscard]] const PrimitiveThis* primitiveThis(NodeId node) const {
+		const auto it = m_primitiveThisByNode.constFind(node.index());
+		return it == m_primitiveThisByNode.cend() ? nullptr : &m_primitiveGroups.at(int(it.value()));
+	}
+	// 该原语属于哪个 this（self.index 是表下标；未进表 / 越界 = nullptr）。
+	[[nodiscard]] const PrimitiveThis* primitiveThis(const Primitive& primitive) const {
+		if (!primitive.self.bound()) return nullptr;
+		const auto index = qsizetype(primitive.self.index);
+		return index < m_primitiveGroups.size() ? &m_primitiveGroups.at(index) : nullptr;
+	}
+
+	// ---- φ 插入点（Cytron 支配边界 + 活跃性剪枝）-------------------------
+	// 一个变量的「定义点」= 该变量被写的节点集合。φ 只能落在定义点的**支配
+	// 边界**上；插入的 φ 自己又定义了这个变量，所以沿边界继续传播到不动点。
+	// 再按活跃性剪枝（pruned SSA）：变量在块入口不活跃 => φ 的结果没人用，不插。
+	//
+	// 重命名（rename）沿**块的**支配树 DFS：进入块时把本块的 φ 与定义压栈，
+	// 给每个后继的 φ 填「本块出口处的栈顶」，离开块时弹回。于是每个 φ 的每个
+	// 操作数就是该前驱有效的那一份定义；没有定义可流入 = 无效 NodeId（undef）。
+	struct PhiSite {
+		int block = -1;          // 块下标
+		NodeId node;             // 块首节点：φ 插在它**之前**
+		QList<NodeId> operands;  // 按 SsaBlock::predecessors 顺序；无效 = 该前驱未定义
+		// 全部操作数相同（含「全都没有定义」）=> 这个 φ 只是搬运，可以删掉。
+		[[nodiscard]] bool trivial() const {
+			if (operands.size() < 2) return true;
+			for (const NodeId operand : operands)
+				if (operand != operands.front()) return false;
+			return true;
+		}
+	};
+	// 只给插入点（节点序、去重）。liveIn 为空 = 不剪枝。
+	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions) const;
+	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions,
+										 const std::function<bool(NodeId)>& liveIn) const;
+	// 完整放置：插入点 + 每个前驱流入的定义（块序）。
+	[[nodiscard]] QList<PhiSite> placePhis(const QList<NodeId>& definitions,
+										   const std::function<bool(NodeId)>& liveIn = {}) const;
+
 	std::span<const Arm> arms(const Exit& exit) const {
 		if (exit.armsCount == 0) return {};
 		return {m_arms.constData() + exit.armsBegin, static_cast<size_t>(exit.armsCount)};
@@ -362,6 +450,9 @@ private:
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
 	void buildDominators();
+	// this 表：每段一份（段首 @标签定义，段内继承）。在 lowerInstructions 末尾建，
+	// 因为段身份（Instruction::segmentLabel）与 scopeId 都在那里才齐。
+	void buildThisScopes();
 
 	QList<SsaNode> m_nodes;
 	Values m_expressions;
@@ -381,6 +472,13 @@ private:
 
 	ControlFlow m_cfg;
 	DominatorTree m_dom;
+	// this 的继承表：0 = 全局；其余每项对应一个段首 @标签（origin）。
+	QList<ThisScope> m_thisScopes{ThisScope{}};
+	// 段身份（段首节点下标；-1 = 文件头段）-> this id。同一段只有一个 this。
+	QHash<int, int> m_thisOfSegment;
+	// 原语序列的 this 登记处（每个带原语的节点一条）。
+	QList<PrimitiveThis> m_primitiveGroups;
+	QHash<int, int> m_primitiveThisByNode;   // 节点下标 -> m_primitiveGroups 下标
 	// 节点级边（值 = 节点下标；== nodeCount 表示段尾）。CFG/支配树共用一份。
 	QList<QVarLengthArray<int, 2>> m_successors;
 	QList<LabelEntry> m_labelDeclarations;            // 行序的全部声明（行 -> 地址建表用）

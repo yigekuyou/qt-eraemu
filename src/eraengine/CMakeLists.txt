@@ -171,7 +171,12 @@ qt_add_qml_module(eraengine
     GameProc/global_localization.cpp
     GameProc/instruction_ir.cpp
     GameProc/instruction_ir.h
+    GameProc/ir_optimizer.cpp
+    GameProc/ir_optimizer.h
     GameProc/jump_markings.cpp
+    GameProc/node_id.h
+    GameProc/primitive_op.h
+    GameProc/source_table.h
     GameProc/jump_markings.h
     GameProc/load_passes.cpp
     GameProc/load_passes.h

@@ -39,6 +39,7 @@
 //   era_stats    —— 引擎登记表规模
 //   era_symbols  —— 已完成 AST 的标签与诊断摘要
 //   era_validate_workspace —— 显式源码文档集合的引擎诊断
+//   era_inspect_ir —— 文件在项目分析中生成的 SSA/IR 节点和指令 token
 // ---------------------------------------------------------------------------
 
 namespace eproto {

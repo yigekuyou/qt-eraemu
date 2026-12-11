@@ -514,7 +514,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 		}
 		const auto localTextbox = target.m_textboxText;
 		const auto localTextboxTime = target.m_textboxRevisionNs;
-		const bool newWait = m_waitingInput && target.m_lastPublishedInputRequest != m_inputRequest;
+		const bool newWait = m_waitingInput && !m_inputSubmitted && target.m_lastPublishedInputRequest != m_inputRequest;
 		if (newWait) target.m_lastPublishedInputRequest = m_inputRequest;
 		const bool cleared = target.m_documentEpoch != m_documentEpoch;
 		const auto trimmed = m_imageLayerTrimmedRows - target.m_imageLayerTrimmedRows;
@@ -675,6 +675,12 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 				notified.insert(property.notifySignalIndex());
 				property.notifySignal().invoke(&target, Qt::DirectConnection);
 			}
+		}
+		if (!target.openInputRequest() && target.m_presentationPending) {
+			target.m_presentationPending = false;
+			target.m_presentationTimedWait = 0;
+			target.m_ackStartedNs = 0;
+			target.m_presentationFallback.stop();
 		}
 		if (newWait) {
 			++target.m_presentationGeneration;
@@ -3010,7 +3016,7 @@ void ConsoleBackend::queueSequenceInput(const QString& text) {
 }
 
 void ConsoleBackend::submitTextboxText(const QString& text) {
-	if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitTextboxText(text); }); return; }
+	if (m_commandSink) { postCurrentInput([text](ConsoleBackend& t) { t.submitTextboxText(text); }); return; }
 	if (!m_waitingInput || m_inputSubmitted || m_inputPlan.isMouseKey()) return;
 	queueSequenceInput(text);
 	submitSequenceInput(m_inputRequest);
@@ -3495,6 +3501,14 @@ QString ConsoleBackend::clickIdentity(const ConsoleDisplayLine& line) const {
 	return QStringLiteral("%1:%2").arg(m_documentEpoch).arg(location);
 }
 
+void ConsoleBackend::postCurrentInput(Command command) {
+	const auto request = openInputRequest();
+	if (request == 0) return;
+	m_commandSink([request, command = std::move(command)](ConsoleBackend& target) {
+		if (target.acceptsInputRequest(request)) command(target);
+	});
+}
+
 void ConsoleBackend::queueWaitInput(Command deliver, bool acrossFrames) {
 	if ((!m_waitingInput || m_inputSubmitted) && !(acrossFrames && repeatableInput())) return;
 	QueuedInput input{m_inputSeries, acrossFrames ? 0 : m_inputRequest, std::move(deliver)};
@@ -3614,7 +3628,7 @@ void ConsoleBackend::queueBlockClick(const QVariantMap& block, int mouseButton) 
 }
 
 void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int qtModifiers) {
-	if (m_commandSink) { m_commandSink([block, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlock(block, mouseButton, qtModifiers); }); return; }
+	if (m_commandSink) { postCurrentInput([block, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlock(block, mouseButton, qtModifiers); }); return; }
 	if (const auto press = buttonPress(block, mouseButton)) deliverBlockClick(*press);
 }
 
@@ -3655,7 +3669,7 @@ void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
 void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
 							 int qtModifiers) {
-	if (m_commandSink) { m_commandSink([lineIndex, segmentIndex, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickAt(lineIndex, segmentIndex, mouseButton, qtModifiers); }); return; }
+	if (m_commandSink) { postCurrentInput([lineIndex, segmentIndex, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickAt(lineIndex, segmentIndex, mouseButton, qtModifiers); }); return; }
 	const int n = bufferedRowCount();
 	// 区块里的 lineIndex 是模型行号 —— 点击按行定位。
 	if (lineIndex < 0 || lineIndex >= n) {
@@ -3722,7 +3736,7 @@ void ConsoleBackend::deliverButton(const ConsoleSegment& button, int mouseButton
 }
 
 void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
-	if (m_commandSink) { m_commandSink([mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlank(mouseButton, qtModifiers); }); return; }
+	if (m_commandSink) { postCurrentInput([mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlank(mouseButton, qtModifiers); }); return; }
 	const int button = KeyMap::emuMouseButton(mouseButton);
 	if (!m_mouseInput || !m_waitingInput || m_inputPlan.waitsForKey()
 		|| m_inputPlan.isMouseKey() || button < 1 || button > 3)
@@ -3766,8 +3780,8 @@ void ConsoleBackend::submitButton(const ConsoleSegment& button) {
 }
 
 void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
-	if (m_commandSink) { m_commandSink([type, r1, r2, r3, r4](ConsoleBackend& t) { t.submitMouseKey(type, r1, r2, r3, r4); }); return; }
-	if (!m_waitingInput || !m_inputPlan.isMouseKey()) {
+	if (m_commandSink) { postCurrentInput([type, r1, r2, r3, r4](ConsoleBackend& t) { t.submitMouseKey(type, r1, r2, r3, r4); }); return; }
+	if (!m_waitingInput || m_inputSubmitted || !m_inputPlan.isMouseKey()) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 鼠标键提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
 		return;
 	}
@@ -3788,7 +3802,7 @@ void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
 //  InputMouseKey(3, keycode, keydata, 0, 0)）。
 // 换算表在 GameView/key_map.h —— QML 侧不再出现任何数字键码。
 void ConsoleBackend::submitQtKey(int qtKey, int qtModifiers) {
-	if (m_commandSink) { m_commandSink([qtKey, qtModifiers](ConsoleBackend& t) { t.submitQtKey(qtKey, qtModifiers); }); return; }
+	if (m_commandSink) { postCurrentInput([qtKey, qtModifiers](ConsoleBackend& t) { t.submitQtKey(qtKey, qtModifiers); }); return; }
 	const KeyMap::MouseKey k = KeyMap::toMouseKey(qtKey, qtModifiers);
 	submitMouseKey(3, k.keyCode, k.keyData, 0, 0);
 }
@@ -3805,7 +3819,7 @@ void ConsoleBackend::clearTextboxForSubmission() {
 }
 
 void ConsoleBackend::submitAnyKey() {
-	if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.submitAnyKey(); }); return; }
+	if (m_commandSink) { postCurrentInput([](ConsoleBackend& t) { t.submitAnyKey(); }); return; }
 	if (!m_waitingInput || m_inputSubmitted || !m_inputPlan.waitsForKey()) {
 		return;
 	}
@@ -3820,7 +3834,7 @@ void ConsoleBackend::submitAnyKey() {
 }
 
 void ConsoleBackend::submitInput(qint64 value) {
-	if (m_commandSink) { m_commandSink([value](ConsoleBackend& t) { t.submitInput(value); }); return; }
+	if (m_commandSink) { postCurrentInput([value](ConsoleBackend& t) { t.submitInput(value); }); return; }
 	submitIntegerValue(value, QString::number(value));
 }
 
@@ -3855,12 +3869,12 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
 // eraTW 外出列表（无参 `INPUT`）依赖「空回车什么都不发生」——否则 0 会命中
 // `ELSEIF RESULT == MAIN_MAP` 变成「从外面回家」，也就是「没操作就自动返回」。
 void ConsoleBackend::submitIntegerText(const QString& text) {
-	if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitIntegerText(text); }); return; }
+	if (m_commandSink) { postCurrentInput([text](ConsoleBackend& t) { t.submitIntegerText(text); }); return; }
 	submitIntegerText(text, true);
 }
 
 void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInput) {
-	if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitIntegerText(text, truncateOneInput); }); return; }
+	if (m_commandSink) { postCurrentInput([text, truncateOneInput](ConsoleBackend& t) { t.submitIntegerText(text, truncateOneInput); }); return; }
 	if (!m_waitingInput || m_inputSubmitted || m_inputPlan.expectsString()) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数文本提交被拒：kind") << m_inputKind
 				   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
@@ -3895,12 +3909,12 @@ void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInpu
 }
 
 void ConsoleBackend::submitStringText(const QString& text) {
-	if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitStringText(text); }); return; }
+	if (m_commandSink) { postCurrentInput([text](ConsoleBackend& t) { t.submitStringText(text); }); return; }
 	submitStringText(text, true);
 }
 
 void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput) {
-	if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitStringText(text, truncateOneInput); }); return; }
+	if (m_commandSink) { postCurrentInput([text, truncateOneInput](ConsoleBackend& t) { t.submitStringText(text, truncateOneInput); }); return; }
 	if (!m_waitingInput
 		|| !(m_inputPlan.expectsString() || m_inputPlan.isAnyValue())) {
 		qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串文本提交被拒：kind") << m_inputKind
@@ -3922,7 +3936,7 @@ void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput
 }
 
 void ConsoleBackend::submitInputString(const QString& value) {
-	if (m_commandSink) { m_commandSink([value](ConsoleBackend& t) { t.submitInputString(value); }); return; }
+	if (m_commandSink) { postCurrentInput([value](ConsoleBackend& t) { t.submitInputString(value); }); return; }
 	// 字符串提交在等待字符串型输入（INPUTS/SINPUTS/TONEINPUTS…）时有效；
 	// EE INPUTANY（AnyValue）双通道，字符串提交同样有效（写 RESULTS）。
 	// 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。

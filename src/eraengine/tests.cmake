@@ -85,6 +85,11 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_script_flow)
     eraengine_test_target(bench_print)
     eraengine_test_target(test_publication_thread)
+    if(BUILD_TESTING AND NOT ANDROID)
+        add_test(NAME test_publication_thread COMMAND test_publication_thread)
+        set_tests_properties(test_publication_thread PROPERTIES
+            LABELS "QML" ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+    endif()
     # SSA 多线程执行器：线性化程序的整型语义 + 提交/复核协议（TSan 友好）。
     eraengine_test_target(test_ssa_executor)
     add_test(NAME test_ssa_executor COMMAND test_ssa_executor)

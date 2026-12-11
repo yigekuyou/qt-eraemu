@@ -15,6 +15,8 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include <utility>
+
 namespace {
 QString connectionError(const QSqlDatabase& database)
 {
@@ -290,6 +292,42 @@ QString xmlElementText(QXmlStreamReader& reader)
 	return text.isNull() ? QStringLiteral("") : text;
 }
 
+// Index only the names requested by the schema or mappings, whose storage
+// outlives this object. Duplicate destinations can read the same source slot.
+class XmlChildValues {
+public:
+	qsizetype addSource(QStringView name)
+	{
+		const auto existing = m_slots.constFind(name);
+		if (existing != m_slots.constEnd()) return *existing;
+		const qsizetype slot = m_values.size();
+		m_slots.insert(name, slot);
+		m_values.append(QString());
+		return slot;
+	}
+
+	void read(QXmlStreamReader& reader, bool useQualifiedNames)
+	{
+		m_values.fill(QString());
+		while (reader.readNextStartElement()) {
+			const auto slot = m_slots.constFind(useQualifiedNames ? reader.qualifiedName() : reader.name());
+			// Read even unmapped elements to preserve malformed-XML handling.
+			QString text = xmlElementText(reader);
+			if (slot != m_slots.constEnd()) m_values[*slot] = std::move(text);
+		}
+	}
+
+	QVariant value(qsizetype slot) const
+	{
+		const QString& text = m_values.at(slot);
+		return text.isNull() ? QVariant() : QVariant(text);
+	}
+
+private:
+	QHash<QStringView, qsizetype> m_slots;
+	QList<QString> m_values;
+};
+
 QString xmlParseError(const QString& path, const QString& reason)
 {
 	return QStringLiteral("Invalid XML file %1: %2").arg(path, reason);
@@ -488,6 +526,7 @@ bool SqlProvider::exportMapXml(const QString& name, const QString& table, const 
 	QSqlDatabase db = database(name, error);
 	if (!db.isValid()) return false;
 	QSqlQuery query(db);
+	query.setForwardOnly(true);
 	if (!query.exec(QStringLiteral("SELECT k, v FROM %1").arg(quotedIdentifier(table))))
 		return failQuery(error, query);
 	QString xml;
@@ -554,19 +593,17 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
 	const QString insertSql = QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)")
 		.arg(quotedIdentifier(table), [&columns] { QStringList v; for (const Column& c : columns) v.append(quotedIdentifier(c.name)); return v.join(QStringLiteral(", ")); }(), placeholders.join(QStringLiteral(", ")));
 	if (!insert.prepare(insertSql)) { db.rollback(); return failQuery(error, insert); }
+	XmlChildValues values;
+	QList<qsizetype> sourceSlots;
+	sourceSlots.reserve(columns.size());
+	for (const Column& column : std::as_const(columns)) sourceSlots.append(values.addSource(column.name));
 	QXmlStreamReader data(dataXml);
 	while (!data.atEnd()) {
 		data.readNext();
 		if (!data.isStartElement() || data.name() == QLatin1String("DocumentElement")) continue;
-		QHash<QString, QString> values;
-		while (data.readNextStartElement()) {
-			const QString columnName = data.name().toString();
-			values.insert(columnName, xmlElementText(data));
-		}
-		for (int i = 0; i < columns.size(); ++i) {
-			const QString key = columns.at(i).name;
-			insert.bindValue(placeholders.at(i), values.contains(key) ? QVariant(values.value(key)) : QVariant());
-		}
+		values.read(data, false);
+		for (qsizetype i = 0; i < sourceSlots.size(); ++i)
+			insert.bindValue(placeholders.at(i), values.value(sourceSlots.at(i)));
 		if (!insert.exec()) { db.rollback(); return failQuery(error, insert); }
 	}
 	if (data.hasError() || !db.commit()) {
@@ -607,14 +644,17 @@ bool SqlProvider::exportDataTableXml(const QString& name, const QString& table,
 	sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndDocument();
 	if (!writeXmlFile(schemaPath, schema, error)) return false;
 	QSqlQuery query(db);
+	query.setForwardOnly(true);
 	if (!query.exec(QStringLiteral("SELECT * FROM %1").arg(quotedIdentifier(table)))) return failQuery(error, query);
 	QString data;
 	QXmlStreamWriter dw(&data);
 	dw.writeStartDocument(); dw.writeStartElement(QStringLiteral("DocumentElement"));
 	while (query.next()) {
 		dw.writeStartElement(table);
-		for (int i = 0; i < columns.size(); ++i)
-			if (!query.value(i).isNull()) dw.writeTextElement(columns.at(i).name, query.value(i).toString());
+		for (int i = 0; i < columns.size(); ++i) {
+			const QVariant cell = query.value(i);
+			if (!cell.isNull()) dw.writeTextElement(columns.at(i).name, cell.toString());
+		}
 		dw.writeEndElement();
 	}
 	if (query.lastError().isValid()) return failQuery(error, query);
@@ -662,25 +702,25 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
 					   .arg(quotedIdentifier(table), quotedIdentifiers(columns),
 							placeholders.join(QStringLiteral(", ")))))
 		return failQuery(error, insert);
+	XmlChildValues values;
+	QList<qsizetype> sourceSlots;
+	sourceSlots.reserve(sources.size());
+	for (const QString& source : std::as_const(sources))
+		sourceSlots.append(source.startsWith(QLatin1Char('@')) ? -1 : values.addSource(source));
 	QXmlStreamReader reader(xml);
 	while (!reader.atEnd()) {
 		reader.readNext();
 		if (!reader.isStartElement() || reader.qualifiedName() != rowName) continue;
 		const auto attrs = reader.attributes();
-		QHash<QString, QString> childValues;
-		while (reader.readNextStartElement()) {
-			const QString childName = reader.qualifiedName().toString();
-			childValues.insert(childName, xmlElementText(reader));
-		}
-		for (int i = 0; i < sources.size(); ++i) {
-			const QString& source = sources.at(i);
+		values.read(reader, true);
+		for (qsizetype i = 0; i < sourceSlots.size(); ++i) {
+			const qsizetype slot = sourceSlots.at(i);
 			QVariant value;
-			if (source.startsWith(QLatin1Char('@'))) {
-				const QString attrName = source.mid(1);
+			if (slot < 0) {
+				const QStringView attrName = QStringView(sources.at(i)).mid(1);
 				if (attrs.hasAttribute(attrName)) value = attrs.value(attrName).toString();
 			} else {
-				const auto child = childValues.constFind(source);
-				if (child != childValues.constEnd()) value = *child;
+				value = values.value(slot);
 			}
 			insert.bindValue(placeholders.at(i), value);
 		}

@@ -32,7 +32,6 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
-#include <QSet>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
@@ -483,8 +482,11 @@ QString encodeXmlName(const QString& name) {
 	return out;
 }
 
-QString decodeXmlName(const QString& name) {
-	QString out;
+// The returned view is backed by either name or the caller's scratch string.
+QStringView decodeXmlName(QStringView name, QString& out) {
+	if (!name.contains(u"_x")) return name;
+	out.resize(0);
+	out.reserve(name.size());
 	for (qsizetype i = 0; i < name.size(); ++i) {
 		if (name[i] == u'_' && i + 6 < name.size() && name[i + 1] == u'x' && name[i + 6] == u'_') {
 			bool ok = false;
@@ -543,16 +545,24 @@ QString tableSchemaXml(const DTable& t) {
 }
 
 QString tableDataXml(const DTable& t) {
+	QString tableName;
+	QStringList columnNames;
+	if (!t.rows.isEmpty()) {
+		tableName = encodeXmlName(t.name);
+		columnNames.reserve(t.columns.size());
+		for (const DColumn& column : t.columns) columnNames.append(encodeXmlName(column.name));
+	}
 	QString xml;
 	QXmlStreamWriter w(&xml);
 	w.writeStartDocument(); w.writeStartElement("DocumentElement");
 	for (const QList<QVariant>& row : t.rows) {
-		w.writeStartElement(encodeXmlName(t.name));
-		for (int i = 0; i < t.columns.size(); ++i) {
+		w.writeStartElement(tableName);
+		const qsizetype count = std::min(row.size(), columnNames.size());
+		for (qsizetype i = 0; i < count; ++i) {
 			// .NET WriteXml omits DBNull cells. An empty element is a real
 			// empty string, so it must not be conflated with an absent cell.
-			if (row.value(i).isValid())
-				w.writeTextElement(encodeXmlName(t.columns[i].name), stringText(row[i]));
+			const QVariant& cell = row.at(i);
+			if (cell.isValid()) w.writeTextElement(columnNames.at(i), stringText(cell));
 		}
 		w.writeEndElement();
 	}
@@ -569,6 +579,9 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 	t = DTable{};
 	t.name = key;
 	QString schemaTableName;
+	QString decodedName;
+	// Keys view the column names owned by t, which are never changed here.
+	QHash<QStringView, qsizetype> columnIndexes;
 	QXmlStreamReader schema(schemaXml);
 	bool root = false;
 	while (!schema.atEnd()) {
@@ -578,17 +591,17 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 		if (!root) {
 			if (schema.name() != u"schema" || schema.namespaceUri() != xs) return false;
 			root = true;
-			schemaTableName = decodeXmlName(attrs.value("id").toString());
+			schemaTableName = decodeXmlName(attrs.value("id"), decodedName).toString();
 			const auto mainTable = attrs.value(ms, "MainDataTable");
-			if (!mainTable.isEmpty()) schemaTableName = decodeXmlName(mainTable.toString());
+			if (!mainTable.isEmpty()) schemaTableName = decodeXmlName(mainTable, decodedName).toString();
 		}
 		const auto sensitive = attrs.value(ms, "CaseSensitive");
 		if (!sensitive.isEmpty()) t.caseSensitive = sensitive == u"true" || sensitive == u"1";
 		if (schema.namespaceUri() != xs || schema.name() != u"element" || !attrs.hasAttribute("type")) continue;
 		DType type;
 		if (!xsdToType(attrs.value("type").toString(), type)) return false;
-		const QString name = decodeXmlName(attrs.value("name").toString());
-		if (name.isEmpty() || t.exactColumnIndex(name) >= 0) return false;
+		const QStringView name = decodeXmlName(attrs.value("name"), decodedName);
+		if (name.isEmpty() || columnIndexes.contains(name)) return false;
 		const bool nullable = attrs.hasAttribute("minOccurs") ? attrs.value("minOccurs") == u"0" : name != u"id";
 		QVariant defaultValue;
 		if (attrs.hasAttribute("default")) {
@@ -600,37 +613,40 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 				defaultValue = clampInt(number, type);
 			}
 		}
-		t.columns.append(DColumn{name, type, nullable, defaultValue, false});
+		t.columns.append(DColumn{name.toString(), type, nullable, defaultValue, false});
+		columnIndexes.insert(t.columns.constLast().name, t.columns.size() - 1);
 	}
 	if (schema.hasError() || !root || t.columns.isEmpty()) return false;
 
 	QXmlStreamReader data(dataXml);
 	if (!data.readNextStartElement()) return false;
 	QString rowName;
+	QList<qsizetype> lastSeenRow(t.columns.size(), -1);
 	while (data.readNextStartElement()) {
-		const QString currentName = decodeXmlName(data.name().toString());
-		if (rowName.isEmpty()) rowName = currentName;
+		const QStringView currentName = decodeXmlName(data.name(), decodedName);
+		if (rowName.isEmpty()) rowName = currentName.toString();
 		else if (rowName != currentName) return false;
 		QList<QVariant> row(t.columns.size());
-		QSet<int> seen;
+		const qsizetype rowIndex = t.rows.size();
 		while (data.readNextStartElement()) {
-			const int col = t.exactColumnIndex(decodeXmlName(data.name().toString()));
+			const qsizetype col = columnIndexes.value(decodeXmlName(data.name(), decodedName), -1);
 			if (col < 0) { data.skipCurrentElement(); continue; }
-			if (seen.contains(col)) return false;
-			seen.insert(col);
+			if (lastSeenRow.at(col) == rowIndex) return false;
+			lastSeenRow[col] = rowIndex;
 			const auto cellAttributes = data.attributes();
 			const auto nil = cellAttributes.value("http://www.w3.org/2001/XMLSchema-instance", "nil");
 			const bool isNull = nil == u"true" || nil == u"1";
 			const QString value = data.readElementText();
 			if (isNull) continue;
-			if (t.columns[col].type == DType::Str) row[col] = value;
+			const DType type = t.columns.at(col).type;
+			if (type == DType::Str) row[col] = value;
 			else {
 				bool ok = false; const qint64 number = value.toLongLong(&ok);
 				if (!ok) return false;
-				row[col] = clampInt(number, t.columns[col].type);
+				row[col] = clampInt(number, type);
 			}
 		}
-		t.rows.append(row);
+		t.rows.append(std::move(row));
 	}
 	// Consume trailing tokens as well: a second document root is invalid.
 	while (!data.atEnd()) data.readNext();

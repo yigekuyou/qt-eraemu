@@ -18,10 +18,15 @@ const Literal* plainStringLiteral(const ExprPtr& expr) {
 ExprPtr inlineStringBuiltin(const FunctionNode& source, const QList<ExprPtr>& args) {
 	const auto* spec = source.builtinSpec();
 	if (!spec || source.isUserFunction() || !source.arityError().isEmpty() || source.markupTemplate
-		|| source.constantIndex.isInvalid() || args.size() != 1 || source.isArgOmitted(0)) return {};
+		|| source.constantIndex.isInvalid() || args.isEmpty() || source.isArgOmitted(0)) return {};
 	const auto* operand = plainStringLiteral(args.first());
 	if (!operand) return {};
 	const QString& text = operand->strValue();
+	if (spec->op == BuiltinOp::StrFindU && args.size() == 2 && !source.isArgOmitted(1)) {
+		if (const auto* needle = plainStringLiteral(args.at(1)))
+			return QSharedPointer<Literal>::create(text.isEmpty() ? qint64(-1) : qint64(text.indexOf(needle->strValue())));
+	}
+	if (args.size() != 1) return {};
 	// These builtins consume plain text and depend on neither runtime language nor host state.
 	switch (spec->op) {
 	case BuiltinOp::StrLenU: return QSharedPointer<Literal>::create(qint64(text.size()));
@@ -252,6 +257,14 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
 		call->setArityError(source.arityError());
 		if (source.literalRegex) call->literalRegex = *source.literalRegex;
 		call->literalRegexPlainText = source.literalRegexPlainText;
+		if (m_finalized && call->builtinOp() == BuiltinOp::StrFindU && !source.isUserFunction()
+			&& source.arityError().isEmpty() && !source.markupTemplate && call->arguments().size() >= 2
+			&& !source.isArgOmitted(1)) {
+			// Reuse the skip table for long literal needles. Short searches can
+			// use the original indexOf path without allocating a matcher.
+			if (const auto* needle = plainStringLiteral(call->arguments().at(1)); needle && needle->strValue().size() >= 8)
+				call->literalNeedle = std::make_unique<QStringMatcher>(needle->strValue());
+		}
 		QList<bool> references;
 		for (int i = 0; i < source.arguments().size(); ++i) {
 			if (source.isReferenceArgument(i)) {

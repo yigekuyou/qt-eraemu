@@ -743,6 +743,9 @@ void checkLoadSpecialization() {
 		QStringLiteral("ENDSELECT"),
 		QStringLiteral("LOCAL:1 = STRLENU(TOUPPER(\"a中\"))"),
 		QStringLiteral("LOCAL:2 = 0 && LOCAL:0++"),
+		QStringLiteral("LOCAL:3 = (STRLENU(TOUPPER(\"a中\")) + 3 == 0) && LOCAL:0++"),
+		QStringLiteral("LOCAL:4 = (STRLENU(TOUPPER(\"a中\")) + 3 == 5) ? 42 # LOCAL:0++"),
+		QStringLiteral("LOCAL:5 = STRFINDU(TOLOWER(\"A中\"), \"中\")"),
 		QStringLiteral("RETURN"),
 	};
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
@@ -784,6 +787,15 @@ void checkLoadSpecialization() {
 	} else {
 		expect(false, "string builtin assignment lowered");
 	}
+	const auto firstFold = ir.exit(NodeId(25)).expression;
+	const auto secondFold = ir.exit(NodeId(26)).expression;
+	expect(firstFold >= 0 && secondFold == firstFold + 1 && ir.valueCount() == secondFold + 1,
+		   "nested constant short-circuit and select keep only their live result values");
+	const auto* find = ir.instructionAt(NodeId(27));
+	const auto match = find && find->arguments.size() == 2 ? find->arguments.at(1).value : execution::ExprPtr{};
+	expect(match && match->kind() == NodeKind::Literal
+		   && static_cast<const execution::Literal&>(*match).intValue() == 1,
+		   "literal STRFINDU inlines the case-sensitive UTF-16 search result");
 }
 
 void checkCasePrefix() {

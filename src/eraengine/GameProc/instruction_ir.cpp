@@ -9,6 +9,78 @@
 #include <utility>
 
 namespace execution {
+GuiEffect instructionGuiEffect(const LogicalLine& line) {
+	const auto token = line.instructionToken;
+	using Key = InstructionKeyword;
+	using Suffix = InstructionSuffix;
+	switch (token.keyword) {
+	case Key::Print:
+		if (token.prefix == InstructionPrefix::Debug) return GuiEffect::None;
+		if (token.has(Suffix::WaitInput) && !token.has(Suffix::PrintSingle)) return GuiEffect::Mutation | GuiEffect::Barrier;
+		return GuiEffect::Mutation;
+	case Key::PrintData:
+		return token.has(Suffix::WaitInput) ? GuiEffect::Mutation | GuiEffect::Barrier : GuiEffect::Mutation;
+	case Key::Html:
+		return token.mode<HtmlKind>() == HtmlKind::TagSplit ? GuiEffect::None : GuiEffect::Mutation;
+	case Key::PrintGraphic: case Key::PrintButton: case Key::PrintStatus: case Key::DrawLine:
+	case Key::Line: case Key::Font: case Key::Color: case Key::BgImage: case Key::Tooltip:
+	case Key::Button: case Key::TextBox: case Key::Extension: case Key::Kana:
+	case Key::Call: case Key::Func: case Key::Jump:
+		return GuiEffect::Mutation;
+	case Key::Wait: case Key::Input: case Key::Begin: case Key::Quit:
+		return GuiEffect::Barrier;
+	case Key::Column:
+		return token.mode<ColumnKind>() == ColumnKind::Wait || token.has(Suffix::WaitInput)
+			? GuiEffect::Mutation | GuiEffect::Barrier : GuiEffect::Mutation;
+	case Key::Data:
+		if (token.prefix == InstructionPrefix::Reset) return GuiEffect::Mutation;
+		break;
+	default:
+		break;
+	}
+	using Op = RunnerInstruction;
+	switch (line.runnerInstruction) {
+	case Op::CALLEVENT: case Op::TRYCALLEVENT: case Op::StringCall:
+		return GuiEffect::Mutation;
+	case Op::SAVEGAME: case Op::LOADGAME: case Op::LOADDATA: case Op::THROW: case Op::DOTRAIN:
+		return GuiEffect::Barrier;
+	default:
+		break;
+	}
+	if (line.is("CLEAR") || line.is("REDRAW") || line.is("NEWLINE") || line.is("REUSELASTLINE")
+		|| line.is("DOUBLEPRINT") || line.is("BAR") || line.is("BARL") || line.is("ALIGNMENT")
+		|| line.is("UPCHECK") || line.is("CUPCHECK") || line.is("FORCEKANA")
+		|| line.is("SKIPDISP") || line.is("NOSKIP") || line.is("ENDNOSKIP") || line.is("PRINTCPERLINE") || line.is("PRINTCLENGTH"))
+		return GuiEffect::Mutation;
+	return GuiEffect::None;
+}
+
+GuiEffect builtinGuiEffect(BuiltinOp op) {
+	switch (op) {
+	case BuiltinOp::LineIsEmpty: case BuiltinOp::GetLineStr: case BuiltinOp::HtmlGetPrintedStr:
+	case BuiltinOp::GetColor: case BuiltinOp::GetBgColor: case BuiltinOp::GetStyle:
+	case BuiltinOp::GetDefColor: case BuiltinOp::GetDefBgColor: case BuiltinOp::GetFocusColor:
+	case BuiltinOp::CurrentRedraw: case BuiltinOp::CurrentAlign: case BuiltinOp::GetFont:
+	case BuiltinOp::Isskip: case BuiltinOp::Messkip: case BuiltinOp::MouseSkip:
+	case BuiltinOp::ClientWidth: case BuiltinOp::ClientHeight: case BuiltinOp::IsActive:
+	case BuiltinOp::MouseButton: case BuiltinOp::MouseX: case BuiltinOp::MouseY:
+	case BuiltinOp::GetKey: case BuiltinOp::HotkeyState:
+	case BuiltinOp::PrintCPerLine: case BuiltinOp::PrintCLength:
+		return GuiEffect::Read;
+	case BuiltinOp::HtmlPopPrintingStr: case BuiltinOp::GetKeyTriggered:
+	case BuiltinOp::Extension:
+		return GuiEffect::Read | GuiEffect::Mutation;
+	case BuiltinOp::ResetBgColor: case BuiltinOp::SetAnimeTimer: case BuiltinOp::HotkeyStateInit:
+	case BuiltinOp::MoveTextbox: case BuiltinOp::ResumeTextbox:
+	case BuiltinOp::CbgSetG: case BuiltinOp::CbgSetSprite: case BuiltinOp::CbgClear:
+	case BuiltinOp::CbgClearButton: case BuiltinOp::CbgRemoveRange: case BuiltinOp::CbgRemoveBmap:
+	case BuiltinOp::CbgSetBmapG: case BuiltinOp::CbgSetButtonSprite:
+		return GuiEffect::Mutation;
+	default:
+		return GuiEffect::None;
+	}
+}
+
 const char* primitiveName(PrimitiveOp op)
 {
 	switch (op) {

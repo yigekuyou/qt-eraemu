@@ -22,12 +22,17 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <cmath>
+#include <exception>
+#include <limits>
 
 #include "Content/encoding/text_encoding.h"
 #include "ast/diag/parse_diagnostic.h"   // DiagCode::kEncoding
 
 namespace eproto {
 namespace {
+
+constexpr int kIrDefaultLimit = 80;
+constexpr int kIrMaxLimit = 256;
 
 QJsonObject toolResult(const QJsonObject& data, bool isError = false) {
 	// The text representation also makes structured results available to older clients.
@@ -85,6 +90,11 @@ QJsonArray toolDefinitions() {
 		objectSchema({{"documents", QJsonObject{{"type", "array"}, {"minItems", 1}, {"maxItems", 256},
 			{"items", objectSchema({{"fileName", stringSchema("Unique logical document name", true)},
 									 {"source", stringSchema("ERB source text")}}, {"fileName", "source"})}}}}, {"documents"}));
+	add("era_inspect_ir", "Inspect a page of finalized eager SSA/IR nodes, instruction tokens and lowered primitives for one ERB/ERH file. A file in a game ERB directory uses the whole workspace for analysis. Does not execute scripts.",
+		objectSchema({{"path", stringSchema("ERB or ERH file to inspect", true)},
+			{"offset", QJsonObject{{"type", "integer"}, {"minimum", 0}, {"maximum", std::numeric_limits<int>::max()},
+				{"default", 0}, {"description", "First node ID to return"}}},
+			{"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", kIrMaxLimit}, {"default", kIrDefaultLimit}}}}, {"path"}));
 	return tools;
 }
 
@@ -112,7 +122,8 @@ QString validate(const QJsonValue& value, const QJsonObject& schema, const QStri
 		const double number = value.toDouble();
 		if (!value.isDouble() || !std::isfinite(number) || std::floor(number) != number ||
 			number < schema.value("minimum").toDouble() || number > schema.value("maximum").toDouble())
-			return location + " must be an integer between 1 and 1000";
+			return location + QStringLiteral(" must be an integer between %1 and %2")
+				.arg(schema.value("minimum").toInt()).arg(schema.value("maximum").toInt());
 	} else if (type == QLatin1String("array")) {
 		if (!value.isArray()) return location + " must be an array";
 		const auto array = value.toArray();
@@ -200,6 +211,15 @@ QJsonObject McpServer::toolsCall(const Message& msg) {
 	if (name == QLatin1String("era_search")) return makeResponse(msg.id, toolSearch(args));
 	if (name == QLatin1String("era_validate") || name == QLatin1String("era_symbols")) return makeResponse(msg.id, toolValidate(args));
 	if (name == QLatin1String("era_validate_workspace")) return makeResponse(msg.id, toolWorkspace(args));
+	if (name == QLatin1String("era_inspect_ir")) {
+		try {
+			const auto page = m_analyzer.inspectIr(args.value("path").toString(), args.value("offset").toInt(),
+											   args.value("limit").toInt(kIrDefaultLimit));
+			return makeResponse(msg.id, toolResult(page, page.contains("error")));
+		} catch (const std::exception& e) {
+			return makeResponse(msg.id, toolError(QStringLiteral("IR analysis failed: ") + QString::fromUtf8(e.what())));
+		}
+	}
 	return makeResponse(msg.id, toolStats());
 }
 

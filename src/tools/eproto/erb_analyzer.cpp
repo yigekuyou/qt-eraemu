@@ -19,6 +19,7 @@
 
 #include <QFileInfo>
 #include <QDir>
+#include <QJsonArray>
 #include <QSet>
 #include <algorithm>
 
@@ -86,10 +87,75 @@ ErbDiagnostic exportDiagnostic(const ParseDiagnostic& pd) {
 	return d;
 }
 
+QString irLineKind(LineKind kind) {
+	switch (kind) {
+	case LineKind::Null:          return QStringLiteral("null");
+	case LineKind::Invalid:       return QStringLiteral("invalid");
+	case LineKind::Instruction:   return QStringLiteral("instruction");
+	case LineKind::FunctionLabel: return QStringLiteral("functionLabel");
+	case LineKind::GotoLabel:     return QStringLiteral("gotoLabel");
+	case LineKind::Preprocessor:  return QStringLiteral("preprocessor");
+	}
+	return QStringLiteral("unknown");
+}
+
+struct IrInspection {
+	QString fileName;
+	int offset;
+	int limit;
+	QJsonObject page;
+};
+
+QJsonObject exportIrPage(const ScriptData& script, int offset, int limit) {
+	// Read the output of eager lowering directly. ScriptData::ir() may fall
+	// back to lowering when no finalized IR is present.
+	if (!script.ssaIr) return {};
+	const auto& ir = *script.ssaIr;
+	const int total = int(ir.nodeCount());
+	const int begin = std::min(offset, total);
+	const int end = begin + std::min(limit, total - begin);
+	QJsonArray nodes;
+	for (int i = begin; i < end; ++i) {
+		const auto& node = *ir.nodeAt(execution::NodeId(i));
+		const auto& instruction = node.instruction;
+		QJsonObject row{{"nodeId", i}, {"kind", irLineKind(instruction.kind)},
+			{"fallthrough", node.fallthrough.index()}, {"expressionRoot", node.exit.expression},
+			{"isError", instruction.isError}};
+		if (const auto* position = script.sourceTable.position(i)) {
+			row.insert("line", qMax(0, position->lineNumber - 1));
+			row.insert("column", qMax(0, position->column - 1));
+		}
+		const auto addName = [&row](const char* key, const QString& name) {
+			constexpr int maxLength = 256;
+			if (name.isEmpty()) return;
+			row.insert(QLatin1String(key), name.left(maxLength));
+			if (name.size() > maxLength) row.insert("nameTruncated", true);
+		};
+		addName("label", instruction.labelName);
+		if (instruction.isInstruction()) {
+			addName("instruction", instruction.functionName);
+			if (const char* name = execution::bareCommandName(instruction.command))
+				row.insert("command", QString::fromLatin1(name));
+			const auto& token = instruction.instructionToken;
+			row.insert("token", QJsonObject{{"keyword", int(token.keyword)}, {"prefix", int(token.prefix)},
+				{"suffixBits", QString::number(qulonglong(token.suffixes), 16)}, {"variant", int(token.variant)}});
+			QJsonArray primitives;
+			for (const auto& step : instruction.primitiveSequence())
+				primitives.append(QString::fromLatin1(execution::primitiveName(step.op)));
+			row.insert("primitives", primitives);
+		}
+		nodes.append(row);
+	}
+	return {{"nodeCount", total}, {"valueCount", int(ir.valueCount())}, {"offset", offset},
+		{"nextOffset", end < total ? QJsonValue(end) : QJsonValue(QJsonValue::Null)}, {"nodes", nodes},
+		{"instructionTokenBits", EMUERA_INSTRUCTION_TOKEN_BITS}, {"positionEncoding", "zero-based UTF-16"}};
+}
+
 QMap<QString, ErbDocument> analyzeSources(const QMap<QString, QString>& sources,
 										 bool complete,
 										 const ErbPreprocessor::RenameMap* rename,
-										 bool notCalledWarning = false) {
+										 bool notCalledWarning = false,
+										 IrInspection* inspection = nullptr) {
 	// 扩展体系只用于解析期的「已知指令集」：装一次目录即可（不需要运行期能力）。
 	static const AnalyzerExtensionTable extensions;
 	Q_UNUSED(extensions);
@@ -189,6 +255,11 @@ QMap<QString, ErbDocument> analyzeSources(const QMap<QString, QString>& sources,
 		// 全部文档装载完成：声明定稿 + 全体脚本就地定型/重绑 + 统一出诊断
 		// （loadScript 只登记脚本与函数/标签，绑定一律在此处单趟完成）。
 		table.markLoadComplete();
+		if (inspection) {
+			if (const auto* script = table.script(inspection->fileName))
+				inspection->page = exportIrPage(*script, inspection->offset, inspection->limit);
+			return {};
+		}
 		const auto appendSemantic = [&](const ParseDiagnostic& diagnostic) {
 			auto doc = documents.find(diagnostic.file);
 			if (doc == documents.end()) return;
@@ -453,6 +524,36 @@ QMap<QString, ErbDocument> ErbAnalyzer::analyzeGameWorkspace(const QString& erbD
 	if (m_gameCache.size() >= 4) m_gameCache.clear();   // 简单容量上限：整局 AST 不小
 	m_gameCache.insert(erbDir, {signature, documents});
 	return documents;
+}
+
+QJsonObject ErbAnalyzer::inspectIr(const QString& path, int offset, int limit) const {
+	const QFileInfo file(path);
+	const QString fileName = file.absoluteFilePath();
+	if (offset < 0 || limit < 1) return {{"error", "Invalid IR page bounds"}};
+	if (file.suffix().compare(QLatin1String("erb"), Qt::CaseInsensitive) != 0 &&
+		file.suffix().compare(QLatin1String("erh"), Qt::CaseInsensitive) != 0)
+		return {{"error", "Expected an ERB or ERH file: " + path}};
+	if (!file.isFile()) return {{"error", "Unable to read file: " + path}};
+
+	IrInspection inspection{fileName, offset, limit, {}};
+	const QString erbDir = detectWorkspaceDir(fileName);
+	if (erbDir.isEmpty()) {
+		bool ok = false;
+		const QString source = TextCodecUtil::readFile(fileName, TextEncoding::Auto, nullptr, &ok);
+		if (!ok) return {{"error", "Unable to read file: " + path}};
+		analyzeSources({{fileName, source}}, true, nullptr, false, &inspection);
+	} else {
+		const QString gameRoot = QFileInfo(erbDir).absolutePath();
+		const auto input = readWorkspace(erbDir, gameRoot);
+		if (!input.sources.contains(fileName)) return {{"error", "File was not loaded by workspace analysis: " + path}};
+		const auto rename = readRenameMap(gameRoot);
+		analyzeSources(input.sources, true, rename.isEmpty() ? nullptr : &rename,
+					   readFunctionNotCalledWarning(gameRoot), &inspection);
+	}
+	if (inspection.page.isEmpty()) return {{"error", "Finalized IR is unavailable: " + path}};
+	inspection.page.insert("fileName", fileName);
+	inspection.page.insert("analysisScope", erbDir.isEmpty() ? "file" : "gameWorkspace");
+	return inspection.page;
 }
 
 }  // namespace eproto

@@ -187,6 +187,7 @@ BOM 无歧义，按它读出没有误读风险；只有无 BOM 的启发式探�
 | `era_symbols` | 单文档 AST 标签、逻辑行数及诊断；`path` 同上走整局上下文 | 同上 |
 | `era_validate_workspace` | 完整 AST 跨文件语义分析 | `documents: [{fileName, source}, ...]`（1–256 个，名称唯一） |
 | `era_stats` | 核心登记表条目数 | 无 |
+| `era_inspect_ir` | 查看单个 ERB/ERH 文件在项目分析中生成的 SSA/IR | `path`，可选 `offset`（默认 0）、`limit`（1–256，默认 80） |
 
 工具结果提供 `structuredContent`，并在 `content` 中包含同样的 JSON 文本。脚本诊断是正常分析结果，读取失败、参数不符合 schema 等使用 `isError: true`。空字符串源码合法；`source` 和 `path` 必须二选一。文件读取使用引擎 `TextCodecUtil` 自动识别编码。
 
@@ -205,6 +206,18 @@ BOM 无歧义，按它读出没有误读风险；只有无 BOM 的启发式探�
 ```
 
 分析采用默认预处理设置，不自动装入游戏 CSV、`_Rename.csv`、配置或运行时变量，不求值依赖运行时的数组维度。未提交的依赖可能导致未定义符号诊断；没有诊断也不代表游戏能完整运行。扩展注册参与解析，但查询／搜索／计数目前只枚举核心 constexpr 登记表。
+
+### 查看 SSA/IR
+
+初始化会话后发送以下 `tools/call` 请求，将路径替换成游戏脚本的实际路径。
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"era_inspect_ir","arguments":{"path":"/path/to/game/ERB/main.erb","limit":20}}}
+```
+
+`structuredContent` 返回文件的 `nodeCount`、`valueCount` 和当前页的 `nodes`。用 `nextOffset` 作为下一次的 `offset`，直至其为 `null`。节点 ID 按本次分析中该文件的 eager IR 编号，源位置是从 0 开始的 UTF-16 行列。`fallthrough` 和 `expressionRoot` 是引擎内部索引，`-1` 表示无对应节点或值。指令节点含 `token` 的数值字段和按执行顺序排列的 `primitives`，单步指令显示为 `Atomic`。`token.suffixBits` 是十六进制字符串，其布局取决于 `instructionTokenBits`（32 或 64）。标签和指令名最多返回 256 个 UTF-16 码元，截断时有 `nameTruncated` 字段。
+
+位于游戏 `ERB` 目录中的文件使用整局项目分析上下文，其他文件独立分析。每次调用都重新分析源码并生成 IR，然后导出所选页。工具只读取源码和分析所需的项目元数据，不执行脚本。源码诊断可用 `era_validate` 查看。
 
 ## 协议边界与测试
 

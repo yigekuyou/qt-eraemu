@@ -109,6 +109,19 @@ bool foldPrintPrimitives(std::span<const Primitive> primitives, struct PrintPlan
 // 赋值族（A op= E，右值为字面量）的读-算-写序列。
 QList<Primitive> assignmentPrimitives(TokenType operation);
 
+// Load-time effect summary. A row can read interpreter-owned GUI state,
+// mutate it, and/or suspend at a presentation barrier. These flags describe
+// dependencies only; the runner still evaluates the instruction in source order.
+enum class GuiEffect : quint8 { None = 0, Read = 1, Mutation = 2, Barrier = 4 };
+constexpr GuiEffect operator|(GuiEffect a, GuiEffect b) {
+	return static_cast<GuiEffect>(quint8(a) | quint8(b));
+}
+constexpr bool hasGuiEffect(GuiEffect effects, GuiEffect flag) {
+	return (quint8(effects) & quint8(flag)) != 0;
+}
+GuiEffect instructionGuiEffect(const LogicalLine&);
+GuiEffect builtinGuiEffect(BuiltinOp);
+
 struct Instruction {
 	// 源位置不在这里：IR 只认 NodeId，文件:行:列 在 IR 之外的 SourceTable。
 	QString raw;
@@ -123,9 +136,6 @@ struct Instruction {
 	eravar::ScopeId scopeId = eravar::kGlobalScope;
 	LineKind kind = LineKind::Null;
 	ImageEffect imageEffect = ImageEffect::None;
-	// GUI 分类（GuiAccess / 打印位置变量）只在装载期的分析与 SSA 里用；运行期
-	// 分派读的是 RunnerInstruction / command / print。把它们复制进这里只会让
-	// 「运行期 IR 还带着装载期概念」这件事看起来成立，所以不复制。
 	RunnerInstruction runnerInstruction = RunnerInstruction::Other;
 	// 语句命令/运算符的分派 id（装载期由 functionName 查表一次，见 command_id.h）。
 	BareCommand command = BareCommand::Other;

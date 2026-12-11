@@ -398,7 +398,8 @@ bool executableSelect(const execution::Expr& node) {
 }
 
 const Literal* irInteger(const ExprPtr& expr) {
-	return expr && expr->isInteger() && !expr->markupTemplate && expr->kind() == NodeKind::Literal
+	return expr && expr->isInteger() && !expr->markupTemplate && !expr->constantIndex.isInvalid()
+		&& expr->kind() == NodeKind::Literal
 		? static_cast<const Literal*>(expr.data()) : nullptr;
 }
 
@@ -543,35 +544,58 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 	const auto emitInteger = [&](qint64 number) {
 		return m_expressions.addLiteral(at.index(), OperandType::Int, QVariant::fromValue(number));
 	};
+	const auto integer = [&](Values::Id id) -> std::optional<qint64> {
+		if (m_expressions.value(id).op != Op::Literal) return {};
+		return m_expressions.literal(id).toLongLong();
+	};
+	// Just-lowered literals have no operands or users. Replace them at the
+	// tail when folding so the executable graph doesn't retain dead values.
+	const auto popInteger = [&](Values::Id id) {
+		Q_ASSERT(id == m_expressions.size() - 1 && m_expressions.value(id).op == Op::Literal);
+		Q_ASSERT(m_expressions.value(id).literal == m_expressions.m_literals.size() - 1);
+		Q_UNUSED(id);
+		m_expressions.m_values.removeLast();
+		m_expressions.m_literals.removeLast();
+	};
 	if (const auto* constant = irInteger(expression)) return emitInteger(constant->intValue());
 	if (executableBinary(node)) {
 		const auto& binary = static_cast<const execution::Binary&>(node);
 		const auto token = binary.op().type();
-		if (const auto* lhs = irInteger(binary.left())) {
-			if (const auto folded = ExpressionEvaluator::shortCircuitInt(token, lhs->intValue()))
+		const auto left = lowerExpression(at, binary.left());
+		const auto lhs = integer(left);
+		if (lhs) {
+			if (const auto folded = ExpressionEvaluator::shortCircuitInt(token, *lhs)) {
+				popInteger(left);
 				return emitInteger(*folded);
-			if (const auto* rhs = irInteger(binary.right())) {
-				if (const auto folded = quietIntBinary(token, lhs->intValue(), rhs->intValue()))
-					return emitInteger(*folded);
 			}
 		}
-		if (token == TokenType::BIT_AND) {
-			if (const auto* mask = irInteger(binary.right())) {
-				const auto lhs = lowerExpression(at, binary.left());
+		const auto right = lowerExpression(at, binary.right());
+		if (const auto rhs = integer(right)) {
+			if (lhs) {
+				if (const auto folded = quietIntBinary(token, *lhs, *rhs)) {
+					popInteger(right);
+					popInteger(left);
+					return emitInteger(*folded);
+				}
+			}
+			if (token == TokenType::BIT_AND) {
+				popInteger(right);
 				Values::Value value{Op::BitAndImmediate, OperandType::Int, TokenType::BIT_AND, at.index()};
 				value.literal = int(m_expressions.m_literals.size());
-				m_expressions.m_literals.append(QVariant::fromValue(mask->intValue()));
-				return m_expressions.add(value, {&lhs, 1});
+				m_expressions.m_literals.append(QVariant::fromValue(*rhs));
+				return m_expressions.add(value, {&left, 1});
 			}
 		}
-		const Values::Id inputs[]{lowerExpression(at, binary.left()), lowerExpression(at, binary.right())};
+		const Values::Id inputs[]{left, right};
 		return m_expressions.add({Op::Binary, OperandType::Int, token, at.index()}, inputs);
 	}
 	if (executableSelect(node)) {
 		const auto& branch = static_cast<const execution::Select&>(node);
-		if (const auto* test = irInteger(branch.condition()))
-			return lowerExpression(at, test->intValue() != 0 ? branch.thenExpr() : branch.elseExpr());
 		const auto condition = lowerExpression(at, branch.condition());
+		if (const auto test = integer(condition)) {
+			popInteger(condition);
+			return lowerExpression(at, *test != 0 ? branch.thenExpr() : branch.elseExpr());
+		}
 		const auto* yes = irInteger(branch.thenExpr());
 		const auto* no = irInteger(branch.elseExpr());
 		if (yes && no) {

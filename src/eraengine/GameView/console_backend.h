@@ -395,6 +395,11 @@ public:
 	[[nodiscard]] QString submissionSpelling() const { return m_submittedText; }
 	void adoptTimers();
 	using Command = std::function<void(ConsoleBackend&)>;
+	// Zero means there is no open wait. The stamp belongs to the displayed
+	// snapshot on the consumer and to the live prompt on the interpreter.
+	quint64 openInputRequest() const { return m_waitingInput && !m_inputSubmitted ? m_inputRequest : 0; }
+	bool acceptsInputRequest(quint64 request) const { return request != 0 && request == openInputRequest(); }
+
 	void setCommandSink(std::function<void(Command)> sink) { m_commandSink = std::move(sink); }
 	void setExternalPerf(std::function<QString()> read) { m_externalPerf = std::move(read); }
 	void setPublicationDrain(std::function<void()> drain) { m_publicationDrain = std::move(drain); }
@@ -865,6 +870,7 @@ private:
 	bool repeatableInput() const { return m_timedInput && !m_inputLine.isEmpty(); }
 	bool hasQueuedInput() const { return m_waitingInput || repeatableInput(); }
 	void queueWaitInput(Command deliver, bool acrossFrames);
+	void postCurrentInput(Command command);
 	void enqueueInput(QueuedInput input);
 	void scheduleInputDrain();
 	bool canQueueButton(bool isInteger) const;

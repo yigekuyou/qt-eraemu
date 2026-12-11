@@ -112,6 +112,7 @@ private:
 		void merge(const Frame& earlier) { sprites.unite(earlier.sprites); }
 	};
 	void post(std::function<void(EraEngine&)> command);
+	void postInput(std::function<void(EraEngine&)> command);
 	void publish(ConsoleBackend::Publication output);
 	void wakePresenter();
 	void apply(Frame frame);
@@ -124,7 +125,9 @@ private:
 	QThread m_thread;
 	QTimer m_publicationFallback; // GUI-owned finite fallback for occluded render loops.
 	std::atomic<bool> m_presenterWakeQueued = false;
+	std::atomic<bool> m_priorityWakeQueued = false;
 	PublicationMailbox<Frame, 2> m_frames;
+	quint64 m_lastPublishedInputRequest = 0; // Actor-owned.
 	quint64 m_lastAcceptedOutputSerial = 0; // Actor-owned; GUI reads only atomic queue counters.
 	std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.
 	std::atomic<int> m_pendingDepth = 0;

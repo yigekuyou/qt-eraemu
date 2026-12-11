@@ -38,6 +38,57 @@ int main(int argc, char** argv) {
 			++directErrors;
 	}
 
+	// The actor reads pending output immediately. A GUI submission queued for
+	// an older prompt must not resume a newer wait of the same input type.
+	{
+		ConsoleBackend producer;
+		ConsoleBackend consumer;
+		consumer.setPublicationConsumer(true);
+		PublicationMailbox<ConsoleBackend::Publication> frames;
+		QList<ConsoleBackend::Command> commands;
+		consumer.setCommandSink([&](auto command) { commands.append(std::move(command)); });
+		producer.setPublicationSink([&](auto batch) { frames.replaceLatest(std::move(batch)); });
+
+		qint64 received = -1;
+		QObject::connect(&producer, &ConsoleBackend::inputSubmitted, &producer, [&](qint64 value) {
+			received = value;
+			producer.notifyInputCommitted(QString::number(value));
+		});
+		QList<quint64> presented;
+		QObject::connect(&consumer, &ConsoleBackend::timedInputPresented, &consumer,
+						 [&](quint64 generation) { presented.append(generation); });
+
+		producer.setRedraw(0);
+		producer.print(QStringLiteral("first prompt"));
+		if (producer.currentLineEmpty() || consumer.lineCount() != 0) ++directErrors;
+		execution::InputPlan timed{execution::InputPlan::Kind::Value};
+		timed.timed = true;
+		producer.notifyInputRequested(timed, QStringLiteral("TINPUT"), {}, false, {}, false, true, 101);
+		producer.flush();
+		if (auto batch = frames.take()) (*batch)(consumer);
+		else ++directErrors;
+		if (!consumer.waitingInput() || consumer.lineText(0) != QStringLiteral("first prompt")
+			|| presented != QList<quint64>{101}) ++directErrors;
+		consumer.submitInput(7);
+		if (commands.size() != 1) ++directErrors;
+
+		producer.notifyInputDone();
+		producer.print(QStringLiteral("second prompt"));
+		producer.notifyInputRequested(timed, QStringLiteral("TINPUT"), {}, false, {}, false, true, 102);
+		producer.flush();
+		for (const auto& command : commands) command(producer);
+		commands.clear();
+		if (received != -1 || !producer.waitingInput()) ++directErrors;
+		if (auto batch = frames.take()) (*batch)(consumer);
+		else ++directErrors;
+		if (consumer.lineText(1) != QStringLiteral("second prompt") || presented != QList<quint64>{101, 102})
+			++directErrors;
+		consumer.submitInput(8);
+		consumer.submitInput(9);
+		for (const auto& command : commands) command(producer);
+		if (received != 8 || producer.waitingInput()) ++directErrors;
+	}
+
 	PublicationMailbox<ConsoleBackend::Publication> output;
 	std::mutex inputMutex;
 	std::condition_variable inputReady;

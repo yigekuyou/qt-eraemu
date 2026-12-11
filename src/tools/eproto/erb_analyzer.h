@@ -19,6 +19,7 @@
 #define EPROTO_ERB_ANALYZER_H
 
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -33,7 +34,7 @@
 // 为什么刻意把引擎类型挡在 .cpp 里：引擎的 AST 头（GameData/ast/model/logical_line.h）
 // 直接 `#include <QColor>`，一旦在公共头里出现，任何消费者（编辑器插件、别的
 // QML/C++ 应用）都被迫链接 QtGui —— 一个「LSP/MCP 前端」不该拖一整个 GUI 库。
-// 这里只对外暴露**派生数据**（诊断/标签/行数），引擎的 LogicalLine 留在实现里。
+// 这里只对外暴露**派生数据**（诊断/标签/行数/IR 摘要），引擎类型留在实现里。
 // ---------------------------------------------------------------------------
 
 namespace eproto {
@@ -123,6 +124,9 @@ public:
 	// 结果按目录缓存（签名 = 文件集 + 大小 + mtime），未变化时后续调用零读盘。
 	[[nodiscard]] QMap<QString, ErbDocument> analyzeGameWorkspace(const QString& erbDir) const;
 
+	// Snapshot a page of finalized eager IR for one file using the same
+	// project inputs as diagnostics analysis. Engine objects stay local.
+	[[nodiscard]] QJsonObject inspectIr(const QString& path, int offset, int limit) const;
 
 	// 工作区/游戏目录「声明的编码」名（读 `emuera.config` / `CSV/_fixed.config` 的
 	// `TextEncoding`/`テキストエンコーディング`/`文字コード`，或 `内部で使用する東アジア言語`）。

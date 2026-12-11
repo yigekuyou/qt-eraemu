@@ -1992,11 +1992,14 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 	}
 	case BuiltinOp::StrFind:
 	case BuiltinOp::StrFindU: {
-		const QString target = S(0), word = S(1);
+		const QString target = S(0);
+		const auto* needle = node.literalNeedle.get();
+		const QString word = needle ? needle->pattern() : S(1);
 		const int start = node.arguments().size() >= 3 ? static_cast<int>(I(2)) : 0;
 		if (op == BuiltinOp::StrFindU) {
 			if (start < 0 || start >= target.size()) { out = QVariant::fromValue<qint64>(-1); return true; }
-			out = QVariant::fromValue<qint64>(target.indexOf(word, start));
+			out = QVariant::fromValue<qint64>(needle && target.size() - start >= 128
+				? needle->indexIn(target, start) : target.indexOf(word, start));
 			return true;
 		}
 		out = QVariant::fromValue<qint64>(langIndexOf(target, word, start));

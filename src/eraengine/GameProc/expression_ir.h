@@ -4,6 +4,9 @@
 
 #include "image_effect.h"
 
+#include <QStringMatcher>
+#include <memory>
+
 class VariableStorage;
 
 namespace execution {
@@ -199,6 +202,7 @@ public:
 	std::optional<QRegularExpression> literalRegex;
 	// literalRegex 是纯字面模式（无正则元字符）：STRCOUNT 可直接按字面串计数。
 	bool literalRegexPlainText = false;
+	std::unique_ptr<const QStringMatcher> literalNeedle;
 
 private:
 	QString m_name;

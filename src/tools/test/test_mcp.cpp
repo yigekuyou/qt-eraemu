@@ -54,6 +54,7 @@ private slots:
 	void completedAst();
 	void workspaceDocuments();
 	void gameWorkspaceContext();
+	void inspectIr();
 	void encodedFileAndEmptySource();
 };
 
@@ -97,7 +98,7 @@ void TestMcp::discoveryAndStructuredResults() {
 	McpServer server;
 	ready(server);
 	const auto tools = result(request(server, "tools/list")).value("tools").toArray();
-	QCOMPARE(tools.size(), 6);
+	QCOMPARE(tools.size(), 7);
 	for (const auto& value : tools) {
 		const auto tool = value.toObject();
 		QVERIFY(tool.value("annotations").toObject().value("readOnlyHint").toBool());
@@ -131,6 +132,9 @@ void TestMcp::argumentValidation_data() {
 	QTest::newRow("missing-source") << QStringLiteral("era_validate") << QJsonObject{};
 	QTest::newRow("exclusive-source") << QStringLiteral("era_validate") << QJsonObject{{"source", ""}, {"path", "unused.erb"}};
 	QTest::newRow("null-source") << QStringLiteral("era_symbols") << QJsonObject{{"source", QJsonValue::Null}};
+	QTest::newRow("missing-ir-path") << QStringLiteral("era_inspect_ir") << QJsonObject{};
+	QTest::newRow("negative-ir-offset") << QStringLiteral("era_inspect_ir") << QJsonObject{{"path", "unused.erb"}, {"offset", -1}};
+	QTest::newRow("large-ir-limit") << QStringLiteral("era_inspect_ir") << QJsonObject{{"path", "unused.erb"}, {"limit", 257}};
 	QTest::newRow("no-documents") << QStringLiteral("era_validate_workspace") << QJsonObject{{"documents", QJsonArray{}}};
 	QTest::newRow("bad-document") << QStringLiteral("era_validate_workspace") << QJsonObject{{"documents", QJsonArray{QJsonObject{{"fileName", "a"}}}}};
 }
@@ -272,6 +276,59 @@ void TestMcp::gameWorkspaceContext() {
 	}
 	const auto refreshed = data(call(server, "era_symbols", {{"path", main}}));
 	QVERIFY(refreshed.value("logicalLineCount").toInt() > before);
+}
+
+void TestMcp::inspectIr() {
+	QTemporaryDir tmp;
+	QVERIFY(tmp.isValid());
+	QDir root(tmp.path());
+	QVERIFY(root.mkdir(QStringLiteral("ERB")));
+	const auto write = [](const QString& path, const QByteArray& bytes) {
+		QFile file(path);
+		return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+	};
+	const QString main = root.filePath(QStringLiteral("ERB/main.ERB"));
+	const QString loose = root.filePath(QStringLiteral("loose.ERB"));
+	const QByteArray fixture = "@MAIN\n[IF ENABLED]\nFORCEWAIT\n[ENDIF]\nRETURN\n";
+	QVERIFY(write(main, fixture));
+	QVERIFY(write(loose, fixture));
+	QVERIFY(write(root.filePath(QStringLiteral("ERB/options.ERH")), "#DEFINE ENABLED\n"));
+
+	McpServer server;
+	ready(server);
+	const auto first = call(server, "era_inspect_ir", {{"path", main}, {"limit", 1}});
+	QVERIFY(!result(first).value("isError").toBool());
+	const auto page = data(first);
+	QCOMPARE(page.value("fileName").toString(), main);
+	QCOMPARE(page.value("analysisScope").toString(), QStringLiteral("gameWorkspace"));
+	QCOMPARE(page.value("nextOffset").toInt(-1), 1);
+	const auto nodes = page.value("nodes").toArray();
+	QCOMPARE(nodes.size(), 1);
+	QCOMPARE(nodes.first().toObject().value("label").toString(), QStringLiteral("MAIN"));
+
+	const auto rest = data(call(server, "era_inspect_ir", {{"path", main}, {"offset", page.value("nextOffset")}}));
+	QVERIFY(rest.value("nextOffset").isNull());
+	QCOMPARE(rest.value("nodes").toArray().size() + 1, page.value("nodeCount").toInt());
+	QJsonObject wait;
+	for (const auto& value : rest.value("nodes").toArray()) {
+		const auto node = value.toObject();
+		if (node.value("instruction") == QJsonValue("FORCEWAIT")) wait = node;
+	}
+	QCOMPARE(wait.value("line").toInt(-1), 2); // Physical line after preprocessing.
+	QVERIFY(!wait.value("token").toObject().isEmpty());
+	const QJsonArray expectedPrimitives{"WaitKey", "ModifierForce"};
+	QCOMPARE(wait.value("primitives").toArray(), expectedPrimitives);
+
+	const auto standalone = data(call(server, "era_inspect_ir", {{"path", loose}}));
+	QCOMPARE(standalone.value("analysisScope").toString(), QStringLiteral("file"));
+	for (const auto& value : standalone.value("nodes").toArray())
+		QVERIFY(value.toObject().value("instruction") != QJsonValue("FORCEWAIT"));
+	const auto eof = data(call(server, "era_inspect_ir", {{"path", main}, {"offset", page.value("nodeCount")}}));
+	QVERIFY(eof.value("nodes").isArray());
+	QVERIFY(eof.value("nodes").toArray().isEmpty());
+	QVERIFY(eof.value("nextOffset").isNull());
+	const auto missing = call(server, "era_inspect_ir", {{"path", root.filePath(QStringLiteral("missing.ERB"))}});
+	QVERIFY(result(missing).value("isError").toBool());
 }
 
 QTEST_GUILESS_MAIN(TestMcp)

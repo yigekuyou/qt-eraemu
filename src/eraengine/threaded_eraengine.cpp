@@ -216,6 +216,17 @@ void ThreadedEraEngine::post(std::function<void(EraEngine&)> command) {
 	}, Qt::QueuedConnection);
 }
 
+void ThreadedEraEngine::postInput(std::function<void(EraEngine&)> command) {
+	const auto request = console()->openInputRequest();
+	if (request == 0) return;
+	post([request, command = std::move(command)](EraEngine& runtime) {
+		if (!runtime.getConsole()->acceptsInputRequest(request)) return;
+		command(runtime);
+		if (!runtime.getConsole()->acceptsInputRequest(request))
+			runtime.getSystemStateMachine()->prioritizeInputContinuation();
+	});
+}
+
 void ThreadedEraEngine::wakePresenter() {
 	if (m_presenterWakeQueued.exchange(true)) return;
 	QMetaObject::invokeMethod(this, [this] {
@@ -258,17 +269,23 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 		effectsState(*effects());
 	};
 	if (m_pendingFrame) frame.merge(*m_pendingFrame);
-	if (m_interactivePublication) {
+	const auto request = m_runtime->getConsole()->openInputRequest();
+	const bool newWait = request != 0 && request != m_lastPublishedInputRequest;
+	if (newWait) m_lastPublishedInputRequest = request;
+	if (newWait || m_interactivePublication) {
 		m_frames.replaceLatest(std::move(frame));
 		m_pendingFrame.reset();
 		m_pendingDepth.store(0);
 		m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
-		// One queued wake per accepted input response. The GUI applies the
-		// model before requesting a frame, avoiding a second polish cycle.
-		QMetaObject::invokeMethod(this, [this] {
-			drain();
-			if (auto* window = console()->presentationWindow()) window->update();
-		}, Qt::QueuedConnection);
+		// Prompt and response frames bypass render pacing. Publish the new
+		// model before requesting a frame so QML sees prompt and input together.
+		if (!m_priorityWakeQueued.exchange(true)) {
+			QMetaObject::invokeMethod(this, [this] {
+				m_priorityWakeQueued.store(false);
+				drain();
+				if (auto* window = console()->presentationWindow()) window->update();
+			}, Qt::QueuedConnection);
+		}
 	} else if (m_pendingFrame || !m_frames.tryPush(std::move(frame))) {
 		m_pendingFrame = std::move(frame);
 		m_pendingDepth.store(1);
@@ -284,6 +301,7 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 void ThreadedEraEngine::apply(Frame frame) {
 	Q_ASSERT(QThread::currentThread() == thread());
 	m_applying = true;
+	const auto previous = std::exchange(m_state, std::move(frame.engine));
 	writeValues(gui(), frame.gui);
 	gui()->setPostEffectRenderMode(frame.postEffectMode);
 	for (auto it = frame.game.cbegin(); it != frame.game.cend(); ++it)
@@ -291,7 +309,6 @@ void ThreadedEraEngine::apply(Frame frame) {
 	frame.console(*console());
 	frame.auxiliary();
 	if (!frame.sprites.isEmpty()) emit console()->spriteImagesChanged(frame.sprites.values());
-	const auto previous = std::exchange(m_state, std::move(frame.engine));
 	QSet<int> notified;
 	for (int i = QObject::staticMetaObject.propertyCount(); i < metaObject()->propertyCount(); ++i) {
 		const auto property = metaObject()->property(i);
@@ -306,6 +323,10 @@ void ThreadedEraEngine::apply(Frame frame) {
 }
 
 void ThreadedEraEngine::drain() {
+	if (m_applying) {
+		if (m_frames.depth()) m_publicationFallback.start(2);
+		return;
+	}
 	if (auto frame = m_frames.take()) {
 		m_publicationFallback.stop();
 		apply(std::move(*frame));
@@ -323,9 +344,9 @@ void ThreadedEraEngine::reload() { post([](EraEngine& r) { r.reload(); }); }
 void ThreadedEraEngine::closeGame() { post([](EraEngine& r) { r.closeGame(); }); }
 void ThreadedEraEngine::runSystem() { post([](EraEngine& r) { r.runSystem(); }); }
 void ThreadedEraEngine::gotoTitle() { post([](EraEngine& r) { r.gotoTitle(); }); }
-void ThreadedEraEngine::chooseTitle(int value) { post([value](EraEngine& r) { r.chooseTitle(value); }); }
-void ThreadedEraEngine::provideInput(qint64 value) { post([value](EraEngine& r) { r.provideInput(value); }); }
-void ThreadedEraEngine::provideInputString(const QString& value) { post([value](EraEngine& r) { r.provideInputString(value); }); }
+void ThreadedEraEngine::chooseTitle(int value) { postInput([value](EraEngine& r) { r.chooseTitle(value); }); }
+void ThreadedEraEngine::provideInput(qint64 value) { console()->submitInput(value); }
+void ThreadedEraEngine::provideInputString(const QString& value) { console()->submitInputString(value); }
 void ThreadedEraEngine::executeConsoleCommand(const QString& command) { post([command](EraEngine& r) { r.executeConsoleCommand(command); }); }
 void ThreadedEraEngine::resetAppearance() { post([](EraEngine& r) { r.resetAppearance(); }); }
 void ThreadedEraEngine::applyConfigEdits(const QVariantMap& edits) {

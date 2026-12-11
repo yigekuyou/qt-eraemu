@@ -18,6 +18,7 @@
 #include "program_analysis.h"
 #include "effect_summary.h"
 #include "image_effect.h"
+#include "instruction_ir.h"
 
 #include <QVarLengthArray>
 
@@ -296,6 +297,9 @@ bool globalAccess(const VariableNode& node, const VariableDecl* decl) {
 	}
 }
 
+using execution::GuiEffect;
+using execution::hasGuiEffect;
+
 struct Statement {
 	const VariableNode* target = nullptr;
 	const ExpressionNode* source = nullptr;
@@ -310,6 +314,7 @@ struct Statement {
 	bool barrier = false;
 	bool frameBarrier = false;
 	bool imageEffect = false;
+	GuiEffect gui = GuiEffect::None;
 };
 
 struct Loop {
@@ -415,7 +420,7 @@ private:
 	std::vector<QList<int>> m_feasibleSuccessors;
 	int m_width = 0;
 	int m_imageCell = -1;
-	int m_printPositionCell = -1;
+	int m_guiStateCell = -1;
 	int m_guiReaderCell = -1;
 	bool m_freshFrame = false;
 	bool m_frameEscapes = false;
@@ -582,6 +587,9 @@ void SegmentValues::scan(int i) {
 	auto& st = m_statements[size_t(i)];
 	if (!st.active) return;
 	st.frameBarrier = st.barrier;
+	st.gui = execution::instructionGuiEffect(current);
+	const auto* assignmentTarget = !current.assignOperator.isEmpty() && !current.arguments.isEmpty()
+		? current.arguments.first().ast.data() : nullptr;
 	st.imageEffect = execution::instructionImageEffect(current) != execution::ImageEffect::None;
 	const auto op = current.runnerInstruction;
 	if (const auto* callee = current.staticCallee();
@@ -642,6 +650,12 @@ void SegmentValues::scan(int i) {
 		walkExpression(root, [&](const ExpressionNode& node) {
 			if (node.markupTemplate) st.barrier = st.frameBarrier = true;
 			if (const auto* v = variable(&node)) {
+				if (v->name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0 && node.kind() == NodeKind::Variable) {
+					if (&node == assignmentTarget) st.gui = st.gui | GuiEffect::Mutation;
+					if (&node != assignmentTarget || current.assignOperator != u"=") st.gui = st.gui | GuiEffect::Read;
+				} else if (v->name().compare(u"LINECOUNT", Qt::CaseInsensitive) == 0) {
+					st.gui = st.gui | GuiEffect::Read;
+				}
 				if (v != st.target || !st.overwrite) {
 					noteAccess(*v, false);
 					const int id = findVariable(*v);
@@ -660,6 +674,8 @@ void SegmentValues::scan(int i) {
 				const auto& fn = static_cast<const FunctionNode&>(node);
 				const auto* spec = fn.builtinSpec();
 				const bool unknownEffects = fn.isUserFunction() || !spec;
+				st.gui = st.gui | (unknownEffects ? GuiEffect::Read | GuiEffect::Mutation
+					: execution::builtinGuiEffect(spec->op));
 				st.imageEffect |= unknownEffects || execution::builtinImageEffect(spec->op) != execution::ImageEffect::None;
 				const auto name = fn.name().toUpper();
 				if (nameFunction(name) && !fn.isUserFunction()) {
@@ -1384,31 +1400,32 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	default:
 		break;
 	}
-	const auto guiAccess = current.guiAccess();
-	const bool hasPrintPosition = guiAccess != GuiAccess::None;
-	Segment::Id printPosition = hasPrintPosition ? row.current(m_printPositionCell) : Segment::invalid;
+	const bool hasGui = st.gui != GuiEffect::None;
+	const bool readsGui = hasGuiEffect(st.gui, GuiEffect::Read);
+	const bool barrier = hasGuiEffect(st.gui, GuiEffect::Barrier);
+	const auto guiState = hasGui ? row.current(m_guiStateCell) : Segment::invalid;
 	if (st.imageEffect) {
-		// A placement observes both resources. Pixel-only operations have no
-		// cursor operand and can still be batched independently of text output.
-		const Segment::Id inputs[]{row.current(m_imageCell), printPosition};
+		// Placement observes both resources. Pixel-only rows need no GUI operand.
+		const Segment::Id inputs[]{row.current(m_imageCell), guiState};
 		row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
-							   std::span{inputs}.first(hasPrintPosition ? 2 : 1)));
+							   std::span{inputs}.first(hasGui ? 2 : 1)));
 	}
-	if (guiAccess == GuiAccess::Read) {
-		const Segment::Id inputs[]{printPosition, row.current(m_guiReaderCell)};
-		// The current GUI version remains available to both readers and writers.
-		printPosition = row.define(ValueOp::GuiRead, m_guiReaderCell, inputs);
-		row.observe(printPosition);
-	} else if (hasPrintPosition) {
-		QVarLengthArray<Segment::Id, 3> inputs{printPosition};
+	auto guiValue = guiState;
+	if (readsGui) {
+		const Segment::Id inputs[]{guiState, row.current(m_guiReaderCell)};
+		guiValue = row.define(ValueOp::GuiRead, m_guiReaderCell, inputs);
+		row.observe(guiValue);
+	}
+	if (barrier || hasGuiEffect(st.gui, GuiEffect::Mutation)) {
+		QVarLengthArray<Segment::Id, 3> inputs{guiState};
 		if (st.imageEffect) inputs.append(row.current(m_imageCell));
 		if (m_guiReaderCell >= 0) inputs.append(row.current(m_guiReaderCell));
-		const auto effect = guiAccess == GuiAccess::Barrier ? ValueOp::GuiBarrier : ValueOp::PrintEffect;
-		printPosition = row.define(effect, m_printPositionCell, {inputs.data(), size_t(inputs.size())});
-		row.observe(printPosition);
+		guiValue = row.define(barrier ? ValueOp::GuiBarrier : ValueOp::PrintEffect,
+							  m_guiStateCell, {inputs.data(), size_t(inputs.size())});
+		row.observe(guiValue);
 	}
 	bool definedCounter = false;
-	if (!st.barrier) {
+	if (!st.barrier && !hasGui) {
 		if (!current.assignOperator.isEmpty() && row.attempt([&] { return lowerAssignment(i, row); })) return;
 		if (op == Op::FOR && st.exactTarget && st.source && st.source->isInteger()) {
 			Segment::Id start = Segment::invalid;
@@ -1441,7 +1458,7 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	// consume prior state and produce a new version. Potentially affected
 	// scalar cells get separate clobber definitions.
 	QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
-	if (hasPrintPosition) inputs.append(printPosition);
+	if (hasGui) inputs.append(guiValue);
 	quint64 reads = st.reads;
 	if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
 	for (int slot = 0; slot < m_width; ++slot) {
@@ -1479,16 +1496,13 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 		m_imageCell = int(cells.size());
 		cells.push_back({OperandType::Void, {}, {}});
 	}
-	for (int i = 0; i < m_lines; ++i) {
-		if (const auto* position = line(i).printPositionVariable(); position && m_printPositionCell < 0) {
-			m_printPositionCell = int(cells.size());
-			cells.push_back({position->valueType(), position->accessKey, {}});
-		}
-		if (line(i).guiAccess() == GuiAccess::Read && m_guiReaderCell < 0) {
-			m_guiReaderCell = int(cells.size());
-			cells.push_back({OperandType::Void, {}, {}});
-		}
-		if (m_printPositionCell >= 0 && m_guiReaderCell >= 0) break;
+	if (std::ranges::any_of(m_statements, [](const Statement& st) { return st.gui != GuiEffect::None; })) {
+		m_guiStateCell = int(cells.size());
+		cells.push_back({OperandType::Void, {}, {}});
+	}
+	if (std::ranges::any_of(m_statements, [](const Statement& st) { return hasGuiEffect(st.gui, GuiEffect::Read); })) {
+		m_guiReaderCell = int(cells.size());
+		cells.push_back({OperandType::Void, {}, {}});
 	}
 	m_segment.lowerValues(m_feasibleSuccessors, cells,
 						  [this](int i, Segment::Row& row) { lowerRow(i, row); });

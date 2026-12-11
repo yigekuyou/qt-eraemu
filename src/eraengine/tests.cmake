@@ -73,17 +73,8 @@ if(BUILD_TESTING AND NOT ANDROID AND TARGET Qt6::QuickTest)
         LABELS "QML" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
-# 图片 provider 的独立性能工具，可用 --check 执行小规模校验。
-add_executable(bench_generated_images ${CMAKE_SOURCE_DIR}/test/example/generated_images/bench.cpp)
-target_include_directories(bench_generated_images PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
-target_link_libraries(bench_generated_images PRIVATE eraengine Qt6::Quick)
-
 # --- 诊断 / 基准工具（不是测试，不注册进 CTest）----------------------------
 if(EMUERA_BUILD_BENCHMARKS)
-    eraengine_test_target(bench_variable_storage)
-    eraengine_test_target(bench_sort_chara)
-    eraengine_test_target(bench_script_flow)
-    eraengine_test_target(bench_print)
     eraengine_test_target(test_publication_thread)
     if(BUILD_TESTING AND NOT ANDROID)
         add_test(NAME test_publication_thread COMMAND test_publication_thread)
@@ -98,9 +89,6 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(test_instruction_primitives)
     add_test(NAME test_instruction_primitives COMMAND test_instruction_primitives)
     set_tests_properties(test_instruction_primitives PROPERTIES LABELS "IR")
-    eraengine_test_target(bench_gui_thread)
-    target_compile_definitions(bench_gui_thread PRIVATE
-        CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml")
 endif()
 # 导出全部装载告警
 eraengine_test_target(dump_warnings)

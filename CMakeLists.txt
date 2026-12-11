@@ -46,7 +46,7 @@ if(NOT EMUERA_HAS_REQUIRED_CXX23)
 endif()
 
 option(EMUERA_ENABLE_LTO "Enable IPO/LTO for Release and RelWithDebInfo builds" OFF)
-option(EMUERA_BUILD_BENCHMARKS "Build standalone engine microbenchmarks" OFF)
+option(EMUERA_BUILD_BENCHMARKS "Build optional native diagnostic tests" OFF)
 if(EMUERA_ENABLE_LTO)
     # MSVC /GL objects cannot be scanned by WINDOWS_EXPORT_ALL_SYMBOLS,
     # which eraengine currently needs. Fail before producing a broken DLL.

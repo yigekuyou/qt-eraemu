@@ -37,16 +37,18 @@ ctest --preset gcc-release-lto
 
 ## 可重现基准
 
-`EMUERA_BUILD_BENCHMARKS` 默认关闭，以上两个 GCC 预设开启它。基准不注册为 CTest，不以耗时作为正确性闸门：
+当前基准统一使用 [`test/bench/ERB/bench.ERB`](../test/bench/ERB/bench.ERB)，不再生成或构建 C++ benchmark 可执行文件。`test/bench/README.md` 记录完整入口和负载清单。
 
 ```sh
-build/gcc-release/src/eraengine/bench_variable_storage 1000000
-build/gcc-release/src/eraengine/bench_sort_chara 20
+cmake --preset gcc-release
+cmake --build --preset gcc-release --target test_cli
+QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
+  "$PWD/test/bench" --no-stderr-debug </dev/null
 ```
 
-存储基准排除解析和初始化，含预热、已知读数和 checksum 校验。排序基准通过真实 ScriptRunner 执行交替 BACK / FORWARD，逐轮核对排序、CSV 身份、整数/字符串载荷和 TARGET/ASSI；解析、角色创建与校验在计时外。
+脚本负载覆盖原先的脚本流、变量、打印、角色排序、GUI 打印洪泛和生成图形命令。Qt Quick 帧交换、线程队列、图片 provider 请求和 QImage 快照生命周期不再由独立 benchmark 测量。
 
-对比应使用相同 GCC、Release 选项和同一份基准源码。先以 `git archive <baseline>` 导出源码，复制两个基准源码并注册相同目标，再分别构建基线与候选版本。避免用 Debug 对比 Release，或把开启 LTO 的效果归到源码优化。
+以下表格和命令保留历史 C++ benchmark 的对比记录，不能作为当前构建入口。当前对比应使用相同 GCC、Release 选项和同一份 ERB 基准脚本。
 
 2026-11-16 本机第一次有效对比，基线为 `46a8add`，两侧均 GCC 16.2.1、Release `-O3 -DNDEBUG`、LTO 关闭。存储每项 1,000,000 次，排序每项 5 次，数值越低越好：
 

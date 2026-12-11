@@ -1,6 +1,8 @@
-# SSA IR 基准
+# ERB 性能基准
 
-在仓库根目录运行。`CSV/` 是游戏加载器要求的空目录，基准逻辑全部在 `ERB/bench_ssa_ir.ERB`。
+`test/bench` 是统一的脚本性能入口。测速负载全部位于 [`ERB/bench.ERB`](ERB/bench.ERB)，全局和角色数据声明位于 [`ERB/bench.ERH`](ERB/bench.ERH)。`CSV/.gitkeep` 只用于满足游戏目录结构要求。
+
+在仓库根目录运行：
 
 ```sh
 cmake --preset gcc-release
@@ -9,8 +11,15 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
   "$PWD/test/bench" --no-stderr-debug </dev/null
 ```
 
-脚本从 `@SYSTEM_TITLE` 自动开始。五组负载各预热一次，再取七次采样的中位数，以微秒输出。每轮执行 200,000 次迭代，校验返回值与新增显示行数，打印项还检查尾行文本。整数用例覆盖密集表的空槽及动态 `CASE` 的副作用，字符串用例覆盖哈希未命中后进入动态 `CASE`。`BENCH_STRING_FIND` 测量重复使用固定长模式的 UTF-16 查找。`BENCH_CONST` 检查嵌套常量折叠后短路及三元分支的副作用未被执行。`BENCH_PRINT` 计入控制台生成和存储显示行的成本，校验和清理在计时区间外执行。全部完成后会输出 `SSA IR benchmark complete`。
+脚本依次覆盖原先的 C++ benchmark 负载：
 
-可在运行命令前加 `EMUERA_STARTUP_TIMING=1` 查看引擎装载阶段日志。QML 发布和呈现可通过现有的 `bench_gui_thread` 测量，并用 `run_thread_bench.py` 重复采样。比较变更前后时使用相同的构建选项、Qt 版本和图形后端。 [bench_gui_thread](../../src/eraengine/test/bench_gui_thread.cpp) · [run_thread_bench.py](../../src/eraengine/test/run_thread_bench.py)
+- `script flow` 测量分支、`SELECTCASE`、三元表达式、线性赋值和字符串拼接。
+- `variable storage` 测量一维、二维、三维整数变量，角色变量，浮点变量和字符串变量的 ERB 读写。
+- `print` 测量 `PRINTL`、`PRINTFORML` 和 `PRINTFORMSL`。
+- `SORTCHARA` 对 100、1000、4000 个角色交替执行 `FORWARD` 和 `BACK`。
+- `GUI script workload` 测量原 GUI harness 使用的打印洪泛脚本。
+- `generated image commands` 测量 `GCREATE`、`GCLEAR`、`SPRITECREATE` 和 `GDISPOSE`。
 
-优化参考 [LLVM SSA 与 φ](https://llvm.org/docs/LangRef.html)、[LLVM 变换 Pass](https://llvm.org/docs/Passes.html) 和 [Qt 对象的线程亲和性](https://doc.qt.io/qt-6/threads-qobject.html)。
+每个可重复采样的项目预热一次，再取七次样本的中位数。脚本会检查返回值、字符数或显示行，并在完成后输出 `ERB benchmark complete`。运行时可加 `EMUERA_STARTUP_TIMING=1` 观察装载阶段。
+
+这些项目现在统一测量 ERB 执行路径。Qt Quick 的帧交换、线程队列、图片 provider 请求和 QImage 快照生命周期属于宿主内部观测，已经随原生 benchmark 一起移除，脚本只保留它们使用的 ERB 工作负载。

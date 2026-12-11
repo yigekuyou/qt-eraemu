@@ -96,7 +96,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 - `suite_console` 的 `gui_manager` 和 `test_qml_console` 的 `EffectLayerInterface` 覆盖后处理设置、层描述符和目标生命周期。`EffectPixels` 在可编程图形后端验证实际合成，软件后端跳过像素用例。
 
-- `suite_console` 覆盖跨 PRINT 的按钮核、裁剪后的行地址与稳定点击身份。`bench_print` 的计时范围和结果见 [PRINT 性能记录](../performance.md#printastc-控制台与-ui-模型2026-11-20)。
+- `suite_console` 覆盖跨 PRINT 的按钮核、裁剪后的行地址与稳定点击身份。ERB 性能负载统一位于 [`test/bench/ERB/bench.ERB`](../../test/bench/ERB/bench.ERB)。
 
 ## 渲染与检查
 

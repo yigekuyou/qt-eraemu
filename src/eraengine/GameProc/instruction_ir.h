@@ -119,6 +119,7 @@ constexpr bool hasGuiEffect(GuiEffect effects, GuiEffect flag) {
 	return (quint8(effects) & quint8(flag)) != 0;
 }
 GuiEffect instructionGuiEffect(const LogicalLine&);
+GuiEffect guiDataflowEffect(const LogicalLine&);
 GuiEffect builtinGuiEffect(BuiltinOp);
 
 struct Instruction {

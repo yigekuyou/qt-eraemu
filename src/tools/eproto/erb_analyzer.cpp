@@ -151,6 +151,15 @@ QJsonObject exportIrPage(const ScriptData& script, int offset, int limit) {
 			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Barrier)) guiEffects.append("barrier");
 			if (!guiEffects.isEmpty()) row.insert("directGuiEffects", guiEffects);
 			const auto batch = ir.guiTokens(execution::NodeId(i));
+			if (const auto* position = ir.guiPosition(execution::NodeId(i))) {
+				const auto version = [](const execution::SsaIr::Version& value) {
+					return QJsonObject{{"kind", int(value.kind)}, {"nodeId", value.node.index()}};
+				};
+				row.insert("guiPosition", QJsonObject{
+					{"input", position->input ? version(*position->input) : QJsonValue(QJsonValue::Null)},
+					{"output", version(position->output)},
+					{"reads", position->reads}, {"mutates", position->mutates}});
+			}
 			if (!batch.empty()) {
 				QJsonArray targets;
 				for (const auto& emission : batch) targets.append(emission.target.index());

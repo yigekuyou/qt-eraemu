@@ -4,6 +4,7 @@
 #include "ast/model/print_template.h"
 #include "command_id.h"
 #include <QCoreApplication>
+#include <QVarLengthArray>
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -53,6 +54,42 @@ GuiEffect instructionGuiEffect(const LogicalLine& line) {
 		|| line.is("SKIPDISP") || line.is("NOSKIP") || line.is("ENDNOSKIP") || line.is("PRINTCPERLINE") || line.is("PRINTCLENGTH"))
 		return GuiEffect::Mutation;
 	return GuiEffect::None;
+}
+
+GuiEffect guiDataflowEffect(const LogicalLine& line) {
+	GuiEffect effects = instructionGuiEffect(line);
+	QVarLengthArray<const ExpressionNode*, 16> roots;
+	const auto add = [&roots](const QSharedPointer<ExpressionNode>& expression) {
+		if (expression) roots.append(expression.data());
+	};
+	for (const auto& argument : line.arguments) add(argument.ast);
+	for (const auto& argument : line.argument.params) add(argument.ast);
+	for (const auto& expression : line.argument.exprs) add(expression);
+	for (const auto& expression : line.assignmentAsts) add(expression);
+	add(line.condition);
+
+	const ExpressionNode* target = !line.assignOperator.isEmpty() && !line.arguments.isEmpty()
+		? line.arguments.first().ast.data() : nullptr;
+	for (const auto* root : roots) {
+		walkExpression(*root, [&](const ExpressionNode& node) {
+			if (node.kind() == NodeKind::Variable) {
+				const auto& variable = static_cast<const VariableNode&>(node);
+				if (variable.name().compare(u"LINECOUNT", Qt::CaseInsensitive) == 0
+					|| variable.name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
+					effects = effects | GuiEffect::Read;
+				return;
+			}
+			if (node.kind() != NodeKind::Function) return;
+			const auto& call = static_cast<const FunctionNode&>(node);
+			const auto* spec = call.builtinSpec();
+			effects = effects | (call.isUserFunction() || !spec
+				? GuiEffect::Read | GuiEffect::Mutation : builtinGuiEffect(spec->op));
+		});
+	}
+	if (target && target->kind() == NodeKind::Variable
+		&& static_cast<const VariableNode&>(*target).name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
+		effects = effects | GuiEffect::Mutation;
+	return effects;
 }
 
 GuiEffect builtinGuiEffect(BuiltinOp op) {
@@ -617,7 +654,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.kind = line.kind;
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
-	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = instructionGuiEffect(line);
+	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = guiDataflowEffect(line);
 	result.instructionToken = line.instructionToken;
 	// 输入/等待族：展开一次，折叠一次。运行期读 input（折叠结果），装载期检查/
 	// 测试读 primitives（有序序列）—— 两者是同一份展开的两种视图。

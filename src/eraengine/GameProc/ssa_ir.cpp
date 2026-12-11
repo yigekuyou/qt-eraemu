@@ -275,6 +275,7 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	if (!specialize) ir.lowerInstructions(script, source);
 	ir.buildControlFlow(script, source, begin, end);
 	ir.buildDominators();
+	ir.buildGuiDataflow();
 	return ir;
 }
 
@@ -326,6 +327,9 @@ void SsaIr::lowerInstructions(const ScriptData& script, const SourceTable& sourc
 	}
 	// 段身份齐了：建 this 的继承表（每段一份，段内节点共享）。
 	buildThisScopes();
+	// The normal load path builds CFG/dominators before lowering instructions.
+	// The direct lower(false) path completes those structures in lower().
+	if (m_dom.built()) buildGuiDataflow();
 }
 
 // ---------------------------------------------------------------------------
@@ -801,7 +805,11 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 		m_ifLookaheads.insert(launch.index(), ConditionLookahead{node,
 			std::make_shared<const Program>(std::move(program))});
 	} else {
-		m_guiTokens[launch.index()].append(GuiToken{node,
+		NodeId position = node;
+		if (const auto* dataflow = guiPosition(node);
+			dataflow && dataflow->mutates && dataflow->output.kind == Version::Kind::Write)
+			position = dataflow->output.node;
+		m_guiTokens[launch.index()].append(GuiToken{node, position,
 			std::make_shared<const Program>(std::move(program))});
 	}
 	return launch;
@@ -1758,6 +1766,71 @@ void SsaIr::buildDominators() {
 				if (inBody.at(node)) loop.body.append(NodeId(node));
 			m_dom.m_loops.append(std::move(loop));
 		}
+	}
+}
+
+void SsaIr::buildGuiDataflow() {
+	m_guiPositions.clear();
+	m_guiPositionPhis.clear();
+	const int count = m_nodes.size();
+	if (count == 0 || !m_dom.built()) return;
+
+	QList<QList<int>> predecessors(count);
+	for (int from = 0; from < count; ++from)
+		for (const int to : std::as_const(m_successors).at(from))
+			if (to >= 0 && to < count) predecessors[to].append(from);
+
+	QList<bool> known(count, false);
+	QList<Version> inputs(count);
+	QList<Version> outputs(count);
+	QList<bool> entries(count, false);
+	for (const NodeId entry : m_cfg.entries())
+		if (entry.valid() && entry.index() < count) entries[entry.index()] = true;
+
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		for (int index = 0; index < count; ++index) {
+			if (m_dom.depth(NodeId(index)) < 0) continue;
+			QList<Version> incoming;
+			if (entries.at(index)) incoming.append(Version{});
+			for (const int predecessor : std::as_const(predecessors).at(index))
+				if (known.at(predecessor)) incoming.append(outputs.at(predecessor));
+			if (incoming.isEmpty()) continue;
+
+			Version input = incoming.front();
+			for (const auto& candidate : incoming)
+				if (candidate != input) {
+					input = {Version::Kind::Phi, NodeId(index)};
+					break;
+				}
+			const auto& instruction = m_nodes.at(index).instruction;
+			const Version output = hasGuiEffect(instruction.guiEffect, GuiEffect::Mutation)
+				? Version{Version::Kind::Write, NodeId(index)} : input;
+			if (!known.at(index) || inputs.at(index) != input || outputs.at(index) != output) {
+				known[index] = true;
+				inputs[index] = input;
+				outputs[index] = output;
+				changed = true;
+			}
+		}
+	}
+
+	m_guiPositions.resize(count);
+	for (int index = 0; index < count; ++index) {
+		if (!known.at(index)) continue;
+		const auto effects = m_nodes.at(index).instruction.guiEffect;
+		const bool reads = hasGuiEffect(effects, GuiEffect::Read);
+		const bool mutates = hasGuiEffect(effects, GuiEffect::Mutation);
+		m_guiPositions[index] = {reads ? std::optional<Version>{inputs.at(index)} : std::nullopt,
+			outputs.at(index), reads, mutates};
+		if (inputs.at(index).kind != Version::Kind::Phi) continue;
+		PhiSite site{m_cfg.blockOf(NodeId(index)), NodeId(index), {}};
+		if (entries.at(index)) site.inputs.append(PhiInput{-1, Version{}});
+		for (const int predecessor : std::as_const(predecessors).at(index))
+			if (known.at(predecessor))
+				site.inputs.append(PhiInput{m_cfg.blockOf(NodeId(predecessor)), outputs.at(predecessor)});
+		m_guiPositionPhis.append(std::move(site));
 	}
 }
 

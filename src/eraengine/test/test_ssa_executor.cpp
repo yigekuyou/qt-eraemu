@@ -657,6 +657,29 @@ void checkGuiPositionVersions() {
 		return;
 	}
 	table.markLoadComplete();
+	const auto& executable = table.script(script)->ir();
+	using PositionKind = SsaIr::Version::Kind;
+	const auto* thenPosition = executable.guiPosition(execution::NodeId(4));
+	const auto* elsePosition = executable.guiPosition(execution::NodeId(6));
+	const auto* branchRead = executable.guiPosition(execution::NodeId(8));
+	const auto* clearPosition = executable.guiPosition(execution::NodeId(9));
+	const auto* afterClearRead = executable.guiPosition(execution::NodeId(10));
+	expect(thenPosition && elsePosition && branchRead && clearPosition && afterClearRead,
+		"executable IR carries GUI position dataflow");
+	if (thenPosition && elsePosition && branchRead && clearPosition && afterClearRead) {
+		expect(thenPosition->output == SsaIr::Version{PositionKind::Write, execution::NodeId(4)}
+			&& elsePosition->output == SsaIr::Version{PositionKind::Write, execution::NodeId(6)},
+			"branch PRINT effects define path-local positions");
+		expect(branchRead->reads && !branchRead->mutates && branchRead->input
+			&& branchRead->input->kind == PositionKind::Phi,
+			"branch GUI read consumes a statically known phi position");
+		expect(clearPosition->mutates && !clearPosition->reads
+			&& clearPosition->output == SsaIr::Version{PositionKind::Write, execution::NodeId(9)},
+			"CLEARLINE defines its position without consuming the prior one");
+		expect(afterClearRead->reads && afterClearRead->input
+			&& *afterClearRead->input == SsaIr::Version{PositionKind::Write, execution::NodeId(9)},
+			"post-CLEARLINE read consumes the new static position");
+	}
 	// Rebuild the load-time IR on a copy with an unsealed source table.
 	auto scripts = table.scripts();
 	auto& data = scripts[script];
@@ -1057,6 +1080,19 @@ struct ScriptRunnerLookaheadTest {
 		const auto* print = ir.instructionAt(secondPrint);
 		expect(batch.size() == 6 && batch[0].target == firstPrint && batch.back().target == secondPrint,
 			   "pure calls and checked dynamic subscript share a launch");
+		const auto* firstPosition = ir.guiPosition(firstPrint);
+		const NodeId secondTokenTarget = batch.size() > 1 ? batch[1].target : NodeId();
+		const auto* secondPosition = ir.guiPosition(secondTokenTarget);
+		using PositionKind = SsaIr::Version::Kind;
+		expect(firstPosition && firstPosition->mutates && !firstPosition->reads
+			&& !firstPosition->input
+			&& firstPosition->output == SsaIr::Version{PositionKind::Write, firstPrint},
+			"first PRINT defines a GUI position from its own effect");
+		expect(secondPosition && secondPosition->mutates && !secondPosition->reads
+			&& !secondPosition->input
+			&& secondPosition->output == SsaIr::Version{PositionKind::Write, secondTokenTarget}
+			&& batch[1].position == secondTokenTarget,
+			"later PRINT has a statically known GUI position");
 		expect(print && print->guiEffect == (GuiEffect::Mutation | GuiEffect::Barrier),
 			   "PRINTVW retains both mutation and suspension");
 		expect(!ir.guiToken(NodeId(13)), "GUI-reading builtin stays on engine thread");

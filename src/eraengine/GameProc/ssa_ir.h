@@ -242,8 +242,11 @@ public:
 	// A GUI token is one independently executable SSA value. Its program owns
 	// only immutable integer work. The target is the retirement point on the
 	// interpreter path, so completion order is unrelated to source order.
+	// position is the static GUI-effect definition for this token. It is not
+	// read by the worker or reconstructed during retirement.
 	struct GuiToken {
 		NodeId target;
+		NodeId position;
 		std::shared_ptr<const Program> program;
 	};
 	struct ConditionLookahead {
@@ -416,6 +419,22 @@ public:
 			return true;
 		}
 	};
+
+	// GUI position dataflow is a scalar SSA value. A mutation defines its
+	// position from its own effect. A read consumes input and leaves output at
+	// the same version. Phi versions are created at control-flow joins.
+	struct GuiPosition {
+		std::optional<Version> input;
+		Version output;
+		bool reads = false;
+		bool mutates = false;
+	};
+	[[nodiscard]] const GuiPosition* guiPosition(NodeId node) const {
+		if (!node.valid() || node.index() >= m_guiPositions.size()) return nullptr;
+		const auto& position = m_guiPositions.at(node.index());
+		return position.reads || position.mutates ? &position : nullptr;
+	}
+	[[nodiscard]] const QList<PhiSite>& guiPositionPhis() const { return m_guiPositionPhis; }
 	// 只给插入点（节点序、去重）。liveIn 为空 = 不剪枝。
 	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions) const;
 	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions,
@@ -470,6 +489,7 @@ private:
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
 	void buildDominators();
+	void buildGuiDataflow();
 	// this 表：每段一份（段首 @标签定义，段内继承）。在 lowerInstructions 末尾建，
 	// 因为段身份（Instruction::segmentLabel）与 scopeId 都在那里才齐。
 	void buildThisScopes();
@@ -484,6 +504,8 @@ private:
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;
+	QList<GuiPosition> m_guiPositions;
+	QList<PhiSite> m_guiPositionPhis;
 	struct DenseCases {
 		qint64 first;
 		QList<NodeId> targets;

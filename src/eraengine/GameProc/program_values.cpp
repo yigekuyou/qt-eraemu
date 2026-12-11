@@ -1400,12 +1400,16 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 		break;
 	}
 	const bool hasGui = st.gui != GuiEffect::None;
-	const auto guiPosition = hasGui ? row.current(m_guiPositionCell) : Segment::invalid;
+	const bool readsGui = hasGuiEffect(st.gui, GuiEffect::Read);
+	const bool mutatesGui = hasGuiEffect(st.gui, GuiEffect::Mutation);
+	const auto guiPosition = readsGui ? row.current(m_guiPositionCell) : Segment::invalid;
 	if (st.imageEffect) {
-		// Placement observes both resources. Pixel-only rows need no GUI operand.
-		const Segment::Id inputs[]{row.current(m_imageCell), guiPosition};
+		// Placement observes the GUI position only when this row reads GUI.
+		// A mutation gets its queue position from its own deterministic effect.
+		QVarLengthArray<Segment::Id, 2> inputs{row.current(m_imageCell)};
+		if (readsGui) inputs.append(guiPosition);
 		row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
-							   std::span{inputs}.first(hasGui ? 2 : 1)));
+							   {inputs.data(), size_t(inputs.size())}));
 	}
 	bool definedCounter = false;
 	if (!st.barrier && !hasGui) {
@@ -1438,12 +1442,13 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 			})) return;
 	}
 	// Calls, implicit writes and expressions with unknown evaluation order
-	// consume prior state and produce a new version. Potentially affected
+	// consume prior state and produce a new version. GUI mutations define
+	// their position from the effect value itself. Potentially affected
 	// scalar cells get separate clobber definitions.
 	const bool independentPrint = !st.barrier && !st.imageEffect && st.gui == GuiEffect::Mutation
 		&& current.instructionToken.keyword == InstructionKeyword::Print;
 	QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
-	if (hasGui && !independentPrint) inputs.append(guiPosition);
+	if (readsGui) inputs.append(guiPosition);
 	quint64 reads = st.reads;
 	if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
 	for (int slot = 0; slot < m_width; ++slot) {
@@ -1453,11 +1458,10 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	}
 	const auto effect = row.opaque({inputs.data(), size_t(inputs.size())});
 	auto completed = effect;
-	if (hasGui) {
+	if (mutatesGui) {
 		QVarLengthArray<Segment::Id, 2> dependencies{effect};
-		// A plain print can prepare its operands independently. Only its
-		// commit depends on the previous GUI position.
-		if (independentPrint) dependencies.append(guiPosition);
+		// A mutation gets its queue position from this deterministic effect.
+		// A GUI read already belongs to effect through guiPosition above.
 		if (st.imageEffect) dependencies.append(row.current(m_imageCell));
 		completed = row.define(ValueOp::Gui, m_guiPositionCell,
 			{dependencies.data(), size_t(dependencies.size())});
@@ -1488,7 +1492,8 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 						 info.frameLocal ? facts.defaultValue : QVariant{}});
 	}
 	// Memory, pixels and the logical position in the GUI effect sequence
-	// have separate SSA chains.
+	// have separate SSA cells. A GUI mutation defines the next position,
+	// while a GUI read only consumes the current one.
 	cells.push_back({OperandType::Void, {}, {}});
 	if (std::ranges::any_of(m_statements, &Statement::imageEffect)) {
 		m_imageCell = int(cells.size());

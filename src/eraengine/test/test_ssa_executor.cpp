@@ -648,8 +648,9 @@ void checkGuiPositionVersions() {
 		QStringLiteral("PRINTL first"), QStringLiteral("PRINTL second"),
 		QStringLiteral("IF ARG:0"), QStringLiteral("PRINTL yes"),
 		QStringLiteral("ELSE"), QStringLiteral("PRINTL no"), QStringLiteral("ENDIF"),
-		QStringLiteral("CLEARLINE 1"), QStringLiteral("LOCAL:0 = LINECOUNT"),
-		QStringLiteral("PRINTL last"), QStringLiteral("RETURN"),
+		QStringLiteral("LOCAL:0 = LINECOUNT"), QStringLiteral("CLEARLINE 1"),
+		QStringLiteral("LOCAL:1 = LINECOUNT"), QStringLiteral("PRINTL last"),
+		QStringLiteral("RETURN"),
 	};
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
 		expect(false, "GUI position fixture loads");
@@ -671,30 +672,51 @@ void checkGuiPositionVersions() {
 			const auto& value = segment.value(id);
 			if (value.op == Op::Gui) gui[value.site] = id;
 		}
-		for (int line : {1, 2, 4, 6, 8, 9, 10}) {
+		for (int line : {1, 2, 4, 6, 9, 11}) {
 			if (gui[line] == SsaIr::Values::invalid) {
-				expect(false, "each GUI row defines a position version");
+				expect(false, "each GUI mutation defines a position version");
 				return;
 			}
 		}
+		for (int line : {8, 10})
+			expect(gui[line] == SsaIr::Values::invalid, "a GUI read does not advance the position");
+
 		const int cell = segment.value(gui[1]).cell;
 		expect(cell >= 0 && segment.value(gui[2]).cell == cell, "prints define the same GUI position cell");
 		const auto second = segment.operands(gui[2]);
-		expect(second.size() == 2 && second[1] == gui[1], "second print commits after the first");
-		if (second.size() == 2) {
-			const auto preparation = segment.operands(second[0]);
-			expect(std::ranges::find(preparation, gui[1]) == preparation.end(), "print preparation has no GUI dependency");
+		expect(second.size() == 1, "second print position comes from its own effect");
+		if (second.size() == 1) {
+			const auto preparation = segment.operands(second.front());
+			expect(std::ranges::find(preparation, gui[1]) == preparation.end(), "print effect has no prior GUI read");
 		}
-		const auto clearInputs = segment.operands(segment.operands(gui[8]).front());
-		const int joined = clearInputs.back();
-		const auto branches = segment.operands(joined);
-		expect(segment.value(joined).op == Op::Phi && segment.value(joined).cell == cell
-			&& branches.size() == 2 && std::ranges::find(branches, gui[4]) != branches.end()
-			&& std::ranges::find(branches, gui[6]) != branches.end(), "CLEARLINE consumes the branch merge");
-		const auto readInputs = segment.operands(segment.operands(gui[9]).front());
-		expect(std::ranges::find(readInputs, gui[8]) != readInputs.end(), "LINECOUNT reads the post-clear position");
-		const auto afterRead = segment.operands(gui[10]);
-		expect(afterRead.size() == 2 && afterRead[1] == gui[9], "later print commits after the GUI read");
+
+		int lineCountBeforeId = SsaIr::Values::invalid;
+		int lineCountAfterId = SsaIr::Values::invalid;
+		for (int id = 0; id < segment.size(); ++id) {
+			const auto& value = segment.value(id);
+			if (value.op != Op::Opaque) continue;
+			if (value.site == 8) lineCountBeforeId = id;
+			if (value.site == 10) lineCountAfterId = id;
+		}
+		const auto lineCountBefore = segment.operands(lineCountBeforeId);
+		const bool hasBranchPhi = std::ranges::any_of(lineCountBefore, [&](const int id) {
+			const auto& value = segment.value(id);
+			return value.op == Op::Phi && value.cell == cell;
+		});
+		expect(hasBranchPhi, "LINECOUNT after a branch reads the merged GUI position");
+
+		const auto clearEffect = segment.operands(gui[9]).front();
+		const auto clearInputs = segment.operands(clearEffect);
+		expect(std::ranges::find(clearInputs, gui[4]) == clearInputs.end()
+			&& std::ranges::find(clearInputs, gui[6]) == clearInputs.end(),
+			"CLEARLINE position comes from its own deterministic effect");
+
+		const auto afterInputs = segment.operands(lineCountAfterId);
+		expect(std::ranges::find(afterInputs, gui[9]) != afterInputs.end(),
+			"LINECOUNT reads the position produced by CLEARLINE");
+
+		const auto afterPrint = segment.operands(gui[11]);
+		expect(afterPrint.size() == 1, "later print does not read the GUI position at commit");
 	});
 	expect(visited, "program analysis visits the GUI position graph");
 }

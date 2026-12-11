@@ -3300,6 +3300,39 @@ TestCase {
         }
     }
 
+    function test_workerPublishesWithoutPresenter() {
+        const engine = consoleFixture.createThreadedScriptEngine([
+            '@SYSTEM_TITLE',
+            'SELECTCASE 7',
+            'CASE 1 TO 9',
+            'PRINTL direct',
+            'CASEELSE',
+            'PRINTL wrong',
+            'ENDSELECT',
+            'SELECTCASE 7',
+            'CASE LOCAL:0++, 7',
+            'PRINTFORML ordered-{LOCAL:0}',
+            'ENDSELECT',
+            'LOCAL:1 = 0 && LOCAL:0++',
+            'PRINTFORML final-{LOCAL:0}-{LOCAL:1}-{STRLENU(TOUPPER("a中"))}',
+            'WAIT'
+        ].join("\n") + "\n", tc);
+        verify(engine !== null);
+        try {
+            // No view is attached to this console. Delivery must wake QML on its own.
+            const detached = engine.console;
+            tryCompare(detached, "inputKind", "WAIT");
+            const last = detached.lineCount - 1;
+            compare(detached.lineText(last - 2), "direct");
+            compare(detached.lineText(last - 1), "ordered-1");
+            compare(detached.lineText(last), "final-1-0-2");
+            compare(engine.publicationQueueDepth(), 0);
+        } finally {
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerQueuesKeystrokesBetweenTimedFrames() {
         const engine = consoleFixture.createThreadedScriptEngine([
             '@SYSTEM_TITLE',

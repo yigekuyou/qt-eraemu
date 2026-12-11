@@ -711,6 +711,81 @@ void checkMultiFunctionSsa() {
 	pool->setMaxThreadCount(previousLimit);
 }
 
+void checkLoadSpecialization() {
+	using execution::CaseLookup;
+	using execution::NodeId;
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("SPECIALIZE.ERB");
+	const QStringList source{
+		QStringLiteral("@SPECIALIZE"),
+		QStringLiteral("SELECTCASE 7"),
+		QStringLiteral("CASE 1 TO 9"),
+		QStringLiteral("PRINTL direct"),
+		QStringLiteral("CASE LOCAL:0++"),
+		QStringLiteral("PRINTL unreachable"),
+		QStringLiteral("ENDSELECT"),
+		QStringLiteral("SELECTCASE 7"),
+		QStringLiteral("CASE LOCAL:0++, 7"),
+		QStringLiteral("PRINTL ordered"),
+		QStringLiteral("ENDSELECT"),
+		QStringLiteral("SELECTCASE LOCAL:0"),
+		QStringLiteral("CASE 9000, -5000, 70000"),
+		QStringLiteral("PRINTL first"),
+		QStringLiteral("CASE 9000, 2000"),
+		QStringLiteral("PRINTL second"),
+		QStringLiteral("CASEELSE"),
+		QStringLiteral("PRINTL default"),
+		QStringLiteral("ENDSELECT"),
+		QStringLiteral("SELECTCASE LOCALS:0"),
+		QStringLiteral("CASE \"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\", \"中\""),
+		QStringLiteral("PRINTL string"),
+		QStringLiteral("ENDSELECT"),
+		QStringLiteral("LOCAL:1 = STRLENU(TOUPPER(\"a中\"))"),
+		QStringLiteral("LOCAL:2 = 0 && LOCAL:0++"),
+		QStringLiteral("RETURN"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "specialization fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	if (!data) {
+		expect(false, "specialization fixture published");
+		return;
+	}
+	const auto& ir = data->ir();
+	const auto& direct = ir.exit(NodeId(1));
+	expect(direct.caseLookup == CaseLookup::Direct && direct.target == NodeId(3) && ir.arms(direct).empty(),
+		   "constant SELECTCASE discards probes after the first known match");
+	const auto& cfg = ir.controlFlow();
+	expect(cfg.reachable(cfg.blockOf(NodeId(3))) && !cfg.reachable(cfg.blockOf(NodeId(5))),
+		   "direct SELECTCASE has only the chosen CFG successor");
+	const auto& ordered = ir.exit(NodeId(7));
+	expect(ordered.caseLookup == CaseLookup::None && ir.arms(ordered).size() == 1,
+		   "a dynamic CASE clause before a literal match retains its evaluation");
+	const auto& sparse = ir.exit(NodeId(11));
+	expect(sparse.caseLookup == CaseLookup::Integer
+		   && ir.integerCaseTarget(sparse, 9000) == NodeId(13)
+		   && ir.integerCaseTarget(sparse, 2000) == NodeId(15)
+		   && ir.integerCaseTarget(sparse, std::numeric_limits<qint64>::max()) == NodeId(17),
+		   "sparse integer lookup preserves first match and default");
+	const auto* strings = ir.stringCases(ir.exit(NodeId(19)));
+	expect(strings && strings->value(QStringLiteral("中")) == NodeId(21)
+		   && !strings->contains(QStringLiteral("A")),
+		   "many literals in one CASE use case-sensitive string hashing");
+	const auto* assignment = ir.instructionAt(NodeId(23));
+	if (assignment && assignment->arguments.size() == 2) {
+		const auto& rhs = assignment->arguments.at(1).value;
+		expect(rhs && rhs->kind() == NodeKind::Literal && rhs->isInteger()
+			   && static_cast<const execution::Literal&>(*rhs).intValue() == 2,
+			   "nested literal string calls inline to one integer literal");
+	} else {
+		expect(false, "string builtin assignment lowered");
+	}
+}
+
 void checkExecutor() {
 	QThreadPool::globalInstance()->setMaxThreadCount(qMax(2, QThread::idealThreadCount()));
 	std::mt19937 rng(7);
@@ -792,6 +867,7 @@ int main(int argc, char** argv) {
 	checkEntryPhi();
 	checkValueVersions();
 	checkMultiFunctionSsa();
+	checkLoadSpecialization();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

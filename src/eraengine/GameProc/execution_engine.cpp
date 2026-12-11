@@ -2204,12 +2204,21 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
 									   eravar::ScopeId scopeId) {
 	Q_UNUSED(rhs);
 	ExpressionEvaluator& evaluator = getEvaluator();
-	const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<execution::Expr>>{ast} : nodes;
-	QList<QVariant> values;
-	for (const auto& node : expressions) {
-		const QVariant value = expression >= 0
+	const auto evaluate = [&](const execution::ExprPtr& node) {
+		if (!node) return QVariant();
+		return expression >= 0
 			? ir->evaluate(expression, *node, evaluator, m_storage, m_gameBaseData, m_activeScope)
-			: node ? evaluator.evaluate(*node, m_storage, m_gameBaseData, m_activeScope) : QVariant();
+			: evaluator.evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
+	};
+	if (nodes.size() <= 1) {
+		const auto value = evaluate(nodes.isEmpty() ? ast : nodes.first());
+		return value.isValid() && !isStringValue(value)
+			&& writeAssignmentValues(lhs, scopeKey, {&value, 1}, scopeId);
+	}
+	QList<QVariant> values;
+	values.reserve(nodes.size());
+	for (const auto& node : nodes) {
+		const auto value = evaluate(node);
 		if (!value.isValid() || isStringValue(value)) return false;
 		values.append(value);
 	}

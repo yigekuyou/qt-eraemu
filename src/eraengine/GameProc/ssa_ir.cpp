@@ -34,9 +34,12 @@ namespace {
 using Op = RunnerInstruction;
 
 const LiteralNode* literal(const ExpressionNode* expr) {
-	return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal
+	return expr && !expr->markupTemplate && !expr->constantIndex.isInvalid() && expr->kind() == NodeKind::Literal
 		? static_cast<const LiteralNode*>(expr) : nullptr;
 }
+
+const ExpressionNode* firstOperand(const LogicalLine& line);
+std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& arm);
 
 // Index only pure equalities. Mixing in even one dynamic arm would require
 // evaluating it in source order, including any side effects or errors.
@@ -117,6 +120,29 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 				if (test == Test::Evaluate) addArm(at(arm), after(arm));
 			}
 			if (!specialize || op != Op::SelectCase || line.jumpTo < 0) break;
+			const auto* selector = literal(line.condition ? line.condition.data() : firstOperand(line));
+			if (selector && selector->validatedAtLoad() && !line.isError && line.argument.typeOk) {
+				NodeId target = exit.target;
+				bool known = true;
+				for (const auto& arm : ir.arms(exit)) {
+					const auto match = literalCase(selector, script.sourceLineAt(source.rowOf(arm.predicate.index())));
+					if (!match) {
+						known = false;
+						break;
+					}
+					if (*match) {
+						target = arm.target;
+						break;
+					}
+				}
+				if (known) {
+					exit.target = target;
+					exit.caseLookup = CaseLookup::Direct;
+					ir.m_arms.resize(exit.armsBegin);
+					exit.armsCount = 0;
+					break;
+				}
+			}
 			const auto arms = ir.arms(exit);
 			auto integers = lowerIntegerCases(script, source, arms);
 			if (!integers.isEmpty()) {
@@ -132,32 +158,37 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 					exit.detail = ir.m_denseCases.size();
 					ir.m_denseCases.append(std::move(dense));
 				} else {
+					std::ranges::stable_sort(integers, {}, &IntegerCase::value);
+					const auto duplicates = std::ranges::unique(integers, {}, &IntegerCase::value);
+					integers.erase(duplicates.begin(), duplicates.end());
 					exit.caseLookup = CaseLookup::Integer;
 					exit.detail = ir.m_integerCases.size();
 					ir.m_integerCases.append(std::move(integers));
 				}
-			} else if (branches.size() >= 8) {
+			} else {
 				// Only index literal equalities. Preserve first-match behavior
 				// for duplicates and keep ordered predicates for numeric selectors.
 				QHash<QString, NodeId> targets;
 				bool allLiteral = true;
+				qsizetype clauseCount = 0;
 				for (const auto& arm : arms) {
 					const auto& predicate = script.sourceLineAt(source.rowOf(arm.predicate.index()));
-					if (!predicate.caseCacheReady) {
+					if (!predicate.caseCacheReady || predicate.caseCache.isEmpty()) {
 						allLiteral = false;
 						break;
 					}
 					for (const auto& clause : predicate.caseCache) {
-						if (!clause.isSimpleStr) {
+						if (clause.kind != CaseClause::Kind::Equal || !clause.isSimpleStr) {
 							allLiteral = false;
 							break;
 						}
 						if (!targets.contains(clause.strLiteral))
 							targets.insert(clause.strLiteral, arm.target);
+						++clauseCount;
 					}
 					if (!allLiteral) break;
 				}
-				if (allLiteral) {
+				if (allLiteral && clauseCount >= 8) {
 					exit.caseLookup = CaseLookup::String;
 					exit.detail = ir.m_stringCases.size();
 					ir.m_stringCases.append(std::move(targets));
@@ -251,8 +282,8 @@ std::optional<NodeId> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) 
 	}
 	if (exit.caseLookup == CaseLookup::Integer) {
 		const auto& cases = m_integerCases.at(exit.detail);
-		const auto match = std::ranges::find(cases, number, &IntegerCase::value);
-		return match == cases.end() ? exit.target : match->target;
+		const auto match = std::ranges::lower_bound(cases, number, {}, &IntegerCase::value);
+		return match == cases.end() || match->value != number ? exit.target : match->target;
 	}
 	return std::nullopt;
 }
@@ -363,6 +394,32 @@ const Literal* irInteger(const ExprPtr& expr) {
 		? static_cast<const Literal*>(expr.data()) : nullptr;
 }
 
+// Share the diagnostic-free integer cases between load-time folding and worker evaluation.
+std::optional<qint64> quietIntBinary(TokenType token, qint64 left, qint64 right) {
+	qint64 value;
+	switch (token) {
+	case TokenType::PLUS:
+		if (qAddOverflow(left, right, &value)) return {};
+		return value;
+	case TokenType::MINUS:
+		if (qSubOverflow(left, right, &value)) return {};
+		return value;
+	case TokenType::MULTIPLY:
+		if (qMulOverflow(left, right, &value)) return {};
+		return value;
+	case TokenType::DIVIDE:
+		if (left == std::numeric_limits<qint64>::min() && right == -1) return {};
+		[[fallthrough]];
+	case TokenType::MODULO:
+		if (right == 0) return {};
+		break;
+	default:
+		break;
+	}
+	const auto result = ExpressionEvaluator::evaluateIntBinary(token, left, right);
+	return result.isValid() ? std::optional<qint64>(result.toLongLong()) : std::nullopt;
+}
+
 bool executable(const Instruction& line) {
 	return line.isInstruction() && !line.isError && line.argument.typeOk && !line.skipDebugExecution;
 }
@@ -457,6 +514,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 		const auto& line = m_nodes.at(index).instruction;
 		if (!executable(line)) continue;
 		Exit& exit = m_nodes[index].exit;
+		if (exit.caseLookup == CaseLookup::Direct) continue;
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate) {
 			if (const auto conversion = convertIf(script, *this, source, node)) {
 				exit.detail = int(m_ifConversions.size());
@@ -474,11 +532,22 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 	using Op = Values::Op;
 	const auto& node = *expression;
-	if (const auto* constant = irInteger(expression))
-		return m_expressions.addLiteral(at.index(), OperandType::Int, QVariant::fromValue(constant->intValue()));
+	const auto emitInteger = [&](qint64 number) {
+		return m_expressions.addLiteral(at.index(), OperandType::Int, QVariant::fromValue(number));
+	};
+	if (const auto* constant = irInteger(expression)) return emitInteger(constant->intValue());
 	if (executableBinary(node)) {
 		const auto& binary = static_cast<const execution::Binary&>(node);
-		if (binary.op().type() == TokenType::BIT_AND) {
+		const auto token = binary.op().type();
+		if (const auto* lhs = irInteger(binary.left())) {
+			if (const auto folded = ExpressionEvaluator::shortCircuitInt(token, lhs->intValue()))
+				return emitInteger(*folded);
+			if (const auto* rhs = irInteger(binary.right())) {
+				if (const auto folded = quietIntBinary(token, lhs->intValue(), rhs->intValue()))
+					return emitInteger(*folded);
+			}
+		}
+		if (token == TokenType::BIT_AND) {
 			if (const auto* mask = irInteger(binary.right())) {
 				const auto lhs = lowerExpression(at, binary.left());
 				Values::Value value{Op::BitAndImmediate, OperandType::Int, TokenType::BIT_AND, at.index()};
@@ -488,7 +557,7 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 			}
 		}
 		const Values::Id inputs[]{lowerExpression(at, binary.left()), lowerExpression(at, binary.right())};
-		return m_expressions.add({Op::Binary, OperandType::Int, binary.op().type(), at.index()}, inputs);
+		return m_expressions.add({Op::Binary, OperandType::Int, token, at.index()}, inputs);
 	}
 	if (executableSelect(node)) {
 		const auto& branch = static_cast<const execution::Select&>(node);
@@ -667,25 +736,7 @@ std::optional<qint64> SsaIr::Program::evaluate(std::span<const qint64> snapshot)
 		if (!rightFirst) right = self(self, node.right);
 		if (!right) return {};
 		// The serial evaluator owns all diagnostics, including overflow warnings.
-		qint64 value;
-		switch (node.token) {
-		case TokenType::PLUS:
-			if (qAddOverflow(*left, *right, &value)) return {};
-			return value;
-		case TokenType::MINUS:
-			if (qSubOverflow(*left, *right, &value)) return {};
-			return value;
-		case TokenType::MULTIPLY:
-			if (qMulOverflow(*left, *right, &value)) return {};
-			return value;
-		case TokenType::DIVIDE:
-			if (*left == std::numeric_limits<qint64>::min() && *right == -1) return {};
-			break;
-		default:
-			break;
-		}
-		const auto result = ExpressionEvaluator::evaluateIntBinary(node.token, *left, *right);
-		return result.isValid() ? std::optional<qint64>(result.toLongLong()) : std::nullopt;
+		return quietIntBinary(node.token, *left, *right);
 	};
 	return eval(eval, root >= 0 ? root : int(nodes.size() - 1));
 }
@@ -866,14 +917,14 @@ std::optional<bool> literalClause(const LiteralNode& selector, const CaseClause&
 }
 
 std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& arm) {
-	if (!selector || !arm.caseCacheReady) return std::nullopt;
-	bool unknown = false;
+	if (!selector || !arm.caseCacheReady || arm.caseCache.isEmpty() || arm.isError || !arm.argument.typeOk)
+		return std::nullopt;
 	for (const auto& clause : arm.caseCache) {
 		const auto match = literalClause(*selector, clause);
-		if (match.value_or(false)) return true;
-		unknown |= !match.has_value();
+		// A later match cannot erase an earlier evaluation with unknown effects.
+		if (!match || *match) return match;
 	}
-	return unknown ? std::nullopt : std::optional<bool>(false);
+	return false;
 }
 
 class SegmentBuilder {
@@ -1009,6 +1060,10 @@ private:
 		const auto* selector = isIf ? nullptr
 			: literal(opener.condition ? opener.condition.data() : firstOperand(opener));
 		const auto& exit = exitAt(pc);
+		if (exit.caseLookup == CaseLookup::Direct) {
+			next(pc, rowOfNode(exit.target));
+			return;
+		}
 		int probe = pc;
 		if (isIf) {
 			const auto cond = conditionTest(pc);

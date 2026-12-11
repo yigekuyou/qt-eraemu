@@ -150,16 +150,9 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
 		const auto mode = gui()->postEffectRenderMode();
 		post([mode](EraEngine& runtime) { runtime.getGuiManager()->setPostEffectRenderMode(mode); });
 	});
-	// GUI polling observes only the atomic dirty/depth counter. It requests a
-	// Quick frame; an unexposed/null presenter drains without waiting for vsync.
-	m_poll.setInterval(2);
-	connect(&m_poll, &QTimer::timeout, this, [this] {
-		if (!m_frames.depth()) { m_presenterStall.invalidate(); return; }
-		if (!m_presenterStall.isValid()) m_presenterStall.start();
-		auto* window = console()->presentationWindow();
-		if (!window || !window->isExposed() || m_presenterStall.elapsed() >= 50) drain();
-		else console()->requestRefresh();
-	});
+	// A hidden or stalled render loop must not hold the interpreter's output queue.
+	m_publicationFallback.setSingleShot(true);
+	connect(&m_publicationFallback, &QTimer::timeout, this, &ThreadedEraEngine::drain);
 	// A full output queue suspends script pumping, not this thread's event
 	// dispatcher: deadlines and input cancellation must still be serviced.
 	m_runtime->getSystemStateMachine()->setOutputBackpressure([this] {
@@ -175,6 +168,7 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
 			m_pendingFrame.reset();
 			m_pendingDepth.store(0);
 			m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+			wakePresenter();
 		}
 	});
 	connect(&m_thread, &QThread::started, publishRetry, qOverload<>(&QTimer::start));
@@ -182,13 +176,12 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
 	m_runtime->moveToThread(&m_thread);
 	m_thread.setObjectName(QStringLiteral("Emuera interpreter"));
 	m_thread.start();
-	m_poll.start();
 	post([](EraEngine& runtime) { runtime.getConsole()->requestRefresh(); });
 }
 
 ThreadedEraEngine::~ThreadedEraEngine() {
 	if (auto* app = QCoreApplication::instance()) app->removeEventFilter(this);
-	m_poll.stop();
+	m_publicationFallback.stop();
 	m_frames.close();
 	QMetaObject::invokeMethod(m_runtime, [this] {
 		m_runtime->getSystemStateMachine()->stopForReload();
@@ -220,6 +213,21 @@ void ThreadedEraEngine::copyTextToClipboard(const QString& text) {
 void ThreadedEraEngine::post(std::function<void(EraEngine&)> command) {
 	QMetaObject::invokeMethod(m_runtime, [this, command = std::move(command)] {
 		command(*m_runtime);
+	}, Qt::QueuedConnection);
+}
+
+void ThreadedEraEngine::wakePresenter() {
+	if (m_presenterWakeQueued.exchange(true)) return;
+	QMetaObject::invokeMethod(this, [this] {
+		// A publication racing the drain can enqueue another wake from here on.
+		m_presenterWakeQueued.store(false);
+		if (!m_frames.depth()) return;
+		auto* window = console()->presentationWindow();
+		const bool exposed = window && window->isExposed();
+		if (exposed) console()->requestRefresh();
+		else drain();
+		if (exposed && m_frames.depth() && !m_publicationFallback.isActive())
+			m_publicationFallback.start(50);
 	}, Qt::QueuedConnection);
 }
 
@@ -263,7 +271,10 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 	} else if (m_pendingFrame || !m_frames.tryPush(std::move(frame))) {
 		m_pendingFrame = std::move(frame);
 		m_pendingDepth.store(1);
-	} else m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+	} else {
+		m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+		wakePresenter();
+	}
 	const int depth = publicationQueueDepth();
 	auto peak = m_queuePeak.load();
 	while (peak < depth && !m_queuePeak.compare_exchange_weak(peak, depth)) {}
@@ -294,8 +305,11 @@ void ThreadedEraEngine::apply(Frame frame) {
 
 void ThreadedEraEngine::drain() {
 	if (auto frame = m_frames.take()) {
+		m_publicationFallback.stop();
 		apply(std::move(*frame));
-		m_presenterStall.invalidate();
+	} else if (m_frames.depth()) {
+		// take() may lose to the producer's lock during a Quick tick.
+		m_publicationFallback.start(2);
 	}
 }
 

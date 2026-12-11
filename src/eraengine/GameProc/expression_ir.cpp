@@ -7,6 +7,23 @@ namespace execution {
 namespace {
 OperandType typeOf(const ExprPtr& value) { return value ? value->valueType() : OperandType::Unknown; }
 QString describe(const ExprPtr& value) { return value ? value->toString() : QStringLiteral("?"); }
+
+ExprPtr inlineStringBuiltin(const FunctionNode& source, const QList<ExprPtr>& args) {
+	const auto* spec = source.builtinSpec();
+	if (!spec || source.isUserFunction() || !source.arityError().isEmpty() || source.markupTemplate
+		|| source.constantIndex.isInvalid() || args.size() != 1 || source.isArgOmitted(0)) return {};
+	const auto& operand = args.first();
+	if (!operand || operand->kind() != NodeKind::Literal || !operand->isString()
+		|| operand->markupTemplate || operand->constantIndex.isInvalid()) return {};
+	const QString& text = static_cast<const Literal&>(*operand).strValue();
+	// These builtins consume plain text and depend on neither runtime language nor host state.
+	switch (spec->op) {
+	case BuiltinOp::StrLenU: return QSharedPointer<Literal>::create(qint64(text.size()));
+	case BuiltinOp::ToUpper: return QSharedPointer<Literal>::create(text.toUpper());
+	case BuiltinOp::ToLower: return QSharedPointer<Literal>::create(text.toLower());
+	default: return {};
+	}
+}
 }
 
 Literal Literal::floating(double value) {
@@ -205,7 +222,12 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
 	}
 	case NodeKind::Function: {
 		const auto& source = static_cast<const FunctionNode&>(node);
-		auto call = QSharedPointer<Call>::create(source.name(), lower(source.arguments()));
+		auto arguments = lower(source.arguments());
+		if (m_finalized) {
+			result = inlineStringBuiltin(source, arguments);
+			if (result) break;
+		}
+		auto call = QSharedPointer<Call>::create(source.name(), std::move(arguments));
 		call->setExtensionSpec(source.builtinSpec());
 		call->setUserFunction(source.isUserFunction());
 		call->setValueType(source.valueType());

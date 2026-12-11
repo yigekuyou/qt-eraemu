@@ -113,6 +113,7 @@ private:
 	};
 	void post(std::function<void(EraEngine&)> command);
 	void publish(ConsoleBackend::Publication output);
+	void wakePresenter();
 	void apply(Frame frame);
 	ConsoleBackend m_console;
 	GuiManager m_gui;
@@ -121,8 +122,8 @@ private:
 	AudioPipelinePool m_audio;
 	EraEngine* m_runtime = nullptr;
 	QThread m_thread;
-	QTimer m_poll;
-	QElapsedTimer m_presenterStall; // GUI-owned finite fallback for occluded render loops.
+	QTimer m_publicationFallback; // GUI-owned finite fallback for occluded render loops.
+	std::atomic<bool> m_presenterWakeQueued = false;
 	PublicationMailbox<Frame, 2> m_frames;
 	quint64 m_lastAcceptedOutputSerial = 0; // Actor-owned; GUI reads only atomic queue counters.
 	std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.

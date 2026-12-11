@@ -33,6 +33,7 @@ inline EffectSummary expressionEffects(const FunctionNode& function) {
 	case BuiltinOp::Abs: case BuiltinOp::Min: case BuiltinOp::Max:
 	case BuiltinOp::Limit: case BuiltinOp::InRange:
 	case BuiltinOp::StrLen: case BuiltinOp::StrLenU:
+	case BuiltinOp::ToUpper: case BuiltinOp::ToLower:
 		return {};
 	default:
 		return {{}, {}, true, true};

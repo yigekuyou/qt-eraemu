@@ -1186,13 +1186,17 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		advance();
 		return ExecState::Continue;
 	case RunnerInstruction::SelectCase: {
+		const auto& ir = *sd;
+		const auto& exit = ir.exit(node);
+		const bool bound = m_table->isBoundOrLater();
+		if (exit.caseLookup == execution::CaseLookup::Direct) {
+			gotoLine(exit.target);
+			return ExecState::Continue;
+		}
 		auto& evaluator = getEvaluator();
 		const auto* ast = line.condition ? line.condition.data()
 			: (!line.arguments.isEmpty() ? line.arguments.first().value.data() : nullptr);
 		if (!ast) throw std::runtime_error("SELECTCASE operand has no load-time AST");
-		const bool bound = m_table->isBoundOrLater();
-		const auto& ir = *sd;
-		const auto& exit = ir.exit(node);
 		const QVariant value = exit.expression >= 0
 			? ir.evaluate(exit.expression, *ast, evaluator, m_storage, baseData(), m_currentScopeId)
 			: line.conditionValidated && bound

@@ -38,7 +38,7 @@ struct IntegerCase {
 	NodeId target;
 };
 
-enum class CaseLookup : quint8 { None, String, Integer, DenseInteger };
+enum class CaseLookup : quint8 { None, Direct, String, Integer, DenseInteger };
 
 // ELSEIF/CASE 探针（predicate）与命中后的体入口（target）。
 struct Arm {

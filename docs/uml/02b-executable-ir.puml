@@ -109,6 +109,12 @@ package "GameProc/execution（可执行 IR）" {
     self : ThisRef        ' 这一条在操作谁（同一次展开共享）
   }
 
+  class GuiToken {
+    target : NodeId       ' 到达该节点时退休
+    program : Program     ' 只读快照槽 + 纯整数运算
+    ' 同一 launch 下的 token 彼此无数据依赖，可乱序完成
+  }
+
   struct Exit {
     target / secondary / missingTarget : NodeId
     gotoUnbound / gotoMissing : bool
@@ -155,6 +161,7 @@ SsaIr *-- ThisScope : this 继承表（0 = 全局，每段一条）
 SsaIr *-- PrimitiveThis : 展开序列的 this 登记处
 SsaIr *-- PhiSite : 支配边界上的插入点
 SsaIr *-- Segment
+SsaIr *-- GuiToken : launch -> 独立 GUI token 列表
 Instruction *-- Primitive : 复合 token 的展开
 IrOptimizer --> SsaIr : 只读（const SsaIr&），按 (片段, 单元) 并行
 IrOptimizer --> OptimizeFacts

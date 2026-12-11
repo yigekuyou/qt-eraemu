@@ -949,6 +949,10 @@ struct ScriptRunnerLookaheadTest {
 			QStringLiteral("LOCAL:0 = 7"),
 			QStringLiteral("LOCAL:1 = 1"),
 			QStringLiteral("PRINTVL MAX(0, ") + sum + u')',
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + 1"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + 2"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + 3"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + 4"),
 			QStringLiteral("PRINTVW LIMIT(LOCAL:(LOCAL:4 + 2), 0, 9) + ") + sum,
 			QStringLiteral("LOCAL:1 = 2"),
 			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + GETCOLOR()"),
@@ -965,18 +969,18 @@ struct ScriptRunnerLookaheadTest {
 		}
 		table.markLoadComplete();
 		const auto& ir = table.script(script)->ir();
-		const NodeId launch(5), firstPrint(6), secondPrint(7);
-		const auto batch = ir.guiBatch(launch);
-		const auto* second = ir.guiLookahead(secondPrint);
+		const NodeId launch(5), firstPrint(6), secondPrint(11);
+		const auto batch = ir.guiTokens(launch);
+		const auto* second = ir.guiToken(secondPrint);
 		const auto* print = ir.instructionAt(secondPrint);
-		expect(batch.size() == 2 && batch[0] == firstPrint && batch[1] == secondPrint,
+		expect(batch.size() == 6 && batch[0].target == firstPrint && batch.back().target == secondPrint,
 			   "pure calls and checked dynamic subscript share a launch");
 		expect(print && print->guiEffect == (GuiEffect::Mutation | GuiEffect::Barrier),
 			   "PRINTVW retains both mutation and suspension");
-		expect(!ir.guiLookahead(NodeId(9)), "GUI-reading builtin stays on engine thread");
-		expect(!ir.guiLookahead(NodeId(11)), "ERB method stays on engine thread");
-		expect(!ir.guiLookahead(NodeId(13)), "side-effecting subscript stays on engine thread");
-		if (batch.size() != 2 || !second) return;
+		expect(!ir.guiToken(NodeId(13)), "GUI-reading builtin stays on engine thread");
+		expect(!ir.guiToken(NodeId(15)), "ERB method stays on engine thread");
+		expect(!ir.guiToken(NodeId(17)), "side-effecting subscript stays on engine thread");
+		if (batch.size() != 6 || !second) return;
 
 		QStringList publications;
 		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
@@ -990,10 +994,10 @@ struct ScriptRunnerLookaheadTest {
 		int submissions = 0;
 		QObject::connect(&runner, &ScriptRunner::instructionExecuted, &runner,
 			[&](const QString&, int) {
-				if (runner.m_lookaheadPending.size() != 2) return;
+				if (runner.m_lookaheadPending.size() != 6) return;
 				++submissions;
 				auto& first = runner.m_lookaheadPending[0];
-				auto& later = runner.m_lookaheadPending[1];
+				auto& later = runner.m_lookaheadPending[4];
 				// Deliver the second result while the first is still pending.
 				auto delayed = std::make_shared<SsaExecutor::Shared>();
 				delayed->program = first.job.shared->program;
@@ -1001,7 +1005,7 @@ struct ScriptRunnerLookaheadTest {
 				QElapsedTimer deadline;
 				deadline.start();
 				while (!SsaExecutor::finished(later.job) && deadline.elapsed() < 2000) QThread::msleep(1);
-				expect(!SsaExecutor::finished(first.job) && SsaExecutor::take(later.job) == 450,
+				expect(!SsaExecutor::finished(first.job) && SsaExecutor::take(later.job) == 452,
 					   "later print operand is ready independently of the earlier one");
 				expect(publications.isEmpty(), "worker completion does not append to the console");
 				if (invalidate) storage.setLocalInt(4, 1);
@@ -1012,7 +1016,9 @@ struct ScriptRunnerLookaheadTest {
 			table.setEntryPoint(QStringLiteral("GUI_SSA"));
 			expect(runner.runToCompletion() == ExecState::WaitInput, "PRINTVW suspends");
 			const QString text = stale ? QStringLiteral("452") : QStringLiteral("450");
-			expect(publications == QStringList{QStringLiteral("448"), text, QStringLiteral("wait")},
+			expect(publications == QStringList{QStringLiteral("448"), QStringLiteral("449"),
+					QStringLiteral("450"), QStringLiteral("451"), QStringLiteral("452"), text,
+					QStringLiteral("wait")},
 				   "the first fallback commits before the second print and its wait");
 			expect(runner.m_lookaheadPending.isEmpty(), "waiting discards speculation");
 		}

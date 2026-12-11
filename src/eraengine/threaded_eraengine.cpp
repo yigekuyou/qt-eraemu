@@ -62,9 +62,13 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
 		post([command = std::move(command)](EraEngine& r) { command(*r.getConsole()); });
 	});
 	output->setExternalPerf([this] {
-		return QStringLiteral("queueDepth=%1 queuePeak=%2 queueCapacity=3").arg(publicationQueueDepth()).arg(publicationQueuePeak());
+		return QStringLiteral("queueDepth=%1 queuePeak=%2 queueCapacity=2").arg(publicationQueueDepth()).arg(publicationQueuePeak());
 	});
-	output->setPublicationSink([this](ConsoleBackend::Publication frame) { publish(std::move(frame)); });
+	// This pool executes immutable publication preparations. Its size controls
+	// worker concurrency, while the mailbox remains a separate bounded frame
+	// handoff and does not limit the number of SSA GUI tokens.
+	m_publicationWorkers.setMaxThreadCount(2);
+	output->setPublicationSink([this](ConsoleBackend::Publication frame) { publish(std::move(frame)); }, true);
 	const auto prioritize = [this] { m_runtime->getSystemStateMachine()->prioritizeInputContinuation(); };
 	connect(output, &ConsoleBackend::inputSubmitted, m_runtime, prioritize);
 	connect(output, &ConsoleBackend::inputSubmittedString, m_runtime, prioritize);
@@ -188,6 +192,7 @@ ThreadedEraEngine::~ThreadedEraEngine() {
 		m_thread.quit();
 	}, Qt::QueuedConnection);
 	m_thread.wait();
+	m_publicationWorkers.waitForDone();
 	ResourceImageProvider::setThreadedRendering(false);
 }
 
@@ -272,7 +277,14 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 	const auto request = m_runtime->getConsole()->openInputRequest();
 	const bool newWait = request != 0 && request != m_lastPublishedInputRequest;
 	if (newWait) m_lastPublishedInputRequest = request;
-	if (newWait || m_interactivePublication) {
+	const bool priority = newWait || m_interactivePublication;
+	if (const auto& preparation = frame.console.preparation) {
+		if (priority || !m_publicationWorkers.tryStart([this, preparation] {
+			preparation->finish();
+			wakePresenter();
+		})) preparation->finish();
+	}
+	if (priority) {
 		m_frames.replaceLatest(std::move(frame));
 		m_pendingFrame.reset();
 		m_pendingDepth.store(0);

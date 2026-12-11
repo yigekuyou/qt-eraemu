@@ -386,8 +386,26 @@ public:
 	};
 
 	explicit ConsoleBackend(QObject* parent = nullptr);
-	using Publication = std::function<void(ConsoleBackend&)>;
-	void setPublicationSink(std::function<void(Publication)> sink);
+	struct Publication {
+		struct Preparation {
+			std::function<void()> collect;
+			std::atomic<bool> ready{false};
+			// Exactly one producer runs this, before changing ready to true.
+			void finish() {
+				collect();
+				collect = {};
+				ready.store(true, std::memory_order_release);
+			}
+		};
+		std::function<void(ConsoleBackend&)> apply;
+		std::shared_ptr<Preparation> preparation;
+		bool ready() const { return !preparation || preparation->ready.load(std::memory_order_acquire); }
+		void operator()(ConsoleBackend& target) const {
+			Q_ASSERT(ready());
+			apply(target);
+		}
+	};
+	void setPublicationSink(std::function<void(Publication)> sink, bool deferRanges = false);
 	bool waitsForInputPresentation() const { return framePacingAttached() || bool(m_publicationSink); }
 	void setPublicationConsumer(bool consumer) { m_publicationConsumer = consumer; }
 	Publication preparePublication();
@@ -1068,6 +1086,7 @@ private:
 	std::function<void(Command)> m_commandSink;
 	std::function<QString()> m_externalPerf;
 	std::function<void(Publication)> m_publicationSink;
+	bool m_deferPublicationRanges = false;
 	struct ChangedRange {
 		quint64 version;
 		quint64 epoch;

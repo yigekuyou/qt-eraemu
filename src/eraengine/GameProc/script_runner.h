@@ -246,7 +246,7 @@ private:
 	bool evalCondition(const execution::SsaIr&, execution::NodeId, bool& out);
 	void advanceLookaheads(const execution::SsaIr&, execution::NodeId) noexcept;
 	std::optional<qint64> takeLookahead(const execution::SsaIr&, execution::NodeId,
-										  execution::SsaIr::LookaheadKind) noexcept;
+										  bool gui) noexcept;
 
 	// 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
 	// 统一实现。
@@ -305,14 +305,12 @@ private:
 	struct LookaheadPending {
 		execution::SsaExecutor::Job job;
 		const execution::SsaIr* ir;
-		execution::SsaIr::LookaheadKind kind;
-		execution::NodeId launch;
+		bool gui = false;
 		execution::NodeId next;
 		int depth = 0;
 		execution::NodeId target;
 	};
-	// 通常只有 0~1 条在飞，所以用线性表：每步都要遍历，哈希在这里是纯成本。
-	// 4 条以内不分配（QVarLengthArray 的内联容量）。
+	// Small groups fit inline. The pool and the IR lookahead window bound in-flight work.
 	QVarLengthArray<LookaheadPending, 4> m_lookaheadPending;
 	bool m_ifLookaheadEnabled = false;
 	ExpressionEvaluator* m_evaluator = nullptr;

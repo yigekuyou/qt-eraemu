@@ -150,11 +150,14 @@ QJsonObject exportIrPage(const ScriptData& script, int offset, int limit) {
 			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Mutation)) guiEffects.append("mutation");
 			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Barrier)) guiEffects.append("barrier");
 			if (!guiEffects.isEmpty()) row.insert("directGuiEffects", guiEffects);
-			const auto batch = ir.guiBatch(execution::NodeId(i));
+			const auto batch = ir.guiTokens(execution::NodeId(i));
 			if (!batch.empty()) {
 				QJsonArray targets;
-				for (auto target : batch) targets.append(target.index());
-				row.insert("guiLookaheadTarget", batch.front().index());
+				for (const auto& emission : batch) targets.append(emission.target.index());
+				row.insert("guiTokenTarget", batch.front().target.index());
+				row.insert("guiTokenTargets", targets);
+				// Keep the old names for consumers that inspect existing reports.
+				row.insert("guiLookaheadTarget", batch.front().target.index());
 				row.insert("guiLookaheadTargets", targets);
 			}
 		}

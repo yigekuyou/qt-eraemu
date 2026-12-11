@@ -519,6 +519,7 @@ ExprPtr executableRoot(const Instruction& line) {
 
 void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source) {
 	Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
+	NodeId guiLaunch;
 	for (int index = 0; index < m_nodes.size(); ++index) {
 		const NodeId node(index);
 		const auto& line = m_nodes.at(index).instruction;
@@ -531,13 +532,13 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 				m_ifConversions.append(*conversion);
 			}
 		}
-		if (hasGuiEffect(line.guiEffect, GuiEffect::Mutation)) lowerGuiLookahead(node);
+		if (hasGuiEffect(line.guiEffect, GuiEffect::Mutation)) guiLaunch = lowerGuiToken(node, guiLaunch);
 		const auto root = executableRoot(line);
 		if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
 		exit.expression = lowerExpression(node, root);
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate)
 			lowerLookahead(node, root,
-				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, LookaheadKind::Condition);
+				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, true);
 	}
 }
 
@@ -617,14 +618,15 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 	return m_expressions.add(value);
 }
 
-void SsaIr::lowerGuiLookahead(NodeId node) {
+NodeId SsaIr::lowerGuiToken(NodeId node, NodeId priorLaunch) {
 	const auto& line = m_nodes.at(node.index()).instruction;
 	using Source = PrintPlan::Source;
 	if (!line.print.operandsValidated || line.print.output == PrintPlan::Output::None
 		|| (line.print.source != Source::Value && line.print.source != Source::Values)
-		|| line.arguments.size() != 1) return;
+		|| line.arguments.size() != 1) return {};
 	const auto& root = line.arguments.first().value;
-	if (root && root->isInteger()) lowerLookahead(node, root, line.scopeId, LookaheadKind::GuiPrint);
+	return root && root->isInteger()
+		? lowerLookahead(node, root, line.scopeId, false, priorLaunch) : NodeId{};
 }
 
 namespace {
@@ -644,17 +646,18 @@ bool pureIntegerCall(const Call& call) {
 }
 }
 
-void SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope, LookaheadKind kind) {
+NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope,
+							 bool condition, NodeId priorLaunch) {
 	using ValueOp = Values::Op;
 	using Access = Variable::AccessKind;
 	constexpr int maxSteps = 64;
-	constexpr qsizetype maxGuiBatch = 4;
 	const auto& head = m_nodes.at(node.index()).instruction;
 	const auto previousOf = [this](NodeId current) {
 		return NodeId(m_fallthroughPrev.value(current.index(), -1));
 	};
 	const NodeId previous = previousOf(node);
-	if (!previous.valid() || m_cfg.blockOf(previous) != m_cfg.blockOf(node)) return;
+	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(node);
+	if (!sameBlock && condition) return {};
 
 	Program program;
 	program.scope = scope;
@@ -753,17 +756,16 @@ void SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId sco
 		return int(program.nodes.size() - 1);
 	};
 	program.root = lower(lower, root, 0);
-	if (program.root < 0 || operations < 32 || program.reads.isEmpty()) return;
+	if (program.root < 0 || operations < 32 || program.reads.isEmpty()) return {};
 
-	// Adjacent print operands can launch together. Their programs consume
-	// snapshots, while the print instructions commit along the CFG edges.
+	// A straight-line run can share a launch until it hits a wait or the
+	// lookahead window ends. Pool capacity decides how many values run.
 	NodeId launch;
-	if (kind == LookaheadKind::GuiPrint) {
-		if (const auto* prior = guiLookahead(previous);
-			prior && !hasGuiEffect(m_nodes.at(previous.index()).instruction.guiEffect, GuiEffect::Barrier)
-			&& guiBatch(prior->launch).size() < maxGuiBatch) {
-			launch = prior->launch;
-		}
+	if (sameBlock && !condition && priorLaunch.valid() && node.index() - priorLaunch.index() <= maxSteps) {
+		const auto tokens = guiTokens(priorLaunch);
+		if (!tokens.empty() && tokens.back().target == previous
+			&& !hasGuiEffect(m_nodes.at(previous.index()).instruction.guiEffect, GuiEffect::Barrier))
+			launch = priorLaunch;
 	}
 	if (!launch.valid()) {
 		for (NodeId prev = previous; prev.valid() && m_cfg.blockOf(prev) == m_cfg.blockOf(node);
@@ -789,14 +791,20 @@ void SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId sco
 			launch = prev;
 		}
 	}
-	if (!launch.valid()) return;
-	Lookahead plan{node, launch, std::make_shared<const Program>(std::move(program))};
-	if (kind == LookaheadKind::GuiPrint) {
-		m_guiLookaheads.insert(node.index(), std::move(plan));
-		m_guiBatches[launch.index()].append(node);
-	} else {
-		m_ifLookaheads.insert(launch.index(), std::move(plan));
+	// Start at the print itself after a preceding effect or at block entry.
+	// The first value can fall back while later values use this same launch.
+	if (!launch.valid()) {
+		if (condition) return {};
+		launch = node;
 	}
+	if (condition) {
+		m_ifLookaheads.insert(launch.index(), ConditionLookahead{node,
+			std::make_shared<const Program>(std::move(program))});
+	} else {
+		m_guiTokens[launch.index()].append(GuiToken{node,
+			std::make_shared<const Program>(std::move(program))});
+	}
+	return launch;
 }
 
 // 快照只能在引擎线程上取：它读存储、也读求值器的常量表。

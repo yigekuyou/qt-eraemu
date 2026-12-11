@@ -961,7 +961,6 @@ void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::Node
 	// 1) 推进/淘汰已开算的作业。前瞻只覆盖「从发起节点到目标节点的直线段」：
 	//    到达的行必须正好是 next，且调用深度不变；否则这条路径走岔了，丢弃。
 	//    通常表里只有一条，线性扫描比哈希更便宜（本函数每条指令都进来）。
-	bool advanced = false;
 	for (qsizetype i = 0; i < m_lookaheadPending.size();) {
 		auto& pending = m_lookaheadPending[i];
 		if (!m_diagnosticErrors && pending.ir == &ir && node == pending.next
@@ -969,43 +968,40 @@ void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::Node
 			&& pending.depth == m_table->depth()) {
 			// 到达目标节点时游标停在它上面（消费方要判断「正好走到这里」）。
 			if (node != pending.target) pending.next = ir.fallthrough(node);
-			advanced = true;
 			++i;
 			continue;
 		}
 		m_lookaheadPending.remove(i);
 	}
-	if (advanced) return; // All operands in a GUI batch share their launch node.
-	using Kind = execution::SsaIr::LookaheadKind;
-	const auto submit = [&](const execution::SsaIr::Lookahead& plan, Kind kind) {
+	const auto submit = [&](const auto& plan, bool gui) {
 		try {
-			const auto snapshot = plan.snapshot(*m_storage, getEvaluator());
+			const auto snapshot = plan.program->snapshot(*m_storage, getEvaluator());
 			if (!snapshot) return;
 			auto job = execution::SsaExecutor::submit(node.index(), plan.program, *snapshot);
 			if (!job) return;
-			m_lookaheadPending.append(LookaheadPending{std::move(*job), &ir, kind, node,
-				ir.fallthrough(node), m_table->depth(), plan.target});
+			m_lookaheadPending.append(LookaheadPending{std::move(*job), &ir, gui,
+				plan.target == node ? node : ir.fallthrough(node), m_table->depth(), plan.target});
 		} catch (...) {
 			// A missing snapshot or task leaves the original evaluation path intact.
 		}
 	};
-	const auto batch = ir.guiBatch(node);
-	const auto* condition = m_ifLookaheadEnabled ? ir.lookahead(node, Kind::Condition) : nullptr;
-	if (batch.empty() && !condition) return;
+	const auto tokens = ir.guiTokens(node);
+	const auto* condition = m_ifLookaheadEnabled ? ir.conditionLookahead(node) : nullptr;
+	if (tokens.empty() && !condition) return;
 	if (m_diagnosticErrors || !m_table->isFinalized() || !m_storage
 		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread())
 		return;
-	for (const auto target : batch) submit(*ir.guiLookahead(target), Kind::GuiPrint);
-	if (condition) submit(*condition, Kind::Condition);
+	for (const auto& token : tokens) submit(token, true);
+	if (condition) submit(*condition, false);
 }
 
 std::optional<qint64> ScriptRunner::takeLookahead(const execution::SsaIr& ir, execution::NodeId node,
-												 execution::SsaIr::LookaheadKind kind) noexcept {
+												 bool gui) noexcept {
 	if (m_diagnosticErrors) return {};
 	qsizetype index = -1;
 	for (qsizetype i = 0; i < m_lookaheadPending.size(); ++i)
 		if (const auto& pending = m_lookaheadPending.at(i);
-			pending.ir == &ir && pending.target == node && pending.kind == kind) {
+			pending.ir == &ir && pending.target == node && pending.gui == gui) {
 			index = i;
 			break;
 		}
@@ -1014,13 +1010,11 @@ std::optional<qint64> ScriptRunner::takeLookahead(const execution::SsaIr& ir, ex
 	if (node != current.next) return {};
 	const auto pending = current;
 	m_lookaheadPending.remove(index);
-	const auto* plan = kind == execution::SsaIr::LookaheadKind::GuiPrint
-		? ir.guiLookahead(node) : ir.lookahead(pending.launch, kind);
-	if (!plan || plan->program != pending.job.shared->program || !m_table->isFinalized()) return {};
+	if (!m_table->isFinalized() || !pending.job.valid()) return {};
 	const auto value = execution::SsaExecutor::take(pending.job);
 	if (!value) return {};   // 未算完或失败：串行求值仍会给出同一答案
 	try {
-		if (plan->program->matches(*m_storage, getEvaluator(), pending.job.shared->inputs))
+		if (pending.job.shared->program->matches(*m_storage, getEvaluator(), pending.job.shared->inputs))
 			return value;
 	} catch (...) {
 		// Revalidation is optional. An invalid snapshot falls back at this PC.
@@ -1133,7 +1127,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	case RunnerInstruction::If: {
 		const auto& ir = *sd;
 		const auto& exit = ir.exit(node);
-		const auto prepared = takeLookahead(ir, node, execution::SsaIr::LookaheadKind::Condition);
+		const auto prepared = takeLookahead(ir, node, false);
 		bool condition = prepared.value_or(0) != 0;
 		const bool evaluated = prepared.has_value() || evalCondition(ir, node, condition);
 		if (const auto* conversion = ir.ifConversion(exit); conversion && evaluated && m_state->isRunning()) {
@@ -2622,7 +2616,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		const bool printInFlight = sd && !m_lookaheadPending.isEmpty()
 			&& line.print.output != execution::PrintPlan::Output::None;
 		const auto prepared = printInFlight && !m_engine->skipDisp()
-			? takeLookahead(*sd, node, execution::SsaIr::LookaheadKind::GuiPrint) : std::nullopt;
+			? takeLookahead(*sd, node, true) : std::nullopt;
 		const bool accepted = m_engine->executeInstruction(line, m_currentScopeId, ir, node, prepared);
 		if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
 			return ExecState::Error; // executeInstruction already emitted the diagnostic.

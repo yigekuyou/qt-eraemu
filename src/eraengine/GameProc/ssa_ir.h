@@ -170,11 +170,7 @@ public:
 		static constexpr Id invalid = -1;
 		enum class Op : quint8 {
 			Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
-			SelectInteger, BitAndImmediate, PureCall, ImageEffect,
-			// GUI mutation and suspension define separate ordered state versions.
-			GuiMutation, GuiBarrier,
-			// Uses the GUI version and preceding reader. Defines reader order only.
-			GuiRead
+			SelectInteger, BitAndImmediate, PureCall, ImageEffect, Gui
 		};
 		struct Value {
 			Op op;
@@ -243,38 +239,35 @@ public:
 		[[nodiscard]] std::optional<qint64> evaluateAt(int, std::span<const qint64>) const;
 	};
 
-	// A plan starts on a preceding fallthrough node. Its target consumes the
-	// integer as a condition or as a GUI print operand.
-	enum class LookaheadKind : quint8 { Condition, GuiPrint };
-	struct Lookahead {
+	// A GUI token is one independently executable SSA value. Its program owns
+	// only immutable integer work. The target is the retirement point on the
+	// interpreter path, so completion order is unrelated to source order.
+	struct GuiToken {
 		NodeId target;
-		NodeId launch;
 		std::shared_ptr<const Program> program;
-		[[nodiscard]] std::optional<Program::Snapshot> snapshot(VariableStorage& storage,
-															   ExpressionEvaluator& evaluator) const {
-			return program ? program->snapshot(storage, evaluator) : std::nullopt;
-		}
+	};
+	struct ConditionLookahead {
+		NodeId target;
+		std::shared_ptr<const Program> program;
 	};
 
-	const Lookahead* lookahead(NodeId launch, LookaheadKind kind) const {
-		if (kind == LookaheadKind::GuiPrint) {
-			const auto batch = guiBatch(launch);
-			return batch.empty() ? nullptr : guiLookahead(batch.front());
-		}
+	const ConditionLookahead* conditionLookahead(NodeId launch) const {
 		const auto it = m_ifLookaheads.constFind(launch.index());
 		return it == m_ifLookaheads.cend() ? nullptr : &it.value();
 	}
-	std::span<const NodeId> guiBatch(NodeId launch) const {
-		const auto it = m_guiBatches.constFind(launch.index());
-		return it == m_guiBatches.cend() ? std::span<const NodeId>{}
-			: std::span<const NodeId>{it->constData(), size_t(it->size())};
+	std::span<const GuiToken> guiTokens(NodeId launch) const {
+		const auto it = m_guiTokens.constFind(launch.index());
+		return it == m_guiTokens.cend() ? std::span<const GuiToken>{}
+			: std::span<const GuiToken>{it->constData(), size_t(it->size())};
 	}
-	const Lookahead* guiLookahead(NodeId target) const {
-		const auto it = m_guiLookaheads.constFind(target.index());
-		return it == m_guiLookaheads.cend() ? nullptr : &it.value();
+	const GuiToken* guiToken(NodeId target) const {
+		for (const auto& tokens : m_guiTokens)
+			for (const auto& token : tokens)
+				if (token.target == target) return &token;
+		return nullptr;
 	}
 	bool hasLookaheads(bool enableIf) const {
-		return !m_guiLookaheads.isEmpty() || (enableIf && !m_ifLookaheads.isEmpty());
+		return !m_guiTokens.isEmpty() || (enableIf && !m_ifLookaheads.isEmpty());
 	}
 
 
@@ -471,8 +464,8 @@ public:
 
 private:
 	Values::Id lowerExpression(NodeId, const ExprPtr&);
-	void lowerGuiLookahead(NodeId);
-	void lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, LookaheadKind);
+	NodeId lowerGuiToken(NodeId, NodeId priorLaunch);
+	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, bool condition, NodeId priorLaunch = {});
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
@@ -486,9 +479,8 @@ private:
 	QList<ExprPtr> m_runtimeValues;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
-	QHash<int, Lookahead> m_ifLookaheads;
-	QHash<int, Lookahead> m_guiLookaheads; // keyed by target
-	QHash<int, QList<NodeId>> m_guiBatches; // keyed by launch
+	QHash<int, ConditionLookahead> m_ifLookaheads;
+	QHash<int, QList<GuiToken>> m_guiTokens; // keyed by launch
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;

@@ -421,7 +421,6 @@ private:
 	int m_width = 0;
 	int m_imageCell = -1;
 	int m_guiStateCell = -1;
-	int m_guiReaderCell = -1;
 	bool m_freshFrame = false;
 	bool m_frameEscapes = false;
 };
@@ -1401,20 +1400,12 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 		break;
 	}
 	const bool hasGui = st.gui != GuiEffect::None;
-	const bool readsGui = hasGuiEffect(st.gui, GuiEffect::Read);
-	const bool barrier = hasGuiEffect(st.gui, GuiEffect::Barrier);
 	const auto guiState = hasGui ? row.current(m_guiStateCell) : Segment::invalid;
 	if (st.imageEffect) {
 		// Placement observes both resources. Pixel-only rows need no GUI operand.
 		const Segment::Id inputs[]{row.current(m_imageCell), guiState};
 		row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
 							   std::span{inputs}.first(hasGui ? 2 : 1)));
-	}
-	auto guiValue = guiState;
-	if (readsGui) {
-		const Segment::Id inputs[]{guiState, row.current(m_guiReaderCell)};
-		guiValue = row.define(ValueOp::GuiRead, m_guiReaderCell, inputs);
-		row.observe(guiValue);
 	}
 	bool definedCounter = false;
 	if (!st.barrier && !hasGui) {
@@ -1452,7 +1443,7 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	const bool independentPrint = !st.barrier && !st.imageEffect && st.gui == GuiEffect::Mutation
 		&& current.instructionToken.keyword == InstructionKeyword::Print;
 	QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
-	if (hasGui && !independentPrint) inputs.append(guiValue);
+	if (hasGui && !independentPrint) inputs.append(guiState);
 	quint64 reads = st.reads;
 	if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
 	for (int slot = 0; slot < m_width; ++slot) {
@@ -1461,20 +1452,23 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 			inputs.append(row.current(slot));
 	}
 	const auto effect = row.opaque({inputs.data(), size_t(inputs.size())});
-	const auto guiUpdate = [&](ValueOp op, Segment::Id dependency) {
-		QVarLengthArray<Segment::Id, 4> dependencies{row.current(m_guiStateCell), dependency};
-		if (st.imageEffect) dependencies.append(row.current(m_imageCell));
-		if (m_guiReaderCell >= 0) dependencies.append(row.current(m_guiReaderCell));
-		guiValue = row.define(op, m_guiStateCell, {dependencies.data(), size_t(dependencies.size())});
-		row.observe(guiValue);
-	};
-	// The console consumes the evaluated operands before it publishes or waits.
-	const bool mutatesGui = hasGuiEffect(st.gui, GuiEffect::Mutation);
-	if (mutatesGui) guiUpdate(ValueOp::GuiMutation, effect);
-	// A plain print defines a GUI version and leaves the memory version intact.
+	auto completed = effect;
+	if (hasGui) {
+		if (independentPrint) {
+			// A plain PRINT is an independent presentation token. It observes
+			// its own SSA effect and deliberately leaves the GUI state version
+			// untouched, so later tokens may complete in either order.
+			completed = row.operation(ValueOp::Gui, OperandType::Void, {effect});
+		} else {
+			QVarLengthArray<Segment::Id, 2> dependencies{effect};
+			if (st.imageEffect) dependencies.append(row.current(m_imageCell));
+			// PRINTW and other GUI barriers advance the ordered GUI version.
+			completed = row.define(ValueOp::Gui, m_guiStateCell,
+				{dependencies.data(), size_t(dependencies.size())});
+		}
+		row.observe(completed);
+	}
 	if (independentPrint) return;
-	if (barrier) guiUpdate(ValueOp::GuiBarrier, mutatesGui ? guiValue : effect);
-	const auto completed = mutatesGui || barrier ? guiValue : effect;
 	row.observe(row.define(ValueOp::Clobber, m_width, completed));
 	for (int slot = 0; slot < m_width; ++slot) {
 		const bool local = m_variables[size_t(m_slotIds[size_t(slot)])].frameLocal;
@@ -1491,7 +1485,7 @@ bool SegmentValues::canReportDeadStores() const {
 
 void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
 	std::vector<Segment::Cell> cells;
-	cells.reserve(size_t(m_width) + 4);
+	cells.reserve(size_t(m_width) + 3);
 	for (const int id : m_slotIds) {
 		const auto& info = m_variables[size_t(id)];
 		const auto& facts = info.facts;
@@ -1506,10 +1500,6 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 	}
 	if (std::ranges::any_of(m_statements, [](const Statement& st) { return st.gui != GuiEffect::None; })) {
 		m_guiStateCell = int(cells.size());
-		cells.push_back({OperandType::Void, {}, {}});
-	}
-	if (std::ranges::any_of(m_statements, [](const Statement& st) { return hasGuiEffect(st.gui, GuiEffect::Read); })) {
-		m_guiReaderCell = int(cells.size());
 		cells.push_back({OperandType::Void, {}, {}});
 	}
 	m_segment.lowerValues(m_feasibleSuccessors, cells,

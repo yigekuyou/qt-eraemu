@@ -340,8 +340,9 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
 	});
 }
 
-void ConsoleBackend::setPublicationSink(std::function<void(Publication)> sink) {
+void ConsoleBackend::setPublicationSink(std::function<void(Publication)> sink, bool deferRanges) {
 	m_publicationSink = std::move(sink);
+	m_deferPublicationRanges = deferRanges;
 	if (!m_publicationSink) return;
 	// QObject notifications are local to the producer. Coalesce property-only
 	// changes too: INPUT, SETTEXTBOX and layer changes may print no new line.
@@ -396,19 +397,44 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 	// Never start past the row count the consumer acknowledged: the tail is
 	// cumulative, so re-sending an overlap is safe while skipping a row is not.
 	first = qMin(first, acknowledgedRows);
-	auto rows = m_documentSnapshot.rowsFrom(first);
 	const int firstBuffer = qMin(first, m_buffer.count());
-	auto bufferTail = m_buffer.lines().mid(firstBuffer);
-	QMap<int, PublishedImages> images;
-	for (auto it = m_publishedImages.lowerBound(first); it != m_publishedImages.cend(); ++it)
-		images.insert(it.key(), it.value());
-	m_publishedRangeRows += rows.size();
-	return [rows = std::move(rows), first, total, version, ack = m_rangeAck,
-		bufferTail = std::move(bufferTail), firstBuffer, bufferCount = m_buffer.count(),
+	struct Range {
+		QVector<QHash<int, QVariant>> rows;
+		QList<ConsoleDisplayLine> bufferTail;
+		QMap<int, PublishedImages> images;
+	};
+	// Copy only immutable values into the worker. Large suffixes amortize
+	// dispatch, and their shared prefixes are bounded by the suffix size.
+	const auto collect = [first, firstBuffer](const auto& lines, const auto& images, Range& result) {
+		result.bufferTail = lines.mid(firstBuffer);
+		for (auto it = images.lowerBound(first); it != images.cend(); ++it)
+			result.images.insert(it.key(), it.value());
+	};
+	Range inlineRange;
+	std::shared_ptr<Range> deferredRange;
+	std::shared_ptr<Publication::Preparation> preparation;
+	constexpr int minDeferredRows = 128;
+	if (m_deferPublicationRanges && !openInputRequest() && first >= 1
+		&& total - first >= qMax(first, minDeferredRows)
+		&& m_buffer.count() - firstBuffer >= firstBuffer) {
+		deferredRange = std::make_shared<Range>();
+		preparation = std::make_shared<Publication::Preparation>();
+		preparation->collect = [collect, first, result = deferredRange,
+			rows = m_documentSnapshot.rowsSnapshot(), lines = m_buffer.lines(), images = m_publishedImages] {
+			result->rows = rows.mid(first);
+			collect(lines, images, *result);
+		};
+	} else {
+		inlineRange.rows = m_documentSnapshot.rowsFrom(first);
+		collect(lines, m_publishedImages, inlineRange);
+	}
+	m_publishedRangeRows += total - first;
+	return {[inlineRange = std::move(inlineRange), deferredRange = std::move(deferredRange),
+		first, total, version, ack = m_rangeAck,
+		firstBuffer, bufferCount = m_buffer.count(),
 		capacity = m_buffer.capacity(), logical = m_buffer.logicalLineCount(), issuedSerial = m_buffer.issuedSerial(),
 		stageRows = m_stageSnapshot.rowsSnapshot(),
 		tail = m_tailRow ? std::optional<ConsoleDisplayLine>{displayLine(m_buffer.count())} : std::nullopt,
-		images = std::move(images),
 		m_imageReach = m_imageReach,
 		m_publishedLineHeight = m_publishedLineHeight,
 		m_layout = m_layout,
@@ -503,6 +529,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 		m_tailDirty = m_tailDirty,
 		m_publishedLineCount = m_publishedLineCount](ConsoleBackend& target) {
 		if (version <= target.m_appliedRangeVersion) return;
+		const auto& [rows, bufferTail, images] = deferredRange ? *deferredRange : inlineRange;
 		QElapsedTimer drained;
 		drained.start();
 		const auto measure = qScopeGuard([&] { target.m_drainTiming.observe(drained.nsecsElapsed()); });
@@ -695,7 +722,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
 		}
 		target.m_appliedRangeVersion = version;
 		ack->store(version, std::memory_order_release);
-	};
+}, std::move(preparation)};
 }
 
 // ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -36,6 +37,34 @@ int main(int argc, char** argv) {
 		producer.flush();
 		if (consumer.lineCount() != 1 || consumer.lineText(0) != QStringLiteral("ab"))
 			++directErrors;
+	}
+
+	// A completed newer token may cross an unfinished older token. The GUI
+	// mailbox must consume the newest ready snapshot and retain newer work
+	// when only an older slot is ready.
+	{
+		struct ReadyItem {
+			int id;
+			std::shared_ptr<std::atomic<bool>> complete;
+			bool ready() const { return complete->load(std::memory_order_acquire); }
+		};
+		PublicationMailbox<ReadyItem, 4> unordered;
+		auto oldComplete = std::make_shared<std::atomic<bool>>(false);
+		auto newComplete = std::make_shared<std::atomic<bool>>(true);
+		unordered.push({1, oldComplete});
+		unordered.push({2, newComplete});
+		auto newer = unordered.take();
+		if (!newer || newer->id != 2 || unordered.depth() != 0) ++directErrors;
+
+		auto readyComplete = std::make_shared<std::atomic<bool>>(true);
+		auto laterComplete = std::make_shared<std::atomic<bool>>(false);
+		unordered.push({3, readyComplete});
+		unordered.push({4, laterComplete});
+		auto older = unordered.take();
+		if (!older || older->id != 3 || unordered.depth() != 1) ++directErrors;
+		laterComplete->store(true, std::memory_order_release);
+		auto later = unordered.take();
+		if (!later || later->id != 4 || unordered.depth() != 0) ++directErrors;
 	}
 
 	// The actor reads pending output immediately. A GUI submission queued for

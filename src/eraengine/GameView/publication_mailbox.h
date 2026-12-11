@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <iterator>
 #include <mutex>
 #include <optional>
 
@@ -54,14 +55,27 @@ public:
 	std::optional<T> take() {
 		std::unique_lock lock(m_mutex, std::try_to_lock);
 		if (!lock || m_batches.empty()) return {};
-		// Each batch contains a complete immutable state. One GUI application
-		// incorporates all intervening output, including trimming and clears.
-		T batch = std::move(m_batches.back());
-		if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); }) {
-			for (std::size_t i = 0; i + 1 < m_batches.size(); ++i) batch.merge(m_batches[i]);
+		// A later immutable snapshot may finish before an earlier one. Select
+		// the newest ready slot, while retaining newer unfinished slots for a
+		// later drain. This is the mailbox-level out-of-order handoff.
+		auto selected = m_batches.end();
+		if constexpr (requires(const T& batch) { batch.ready(); }) {
+			for (auto it = m_batches.end(); it != m_batches.begin();) {
+				--it;
+				if (it->ready()) {
+					selected = it;
+					break;
+				}
+			}
+		} else {
+			selected = std::prev(m_batches.end());
 		}
-		m_batches.clear();
-		m_depth.store(0, std::memory_order_release);
+		if (selected == m_batches.end()) return {};
+		T batch = std::move(*selected);
+		if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); })
+			for (auto it = m_batches.begin(); it != selected; ++it) batch.merge(*it);
+		m_batches.erase(m_batches.begin(), std::next(selected));
+		m_depth.store(m_batches.size(), std::memory_order_release);
 		lock.unlock();
 		m_space.notify_one();
 		return batch;

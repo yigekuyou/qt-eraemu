@@ -9,6 +9,7 @@
 class EraEngine;
 #include "GameView/publication_mailbox.h"
 #include <QThread>
+#include <QThreadPool>
 
 // GUI-owned submission interface. No interpreter object or variable storage is
 // exposed through this object. All getters read the last published value state.
@@ -109,6 +110,7 @@ private:
 		QVariantMap game;
 		std::function<void()> auxiliary;
 		QSet<QString> sprites;
+		bool ready() const { return console.ready(); }
 		void merge(const Frame& earlier) { sprites.unite(earlier.sprites); }
 	};
 	void post(std::function<void(EraEngine&)> command);
@@ -127,6 +129,7 @@ private:
 	std::atomic<bool> m_presenterWakeQueued = false;
 	std::atomic<bool> m_priorityWakeQueued = false;
 	PublicationMailbox<Frame, 2> m_frames;
+	QThreadPool m_publicationWorkers;
 	quint64 m_lastPublishedInputRequest = 0; // Actor-owned.
 	quint64 m_lastAcceptedOutputSerial = 0; // Actor-owned; GUI reads only atomic queue counters.
 	std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.

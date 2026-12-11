@@ -2203,6 +2203,15 @@ bool ExecutionEngine::handleAssignment(const execution::Expr* lhs, const QString
 									   const QString& scopeKey, const execution::SsaIr* ir, int expression,
 									   eravar::ScopeId scopeId) {
 	Q_UNUSED(rhs);
+	if (ir && nodes.size() <= 1) {
+		const auto& operand = nodes.isEmpty() ? ast : nodes.first();
+		if (operand && operand->kind() == NodeKind::Literal && operand->isInteger()
+			&& !operand->markupTemplate && !operand->constantIndex.isInvalid()
+			&& !operand->constantDivisionByZero && m_storage) {
+			const auto value = QVariant::fromValue(static_cast<const execution::Literal&>(*operand).intValue());
+			return writeAssignmentValues(lhs, scopeKey, {&value, 1}, scopeId);
+		}
+	}
 	ExpressionEvaluator& evaluator = getEvaluator();
 	const auto evaluate = [&](const execution::ExprPtr& node) {
 		if (!node) return QVariant();

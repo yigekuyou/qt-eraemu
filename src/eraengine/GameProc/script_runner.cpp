@@ -1202,22 +1202,31 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			: line.conditionValidated && bound
 				? evaluator.evaluateValidated(*ast, m_storage, baseData(), m_currentScopeId)
 				: evaluator.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
-		const bool stringValue = isStringValue(value);
-		const QString text = stringValue ? stringText(value) : QString();
+		const auto* text = storedStringText(value);
+		const bool stringValue = text != nullptr;
 		const qint64 number = stringValue ? 0 : value.toLongLong();
+		auto arms = ir.arms(exit);
 		if (bound) {
 			if (stringValue) {
 				if (const auto* lookup = ir.stringCases(exit)) {
-					gotoLine(lookup->value(text, exit.target));
+					const auto hit = lookup->constFind(*text);
+					if (hit != lookup->cend()) {
+						gotoLine(hit.value());
+						return ExecState::Continue;
+					}
+					arms = arms.subspan(exit.indexedArms);
+				}
+			} else if (exit.caseLookup == execution::CaseLookup::Integer
+					   || exit.caseLookup == execution::CaseLookup::DenseInteger) {
+				if (const auto target = ir.integerCaseTarget(exit, number)) {
+					gotoLine(*target);
 					return ExecState::Continue;
 				}
-			} else if (const auto target = ir.integerCaseTarget(exit, number)) {
-				gotoLine(*target);
-				return ExecState::Continue;
+				arms = arms.subspan(exit.indexedArms);
 			}
 		}
-		for (const auto& arm : ir.arms(exit)) {
-			if (caseMatches(fragmentInstructionAt(*sd, arm.predicate), stringValue, text, number)) {
+		for (const auto& arm : arms) {
+			if (caseMatches(fragmentInstructionAt(*sd, arm.predicate), text, number)) {
 				gotoLine(arm.target);
 				return ExecState::Continue;
 			}
@@ -3087,8 +3096,7 @@ execution::NodeId ScriptRunner::findGotoLabelInFunction(const QString& label) co
 // 字符串 SELECTCASE 走字符串比较；数值走整数比较。
 // ---------------------------------------------------------------------------
 
-bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valueIsStr,
-							   const QString& valueStr, qint64 valueInt)
+bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, const QString* text, qint64 valueInt)
 {
 	if (!caseLine.caseCacheReady) throw std::runtime_error("CASE has no load-time clauses");
 
@@ -3102,9 +3110,9 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valu
 	};
 
 	const auto compare = [&](const QVariant& rhs) {
-		if (valueIsStr) {
+		if (text) {
 			QString scratch;
-			return erastring::compare(valueStr, stringTextView(rhs, scratch));
+			return erastring::compare(*text, stringTextView(rhs, scratch));
 		}
 		const qint64 number = rhs.toLongLong();
 		return valueInt < number ? -1 : valueInt > number ? 1 : 0;
@@ -3129,14 +3137,14 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, bool valu
 				&& compare(evalClause(clause, true)) <= 0) return true;
 			break;
 		case CaseClause::Kind::Equal:
-			if (valueIsStr) {
+			if (text) {
 				// 纯字符串字面量臂：不经 AST/ QVariant，直接比较（eraTW 地图热点）
 				if (clause.isSimpleStr) {
-					if (erastring::equal(valueStr, clause.strLiteral)) return true;
+					if (erastring::equal(*text, clause.strLiteral)) return true;
 				} else {
 					const QVariant rhs = evalClause(clause, false);
 					QString scratch;
-					if (erastring::equal(valueStr, stringTextView(rhs, scratch))) return true;
+					if (erastring::equal(*text, stringTextView(rhs, scratch))) return true;
 				}
 			} else if (compare(evalClause(clause, false)) == 0) {
 				return true;

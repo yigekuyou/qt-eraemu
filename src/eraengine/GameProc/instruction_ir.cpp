@@ -195,6 +195,48 @@ std::optional<PrintPlan::Source> singlePrintOperand(const LogicalLine& line) {
 		return PrintPlan::Source::Value;
 	return {};
 }
+// Prepare plain output without evaluating script state. The print plan still
+// applies live display settings and commits its effects in the runner's order.
+std::optional<QString> fixedPrintText(const Instruction& line) {
+	using Source = PrintPlan::Source;
+	const auto literalText = [](const ExprPtr& expr) -> std::optional<QString> {
+		if (!expr || expr->markupTemplate || expr->constantIndex.isInvalid() || expr->kind() != NodeKind::Literal)
+			return std::nullopt;
+		const auto& value = static_cast<const Literal&>(*expr);
+		if (value.isString()) return value.strValue();
+		if (value.isInteger()) return QString::number(value.intValue());
+		return std::nullopt;
+	};
+	const auto fragmentText = [&](const MarkupFragment& part) -> std::optional<QString> {
+		if (part.kind == PrintTemplatePart::Kind::Text) return part.text;
+		if (part.kind == PrintTemplatePart::Kind::Expression) return literalText(part.expression);
+		return QString{};
+	};
+	QString text;
+	switch (line.print.source) {
+	case Source::Value:
+		return line.arguments.isEmpty() ? std::nullopt : literalText(line.arguments.first().value);
+	case Source::Values:
+		for (const auto& arg : line.arguments) {
+			const auto part = arg.value ? literalText(arg.value) : std::optional<QString>(arg.raw);
+			if (!part) return std::nullopt;
+			text += *part;
+		}
+		break;
+	case Source::Fragment:
+		return fragmentText(line.printTemplate->parts.first());
+	case Source::Template:
+		for (const auto& fragment : line.printTemplate->parts) {
+			const auto part = fragmentText(fragment);
+			if (!part) return std::nullopt;
+			text += *part;
+		}
+		break;
+	default:
+		return std::nullopt;
+	}
+	return text;
+}
 } // namespace
 
 QList<ExprPtr> statementArguments(const QList<Argument>& operands) {
@@ -608,10 +650,19 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 					[&](const Argument& arg) { return valid(arg.value); });
 			}
 		}
+		if (print.operandsValidated && !line.isError && line.argument.typeOk) {
+			if (const auto text = fixedPrintText(result)) {
+				print.source = Source::Literal;
+				result.arguments = {Argument(*text)};
+				result.argument.params.clear();
+				result.argument.exprs.clear();
+				result.printTemplate.clear();
+			}
+		}
 	}
 	result.cases.reserve(line.caseCache.size());
 	for (const auto& clause : line.caseCache) {
-		result.cases.append({clause.kind, clause.op, clause.textA, clause.textB,
+		result.cases.append({clause.kind, clause.op,
 			expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
 	}
 	result.thisRelative = touchesThis(result.condition, 0);

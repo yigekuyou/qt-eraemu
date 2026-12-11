@@ -786,6 +786,55 @@ void checkLoadSpecialization() {
 	}
 }
 
+void checkCasePrefix() {
+	using execution::CaseLookup;
+	using execution::NodeId;
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("CASE_PREFIX.ERB");
+	const QStringList source{
+		"@CASE_PREFIX",
+		"SELECTCASE LOCAL:0",
+		"CASE 1, 2, 4, 5", "LOCAL:1 = 1",
+		"CASE 2, 6", "LOCAL:1 = 2",
+		"CASE LOCAL:2++, 3", "LOCAL:1 = 3",
+		"CASEELSE", "LOCAL:1 = 4",
+		"ENDSELECT",
+		"SELECTCASE LOCALS:0",
+		"CASE \"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\", \"中\"", "LOCAL:1 = 5",
+		"CASE LOCALS:1", "LOCAL:1 = 6",
+		"ENDSELECT",
+		"PRINTVL 12345, \"中\", 67890",
+		"RETURN",
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "case prefix fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	if (!data) {
+		expect(false, "case prefix fixture published");
+		return;
+	}
+	const auto& ir = data->ir();
+	const auto& dense = ir.exit(NodeId(1));
+	expect(dense.caseLookup == CaseLookup::DenseInteger && dense.indexedArms == 2
+		   && ir.arms(dense).size() == 3 && ir.integerCaseTarget(dense, 2) == NodeId(3)
+		   && !ir.integerCaseTarget(dense, 3), "dense prefix preserves duplicates and sends holes to the tail");
+	const auto& strings = ir.exit(NodeId(11));
+	expect(strings.caseLookup == CaseLookup::String && strings.indexedArms == 1
+		   && ir.arms(strings).size() == 2, "string prefix indexes a whole arm and keeps the dynamic tail");
+	const auto& cfg = ir.controlFlow();
+	expect(cfg.reachable(cfg.blockOf(NodeId(3))) && cfg.reachable(cfg.blockOf(NodeId(6)))
+		   && cfg.reachable(cfg.blockOf(NodeId(14))), "case prefix leaves match and dynamic probe edges in the CFG");
+	const auto* print = ir.instructionAt(NodeId(17));
+	expect(print && print->print.source == execution::PrintPlan::Source::Literal
+		   && print->arguments.size() == 1 && print->arguments.first().raw == u"12345中67890"
+		   && !print->arguments.first().value && !print->printTemplate,
+		   "static multi-operand print is a single text operand");
+}
+
 void checkExecutor() {
 	QThreadPool::globalInstance()->setMaxThreadCount(qMax(2, QThread::idealThreadCount()));
 	std::mt19937 rng(7);
@@ -868,6 +917,7 @@ int main(int argc, char** argv) {
 	checkValueVersions();
 	checkMultiFunctionSsa();
 	checkLoadSpecialization();
+	checkCasePrefix();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

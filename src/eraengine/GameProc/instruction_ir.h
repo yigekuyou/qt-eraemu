@@ -37,7 +37,6 @@ struct Arguments {
 struct CaseTest {
 	CaseClause::Kind kind;
 	TokenType op;
-	QString textA, textB;
 	ExprPtr valueA, valueB;
 	bool isSimpleStr;
 	QString strLiteral;

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "expression_ir.h"
+#include "ast/model/string_compare.h"
 #include "variable_storage.h"
 #include <utility>
 
@@ -8,14 +9,19 @@ namespace {
 OperandType typeOf(const ExprPtr& value) { return value ? value->valueType() : OperandType::Unknown; }
 QString describe(const ExprPtr& value) { return value ? value->toString() : QStringLiteral("?"); }
 
+const Literal* plainStringLiteral(const ExprPtr& expr) {
+	return expr && expr->kind() == NodeKind::Literal && expr->isString()
+		&& !expr->markupTemplate && !expr->constantIndex.isInvalid()
+		? static_cast<const Literal*>(expr.data()) : nullptr;
+}
+
 ExprPtr inlineStringBuiltin(const FunctionNode& source, const QList<ExprPtr>& args) {
 	const auto* spec = source.builtinSpec();
 	if (!spec || source.isUserFunction() || !source.arityError().isEmpty() || source.markupTemplate
 		|| source.constantIndex.isInvalid() || args.size() != 1 || source.isArgOmitted(0)) return {};
-	const auto& operand = args.first();
-	if (!operand || operand->kind() != NodeKind::Literal || !operand->isString()
-		|| operand->markupTemplate || operand->constantIndex.isInvalid()) return {};
-	const QString& text = static_cast<const Literal&>(*operand).strValue();
+	const auto* operand = plainStringLiteral(args.first());
+	if (!operand) return {};
+	const QString& text = operand->strValue();
 	// These builtins consume plain text and depend on neither runtime language nor host state.
 	switch (spec->op) {
 	case BuiltinOp::StrLenU: return QSharedPointer<Literal>::create(qint64(text.size()));
@@ -206,7 +212,19 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
 	}
 	case NodeKind::BinaryOp: {
 		const auto& source = static_cast<const BinaryOpNode&>(node);
-		result = QSharedPointer<Binary>::create(lower(source.left()), source.op(), lower(source.right()));
+		auto left = lower(source.left());
+		auto right = lower(source.right());
+		if (m_finalized && !node.markupTemplate && !node.constantIndex.isInvalid()) {
+			const auto* a = plainStringLiteral(left);
+			const auto* b = plainStringLiteral(right);
+			if (a && b) {
+				if (const auto equal = erastring::test(source.op().type(), a->strValue(), b->strValue())) {
+					result = QSharedPointer<Literal>::create(qint64(*equal));
+					break;
+				}
+			}
+		}
+		result = QSharedPointer<Binary>::create(std::move(left), source.op(), std::move(right));
 		break;
 	}
 	case NodeKind::UnaryOp: {

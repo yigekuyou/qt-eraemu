@@ -286,8 +286,7 @@ private:
 	[[nodiscard]] qint64 readIntVarAccess(const execution::Variable& node, const QList<int>& indices) const;
 	void writeIntVarAccess(const execution::Variable& node, const QList<int>& indices, qint64 value);
 	// SELECTCASE 的 CASE 匹配：支持 `v1, v2` / `IS >= n` / `a TO b`
-	[[nodiscard]] bool caseMatches(const execution::Instruction& caseLine, bool valueIsStr,
-								   const QString& valueStr, qint64 valueInt);
+	[[nodiscard]] bool caseMatches(const execution::Instruction&, const QString* text, qint64 number);
 	void writeIntVar(const QString& name, int index, qint64 value);
 	// 从实参取「变量名 + 下标」（SWAP 用；下标可为表达式）
 	// 非 const：要复用 getEvaluator() 的注入求值器 —— 旧实现在这里构造临时

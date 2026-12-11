@@ -232,6 +232,7 @@ void ThreadedEraEngine::wakePresenter() {
 }
 
 void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
+	Q_ASSERT(QThread::currentThread() == &m_thread);
 	Frame frame;
 	frame.console = std::move(output);
 	frame.engine = values(m_runtime);
@@ -281,6 +282,7 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 }
 
 void ThreadedEraEngine::apply(Frame frame) {
+	Q_ASSERT(QThread::currentThread() == thread());
 	m_applying = true;
 	writeValues(gui(), frame.gui);
 	gui()->setPostEffectRenderMode(frame.postEffectMode);

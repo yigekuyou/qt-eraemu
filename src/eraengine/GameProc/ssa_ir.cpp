@@ -41,21 +41,29 @@ const LiteralNode* literal(const ExpressionNode* expr) {
 const ExpressionNode* firstOperand(const LogicalLine& line);
 std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& arm);
 
-// Index only pure equalities. Mixing in even one dynamic arm would require
-// evaluating it in source order, including any side effects or errors.
-QList<IntegerCase> lowerIntegerCases(const ScriptData& script, const SourceTable& source,
-									 std::span<const Arm> arms) {
-	QList<IntegerCase> cases;
+// Only skip whole CASE arms whose probes are known to be effect-free. Keep
+// the first unknown arm (including any earlier clauses within it) in order.
+template<class Key, class ReadKey>
+auto literalCasePrefix(const ScriptData& script, const SourceTable& source,
+					   std::span<const Arm> arms, ReadKey readKey) {
+	QList<std::pair<Key, NodeId>> keys;
+	int count = 0;
 	for (const auto& arm : arms) {
 		const auto& line = script.sourceLineAt(source.rowOf(arm.predicate.index()));
-		if (!line.caseCacheReady || line.caseCache.isEmpty()) return {};
+		if (!line.caseCacheReady || line.caseCache.isEmpty() || line.isError || !line.argument.typeOk) break;
+		const auto start = keys.size();
 		for (const auto& clause : line.caseCache) {
-			const auto* value = literal(clause.astA.data());
-			if (clause.kind != CaseClause::Kind::Equal || !value || !value->isInteger()) return {};
-			cases.append({value->intValue(), arm.target});
+			const auto key = clause.kind == CaseClause::Kind::Equal ? readKey(clause) : std::nullopt;
+			if (!key) break;
+			keys.append({*key, arm.target});
 		}
+		if (keys.size() - start != line.caseCache.size()) {
+			keys.resize(start);
+			break;
+		}
+		++count;
 	}
-	return cases;
+	return std::pair{std::move(keys), count};
 }
 
 Test specializeTest(const LogicalLine& line, bool specialize) {
@@ -144,51 +152,46 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 				}
 			}
 			const auto arms = ir.arms(exit);
-			auto integers = lowerIntegerCases(script, source, arms);
-			if (!integers.isEmpty()) {
-				const auto [first, last] = std::ranges::minmax_element(integers, {}, &IntegerCase::value);
-				const quint64 width = quint64(last->value) - quint64(first->value);
+			auto [integers, integerArms] = literalCasePrefix<qint64>(script, source, arms,
+				[](const CaseClause& clause) -> std::optional<qint64> {
+					const auto* value = literal(clause.astA.data());
+					if (value && value->isInteger()) return value->intValue();
+					return std::nullopt;
+				});
+			// Keep all probes for CFG analysis and for the other selector type.
+			const bool fullIntegerTable = integerArms == exit.armsCount;
+			if (!integers.isEmpty() && (fullIntegerTable || integers.size() >= 4)) {
+				exit.indexedArms = integerArms;
+				const auto [first, last] = std::ranges::minmax_element(integers, {}, &IntegerCase::first);
+				const quint64 width = quint64(last->first) - quint64(first->first);
 				if (width < 64 && width / 2 < quint64(integers.size())) {
-					// Walk backwards so the first source occurrence wins, even
-					// when CASE clauses in different arms contain the same value.
-					DenseCases dense{first->value, QList<NodeId>(qsizetype(width + 1), exit.target)};
+					// Walk backwards so the first source occurrence wins.
+					DenseCases dense{first->first, QList<NodeId>(qsizetype(width + 1))};
 					for (auto it = integers.crbegin(); it != integers.crend(); ++it)
-						dense.targets[qsizetype(quint64(it->value) - quint64(dense.first))] = it->target;
+						dense.targets[qsizetype(quint64(it->first) - quint64(dense.first))] = it->second;
 					exit.caseLookup = CaseLookup::DenseInteger;
 					exit.detail = ir.m_denseCases.size();
 					ir.m_denseCases.append(std::move(dense));
 				} else {
-					std::ranges::stable_sort(integers, {}, &IntegerCase::value);
-					const auto duplicates = std::ranges::unique(integers, {}, &IntegerCase::value);
+					std::ranges::stable_sort(integers, {}, &IntegerCase::first);
+					const auto duplicates = std::ranges::unique(integers, {}, &IntegerCase::first);
 					integers.erase(duplicates.begin(), duplicates.end());
 					exit.caseLookup = CaseLookup::Integer;
 					exit.detail = ir.m_integerCases.size();
 					ir.m_integerCases.append(std::move(integers));
 				}
 			} else {
-				// Only index literal equalities. Preserve first-match behavior
-				// for duplicates and keep ordered predicates for numeric selectors.
-				QHash<QString, NodeId> targets;
-				bool allLiteral = true;
-				qsizetype clauseCount = 0;
-				for (const auto& arm : arms) {
-					const auto& predicate = script.sourceLineAt(source.rowOf(arm.predicate.index()));
-					if (!predicate.caseCacheReady || predicate.caseCache.isEmpty()) {
-						allLiteral = false;
-						break;
-					}
-					for (const auto& clause : predicate.caseCache) {
-						if (clause.kind != CaseClause::Kind::Equal || !clause.isSimpleStr) {
-							allLiteral = false;
-							break;
-						}
-						if (!targets.contains(clause.strLiteral))
-							targets.insert(clause.strLiteral, arm.target);
-						++clauseCount;
-					}
-					if (!allLiteral) break;
-				}
-				if (allLiteral && clauseCount >= 8) {
+				const auto [strings, stringArms] = literalCasePrefix<QString>(script, source, arms,
+					[](const CaseClause& clause) -> std::optional<QString> {
+						if (clause.isSimpleStr) return clause.strLiteral;
+						return std::nullopt;
+					});
+				if (strings.size() >= 8) {
+					QHash<QString, NodeId> targets;
+					targets.reserve(strings.size());
+					for (auto it = strings.crbegin(); it != strings.crend(); ++it)
+						targets.insert(it->first, it->second);
+					exit.indexedArms = stringArms;
 					exit.caseLookup = CaseLookup::String;
 					exit.detail = ir.m_stringCases.size();
 					ir.m_stringCases.append(std::move(targets));
@@ -278,13 +281,18 @@ std::optional<NodeId> SsaIr::integerCaseTarget(const Exit& exit, qint64 number) 
 	if (exit.caseLookup == CaseLookup::DenseInteger) {
 		const auto& dense = m_denseCases.at(exit.detail);
 		const quint64 offset = quint64(number) - quint64(dense.first);
-		return offset < quint64(dense.targets.size()) ? dense.targets.at(qsizetype(offset)) : exit.target;
-	}
-	if (exit.caseLookup == CaseLookup::Integer) {
+		if (offset < quint64(dense.targets.size())) {
+			const auto target = dense.targets.at(qsizetype(offset));
+			if (target.valid()) return target;
+		}
+	} else if (exit.caseLookup == CaseLookup::Integer) {
 		const auto& cases = m_integerCases.at(exit.detail);
-		const auto match = std::ranges::lower_bound(cases, number, {}, &IntegerCase::value);
-		return match == cases.end() || match->value != number ? exit.target : match->target;
+		const auto match = std::ranges::lower_bound(cases, number, {}, &IntegerCase::first);
+		if (match != cases.end() && match->first == number) return match->second;
+	} else {
+		return std::nullopt;
 	}
+	if (exit.indexedArms == exit.armsCount) return exit.target;
 	return std::nullopt;
 }
 

@@ -3333,6 +3333,36 @@ TestCase {
         }
     }
 
+    function test_workerPublishesPreparedPrintAndCaseTail() {
+        const engine = consoleFixture.createThreadedScriptEngine([
+            '@SYSTEM_TITLE',
+            'LOCAL:0 = 3',
+            'SELECTCASE LOCAL:0',
+            'CASE 1, 2, 4, 5',
+            'THROW unexpected prefix match',
+            'CASE LOCAL:1++, 3',
+            'PRINTVL 12345, "中", 67890',
+            'CASEELSE',
+            'THROW unexpected default',
+            'ENDSELECT',
+            'PRINTFORML tail-{LOCAL:1}',
+            'PRINTFORMW ready-{STRLENU(TOUPPER("a中"))}'
+        ].join("\n") + "\n", tc);
+        verify(engine !== null);
+        try {
+            const detached = engine.console;
+            tryCompare(detached, "waitingInput", true);
+            const last = detached.lineCount - 1;
+            compare(detached.lineText(last - 2), "12345中67890");
+            compare(detached.lineText(last - 1), "tail-1");
+            compare(detached.lineText(last), "ready-2");
+            compare(engine.executionThread(), "Emuera interpreter");
+        } finally {
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerQueuesKeystrokesBetweenTimedFrames() {
         const engine = consoleFixture.createThreadedScriptEngine([
             '@SYSTEM_TITLE',

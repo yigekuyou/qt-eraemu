@@ -20,7 +20,11 @@ set(ERAENGINE_TEST_INCLUDE_DIRS
 
 # 一个测试可执行文件的编译设置（用例、组、诊断工具共用）
 function(eraengine_test_target target)
-    add_executable(${target} test/${target}.cpp)
+    if(ARGC EQUAL 2)
+        add_executable(${target} "${ARGV1}")
+    else()
+        add_executable(${target} test/${target}.cpp)
+    endif()
     target_link_libraries(${target} PRIVATE eraengine Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::Sql)
     target_include_directories(${target} PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
     if(EMUERA_WARNINGS_AS_ERRORS)
@@ -79,6 +83,7 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_variable_storage)
     eraengine_test_target(bench_sort_chara)
     eraengine_test_target(bench_script_flow)
+    eraengine_test_target(bench_ssa_ir "${CMAKE_SOURCE_DIR}/test/bench/bench_ssa_ir.cpp")
     eraengine_test_target(bench_print)
     eraengine_test_target(test_publication_thread)
     # SSA 多线程执行器：线性化程序的整型语义 + 提交/复核协议（TSan 友好）。

@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 
 struct ScriptData;
 class ExpressionEvaluator;
@@ -33,10 +34,7 @@ class SourceTable;   // IR 之外：源位置表（GameProc/source_table.h）
 
 enum class Test : quint8 { Evaluate, Never, Always };
 
-struct IntegerCase {
-	qint64 value;
-	NodeId target;
-};
+using IntegerCase = std::pair<qint64, NodeId>;
 
 enum class CaseLookup : quint8 { None, Direct, String, Integer, DenseInteger };
 
@@ -64,6 +62,7 @@ struct Exit {
 	bool gotoMissing = false;
 	int armsBegin = 0;
 	int armsCount = 0;
+	int indexedArms = 0; // leading literal CASE arms covered by this table
 	int expression = -1; // 可执行 SSA 表达式根
 	int detail = -1; // 操作码相关的冷负载下标
 	Test test = Test::Evaluate;
@@ -426,7 +425,7 @@ public:
 		return exit.caseLookup == CaseLookup::String ? &m_stringCases.at(exit.detail) : nullptr;
 	}
 
-	// nullopt 表示数字选择器仍需要按顺序求值 CASE。
+	// nullopt: dispatch must continue, from the ordered tail after an indexed miss.
 	std::optional<NodeId> integerCaseTarget(const Exit& exit, qint64 number) const;
 
 	using StringAssignments = QHash<int, Instruction::StringAssignment>; // 源行 -> IR 替换

@@ -420,7 +420,7 @@ private:
 	std::vector<QList<int>> m_feasibleSuccessors;
 	int m_width = 0;
 	int m_imageCell = -1;
-	int m_guiStateCell = -1;
+	int m_guiPositionCell = -1;
 	bool m_freshFrame = false;
 	bool m_frameEscapes = false;
 };
@@ -1400,10 +1400,10 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 		break;
 	}
 	const bool hasGui = st.gui != GuiEffect::None;
-	const auto guiState = hasGui ? row.current(m_guiStateCell) : Segment::invalid;
+	const auto guiPosition = hasGui ? row.current(m_guiPositionCell) : Segment::invalid;
 	if (st.imageEffect) {
 		// Placement observes both resources. Pixel-only rows need no GUI operand.
-		const Segment::Id inputs[]{row.current(m_imageCell), guiState};
+		const Segment::Id inputs[]{row.current(m_imageCell), guiPosition};
 		row.observe(row.define(ValueOp::ImageEffect, m_imageCell,
 							   std::span{inputs}.first(hasGui ? 2 : 1)));
 	}
@@ -1443,7 +1443,7 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	const bool independentPrint = !st.barrier && !st.imageEffect && st.gui == GuiEffect::Mutation
 		&& current.instructionToken.keyword == InstructionKeyword::Print;
 	QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
-	if (hasGui && !independentPrint) inputs.append(guiState);
+	if (hasGui && !independentPrint) inputs.append(guiPosition);
 	quint64 reads = st.reads;
 	if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
 	for (int slot = 0; slot < m_width; ++slot) {
@@ -1454,18 +1454,13 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	const auto effect = row.opaque({inputs.data(), size_t(inputs.size())});
 	auto completed = effect;
 	if (hasGui) {
-		if (independentPrint) {
-			// A plain PRINT is an independent presentation token. It observes
-			// its own SSA effect and deliberately leaves the GUI state version
-			// untouched, so later tokens may complete in either order.
-			completed = row.operation(ValueOp::Gui, OperandType::Void, {effect});
-		} else {
-			QVarLengthArray<Segment::Id, 2> dependencies{effect};
-			if (st.imageEffect) dependencies.append(row.current(m_imageCell));
-			// PRINTW and other GUI barriers advance the ordered GUI version.
-			completed = row.define(ValueOp::Gui, m_guiStateCell,
-				{dependencies.data(), size_t(dependencies.size())});
-		}
+		QVarLengthArray<Segment::Id, 2> dependencies{effect};
+		// A plain print can prepare its operands independently. Only its
+		// commit depends on the previous GUI position.
+		if (independentPrint) dependencies.append(guiPosition);
+		if (st.imageEffect) dependencies.append(row.current(m_imageCell));
+		completed = row.define(ValueOp::Gui, m_guiPositionCell,
+			{dependencies.data(), size_t(dependencies.size())});
 		row.observe(completed);
 	}
 	if (independentPrint) return;
@@ -1492,14 +1487,15 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 		cells.push_back({facts.declaredType, {eravar::internName(facts.scope), eravar::internName(facts.name)},
 						 info.frameLocal ? facts.defaultValue : QVariant{}});
 	}
-	// Memory, pixels and ordered console effects have separate SSA chains.
+	// Memory, pixels and the logical position in the GUI effect sequence
+	// have separate SSA chains.
 	cells.push_back({OperandType::Void, {}, {}});
 	if (std::ranges::any_of(m_statements, &Statement::imageEffect)) {
 		m_imageCell = int(cells.size());
 		cells.push_back({OperandType::Void, {}, {}});
 	}
 	if (std::ranges::any_of(m_statements, [](const Statement& st) { return st.gui != GuiEffect::None; })) {
-		m_guiStateCell = int(cells.size());
+		m_guiPositionCell = int(cells.size());
 		cells.push_back({OperandType::Void, {}, {}});
 	}
 	m_segment.lowerValues(m_feasibleSuccessors, cells,

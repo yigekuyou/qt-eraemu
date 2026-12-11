@@ -639,6 +639,66 @@ void checkValueVersions() {
 	expect(uses.at(2).input == phi, "the exit uses the dominating phi version");
 }
 
+void checkGuiPositionVersions() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("GUI_POSITION.ERB");
+	const QStringList source{
+		QStringLiteral("@GUI_POSITION"),
+		QStringLiteral("PRINTL first"), QStringLiteral("PRINTL second"),
+		QStringLiteral("IF ARG:0"), QStringLiteral("PRINTL yes"),
+		QStringLiteral("ELSE"), QStringLiteral("PRINTL no"), QStringLiteral("ENDIF"),
+		QStringLiteral("CLEARLINE 1"), QStringLiteral("LOCAL:0 = LINECOUNT"),
+		QStringLiteral("PRINTL last"), QStringLiteral("RETURN"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "GUI position fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	// Rebuild the load-time IR on a copy with an unsealed source table.
+	auto scripts = table.scripts();
+	auto& data = scripts[script];
+	data.ssaIr = SsaIr::lower(data, data.sourceTable, true);
+	const astanalysis::Input input{scripts, table.variableTable(), table.userFunctions(),
+		nullptr, QStringLiteral("GUI_POSITION")};
+	astanalysis::Results results;
+	bool visited = false;
+	astanalysis::analyzeProgram(input, {}, results, [&](const auto&, const SsaIr::Segment& segment) {
+		visited = true;
+		QList<int> gui(source.size(), SsaIr::Values::invalid);
+		for (int id = 0; id < segment.size(); ++id) {
+			const auto& value = segment.value(id);
+			if (value.op == Op::Gui) gui[value.site] = id;
+		}
+		for (int line : {1, 2, 4, 6, 8, 9, 10}) {
+			if (gui[line] == SsaIr::Values::invalid) {
+				expect(false, "each GUI row defines a position version");
+				return;
+			}
+		}
+		const int cell = segment.value(gui[1]).cell;
+		expect(cell >= 0 && segment.value(gui[2]).cell == cell, "prints define the same GUI position cell");
+		const auto second = segment.operands(gui[2]);
+		expect(second.size() == 2 && second[1] == gui[1], "second print commits after the first");
+		if (second.size() == 2) {
+			const auto preparation = segment.operands(second[0]);
+			expect(std::ranges::find(preparation, gui[1]) == preparation.end(), "print preparation has no GUI dependency");
+		}
+		const auto clearInputs = segment.operands(segment.operands(gui[8]).front());
+		const int joined = clearInputs.back();
+		const auto branches = segment.operands(joined);
+		expect(segment.value(joined).op == Op::Phi && segment.value(joined).cell == cell
+			&& branches.size() == 2 && std::ranges::find(branches, gui[4]) != branches.end()
+			&& std::ranges::find(branches, gui[6]) != branches.end(), "CLEARLINE consumes the branch merge");
+		const auto readInputs = segment.operands(segment.operands(gui[9]).front());
+		expect(std::ranges::find(readInputs, gui[8]) != readInputs.end(), "LINECOUNT reads the post-clear position");
+		const auto afterRead = segment.operands(gui[10]);
+		expect(afterRead.size() == 2 && afterRead[1] == gui[9], "later print commits after the GUI read");
+	});
+	expect(visited, "program analysis visits the GUI position graph");
+}
+
 void checkMultiFunctionSsa() {
 	using execution::NodeId;
 	const QString script = QStringLiteral("MULTI_SSA.ERB");
@@ -1035,6 +1095,7 @@ int main(int argc, char** argv) {
 	checkPrunedPhis();
 	checkEntryPhi();
 	checkValueVersions();
+	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
 	checkLoadSpecialization();
 	checkCasePrefix();

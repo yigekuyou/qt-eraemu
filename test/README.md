@@ -21,6 +21,7 @@
 | `example/ERB/PERFORMANCE.ERB` | 可选性能工作负载（主菜单 98/99；不计入32个语义场景） |
 | `example/ERB/PERF_LOAD/` | 三级嵌套 ERB 加载与跨文件调用负载 |
 | `example/PERFORMANCE.md` | 性能运行方式与各项负载说明 |
+| [`bench/`](bench/README.md) | 独立运行的 SSA IR 性能基准（ERB） |
 | `example/CSV/CSTR.csv` | CSTR 的列名表（`自我介绍`）。缺它则 CSV 里的 `CSTR,自我介绍,…` 无处落名，按名字读 `CSTR:i:自我介绍` 取不到值 |
 | `example/CSV/Chara/Chara{0,1,2}.csv` | 三个角色模板。场景24 要求「三名角色来自三个不同模板」，否则会把「路径」问题和「逐角色变量按模板共享」的存储问题混在一起 |
 | `example/ERB/21_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |

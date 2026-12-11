@@ -83,7 +83,6 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_variable_storage)
     eraengine_test_target(bench_sort_chara)
     eraengine_test_target(bench_script_flow)
-    eraengine_test_target(bench_ssa_ir "${CMAKE_SOURCE_DIR}/test/bench/bench_ssa_ir.cpp")
     eraengine_test_target(bench_print)
     eraengine_test_target(test_publication_thread)
     # SSA 多线程执行器：线性化程序的整型语义 + 提交/复核协议（TSan 友好）。

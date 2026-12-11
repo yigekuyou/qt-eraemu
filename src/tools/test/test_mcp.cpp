@@ -318,6 +318,7 @@ void TestMcp::inspectIr() {
 	QVERIFY(!wait.value("token").toObject().isEmpty());
 	const QJsonArray expectedPrimitives{"WaitKey", "ModifierForce"};
 	QCOMPARE(wait.value("primitives").toArray(), expectedPrimitives);
+	QCOMPARE(wait.value("directGuiEffects").toArray(), QJsonArray{"barrier"});
 
 	const auto standalone = data(call(server, "era_inspect_ir", {{"path", loose}}));
 	QCOMPARE(standalone.value("analysisScope").toString(), QStringLiteral("file"));

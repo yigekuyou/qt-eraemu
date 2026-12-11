@@ -143,6 +143,15 @@ QJsonObject exportIrPage(const ScriptData& script, int offset, int limit) {
 			for (const auto& step : instruction.primitiveSequence())
 				primitives.append(QString::fromLatin1(execution::primitiveName(step.op)));
 			row.insert("primitives", primitives);
+			using execution::GuiEffect;
+			using execution::hasGuiEffect;
+			QJsonArray guiEffects;
+			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Read)) guiEffects.append("read");
+			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Mutation)) guiEffects.append("mutation");
+			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Barrier)) guiEffects.append("barrier");
+			if (!guiEffects.isEmpty()) row.insert("directGuiEffects", guiEffects);
+			if (const auto* plan = ir.lookahead(execution::NodeId(i), execution::SsaIr::LookaheadKind::GuiPrint))
+				row.insert("guiLookaheadTarget", plan->target.index());
 		}
 		nodes.append(row);
 	}

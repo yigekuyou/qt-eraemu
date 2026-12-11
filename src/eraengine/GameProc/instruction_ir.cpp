@@ -617,6 +617,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.kind = line.kind;
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
+	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = instructionGuiEffect(line);
 	result.instructionToken = line.instructionToken;
 	// 输入/等待族：展开一次，折叠一次。运行期读 input（折叠结果），装载期检查/
 	// 测试读 primitives（有序序列）—— 两者是同一份展开的两种视图。

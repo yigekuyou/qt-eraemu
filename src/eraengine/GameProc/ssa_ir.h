@@ -171,9 +171,9 @@ public:
 		enum class Op : quint8 {
 			Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
 			SelectInteger, BitAndImmediate, ImageEffect,
-			// GUI write/handoff: [previous GUI version, optional image effect, reader order if present].
-			PrintEffect, GuiBarrier,
-			// [GUI version, preceding reader]. Defines reader order only.
+			// GUI mutation and suspension define separate ordered state versions.
+			GuiMutation, GuiBarrier,
+			// Uses the GUI version and preceding reader. Defines reader order only.
 			GuiRead
 		};
 		struct Value {
@@ -238,8 +238,10 @@ public:
 		[[nodiscard]] bool matches(VariableStorage&, ExpressionEvaluator&, const Snapshot&) const;
 	};
 
-	// IF 前瞻：在条件节点之前若干节点的位置提前开算。target 是条件节点本身。
-	struct IfLookahead {
+	// A plan starts on a preceding fallthrough node. Its target consumes the
+	// integer as a condition or as a GUI print operand.
+	enum class LookaheadKind : quint8 { Condition, GuiPrint };
+	struct Lookahead {
 		NodeId target;
 		std::shared_ptr<const Program> program;
 		[[nodiscard]] std::optional<Program::Snapshot> snapshot(VariableStorage& storage,
@@ -248,11 +250,14 @@ public:
 		}
 	};
 
-	const IfLookahead* ifLookahead(NodeId launch) const {
-		const auto it = m_ifLookaheads.constFind(launch.index());
-		return it == m_ifLookaheads.cend() ? nullptr : &it.value();
+	const Lookahead* lookahead(NodeId launch, LookaheadKind kind) const {
+		const auto& plans = kind == LookaheadKind::GuiPrint ? m_guiLookaheads : m_ifLookaheads;
+		const auto it = plans.constFind(launch.index());
+		return it == plans.cend() ? nullptr : &it.value();
 	}
-	bool hasIfLookaheads() const { return !m_ifLookaheads.isEmpty(); }
+	bool hasLookaheads(bool enableIf) const {
+		return !m_guiLookaheads.isEmpty() || (enableIf && !m_ifLookaheads.isEmpty());
+	}
 
 
 	// 降级：positions 写进 IR 之外的 source；IR 自身不保存任何源行。
@@ -447,8 +452,9 @@ public:
 	Segment buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const;
 
 private:
-		Values::Id lowerExpression(NodeId, const ExprPtr&);
-	void lowerIfLookahead(NodeId);
+	Values::Id lowerExpression(NodeId, const ExprPtr&);
+	void lowerGuiLookahead(NodeId);
+	void lowerLookahead(NodeId, Values::Id, eravar::ScopeId, LookaheadKind);
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
@@ -462,7 +468,8 @@ private:
 	QList<ExprPtr> m_runtimeValues;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
-	QHash<int, IfLookahead> m_ifLookaheads;
+	QHash<int, Lookahead> m_ifLookaheads;
+	QHash<int, Lookahead> m_guiLookaheads;
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;

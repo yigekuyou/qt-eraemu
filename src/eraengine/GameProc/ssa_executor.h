@@ -13,7 +13,7 @@
 namespace execution {
 
 // 多线程执行器：把装载期编好的纯整数程序（SsaIr::Program）交给线程池，
-// **提交与取结果都不等待**。它是 IF 前瞻那条既有路径的通用形态：
+// **提交与取结果都不等待**。适用于 IF 条件和 GUI 打印的操作数：
 //
 //   引擎线程                 worker 池                 引擎线程
 //   snapshot(读存储) ──────▶ evaluate(纯整数运算) ──▶ take + matches 复核

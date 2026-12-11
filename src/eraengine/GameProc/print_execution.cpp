@@ -45,7 +45,8 @@ QString ExecutionEngine::expandPrintForms(const execution::Instruction& line) {
 	return stringText(expanded);
 }
 
-void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line) {
+void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line,
+											 std::optional<qint64> preparedValue) {
 	// SKIPDISP skips evaluation, output, and the W/N wait.
 	if (m_skipDisp) return;
 
@@ -60,6 +61,7 @@ void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line)
 			: evaluator.evaluate(expr, m_storage, m_gameBaseData, m_activeScope));
 	};
 	const auto valueOf = [&](const execution::Argument& arg) {
+		if (preparedValue && args.size() == 1) return QString::number(*preparedValue);
 		return arg.value ? evaluateText(*arg.value) : arg.raw;
 	};
 	const auto fragmentText = [&](const execution::MarkupFragment& part) -> QString {

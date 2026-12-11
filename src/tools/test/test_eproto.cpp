@@ -432,7 +432,10 @@ void TestEproto::mcpToolsList() {
 	const QJsonObject tl = driveMcp(server, makeMsg(QStringLiteral("tools/list"), 2, QJsonObject{}));
 	const QJsonArray tools = tl.value(QStringLiteral("result")).toObject()
 								 .value(QStringLiteral("tools")).toArray();
-	QCOMPARE(int(tools.size()), 6);
+	QCOMPARE(int(tools.size()), 7);
+	QVERIFY(std::any_of(tools.cbegin(), tools.cend(), [](const QJsonValue& tool) {
+		return tool.toObject().value(QStringLiteral("name")) == QJsonValue("era_inspect_ir");
+	}));
 	QCOMPARE(tools.first().toObject().value(QStringLiteral("name")).toString(),
 			 QStringLiteral("era_lookup"));
 }

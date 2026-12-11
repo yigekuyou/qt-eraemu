@@ -530,11 +530,13 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 				m_ifConversions.append(*conversion);
 			}
 		}
+		if (hasGuiEffect(line.guiEffect, GuiEffect::Mutation)) lowerGuiLookahead(node);
 		const auto root = executableRoot(line);
 		if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
 		exit.expression = lowerExpression(node, root);
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate)
-			lowerIfLookahead(node);
+			lowerLookahead(node, exit.expression,
+				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, LookaheadKind::Condition);
 	}
 }
 
@@ -614,7 +616,32 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 	return m_expressions.add(value);
 }
 
-void SsaIr::lowerIfLookahead(NodeId node) {
+void SsaIr::lowerGuiLookahead(NodeId node) {
+	const auto& line = m_nodes.at(node.index()).instruction;
+	using Source = PrintPlan::Source;
+	if (!line.print.operandsValidated || line.print.output == PrintPlan::Output::None
+		|| (line.print.source != Source::Value && line.print.source != Source::Values)
+		|| line.arguments.size() != 1) return;
+	const auto& root = line.arguments.first().value;
+	if (!root || !executableBinary(*root)) return;
+
+	// The ordinary PRINT evaluator remains the fallback. Keep only the checked
+	// worker program and reclaim this temporary expression graph after lowering.
+	const auto values = m_expressions.size();
+	const auto inputs = m_expressions.m_inputs.size();
+	const auto literals = m_expressions.m_literals.size();
+	const auto runtimeValues = m_runtimeValues.size();
+	const auto choices = m_integerChoices.size();
+	const auto value = lowerExpression(node, root);
+	lowerLookahead(node, value, line.scopeId, LookaheadKind::GuiPrint);
+	m_expressions.m_values.resize(values);
+	m_expressions.m_inputs.resize(inputs);
+	m_expressions.m_literals.resize(literals);
+	m_runtimeValues.resize(runtimeValues);
+	m_integerChoices.resize(choices);
+}
+
+void SsaIr::lowerLookahead(NodeId node, Values::Id root, eravar::ScopeId scope, LookaheadKind kind) {
 	using ValueOp = Values::Op;
 	using Kind = Variable::AccessKind;
 	constexpr int minOperations = 32;
@@ -638,10 +665,8 @@ void SsaIr::lowerIfLookahead(NodeId node) {
 	const auto& first = m_nodes.at(backwards.first().index()).instruction;
 	if (!executable(first) || first.runnerInstruction != Op::Other) return;
 
-	IfLookahead plan;
-	plan.target = node;
 	Program program;
-	program.scope = head.conditionNeedsScope ? head.scopeId : eravar::kGlobalScope;
+	program.scope = scope;
 	int operations = 0;
 	const auto lower = [&](auto&& self, Values::Id id, int depth) -> int {
 		if (depth > 128 || program.nodes.size() >= 1024) return -1;
@@ -654,6 +679,9 @@ void SsaIr::lowerIfLookahead(NodeId node) {
 			break;
 		case ValueOp::RuntimeValue: {
 			const auto& expr = m_runtimeValues.at(input.literal);
+			// A live function call (user, built-in or extension), a dynamic
+			// subscript or an increment needs the interpreter. Only leaf reads
+			// of bound, fixed integer cells can enter the worker program.
 			if (expr->kind() != NodeKind::Variable || !expr->isInteger() || expr->markupTemplate) return -1;
 			const auto& var = static_cast<const Variable&>(*expr);
 			if (var.readOnly || var.characterData || !var.binding || !var.fixedIndices
@@ -694,7 +722,7 @@ void SsaIr::lowerIfLookahead(NodeId node) {
 		program.nodes.append(node);
 		return int(program.nodes.size() - 1);
 	};
-	if (lower(lower, m_nodes.at(node.index()).exit.expression, 0) < 0
+	if (lower(lower, root, 0) < 0
 		|| operations < minOperations || program.reads.isEmpty()) return;
 	program.root = int(program.nodes.size() - 1);
 
@@ -705,7 +733,8 @@ void SsaIr::lowerIfLookahead(NodeId node) {
 		const auto& line = m_nodes.at(previous.index()).instruction;
 		if (line.segmentLabel != head.segmentLabel || line.scopeId != head.scopeId) break;
 		if (line.kind == LineKind::Null) continue;
-		if (!executable(line) || line.runnerInstruction != Op::Other) break;
+		if (!executable(line) || line.runnerInstruction != Op::Other
+			|| line.guiEffect != GuiEffect::None) break;
 		if (!line.assignOperator.isEmpty() && !line.arguments.isEmpty()) {
 			const auto& dest = line.arguments.first().value;
 			if (dest && dest->kind() == NodeKind::Variable) {
@@ -721,8 +750,8 @@ void SsaIr::lowerIfLookahead(NodeId node) {
 		launch = previous;
 	}
 	if (launch == node) return;
-	plan.program = std::make_shared<const Program>(std::move(program));
-	m_ifLookaheads.insert(launch.index(), std::move(plan));
+	auto& plans = kind == LookaheadKind::GuiPrint ? m_guiLookaheads : m_ifLookaheads;
+	plans.insert(launch.index(), Lookahead{node, std::make_shared<const Program>(std::move(program))});
 }
 
 // 快照只能在引擎线程上取：它读存储、也读求值器的常量表。

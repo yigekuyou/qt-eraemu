@@ -238,7 +238,8 @@ public:
 	// 该行内所有表达式求值都用它作为私有名解析的位置。
 	bool executeInstruction(const LogicalLine& line, eravar::ScopeId scope = eravar::kGlobalScope);
 	bool executeInstruction(const execution::Instruction& line, eravar::ScopeId scope = eravar::kGlobalScope,
-							const execution::SsaIr* ir = nullptr, execution::NodeId node = {});
+							const execution::SsaIr* ir = nullptr, execution::NodeId node = {},
+							std::optional<qint64> preparedPrintValue = {});
 
 	// IF conversion has already selected the integer; reuse the regular assignment write path.
 	void executePredicatedAssignment(const execution::Instruction& line, qint64 value, eravar::ScopeId scope);
@@ -308,7 +309,7 @@ private:
 private:
 
 	// Render lowered PRINT instructions and publish their output to the host.
-	void handlePrintInstruction(const execution::Instruction& line);
+	void handlePrintInstruction(const execution::Instruction& line, std::optional<qint64> preparedValue);
 	bool handleHtmlPrintInstruction(const execution::Instruction& line);
 	QString expandPrintForms(const execution::Instruction& line);
 	// 打印期 HTML 结构告警（`UnexpectedCloseTag` / `UnclosedTag`）。装载期只能报

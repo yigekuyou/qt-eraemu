@@ -9,8 +9,12 @@
 #include "ssa_executor.h"
 #include "ir_optimizer.h"
 #include "era_parse_table.h"
+#include "execution_engine.h"
+#include "expression_evaluator.h"
 #include "process_state.h"
 #include "program_analysis.h"
+#include "script_runner.h"
+#include "variable_storage.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -918,6 +922,92 @@ void checkExecutor() {
 
 } // namespace
 
+struct ScriptRunnerLookaheadTest {
+	static void checkGuiPrint() {
+		using execution::GuiEffect;
+		using execution::NodeId;
+		using Kind = SsaIr::LookaheadKind;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		ProcessState state;
+		EraParseTable table(&state);
+		ExecutionEngine engine(&storage);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+
+		QString sum = QStringLiteral("LOCAL:0");
+		for (int i = 0; i < 6; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+		const QString script = QStringLiteral("GUI_SSA.ERB");
+		const QStringList source{
+			QStringLiteral("@GUI_SSA"),
+			QStringLiteral("LOCAL:0 = 7"),
+			QStringLiteral("LOCAL:1 = 1"),
+			QStringLiteral("PRINTVW ") + sum,
+			QStringLiteral("PRINTL after"),
+			QStringLiteral("LOCAL:1 = 2"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + GETCOLOR()"),
+			QStringLiteral("LOCAL:1 = 3"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + GUI_METHOD()"),
+			QStringLiteral("RETURN"),
+			QStringLiteral("@GUI_METHOD"), QStringLiteral("#FUNCTION"), QStringLiteral("RETURNF 5"),
+		};
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "GUI SSA fixture loads");
+			return;
+		}
+		table.markLoadComplete();
+		const auto& ir = table.script(script)->ir();
+		const auto* plan = ir.lookahead(NodeId(2), Kind::GuiPrint);
+		const auto* print = ir.instructionAt(NodeId(3));
+		expect(plan && plan->target == NodeId(3), "pure PRINT operand has a worker plan");
+		expect(print && print->guiEffect == (GuiEffect::Mutation | GuiEffect::Barrier),
+			   "PRINTVW retains both mutation and suspension");
+		expect(!ir.lookahead(NodeId(5), Kind::GuiPrint), "GUI-reading builtin stays on engine thread");
+		expect(!ir.lookahead(NodeId(7), Kind::GuiPrint), "ERB method stays on engine thread");
+		if (!plan) return;
+
+		QStringList publications;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) {
+				expect(runner.thread() == QThread::currentThread(), "engine thread publishes print");
+				publications.append(text);
+			});
+		QObject::connect(&engine, &ExecutionEngine::requestAnyKey, &runner,
+			[&] { publications.append(QStringLiteral("wait")); });
+		bool invalidate = false;
+		int submissions = 0;
+		QObject::connect(&runner, &ScriptRunner::instructionExecuted, &runner,
+			[&](const QString&, int) {
+				if (runner.m_lookaheadPending.isEmpty()) return;
+				const auto& pending = runner.m_lookaheadPending.first();
+				if (pending.kind != Kind::GuiPrint) return;
+				++submissions;
+				// Synchronize only the test so both ready and stale results are deterministic.
+				QElapsedTimer deadline;
+				deadline.start();
+				while (!SsaExecutor::finished(pending.job) && deadline.elapsed() < 2000)
+					QThread::msleep(1);
+				expect(SsaExecutor::take(pending.job) == 448, "worker computed the print operand");
+				if (invalidate) storage.setLocalInt(0, 9);
+			});
+		for (bool stale : {false, true}) {
+			invalidate = stale;
+			publications.clear();
+			table.setEntryPoint(QStringLiteral("GUI_SSA"));
+			expect(runner.runToCompletion() == ExecState::WaitInput, "PRINTVW suspends");
+			const QString text = stale ? QStringLiteral("576") : QStringLiteral("448");
+			expect(publications == QStringList{text, QStringLiteral("wait")},
+				   "PRINTVW publishes the live value before waiting");
+			expect(runner.m_lookaheadPending.isEmpty(), "waiting discards speculation");
+		}
+		expect(submissions == 2, "real runner schedules both GUI print jobs");
+	}
+};
+
 int main(int argc, char** argv) {
 	QCoreApplication app(argc, argv);
 	checkHandwritten();
@@ -930,6 +1020,7 @@ int main(int argc, char** argv) {
 	checkMultiFunctionSsa();
 	checkLoadSpecialization();
 	checkCasePrefix();
+	ScriptRunnerLookaheadTest::checkGuiPrint();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

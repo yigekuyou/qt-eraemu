@@ -94,6 +94,7 @@ package "GameProc/execution（可执行 IR）" {
     command : BareCommand
     instructionToken : InstructionToken
     print : PrintPlan
+    guiEffect : GuiEffect   ' 指令自身的效果，操作数单独检查
     primitives : QList<Primitive>   ' 复合 token 的展开（有序；空 = 单 token）
     thisRelative : bool             ' 是否对 this 操作（LOCAL/ARGS/私有变量）
     arguments / condition / assignmentValues
@@ -160,5 +161,7 @@ IrOptimizer --> OptimizeFacts
 Exit ..> LoopPolicy : detail
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
+ScriptRunner --> SsaExecutor : 复制固定整数槽，异步预计算纯操作数
+ScriptRunner --> ExecutionEngine : 复核快照后按序提交 GUI 效果
 ExecutionEngine --> SsaIr : exit / expression 求值（见 02-runtime-step）
 @enduml

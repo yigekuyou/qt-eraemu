@@ -660,7 +660,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 }
 
 bool ExecutionEngine::executeInstruction(const execution::Instruction& line, eravar::ScopeId scope,
-										 const execution::SsaIr* ir, execution::NodeId node) {
+										 const execution::SsaIr* ir, execution::NodeId node,
+										 std::optional<qint64> preparedPrintValue) {
 	if (line.skipDebugExecution) return true;
 	QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
 	QScopedValueRollback<execution::NodeId> nodeContext(m_activeNode, node);
@@ -698,7 +699,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 	}
 
 	if (line.print.output != execution::PrintPlan::Output::None) {
-		handlePrintInstruction(line);
+		handlePrintInstruction(line, preparedPrintValue);
 		return true;
 	}
 	if (token.keyword == Key::Html && token.mode<HtmlKind>() != HtmlKind::TagSplit)

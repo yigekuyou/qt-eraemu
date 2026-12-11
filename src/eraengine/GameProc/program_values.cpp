@@ -1416,14 +1416,6 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 		guiValue = row.define(ValueOp::GuiRead, m_guiReaderCell, inputs);
 		row.observe(guiValue);
 	}
-	if (barrier || hasGuiEffect(st.gui, GuiEffect::Mutation)) {
-		QVarLengthArray<Segment::Id, 3> inputs{guiState};
-		if (st.imageEffect) inputs.append(row.current(m_imageCell));
-		if (m_guiReaderCell >= 0) inputs.append(row.current(m_guiReaderCell));
-		guiValue = row.define(barrier ? ValueOp::GuiBarrier : ValueOp::PrintEffect,
-							  m_guiStateCell, {inputs.data(), size_t(inputs.size())});
-		row.observe(guiValue);
-	}
 	bool definedCounter = false;
 	if (!st.barrier && !hasGui) {
 		if (!current.assignOperator.isEmpty() && row.attempt([&] { return lowerAssignment(i, row); })) return;
@@ -1467,11 +1459,23 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 			inputs.append(row.current(slot));
 	}
 	const auto effect = row.opaque({inputs.data(), size_t(inputs.size())});
-	row.observe(row.define(ValueOp::Clobber, m_width, effect));
+	const auto guiUpdate = [&](ValueOp op, Segment::Id dependency) {
+		QVarLengthArray<Segment::Id, 4> dependencies{row.current(m_guiStateCell), dependency};
+		if (st.imageEffect) dependencies.append(row.current(m_imageCell));
+		if (m_guiReaderCell >= 0) dependencies.append(row.current(m_guiReaderCell));
+		guiValue = row.define(op, m_guiStateCell, {dependencies.data(), size_t(dependencies.size())});
+		row.observe(guiValue);
+	};
+	// The console consumes the evaluated operands before it publishes or waits.
+	const bool mutatesGui = hasGuiEffect(st.gui, GuiEffect::Mutation);
+	if (mutatesGui) guiUpdate(ValueOp::GuiMutation, effect);
+	if (barrier) guiUpdate(ValueOp::GuiBarrier, mutatesGui ? guiValue : effect);
+	const auto completed = mutatesGui || barrier ? guiValue : effect;
+	row.observe(row.define(ValueOp::Clobber, m_width, completed));
 	for (int slot = 0; slot < m_width; ++slot) {
 		const bool local = m_variables[size_t(m_slotIds[size_t(slot)])].frameLocal;
 		if ((slot == st.slot && !definedCounter) || (st.barrier && (st.frameBarrier || !local)))
-			row.define(ValueOp::Clobber, slot, effect);
+			row.define(ValueOp::Clobber, slot, completed);
 	}
 }
 

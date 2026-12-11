@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
 		// 前瞻按**发起节点**索引：找一条计划，它的目标节点是 IF。
 		bool found = false;
 		for (int i = 0; i < ir.nodeCount() && !found; ++i) {
-			const auto* plan = ir.ifLookahead(execution::NodeId(i));
+			const auto* plan = ir.lookahead(execution::NodeId(i), execution::SsaIr::LookaheadKind::Condition);
 			if (!plan) continue;
 			const auto* target = ir.instructionAt(plan->target);
 			found = target && target->runnerInstruction == RunnerInstruction::If;

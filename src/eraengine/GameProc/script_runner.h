@@ -162,7 +162,7 @@ protected:
 	void disconnectNotify(const QMetaMethod& signal) override;
 
 private:
-	friend struct ScriptRunnerIfLookaheadTest;
+	friend struct ScriptRunnerLookaheadTest;
 
 	// perf：求值器统一入口。热路径（每条指令）上不再无条件构造 fallback
 	// ExpressionEvaluator（QObject 构造不便宜）—— m_evaluator 为空才惰性创建。
@@ -244,8 +244,9 @@ private:
 	bool evalInt(const QSharedPointer<execution::Expr>& ast, const QString& raw, qint64& out);
 	const execution::Instruction& fragmentInstructionAt(const execution::SsaIr&, execution::NodeId) const;
 	bool evalCondition(const execution::SsaIr&, execution::NodeId, bool& out);
-	void advanceIfLookahead(const execution::SsaIr&, execution::NodeId) noexcept;
-	std::optional<bool> takeIfLookahead(const execution::SsaIr&, execution::NodeId) noexcept;
+	void advanceLookaheads(const execution::SsaIr&, execution::NodeId) noexcept;
+	std::optional<qint64> takeLookahead(const execution::SsaIr&, execution::NodeId,
+										  execution::SsaIr::LookaheadKind) noexcept;
 
 	// 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
 	// 统一实现。
@@ -299,11 +300,12 @@ private:
 	ExecutionEngine* m_engine;
 	ProcessState*    m_state;
 	VariableStorage* m_storage;
-	// 在飞的 SSA 前瞻作业。按**目标行**索引，因此嵌套/连续的大 IF 可以同时在算；
-	// next 是「下一行必须正好走到这里」的游标，一旦跳转/分支就丢弃该作业。
-	// 快照由引擎线程取，运算是纯整数的（见 SsaExecutor 的三条契约）。
-	struct IfLookaheadPending {
+	// Only the original IR and fallthrough path at the same call depth can
+	// consume the result. Workers own the program and a copy of its inputs.
+	struct LookaheadPending {
 		execution::SsaExecutor::Job job;
+		const execution::SsaIr* ir;
+		execution::SsaIr::LookaheadKind kind;
 		execution::NodeId launch;
 		execution::NodeId next;
 		int depth = 0;
@@ -311,7 +313,7 @@ private:
 	};
 	// 通常只有 0~1 条在飞，所以用线性表：每步都要遍历，哈希在这里是纯成本。
 	// 4 条以内不分配（QVarLengthArray 的内联容量）。
-	QVarLengthArray<IfLookaheadPending, 4> m_ifPending;
+	QVarLengthArray<LookaheadPending, 4> m_lookaheadPending;
 	bool m_ifLookaheadEnabled = false;
 	ExpressionEvaluator* m_evaluator = nullptr;
 	std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;

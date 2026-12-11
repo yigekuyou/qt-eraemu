@@ -213,6 +213,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 		});
 	}
 	if (m_table) connect(m_table, &EraParseTable::entryPointReached, this, [this](const QString&) {
+		m_lookaheadPending.clear();
 		unwindCallContexts();
 		m_loops.clear();
 		m_lastReturnValue = QVariant::fromValue<qint64>(0);
@@ -974,27 +975,28 @@ void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::Node
 		}
 		m_lookaheadPending.remove(i);
 	}
-	// 优先完成已有的前瞻窗口，避免每步都查发起表。
-	if (advanced) return;
+	if (advanced) return; // All operands in a GUI batch share their launch node.
 	using Kind = execution::SsaIr::LookaheadKind;
-	const auto submit = [&](Kind kind) {
-		const auto* plan = ir.lookahead(node, kind);
-		if (!plan || m_diagnosticErrors || !m_table->isFinalized() || !m_storage
-			|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread())
-			return;
+	const auto submit = [&](const execution::SsaIr::Lookahead& plan, Kind kind) {
 		try {
-			const auto snapshot = plan->snapshot(*m_storage, getEvaluator());
+			const auto snapshot = plan.snapshot(*m_storage, getEvaluator());
 			if (!snapshot) return;
-			auto job = execution::SsaExecutor::submit(node.index(), plan->program, *snapshot);
+			auto job = execution::SsaExecutor::submit(node.index(), plan.program, *snapshot);
 			if (!job) return;
 			m_lookaheadPending.append(LookaheadPending{std::move(*job), &ir, kind, node,
-				ir.fallthrough(node), m_table->depth(), plan->target});
+				ir.fallthrough(node), m_table->depth(), plan.target});
 		} catch (...) {
 			// A missing snapshot or task leaves the original evaluation path intact.
 		}
 	};
-	submit(Kind::GuiPrint);
-	if (m_ifLookaheadEnabled) submit(Kind::Condition);
+	const auto batch = ir.guiBatch(node);
+	const auto* condition = m_ifLookaheadEnabled ? ir.lookahead(node, Kind::Condition) : nullptr;
+	if (batch.empty() && !condition) return;
+	if (m_diagnosticErrors || !m_table->isFinalized() || !m_storage
+		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread())
+		return;
+	for (const auto target : batch) submit(*ir.guiLookahead(target), Kind::GuiPrint);
+	if (condition) submit(*condition, Kind::Condition);
 }
 
 std::optional<qint64> ScriptRunner::takeLookahead(const execution::SsaIr& ir, execution::NodeId node,
@@ -1008,10 +1010,12 @@ std::optional<qint64> ScriptRunner::takeLookahead(const execution::SsaIr& ir, ex
 			break;
 		}
 	if (index < 0) return {};
-	const auto pending = m_lookaheadPending.at(index);
+	const auto& current = m_lookaheadPending.at(index);
+	if (node != current.next) return {};
+	const auto pending = current;
 	m_lookaheadPending.remove(index);
-	if (node != pending.next) return {};   // 到达路径不是那条直线段
-	const auto* plan = ir.lookahead(pending.launch, kind);
+	const auto* plan = kind == execution::SsaIr::LookaheadKind::GuiPrint
+		? ir.guiLookahead(node) : ir.lookahead(pending.launch, kind);
 	if (!plan || plan->program != pending.job.shared->program || !m_table->isFinalized()) return {};
 	const auto value = execution::SsaExecutor::take(pending.job);
 	if (!value) return {};   // 未算完或失败：串行求值仍会给出同一答案
@@ -2615,8 +2619,9 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		// out-of-range FORCEKANA mode. Stop the script on either error.
 		const quint64 errorEpochBefore = m_errorEpoch;
 		const auto* ir = line.assignOperator == u"=" ? sd : nullptr;
-		const auto prepared = sd && !m_lookaheadPending.isEmpty() && !m_engine->skipDisp()
-			&& line.print.output != execution::PrintPlan::Output::None
+		const bool printInFlight = sd && !m_lookaheadPending.isEmpty()
+			&& line.print.output != execution::PrintPlan::Output::None;
+		const auto prepared = printInFlight && !m_engine->skipDisp()
 			? takeLookahead(*sd, node, execution::SsaIr::LookaheadKind::GuiPrint) : std::nullopt;
 		const bool accepted = m_engine->executeInstruction(line, m_currentScopeId, ir, node, prepared);
 		if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))

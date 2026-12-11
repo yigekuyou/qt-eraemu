@@ -861,6 +861,17 @@ std::optional<qint64> VariableStorage::tryReadFixedInt(const execution::Variable
 	return {};
 }
 
+std::optional<qint64> VariableStorage::tryReadBoundIntAt(const execution::Variable& node,
+														   eravar::ScopeId scope, const QList<int>& indices) const
+{
+	if (!bindingIsLive(node, scope)) return {};
+	const auto& binding = *node.binding;
+	if (binding.elementType != OperandType::Int) return {};
+	const auto offset = bindOffset(binding, indices);
+	const auto slot = resolveBoundCell(binding, offset, OperandType::Int);
+	return slot ? std::optional<qint64>{slot->integers[size_t(slot->offset)]} : std::nullopt;
+}
+
 std::optional<double> VariableStorage::tryReadFixedFloat(const execution::Variable& node, eravar::ScopeId scope) const
 {
 	if (const auto* cells = fixedBoundCells<double>(node, scope)) return cells->at(*node.fixedOffset);

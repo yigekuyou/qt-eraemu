@@ -24,6 +24,7 @@
 #include "position_state.h"
 #include "script_data.h"
 
+#include <QVarLengthArray>
 #include <QtNumeric>
 #include <algorithm>
 #include <limits>
@@ -535,7 +536,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 		if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
 		exit.expression = lowerExpression(node, root);
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate)
-			lowerLookahead(node, exit.expression,
+			lowerLookahead(node, root,
 				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, LookaheadKind::Condition);
 	}
 }
@@ -623,135 +624,179 @@ void SsaIr::lowerGuiLookahead(NodeId node) {
 		|| (line.print.source != Source::Value && line.print.source != Source::Values)
 		|| line.arguments.size() != 1) return;
 	const auto& root = line.arguments.first().value;
-	if (!root || !executableBinary(*root)) return;
-
-	// The ordinary PRINT evaluator remains the fallback. Keep only the checked
-	// worker program and reclaim this temporary expression graph after lowering.
-	const auto values = m_expressions.size();
-	const auto inputs = m_expressions.m_inputs.size();
-	const auto literals = m_expressions.m_literals.size();
-	const auto runtimeValues = m_runtimeValues.size();
-	const auto choices = m_integerChoices.size();
-	const auto value = lowerExpression(node, root);
-	lowerLookahead(node, value, line.scopeId, LookaheadKind::GuiPrint);
-	m_expressions.m_values.resize(values);
-	m_expressions.m_inputs.resize(inputs);
-	m_expressions.m_literals.resize(literals);
-	m_runtimeValues.resize(runtimeValues);
-	m_integerChoices.resize(choices);
+	if (root && root->isInteger()) lowerLookahead(node, root, line.scopeId, LookaheadKind::GuiPrint);
 }
 
-void SsaIr::lowerLookahead(NodeId node, Values::Id root, eravar::ScopeId scope, LookaheadKind kind) {
-	using ValueOp = Values::Op;
-	using Kind = Variable::AccessKind;
-	constexpr int minOperations = 32;
-	constexpr int maxSteps = 64;
-	constexpr qsizetype maxReads = SsaIr::Program::maxReads;
-	const auto& head = m_nodes.at(node.index()).instruction;
-	// 前瞻只覆盖「一条直线段」。直线段在 IR 里是 fallthrough 链，不是行号：
-	// 沿显式边反向走，遇到无 fallthrough 前驱或非直线节点就停。
-	QList<NodeId> backwards;
-	{
-		NodeId current = node;
-		while (backwards.size() < maxSteps) {
-			const auto it = m_fallthroughPrev.constFind(current.index());
-			if (it == m_fallthroughPrev.cend()) break;
-			const NodeId previous(it.value());
-			backwards.append(previous);
-			current = previous;
-		}
+namespace {
+// Worker opcodes are defined only for reviewed core functions. The spec identity
+// check also excludes registry entries that happen to have a familiar spelling.
+bool pureIntegerCall(const Call& call) {
+	const int core = builtinFunctionIndex(call.name().toUpper());
+	if (call.isUserFunction() || core < 0 || call.builtinSpec() != &kBuiltinFunctions[core]
+		|| !call.arityError().isEmpty()) return false;
+	const auto count = call.arguments().size();
+	switch (call.builtinOp()) {
+	case BuiltinOp::Sign: return count == 1;
+	case BuiltinOp::Min: case BuiltinOp::Max: return count > 0;
+	case BuiltinOp::Limit: case BuiltinOp::InRange: return count == 3;
+	default: return false;
 	}
-	if (backwards.isEmpty()) return;
-	const auto& first = m_nodes.at(backwards.first().index()).instruction;
-	if (!executable(first) || first.runnerInstruction != Op::Other) return;
+}
+}
+
+void SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope, LookaheadKind kind) {
+	using ValueOp = Values::Op;
+	using Access = Variable::AccessKind;
+	constexpr int maxSteps = 64;
+	constexpr qsizetype maxGuiBatch = 4;
+	const auto& head = m_nodes.at(node.index()).instruction;
+	const auto previousOf = [this](NodeId current) {
+		return NodeId(m_fallthroughPrev.value(current.index(), -1));
+	};
+	const NodeId previous = previousOf(node);
+	if (!previous.valid() || m_cfg.blockOf(previous) != m_cfg.blockOf(node)) return;
 
 	Program program;
 	program.scope = scope;
 	int operations = 0;
-	const auto lower = [&](auto&& self, Values::Id id, int depth) -> int {
-		if (depth > 128 || program.nodes.size() >= 1024) return -1;
-		const auto& input = m_expressions.value(id);
-		Program::Node node{input.op, input.token};
-		const auto args = m_expressions.operands(id);
-		switch (input.op) {
-		case ValueOp::Literal:
-			node.value = m_expressions.literal(id).toLongLong();
-			break;
-		case ValueOp::RuntimeValue: {
-			const auto& expr = m_runtimeValues.at(input.literal);
-			// A live function call (user, built-in or extension), a dynamic
-			// subscript or an increment needs the interpreter. Only leaf reads
-			// of bound, fixed integer cells can enter the worker program.
-			if (expr->kind() != NodeKind::Variable || !expr->isInteger() || expr->markupTemplate) return -1;
+	const auto lower = [&](auto&& self, const ExprPtr& expr, int depth) -> int {
+		if (depth > 128 || program.nodes.size() >= 1024 || !expr || !expr->isInteger()
+			|| expr->markupTemplate || expr->constantIndex.isInvalid()) return -1;
+		Program::Node value;
+		if (const auto* literal = irInteger(expr)) {
+			value.value = literal->intValue();
+		} else if (expr->kind() == NodeKind::Variable) {
 			const auto& var = static_cast<const Variable&>(*expr);
-			if (var.readOnly || var.characterData || !var.binding || !var.fixedIndices
-				|| !var.fixedOffset || var.fixedIndices->size() > 1
-				|| (var.accessKind != Kind::GlobalInt1 && var.accessKind != Kind::LocalSlot
-					&& var.accessKind != Kind::ArgSlot && var.accessKind != Kind::System)
-				|| (var.accessKind == Kind::System && var.dimension != 1)) return -1;
-			const auto same = [&](const ExprPtr& other) {
-				const auto& cell = static_cast<const Variable&>(*other);
-				return cell.binding == var.binding && cell.name() == var.name() && cell.fixedIndices == var.fixedIndices;
+			const auto dimensions = var.indices().size();
+			if (var.readOnly || var.characterData || !var.binding) return -1;
+			switch (var.accessKind) {
+			case Access::System:
+				if (var.dimension != 1 || !var.fixedOffset) return -1;
+				[[fallthrough]];
+			case Access::GlobalInt1: case Access::LocalSlot: case Access::ArgSlot:
+				if (dimensions > 1) return -1;
+				break;
+			case Access::GlobalInt2: case Access::GlobalInt3:
+				if (dimensions != (var.accessKind == Access::GlobalInt2 ? 2 : 3)) return -1;
+				break;
+			default:
+				return -1;
+			}
+			const auto same = [&](const Program::Read& read) {
+				const auto& cell = static_cast<const Variable&>(*read.variable);
+				return cell.binding == var.binding && cell.name() == var.name()
+					&& (var.fixedOffset ? cell.fixedOffset == var.fixedOffset
+						: cell.indices() == var.indices());
 			};
 			const auto it = std::ranges::find_if(std::as_const(program.reads), same);
-			node.value = it - program.reads.cbegin();
+			value.op = ValueOp::RuntimeValue;
+			value.value = it - program.reads.cbegin();
 			if (it == program.reads.cend()) {
-				// 快照在引擎线程上是串行取的：每次前瞻的读集必须小，否则收益被
-				// 「先串行读一遍」吃掉。
-				if (program.reads.size() == maxReads) return -1;
-				program.reads.append(expr);
+				Program::Read read{expr};
+				if (!var.fixedOffset) {
+					if (var.fixedIndices || dimensions == 0) return -1;
+					const int operandOperations = operations;
+					for (qsizetype i = 0; i < dimensions; ++i) {
+						const int index = self(self, var.indices().at(i), depth + 1);
+						if (index < 0) return -1;
+						read.indices[size_t(i)] = index;
+					}
+					operations = operandOperations; // index evaluation is part of the snapshot
+				}
+				if (program.reads.size() >= Program::maxReads) return -1;
+				value.value = program.reads.size();
+				program.reads.append(std::move(read));
 			}
-			break;
-		}
-		case ValueOp::BitAndImmediate:
-			node.value = m_expressions.literal(id).toLongLong();
-			node.left = self(self, args[0], depth + 1);
-			if (node.left < 0) return -1;
+		} else if (executableBinary(*expr)) {
+			const auto& binary = static_cast<const Binary&>(*expr);
+			value.token = binary.op().type();
+			if (const auto* left = irInteger(binary.left())) {
+				if (const auto result = ExpressionEvaluator::shortCircuitInt(value.token, left->intValue())) {
+					program.nodes.append({ValueOp::Literal, TokenType::UNKNOWN, -1, -1, *result});
+					return int(program.nodes.size() - 1);
+				}
+			}
+			value.op = ValueOp::Binary;
+			value.left = self(self, binary.left(), depth + 1);
+			if (value.left < 0) return -1;
+			value.right = self(self, binary.right(), depth + 1);
+			if (value.right < 0) return -1;
 			++operations;
-			break;
-		case ValueOp::Binary:
-			node.left = self(self, args[0], depth + 1);
-			if (node.left < 0) return -1;
-			node.right = self(self, args[1], depth + 1);
-			if (node.right < 0) return -1;
+		} else if (executableSelect(*expr)) {
+			const auto& select = static_cast<const Select&>(*expr);
+			if (const auto* test = irInteger(select.condition()))
+				return self(self, test->intValue() ? select.thenExpr() : select.elseExpr(), depth + 1);
+			value.op = ValueOp::Select;
+			value.left = self(self, select.condition(), depth + 1);
+			value.right = self(self, select.thenExpr(), depth + 1);
+			value.value = self(self, select.elseExpr(), depth + 1);
+			if (value.left < 0 || value.right < 0 || value.value < 0) return -1;
 			++operations;
-			break;
-		default:
+		} else if (expr->kind() == NodeKind::Function) {
+			const auto& call = static_cast<const Call&>(*expr);
+			if (!pureIntegerCall(call) || call.arguments().size() > 32) return -1;
+			QVarLengthArray<int, 4> arguments;
+			for (int i = 0; i < call.arguments().size(); ++i) {
+				if (call.isArgOmitted(i) || call.isReferenceArgument(i)) return -1;
+				const int id = self(self, call.arguments().at(i), depth + 1);
+				if (id < 0) return -1;
+				arguments.append(id);
+			}
+			value = {ValueOp::PureCall, TokenType::UNKNOWN, int(program.callArguments.size()),
+				int(arguments.size()), qint64(call.builtinOp())};
+			for (int id : arguments) program.callArguments.append(id);
+			operations += int(arguments.size());
+		} else {
 			return -1;
 		}
-		program.nodes.append(node);
+		program.nodes.append(value);
 		return int(program.nodes.size() - 1);
 	};
-	if (lower(lower, root, 0) < 0
-		|| operations < minOperations || program.reads.isEmpty()) return;
-	program.root = int(program.nodes.size() - 1);
+	program.root = lower(lower, root, 0);
+	if (program.root < 0 || operations < 32 || program.reads.isEmpty()) return;
 
-	// Start after the closest direct write to an input. Indirect writes and
-	// host callbacks can still change it, so the consumer must recheck every cell.
-	NodeId launch = node;
-	for (const NodeId previous : std::as_const(backwards)) {
-		const auto& line = m_nodes.at(previous.index()).instruction;
-		if (line.segmentLabel != head.segmentLabel || line.scopeId != head.scopeId) break;
-		if (line.kind == LineKind::Null) continue;
-		if (!executable(line) || line.runnerInstruction != Op::Other
-			|| line.guiEffect != GuiEffect::None) break;
-		if (!line.assignOperator.isEmpty() && !line.arguments.isEmpty()) {
-			const auto& dest = line.arguments.first().value;
-			if (dest && dest->kind() == NodeKind::Variable) {
-				const auto& var = static_cast<const Variable&>(*dest);
-				if (std::ranges::any_of(std::as_const(program.reads), [&](const ExprPtr& read) {
-					const auto& src = static_cast<const Variable&>(*read);
-					if (var.binding && src.binding == var.binding && var.fixedOffset)
-						return src.fixedOffset == var.fixedOffset;
-					return src.name() == var.name();
-				})) break;
-			}
+	// Adjacent print operands can launch together. Their programs consume
+	// snapshots, while the print instructions commit along the CFG edges.
+	NodeId launch;
+	if (kind == LookaheadKind::GuiPrint) {
+		if (const auto* prior = guiLookahead(previous);
+			prior && !hasGuiEffect(m_nodes.at(previous.index()).instruction.guiEffect, GuiEffect::Barrier)
+			&& guiBatch(prior->launch).size() < maxGuiBatch) {
+			launch = prior->launch;
 		}
-		launch = previous;
 	}
-	if (launch == node) return;
-	auto& plans = kind == LookaheadKind::GuiPrint ? m_guiLookaheads : m_ifLookaheads;
-	plans.insert(launch.index(), Lookahead{node, std::make_shared<const Program>(std::move(program))});
+	if (!launch.valid()) {
+		for (NodeId prev = previous; prev.valid() && m_cfg.blockOf(prev) == m_cfg.blockOf(node);
+			 prev = previousOf(prev)) {
+			if (node.index() - prev.index() > maxSteps) break;
+			const auto& line = m_nodes.at(prev.index()).instruction;
+			if (line.segmentLabel != head.segmentLabel || line.scopeId != head.scopeId) break;
+			if (line.kind == LineKind::Null) continue;
+			if (!executable(line) || line.runnerInstruction != Op::Other
+				|| line.guiEffect != GuiEffect::None) break;
+			if (!line.assignOperator.isEmpty() && !line.arguments.isEmpty()) {
+				const auto& dest = line.arguments.first().value;
+				if (dest && dest->kind() == NodeKind::Variable) {
+					const auto& var = static_cast<const Variable&>(*dest);
+					if (std::ranges::any_of(std::as_const(program.reads), [&](const Program::Read& read) {
+						const auto& src = static_cast<const Variable&>(*read.variable);
+						if (var.binding && src.binding == var.binding && var.fixedOffset && src.fixedOffset)
+							return src.fixedOffset == var.fixedOffset;
+						return src.name() == var.name();
+					})) break;
+				}
+			}
+			launch = prev;
+		}
+	}
+	if (!launch.valid()) return;
+	Lookahead plan{node, launch, std::make_shared<const Program>(std::move(program))};
+	if (kind == LookaheadKind::GuiPrint) {
+		m_guiLookaheads.insert(node.index(), std::move(plan));
+		m_guiBatches[launch.index()].append(node);
+	} else {
+		m_ifLookaheads.insert(launch.index(), std::move(plan));
+	}
 }
 
 // 快照只能在引擎线程上取：它读存储、也读求值器的常量表。
@@ -761,18 +806,32 @@ std::optional<SsaIr::Program::Snapshot> SsaIr::Program::snapshot(VariableStorage
 	if (!evaluator.canSnapshotVariables() || reads.size() > maxReads) return {};
 	Snapshot values;
 	for (const auto& read : reads) {
-		const auto& var = static_cast<const Variable&>(*read);
-		const auto value = storage.tryReadFixedInt(var, scope);
+		const auto& var = static_cast<const Variable&>(*read.variable);
+		std::optional<qint64> value;
+		if (read.indices.front() >= 0) {
+			QList<int> coordinates;
+			for (const int id : read.indices) {
+				if (id < 0) break;
+				const auto index = evaluateAt(id, values.span());
+				if (!index || !std::in_range<int>(*index) || *index < 0) return {};
+				coordinates.append(int(*index));
+			}
+			value = storage.tryReadBoundIntAt(var, scope, coordinates);
+		} else {
+			value = storage.tryReadFixedInt(var, scope);
+		}
 		if (!value) return {};
-		auto context = evaluator.makeDynamicContext(var, &storage, nullptr, var.accessKind, false, scope);
-		QVariant constant;
-		if (Variable::mayBeConstant(var.accessKind) && evaluator.readConst(context, constant)) return {};
 		values.values[size_t(values.count++)] = *value;
 	}
 	return values;
 }
 
 std::optional<qint64> SsaIr::Program::evaluate(std::span<const qint64> snapshot) const {
+	return evaluateAt(root >= 0 ? root : int(nodes.size() - 1), snapshot);
+}
+
+std::optional<qint64> SsaIr::Program::evaluateAt(int rootId, std::span<const qint64> snapshot) const {
+	if (rootId < 0 || rootId >= nodes.size()) return {};
 	using ValueOp = Values::Op;
 	const auto eval = [&](auto&& self, int id) -> std::optional<qint64> {
 		const auto& node = nodes.at(id);
@@ -784,6 +843,33 @@ std::optional<qint64> SsaIr::Program::evaluate(std::span<const qint64> snapshot)
 		if (node.op == ValueOp::BitAndImmediate) {
 			if (const auto value = self(self, node.left)) return *value & node.value;
 			return {};
+		}
+		if (node.op == ValueOp::Select) {
+			const auto condition = self(self, node.left);
+			if (!condition) return {};
+			return self(self, *condition ? node.right : int(node.value));
+		}
+		if (node.op == ValueOp::PureCall) {
+			const auto arg = [&](int index) {
+				return self(self, callArguments.at(node.left + index));
+			};
+			const auto first = arg(0);
+			if (!first) return {};
+			const auto op = BuiltinOp(node.value);
+			if (op == BuiltinOp::Sign) return (*first > 0) - (*first < 0);
+			if (op == BuiltinOp::Min || op == BuiltinOp::Max) {
+				qint64 result = *first;
+				for (int i = 1; i < node.right; ++i) {
+					const auto value = arg(i);
+					if (!value) return {};
+					result = op == BuiltinOp::Min ? std::min(result, *value) : std::max(result, *value);
+				}
+				return result;
+			}
+			const auto lo = arg(1), hi = arg(2);
+			if (!lo || !hi) return {};
+			if (op == BuiltinOp::InRange) return *first >= *lo && *first <= *hi;
+			return *first < *lo ? *lo : std::min(*first, *hi);
 		}
 		const bool rightFirst = node.token == TokenType::DIVIDE || node.token == TokenType::MODULO;
 		std::optional<qint64> right;
@@ -799,7 +885,7 @@ std::optional<qint64> SsaIr::Program::evaluate(std::span<const qint64> snapshot)
 		// The serial evaluator owns all diagnostics, including overflow warnings.
 		return quietIntBinary(node.token, *left, *right);
 	};
-	return eval(eval, root >= 0 ? root : int(nodes.size() - 1));
+	return eval(eval, rootId);
 }
 
 bool SsaIr::Program::matches(VariableStorage& storage, ExpressionEvaluator& evaluator,

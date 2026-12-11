@@ -1449,8 +1449,10 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	// Calls, implicit writes and expressions with unknown evaluation order
 	// consume prior state and produce a new version. Potentially affected
 	// scalar cells get separate clobber definitions.
+	const bool independentPrint = !st.barrier && !st.imageEffect && st.gui == GuiEffect::Mutation
+		&& current.instructionToken.keyword == InstructionKeyword::Print;
 	QVarLengthArray<Segment::Id, 8> inputs{row.current(m_width)};
-	if (hasGui) inputs.append(guiValue);
+	if (hasGui && !independentPrint) inputs.append(guiValue);
 	quint64 reads = st.reads;
 	if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
 	for (int slot = 0; slot < m_width; ++slot) {
@@ -1469,6 +1471,8 @@ void SegmentValues::lowerRow(int i, Segment::Row& row) const {
 	// The console consumes the evaluated operands before it publishes or waits.
 	const bool mutatesGui = hasGuiEffect(st.gui, GuiEffect::Mutation);
 	if (mutatesGui) guiUpdate(ValueOp::GuiMutation, effect);
+	// A plain print defines a GUI version and leaves the memory version intact.
+	if (independentPrint) return;
 	if (barrier) guiUpdate(ValueOp::GuiBarrier, mutatesGui ? guiValue : effect);
 	const auto completed = mutatesGui || barrier ? guiValue : effect;
 	row.observe(row.define(ValueOp::Clobber, m_width, completed));

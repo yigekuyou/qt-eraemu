@@ -150,8 +150,13 @@ QJsonObject exportIrPage(const ScriptData& script, int offset, int limit) {
 			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Mutation)) guiEffects.append("mutation");
 			if (hasGuiEffect(instruction.guiEffect, GuiEffect::Barrier)) guiEffects.append("barrier");
 			if (!guiEffects.isEmpty()) row.insert("directGuiEffects", guiEffects);
-			if (const auto* plan = ir.lookahead(execution::NodeId(i), execution::SsaIr::LookaheadKind::GuiPrint))
-				row.insert("guiLookaheadTarget", plan->target.index());
+			const auto batch = ir.guiBatch(execution::NodeId(i));
+			if (!batch.empty()) {
+				QJsonArray targets;
+				for (auto target : batch) targets.append(target.index());
+				row.insert("guiLookaheadTarget", batch.front().index());
+				row.insert("guiLookaheadTargets", targets);
+			}
 		}
 		nodes.append(row);
 	}

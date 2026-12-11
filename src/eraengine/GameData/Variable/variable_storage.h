@@ -575,6 +575,8 @@ public:
 		bool writeFloat(const ResolvedSlot& slot, double value);
 		// A miss leaves name resolution and geometry allocation to the caller.
 		[[nodiscard]] std::optional<qint64> tryReadFixedInt(const execution::Variable&, eravar::ScopeId) const;
+		[[nodiscard]] std::optional<qint64> tryReadBoundIntAt(const execution::Variable&,
+														 eravar::ScopeId, const QList<int>& indices) const;
 		[[nodiscard]] std::optional<double> tryReadFixedFloat(const execution::Variable&, eravar::ScopeId) const;
 		[[nodiscard]] std::optional<FlatStringValue> tryReadFixedString(const execution::Variable&, eravar::ScopeId) const;
 		[[nodiscard]] bool tryWriteFixedNumber(const execution::Variable&, eravar::ScopeId, const QVariant&);

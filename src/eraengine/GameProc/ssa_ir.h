@@ -170,7 +170,7 @@ public:
 		static constexpr Id invalid = -1;
 		enum class Op : quint8 {
 			Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
-			SelectInteger, BitAndImmediate, ImageEffect,
+			SelectInteger, BitAndImmediate, PureCall, ImageEffect,
 			// GUI mutation and suspension define separate ordered state versions.
 			GuiMutation, GuiBarrier,
 			// Uses the GUI version and preceding reader. Defines reader order only.
@@ -214,10 +214,9 @@ public:
 			TokenType token = TokenType::UNKNOWN;
 			int left = -1;
 			int right = -1;
-			qint64 value = 0;   // Literal 常量 / BitAnd 掩码 / RuntimeValue 的快照槽号
+			qint64 value = 0; // literal, mask, snapshot slot, select arm or builtin opcode
 		};
-		// 读集在装载期有硬上界，所以快照是**定长值**：取快照不分配，
-		// 提交/复核在解释器每条指令的尺度上不能有堆操作。
+		// Snapshot slots carry values only. Dynamic reads resolve at most three coordinates each.
 		static constexpr qsizetype maxReads = 16;
 		struct Snapshot {
 			std::array<qint64, maxReads> values{};
@@ -228,7 +227,12 @@ public:
 			friend bool operator==(const Snapshot&, const Snapshot&) = default;
 		};
 		QList<Node> nodes;
-		QList<ExprPtr> reads;            // 快照槽 -> 已定型的整型变量读
+		struct Read {
+			ExprPtr variable;
+			std::array<int, 3> indices{-1, -1, -1}; // use only earlier snapshot slots
+		};
+		QList<Read> reads;
+		QList<int> callArguments;
 		eravar::ScopeId scope = eravar::kGlobalScope;
 		int root = -1;
 		// 任一个槽读不出来（或该名字装载期是常量）就返回 nullopt：调用方退回串行求值。
@@ -236,6 +240,7 @@ public:
 		[[nodiscard]] std::optional<qint64> evaluate(std::span<const qint64> snapshot) const;
 		// 消费前的复核：快照必须仍然是提交时那一份。
 		[[nodiscard]] bool matches(VariableStorage&, ExpressionEvaluator&, const Snapshot&) const;
+		[[nodiscard]] std::optional<qint64> evaluateAt(int, std::span<const qint64>) const;
 	};
 
 	// A plan starts on a preceding fallthrough node. Its target consumes the
@@ -243,6 +248,7 @@ public:
 	enum class LookaheadKind : quint8 { Condition, GuiPrint };
 	struct Lookahead {
 		NodeId target;
+		NodeId launch;
 		std::shared_ptr<const Program> program;
 		[[nodiscard]] std::optional<Program::Snapshot> snapshot(VariableStorage& storage,
 															   ExpressionEvaluator& evaluator) const {
@@ -251,9 +257,21 @@ public:
 	};
 
 	const Lookahead* lookahead(NodeId launch, LookaheadKind kind) const {
-		const auto& plans = kind == LookaheadKind::GuiPrint ? m_guiLookaheads : m_ifLookaheads;
-		const auto it = plans.constFind(launch.index());
-		return it == plans.cend() ? nullptr : &it.value();
+		if (kind == LookaheadKind::GuiPrint) {
+			const auto batch = guiBatch(launch);
+			return batch.empty() ? nullptr : guiLookahead(batch.front());
+		}
+		const auto it = m_ifLookaheads.constFind(launch.index());
+		return it == m_ifLookaheads.cend() ? nullptr : &it.value();
+	}
+	std::span<const NodeId> guiBatch(NodeId launch) const {
+		const auto it = m_guiBatches.constFind(launch.index());
+		return it == m_guiBatches.cend() ? std::span<const NodeId>{}
+			: std::span<const NodeId>{it->constData(), size_t(it->size())};
+	}
+	const Lookahead* guiLookahead(NodeId target) const {
+		const auto it = m_guiLookaheads.constFind(target.index());
+		return it == m_guiLookaheads.cend() ? nullptr : &it.value();
 	}
 	bool hasLookaheads(bool enableIf) const {
 		return !m_guiLookaheads.isEmpty() || (enableIf && !m_ifLookaheads.isEmpty());
@@ -454,7 +472,7 @@ public:
 private:
 	Values::Id lowerExpression(NodeId, const ExprPtr&);
 	void lowerGuiLookahead(NodeId);
-	void lowerLookahead(NodeId, Values::Id, eravar::ScopeId, LookaheadKind);
+	void lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, LookaheadKind);
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
@@ -469,7 +487,8 @@ private:
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
 	QHash<int, Lookahead> m_ifLookaheads;
-	QHash<int, Lookahead> m_guiLookaheads;
+	QHash<int, Lookahead> m_guiLookaheads; // keyed by target
+	QHash<int, QList<NodeId>> m_guiBatches; // keyed by launch
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;

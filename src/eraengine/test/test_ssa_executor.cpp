@@ -926,7 +926,6 @@ struct ScriptRunnerLookaheadTest {
 	static void checkGuiPrint() {
 		using execution::GuiEffect;
 		using execution::NodeId;
-		using Kind = SsaIr::LookaheadKind;
 		VariableStorage storage;
 		ExpressionEvaluator evaluator;
 		ProcessState state;
@@ -944,14 +943,19 @@ struct ScriptRunnerLookaheadTest {
 		const QString script = QStringLiteral("GUI_SSA.ERB");
 		const QStringList source{
 			QStringLiteral("@GUI_SSA"),
+			QStringLiteral("LOCAL:2 = 2"),
+			QStringLiteral("LOCAL:3 = 4"),
+			QStringLiteral("LOCAL:4 = 0"),
 			QStringLiteral("LOCAL:0 = 7"),
 			QStringLiteral("LOCAL:1 = 1"),
-			QStringLiteral("PRINTVW ") + sum,
-			QStringLiteral("PRINTL after"),
+			QStringLiteral("PRINTVL MAX(0, ") + sum + u')',
+			QStringLiteral("PRINTVW LIMIT(LOCAL:(LOCAL:4 + 2), 0, 9) + ") + sum,
 			QStringLiteral("LOCAL:1 = 2"),
 			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + GETCOLOR()"),
 			QStringLiteral("LOCAL:1 = 3"),
 			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + GUI_METHOD()"),
+			QStringLiteral("LOCAL:1 = 4"),
+			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + LOCAL:(LOCAL:4++)"),
 			QStringLiteral("RETURN"),
 			QStringLiteral("@GUI_METHOD"), QStringLiteral("#FUNCTION"), QStringLiteral("RETURNF 5"),
 		};
@@ -961,14 +965,18 @@ struct ScriptRunnerLookaheadTest {
 		}
 		table.markLoadComplete();
 		const auto& ir = table.script(script)->ir();
-		const auto* plan = ir.lookahead(NodeId(2), Kind::GuiPrint);
-		const auto* print = ir.instructionAt(NodeId(3));
-		expect(plan && plan->target == NodeId(3), "pure PRINT operand has a worker plan");
+		const NodeId launch(5), firstPrint(6), secondPrint(7);
+		const auto batch = ir.guiBatch(launch);
+		const auto* second = ir.guiLookahead(secondPrint);
+		const auto* print = ir.instructionAt(secondPrint);
+		expect(batch.size() == 2 && batch[0] == firstPrint && batch[1] == secondPrint,
+			   "pure calls and checked dynamic subscript share a launch");
 		expect(print && print->guiEffect == (GuiEffect::Mutation | GuiEffect::Barrier),
 			   "PRINTVW retains both mutation and suspension");
-		expect(!ir.lookahead(NodeId(5), Kind::GuiPrint), "GUI-reading builtin stays on engine thread");
-		expect(!ir.lookahead(NodeId(7), Kind::GuiPrint), "ERB method stays on engine thread");
-		if (!plan) return;
+		expect(!ir.guiLookahead(NodeId(9)), "GUI-reading builtin stays on engine thread");
+		expect(!ir.guiLookahead(NodeId(11)), "ERB method stays on engine thread");
+		expect(!ir.guiLookahead(NodeId(13)), "side-effecting subscript stays on engine thread");
+		if (batch.size() != 2 || !second) return;
 
 		QStringList publications;
 		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
@@ -982,29 +990,33 @@ struct ScriptRunnerLookaheadTest {
 		int submissions = 0;
 		QObject::connect(&runner, &ScriptRunner::instructionExecuted, &runner,
 			[&](const QString&, int) {
-				if (runner.m_lookaheadPending.isEmpty()) return;
-				const auto& pending = runner.m_lookaheadPending.first();
-				if (pending.kind != Kind::GuiPrint) return;
+				if (runner.m_lookaheadPending.size() != 2) return;
 				++submissions;
-				// Synchronize only the test so both ready and stale results are deterministic.
+				auto& first = runner.m_lookaheadPending[0];
+				auto& later = runner.m_lookaheadPending[1];
+				// Deliver the second result while the first is still pending.
+				auto delayed = std::make_shared<SsaExecutor::Shared>();
+				delayed->program = first.job.shared->program;
+				first.job.shared = std::move(delayed);
 				QElapsedTimer deadline;
 				deadline.start();
-				while (!SsaExecutor::finished(pending.job) && deadline.elapsed() < 2000)
-					QThread::msleep(1);
-				expect(SsaExecutor::take(pending.job) == 448, "worker computed the print operand");
-				if (invalidate) storage.setLocalInt(0, 9);
+				while (!SsaExecutor::finished(later.job) && deadline.elapsed() < 2000) QThread::msleep(1);
+				expect(!SsaExecutor::finished(first.job) && SsaExecutor::take(later.job) == 450,
+					   "later print operand is ready independently of the earlier one");
+				expect(publications.isEmpty(), "worker completion does not append to the console");
+				if (invalidate) storage.setLocalInt(4, 1);
 			});
 		for (bool stale : {false, true}) {
 			invalidate = stale;
 			publications.clear();
 			table.setEntryPoint(QStringLiteral("GUI_SSA"));
 			expect(runner.runToCompletion() == ExecState::WaitInput, "PRINTVW suspends");
-			const QString text = stale ? QStringLiteral("576") : QStringLiteral("448");
-			expect(publications == QStringList{text, QStringLiteral("wait")},
-				   "PRINTVW publishes the live value before waiting");
+			const QString text = stale ? QStringLiteral("452") : QStringLiteral("450");
+			expect(publications == QStringList{QStringLiteral("448"), text, QStringLiteral("wait")},
+				   "the first fallback commits before the second print and its wait");
 			expect(runner.m_lookaheadPending.isEmpty(), "waiting discards speculation");
 		}
-		expect(submissions == 2, "real runner schedules both GUI print jobs");
+		expect(submissions == 2, "both runs schedule two operands concurrently");
 	}
 };
 

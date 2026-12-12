@@ -14,6 +14,7 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
 脚本覆盖原先的 C++ benchmark 负载及新增的函数摘要用例。
 
 - `script flow` 测量分支、`SELECTCASE`、三元表达式、线性赋值和字符串拼接。
+- `SSA specialization` 将最近 C++ CTest 中的执行路径嵌入 ERB 循环，测量稳定全局标量、稳定全局数组元素、动态数组别名、局部常量重写、字面量 `SELECTCASE` 和字符串内建调用。每项都校验返回值，避免优化路径被错误结果掩盖。
 - `function summaries` 对应 `test_ssa_executor` 的 `checkFunctionSummaries`。两组整数调用使用相同的参数值和校验和，分别从字面量和运行时形参传值。其他用例覆盖省略实参、跨文件嵌套、字符串返回及 `REF` 写回。这组结果在打印洪泛结束后输出，可在 `test_cli` 的最终快照中看到。
 - `variable storage` 测量一维、二维、三维整数变量，角色变量，浮点变量和字符串变量的 ERB 读写。
 - `print` 测量 `PRINTL`、`PRINTFORML` 和 `PRINTFORMSL`。

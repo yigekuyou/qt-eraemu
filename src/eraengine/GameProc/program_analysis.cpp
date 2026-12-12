@@ -18,6 +18,8 @@
 #include "program_analysis.h"
 
 #include "ast/build/ast_builder.h"
+#include "ast/eval/expression_evaluator.h"
+#include "ast/model/string_compare.h"
 #include "ast/model/name_pool.h"
 #include "ast/tables/variable_table.h"
 #include "jump_markings.h"
@@ -28,6 +30,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <limits>
 #include <vector>
 
 namespace astanalysis {
@@ -166,6 +169,298 @@ void scanCalls(const LogicalLine& line, Op listOp, const QHash<QString, Names>& 
 	});
 }
 
+using ReturnKind = ReturnValue::Kind;
+using ReturnPtr = ReturnValue::Ptr;
+
+ReturnPtr returnValue(ReturnKind kind, OperandType type, QList<ReturnPtr> inputs) {
+	auto value = QSharedPointer<ReturnValue>::create();
+	value->kind = kind;
+	value->type = type;
+	value->inputs = std::move(inputs);
+	return value;
+}
+
+ReturnPtr returnLiteral(OperandType type, QVariant literal) {
+	auto value = QSharedPointer<ReturnValue>::create();
+	value->kind = ReturnKind::Literal;
+	value->type = type;
+	value->literal = std::move(literal);
+	return value;
+}
+
+std::optional<qint64> fixedIndex(const VariableNode& variable) {
+	if (variable.indices().isEmpty()) return 0;
+	if (variable.indices().size() != 1) return {};
+	const auto& index = variable.indices().first();
+	if (!index || index->kind() != NodeKind::Literal || !index->isInteger() || index->markupTemplate) return {};
+	return static_cast<const LiteralNode&>(*index).intValue();
+}
+
+ReturnPtr summarizeExpression(const ExpressionNode* node, const UserFunctionDecl& function,
+                               const Input& input, int depth = 0) {
+	if (!node || !isKnown(node->valueType()) || node->markupTemplate || node->constantIndex.isInvalid()
+		|| depth >= 64) return {};
+	const auto child = [&](const auto& expression) {
+		return summarizeExpression(expression.data(), function, input, depth + 1);
+	};
+	switch (node->kind()) {
+	case NodeKind::Literal: {
+		const auto& literal = static_cast<const LiteralNode&>(*node);
+		if (literal.isString()) return returnLiteral(literal.valueType(), literal.strValue());
+		if (literal.isFloat()) return returnLiteral(literal.valueType(), literal.floatValue());
+		return returnLiteral(literal.valueType(), literal.intValue());
+	}
+	case NodeKind::Variable: {
+		const auto& variable = static_cast<const VariableNode&>(*node);
+		using Access = VariableNode::AccessKind;
+		if (variable.accessKind == Access::Const && variable.indices().isEmpty()) {
+			const auto constant = input.variables.constantValue(variable.name(), function.scopeKey);
+			return constant.isValid() ? returnLiteral(node->valueType(), constant) : ReturnPtr{};
+		}
+		const auto index = fixedIndex(variable);
+		// A bare ARG/ARGS formal also marks that name as Param in the AST.
+		// At runtime it still resolves to the frame slot if no private declaration shadows it.
+		const auto* declaration = variable.accessKind == Access::Param
+			? input.variables.find(variable.name(), function.scopeKey) : nullptr;
+		const bool frameParam = variable.accessKind == Access::Param
+			&& (!declaration || declaration->scope != VarScope::Local);
+		for (int i = 0; i < function.params.size(); ++i) {
+			const auto& param = function.params.at(i);
+			if (param.isReference || param.type != node->valueType()) continue;
+			const bool arg = (param.target == UserParamTarget::Arg && (variable.accessKind == Access::ArgSlot
+				|| (frameParam && variable.name().compare(u"ARG", Qt::CaseInsensitive) == 0)))
+				|| (param.target == UserParamTarget::Args && (variable.accessKind == Access::ArgStr
+					|| (frameParam && variable.name().compare(u"ARGS", Qt::CaseInsensitive) == 0)));
+			const bool named = param.target == UserParamTarget::LocalVar && variable.accessKind == Access::Param
+				&& variable.indices().isEmpty() && variable.name().compare(param.varName, Qt::CaseInsensitive) == 0;
+			if (!named && !(arg && index == param.index)) continue;
+			auto value = QSharedPointer<ReturnValue>::create();
+			value->kind = ReturnKind::Parameter;
+			value->type = param.type;
+			value->parameter = i;
+			return value;
+		}
+		return {};
+	}
+	case NodeKind::UnaryOp: {
+		const auto& unary = static_cast<const UnaryOpNode&>(*node);
+		const auto op = unary.op().type();
+		if (op != TokenType::PLUS && op != TokenType::MINUS && op != TokenType::NOT && op != TokenType::BIT_NOT)
+			return {};
+		auto operand = child(unary.operand());
+		if (!unary.typesValid() || !operand || operand->type != OperandType::Int) return {};
+		auto value = QSharedPointer<ReturnValue>::create();
+		value->kind = ReturnKind::Unary;
+		value->type = node->valueType();
+		value->token = op;
+		value->inputs = {std::move(operand)};
+		return value;
+	}
+	case NodeKind::BinaryOp: {
+		const auto& binary = static_cast<const BinaryOpNode&>(*node);
+		auto left = child(binary.left());
+		auto right = child(binary.right());
+		if (!binary.typesValid() || !left || !right) return {};
+		auto value = QSharedPointer<ReturnValue>::create();
+		value->kind = ReturnKind::Binary;
+		value->type = node->valueType();
+		value->token = binary.op().type();
+		value->inputs = {std::move(left), std::move(right)};
+		return value;
+	}
+	case NodeKind::If: {
+		const auto& branch = static_cast<const IfNode&>(*node);
+		auto condition = child(branch.condition());
+		auto yes = child(branch.thenExpr());
+		auto no = child(branch.elseExpr());
+		if (!condition || condition->type != OperandType::Int || !yes || !no || yes->type != no->type) return {};
+		return returnValue(ReturnKind::Select, node->valueType(), {condition, yes, no});
+	}
+	case NodeKind::Function: {
+		const auto& call = static_cast<const FunctionNode&>(*node);
+		if (!call.isUserFunction() || !call.arityError().isEmpty()) return {};
+		const auto callee = input.functions.constFind(call.name().toUpper());
+		if (callee == input.functions.cend() || !callee->isMethod || call.arguments().size() > callee->params.size())
+			return {};
+		auto value = QSharedPointer<ReturnValue>::create();
+		value->kind = ReturnKind::Call;
+		value->type = node->valueType();
+		value->callee = callee.key();
+		for (int i = 0; i < call.arguments().size(); ++i) {
+			if (call.isArgOmitted(i)) {
+				value->inputs.append(ReturnPtr{});
+				continue;
+			}
+			auto argument = child(call.arguments().at(i));
+			if (!argument) return {};
+			value->inputs.append(std::move(argument));
+		}
+		return value;
+	}
+	case NodeKind::StrForm:
+		return {};
+	}
+	return {};
+}
+
+ReturnSummary summarizeReturns(const Input& input, const UserFunctionDecl& declaration,
+                               const ScriptData& script, const execution::SsaIr::Segment& segment) {
+	ReturnSummary summary;
+	summary.type = declaration.returnType;
+	bool bindable = declaration.variadicIndex < 0;
+	QSet<QString> formalTargets;
+	for (const auto& param : declaration.params) {
+		QVariant fallback;
+		if (!param.isReference) {
+			if (param.type == OperandType::Int) fallback = QVariant::fromValue(param.defaultInt);
+			if (param.type == OperandType::Str) fallback = param.defaultStr;
+		}
+		summary.parameters.append({param.type, fallback, param.isReference, param.isReferenceByName});
+		const auto target = param.target == UserParamTarget::LocalVar ? param.varName.toUpper()
+			: QString::number(int(param.target)) + u':' + QString::number(param.index);
+		bindable &= !param.isReference && param.typeKnown && fallback.isValid() && param.fixedIndices.isEmpty()
+			&& param.fixedIndex == -1 && param.index >= 0 && !formalTargets.contains(target);
+		formalTargets.insert(target);
+	}
+	// Export signatures even for unsupported bodies. The return proof uses the
+	// same CFG as the intraprocedural SSA and requires every path to return.
+	if (!declaration.isMethod || declaration.isEvent || declaration.isSystem || segment.uncertain
+		|| segment.lines.size() > 256 || segment.lines.isEmpty()) return summary;
+	QList<ReturnPtr> returned(segment.lines.size());
+	for (int i = int(segment.lines.size()) - 1; i >= 0; --i) {
+		const auto& block = segment.lines.at(i);
+		if (!block.reachable) continue;
+		const auto& line = script.lines.at(segment.begin + i);
+		if (line.isError || !line.argument.typeOk) continue;
+		const auto successor = [&](int row) { return row > i ? returned.value(row) : ReturnPtr{}; };
+		if (!line.isInstruction() || line.skipDebugExecution || line.runnerInstruction == Op::EndIf
+			|| line.runnerInstruction == Op::Else) {
+			if (block.next.size() == 1) returned[i] = successor(block.next.first());
+			continue;
+		}
+		switch (line.runnerInstruction) {
+		case Op::RETURNF: {
+			if (!line.instructionToken.has(InstructionSuffix::Method)) break;
+			if (line.arguments.isEmpty()) {
+				if (summary.type == OperandType::Int) returned[i] = returnLiteral(summary.type, qint64(0));
+				if (summary.type == OperandType::Str) returned[i] = returnLiteral(summary.type, QString());
+				break;
+			}
+			if (line.arguments.size() != 1) break;
+			const auto& operand = line.arguments.first();
+			auto value = operand.isString ? returnLiteral(OperandType::Str, operand.raw)
+				: summarizeExpression(operand.ast.data(), declaration, input);
+			if (value && value->type == summary.type) returned[i] = std::move(value);
+			break;
+		}
+		case Op::If: case Op::ElseIf: case Op::SIF: {
+			auto condition = summarizeExpression(line.condition.data(), declaration, input);
+			if (!condition || condition->type != OperandType::Int || !line.conditionValidated) break;
+			if (condition->kind == ReturnKind::Literal) {
+				returned[i] = successor(condition->literal.toLongLong() != 0 ? block.whenTrue : block.whenFalse);
+				break;
+			}
+			auto yes = successor(block.whenTrue), no = successor(block.whenFalse);
+			if (yes && no) returned[i] = returnValue(ReturnKind::Select, summary.type, {condition, yes, no});
+			break;
+		}
+		default:
+			break;
+		}
+	}
+	summary.value = returned.first();
+	summary.foldable = bindable && bool(summary.value);
+	return summary;
+}
+
+// A failed evaluation preserves the call and its runtime diagnostics. All
+// actuals must evaluate successfully, including those the body does not use.
+class ReturnEvaluator {
+public:
+	explicit ReturnEvaluator(const ReturnSummaryMap& summaries) : m_summaries(summaries) {}
+
+	QVariant invoke(const ReturnSummary& summary, QList<QVariant> arguments, int depth = 0) {
+		if (!summary.foldable || depth >= 32 || arguments.size() > summary.parameters.size()) return {};
+		for (qsizetype i = arguments.size(); i < summary.parameters.size(); ++i) arguments.append(QVariant{});
+		for (qsizetype i = 0; i < arguments.size(); ++i) {
+			const auto& parameter = summary.parameters.at(i);
+			if (parameter.reference) return {};
+			if (!arguments.at(i).isValid()) arguments[i] = parameter.defaultValue;
+		}
+		return evaluate(*summary.value, arguments, depth);
+	}
+
+private:
+	QVariant evaluate(const ReturnValue& value, const QList<QVariant>& actuals, int depth) {
+		if (m_budget <= 0 || depth >= 128) return {};
+		--m_budget;
+		const auto operand = [&](int i) { return evaluate(*value.inputs.at(i), actuals, depth + 1); };
+		switch (value.kind) {
+		case ReturnKind::Literal: return value.literal;
+		case ReturnKind::Parameter: return actuals.at(value.parameter);
+		case ReturnKind::Unary: {
+			const auto input = operand(0);
+			if (input.typeId() != QMetaType::LongLong) return {};
+			const auto n = input.toLongLong();
+			switch (value.token) {
+			case TokenType::PLUS: return input;
+			case TokenType::MINUS:
+				if (n == std::numeric_limits<qint64>::min()) return {};
+				return QVariant::fromValue(-n);
+			case TokenType::NOT: return QVariant::fromValue(qint64(n == 0));
+			case TokenType::BIT_NOT: return QVariant::fromValue(~n);
+			default: return {};
+			}
+		}
+		case ReturnKind::Binary: {
+			const auto left = operand(0);
+			if (left.typeId() == QMetaType::LongLong) {
+				if (const auto result = ExpressionEvaluator::shortCircuitInt(value.token, left.toLongLong()))
+					return QVariant::fromValue(*result);
+			}
+			const auto right = operand(1);
+			if (left.typeId() == QMetaType::LongLong && right.typeId() == QMetaType::LongLong) {
+				const auto result = execution::SsaIr::foldInteger(value.token, left.toLongLong(), right.toLongLong());
+				if (result) return QVariant::fromValue(*result);
+			}
+			if (left.typeId() == QMetaType::QString && right.typeId() == QMetaType::QString) {
+				if (value.token == TokenType::PLUS) {
+					const auto lhs = left.toString(), rhs = right.toString();
+					if (lhs.size() > 65536 || rhs.size() > 65536 - lhs.size()) return {};
+					return lhs + rhs;
+				}
+				if (const auto result = erastring::test(value.token, left.toString(), right.toString()))
+					return QVariant::fromValue(qint64(*result));
+			}
+			return {};
+		}
+		case ReturnKind::Select: {
+			const auto test = operand(0);
+			return test.typeId() == QMetaType::LongLong ? operand(test.toLongLong() ? 1 : 2) : QVariant{};
+		}
+		case ReturnKind::Call: {
+			const auto callee = m_summaries.constFind(value.callee);
+			if (callee == m_summaries.cend() || !callee->foldable) return {};
+			QList<QVariant> args;
+			for (int i = 0; i < value.inputs.size(); ++i) {
+				if (!value.inputs.at(i)) {
+					args.append(QVariant{});
+					continue;
+				}
+				auto actual = operand(i);
+				if (!actual.isValid() || value.inputs.at(i)->type != callee->parameters.at(i).type) return {};
+				args.append(std::move(actual));
+			}
+			return invoke(*callee, std::move(args), depth + 1);
+		}
+		}
+		return {};
+	}
+
+	const ReturnSummaryMap& m_summaries;
+	int m_budget = 1024;
+};
+
 void analyzeCallGraph(ProgramFacts& facts) {
 	const int count = int(facts.functions.size());
 	// Represent the two dynamic dispatch domains once. Entering a domain is a
@@ -187,7 +482,8 @@ void analyzeCallGraph(ProgramFacts& facts) {
 	std::vector<int> writers;
 	for (int i = 0; i < count; ++i) {
 		const auto& fn = facts.functions.at(i);
-		if (fn.unknownVariableEffects || !fn.globalWrites.isEmpty()) {
+		if (fn.globalEffects.unknownStorage || fn.globalEffects.writesReference
+			|| !fn.globalEffects.writes.isEmpty() || fn.dynamicCall || fn.dynamicMethodCall) {
 			mayWrite[i] = true;
 			writers.push_back(i);
 		}
@@ -276,6 +572,37 @@ void analyzeCallGraph(ProgramFacts& facts) {
 			if (--remaining[from] == 0) sinks.push_back(from);
 		}
 	}
+	// Compose static callees from the bottom up. Revisit members of a cycle
+	// until their may-effects stop growing. Dynamic dispatch is already unknown.
+	QList<int> effectsPending;
+	std::vector<bool> queued(size_t(count), false);
+	for (int i : finish) {
+		if (i >= count) continue;
+		auto& fn = facts.functions[i];
+		fn.globalEffects.unknownStorage |= fn.dynamicCall || fn.dynamicMethodCall;
+		queued[i] = true;
+		effectsPending.append(i);
+	}
+	for (qsizetype i = 0; i < effectsPending.size(); ++i) {
+		const int callee = effectsPending.at(i);
+		queued[callee] = false;
+		const auto& effects = facts.functions.at(callee).globalEffects;
+		for (int caller : reverse[callee]) {
+			if (caller >= count || caller == callee) continue;
+			auto& into = facts.functions[caller].globalEffects;
+			const auto readCount = into.reads.size(), writeCount = into.writes.size();
+			const bool unknown = effects.unknownStorage || effects.readsReference || effects.writesReference;
+			const bool flagsChanged = (!into.unknownStorage && unknown) || (!into.hostEffects && effects.hostEffects);
+			into.reads.unite(effects.reads);
+			into.writes.unite(effects.writes);
+			into.unknownStorage |= unknown;
+			into.hostEffects |= effects.hostEffects;
+			if (!queued.at(caller) && (flagsChanged || readCount != into.reads.size() || writeCount != into.writes.size())) {
+				effectsPending.append(caller);
+				queued[caller] = true;
+			}
+		}
+	}
 	for (int i = 0; i < count; ++i) {
 		auto& fn = facts.functions[i];
 		fn.mayWriteGlobals = mayWrite[i];
@@ -341,6 +668,34 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 }
 
 } // namespace
+
+execution::ExprPtr foldUserReturn(const ReturnSummaryMap& summaries, const FunctionNode& call,
+                                  const QList<execution::ExprPtr>& arguments) {
+	if (!call.arityError().isEmpty() || call.markupTemplate || call.constantIndex.isInvalid()) return {};
+	const auto summary = summaries.constFind(call.name().toUpper());
+	if (summary == summaries.cend() || !summary->foldable || summary->type != call.valueType()
+		|| arguments.size() > summary->parameters.size()) return {};
+	QList<QVariant> actuals;
+	for (int i = 0; i < arguments.size(); ++i) {
+		if (call.isArgOmitted(i)) {
+			actuals.append(QVariant{});
+			continue;
+		}
+		const auto& expr = arguments.at(i);
+		if (!expr || expr->kind() != NodeKind::Literal || expr->markupTemplate || expr->constantIndex.isInvalid()
+			|| expr->valueType() != summary->parameters.at(i).type) return {};
+		const auto& literal = static_cast<const execution::Literal&>(*expr);
+		if (literal.isInteger()) actuals.append(QVariant::fromValue(literal.intValue()));
+		else if (literal.isString()) actuals.append(literal.strValue());
+		else return {};
+	}
+	const auto result = ReturnEvaluator(summaries).invoke(*summary, std::move(actuals));
+	if (summary->type == OperandType::Int && result.typeId() == QMetaType::LongLong)
+		return QSharedPointer<execution::Literal>::create(result.toLongLong());
+	if (summary->type == OperandType::Str && result.typeId() == QMetaType::QString)
+		return QSharedPointer<execution::Literal>::create(result.toString());
+	return {};
+}
 
 QList<LoopCandidate> findLoopCandidates(const ScriptData& script) {
 	QList<LoopCandidate> candidates;
@@ -413,6 +768,8 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		int end;
 		int function;
 		std::span<const LoopCandidate> loops;
+		const UserFunctionDecl* declaration = nullptr;
+		ReturnSummary returns;
 		ProgramFacts output;
 	};
 	std::vector<SegmentWork> segments;
@@ -430,7 +787,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 			const int id = isFunction ? int(facts.functions.size()) : -1;
 			size_t count = 0;
 			while (count < loops.size() && loops[count].head < end) ++count;
-			segments.push_back({script, &data, &ir, i, end, id, loops.first(count), {}});
+			segments.push_back({script, &data, &ir, i, end, id, loops.first(count), nullptr, {}, {}});
 			loops = loops.subspan(count);
 			if (!isFunction) continue;
 			const auto name = line.labelName.toUpper();
@@ -440,6 +797,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 			const bool event = decl != input.functions.cend() && decl->isEvent;
 			if (event) entry.events.append(id);
 			if (winner) {
+				segments.back().declaration = &*decl;
 				entry.winner = id;
 				entry.method = decl->isMethod;
 				facts.callableTargets.append(id);
@@ -467,6 +825,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		auto& output = job.output;
 		auto segment = ir.buildSegment(data, data.sourceTable, begin, end);
 		detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
+		if (job.declaration) job.returns = summarizeReturns(input, *job.declaration, data, segment);
 		FunctionFacts* fn = id < 0 ? nullptr : &functions[id];
 		if (fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry)) output.startupRoots.append(id);
 		std::optional<QList<bool>> beforeWait;
@@ -559,14 +918,20 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		if (!output.loops.isEmpty()) facts.loops[job.name].insert(std::move(output.loops[job.name]));
 	}
 	analyzeCallGraph(facts);
+	for (auto& job : segments) {
+		if (!job.declaration) continue;
+		const auto& fn = facts.functions.at(job.function);
+		job.returns.foldable &= fn.globalEffects.pure() && fn.callDepth.has_value();
+		facts.returnSummaries.insert(job.declaration->name, std::move(job.returns));
+	}
 	mergeGlobalVariables(input.variables, facts);
 	QSet<QString> constGlobals;
 	for (const auto& decl : input.variables.declarationsRef())
 		if (decl.scope == VarScope::Global && decl.isConst) constGlobals.insert(decl.name.toUpper());
 	const bool unknownGlobalEffects = std::ranges::any_of(facts.functions,
 		[](const FunctionFacts& fn) {
-			return fn.unknownVariableEffects && (fn.dynamicCall || fn.dynamicMethodCall
-				|| !fn.globalReads.isEmpty() || !fn.globalWrites.isEmpty());
+			return fn.globalEffects.unknownStorage || fn.globalEffects.writesReference
+				|| (fn.unknownVariableEffects && (!fn.globalEffects.reads.isEmpty() || !fn.globalEffects.writes.isEmpty()));
 		});
 	for (const auto& fact : facts.variables) {
 		if (fact.scope.isEmpty() && fact.declaredType == OperandType::Int && fact.invariantValue

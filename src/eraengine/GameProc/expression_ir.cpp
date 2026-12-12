@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "expression_ir.h"
+#include "function_summary.h"
 #include "ast/model/string_compare.h"
 #include "variable_storage.h"
 #include <utility>
@@ -256,7 +257,9 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
 		const auto& source = static_cast<const FunctionNode&>(node);
 		auto arguments = lower(source.arguments());
 		if (m_finalized) {
-			result = inlineStringBuiltin(source, arguments);
+			if (m_returnSummaries && source.isUserFunction())
+				result = astanalysis::foldUserReturn(*m_returnSummaries, source, arguments);
+			else result = inlineStringBuiltin(source, arguments);
 			if (result) break;
 		}
 		auto call = QSharedPointer<Call>::create(source.name(), std::move(arguments));

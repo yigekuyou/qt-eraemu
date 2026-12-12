@@ -8,6 +8,7 @@
 #include <memory>
 
 class VariableStorage;
+namespace astanalysis { struct ReturnSummary; }
 
 namespace execution {
 
@@ -233,6 +234,9 @@ public:
 	explicit ExpressionLowering(const CellBindingSnapshot& bindings)
 		: m_snapshot(&bindings), m_finalized(true) {}
 	void beginInstruction() { m_values.clear(); }
+	void setReturnSummaries(const QHash<QString, astanalysis::ReturnSummary>& summaries) {
+		m_returnSummaries = &summaries;
+	}
 	ExprPtr lower(const ExpressionNode&);
 	ExprPtr lower(const QSharedPointer<ExpressionNode>& node) { return node ? lower(*node) : ExprPtr{}; }
 	QList<ExprPtr> lower(const QList<QSharedPointer<ExpressionNode>>&);
@@ -245,6 +249,7 @@ private:
 	const VariableStorage* m_storage = nullptr;
 	const CellBindingSnapshot* m_snapshot = nullptr;
 	bool m_finalized = false;
+	const QHash<QString, astanalysis::ReturnSummary>* m_returnSummaries = nullptr;
 };
 
 QString validateExpression(const Expr&, bool requireIndices = true);

@@ -478,9 +478,16 @@ const VariableDecl* SegmentValues::boundDecl(const VariableNode& node) const {
 }
 
 void SegmentValues::noteAccess(const VariableNode& node, bool write) {
-	if (!m_function || !globalAccess(node, boundDecl(node))) return;
+	if (!m_function) return;
+	const auto* declaration = boundDecl(node);
+	auto& effects = m_function->globalEffects;
+	if (declaration && (declaration->isReference || declaration->isReferenceByName)) {
+		(write ? effects.writesReference : effects.readsReference) = true;
+		return;
+	}
+	if ((!write && node.accessKind == Access::Const) || !globalAccess(node, declaration)) return;
 	const auto name = node.name().toUpper();
-	(write ? m_function->globalWrites : m_function->globalReads).insert(name);
+	(write ? effects.writes : effects.reads).insert(name);
 	if (!node.indices().isEmpty() && !staticElementKey(node))
 		m_function->unknownVariableEffects = true;
 }
@@ -642,7 +649,7 @@ void SegmentValues::scan(int i) {
 		if (name.isEmpty()) return;
 		const auto* decl = m_input.variables.find(name, m_scope);
 		recordType(addVariable(name, decl, decl ? decl->type : OperandType::Unknown), type);
-		if (m_function && (!decl || decl->scope == VarScope::Global)) m_function->globalWrites.insert(name);
+		if (m_function && (!decl || decl->scope == VarScope::Global)) m_function->globalEffects.writes.insert(name);
 	};
 
 	if (current.is("REFBYNAME") || current.is("REF")) {
@@ -672,7 +679,10 @@ void SegmentValues::scan(int i) {
 	}
 	forEachExpression(current, [&](const ExpressionNode& root) {
 		walkExpression(root, [&](const ExpressionNode& node) {
-			if (node.markupTemplate) st.barrier = st.frameBarrier = true;
+			if (node.markupTemplate) {
+				st.barrier = st.frameBarrier = true;
+				if (m_function) m_function->globalEffects.unknownStorage = true;
+			}
 			if (const auto* v = variable(&node)) {
 				if (v->name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0 && node.kind() == NodeKind::Variable) {
 					if (&node == assignmentTarget) st.gui = st.gui | GuiEffect::Mutation;
@@ -718,7 +728,14 @@ void SegmentValues::scan(int i) {
 				}
 				// Arguments and dynamically parsed name expressions can perform
 				// accesses in any order. Do not reuse pre-line values within them.
-				if (!simpleBuiltin(fn)) st.barrier = st.frameBarrier = true;
+				if (!simpleBuiltin(fn)) {
+					st.barrier = st.frameBarrier = true;
+					if (m_function && (!fn.isUserFunction() || !m_input.functions.contains(name)
+						|| !m_input.functions.constFind(name)->isMethod)) {
+						m_function->globalEffects.unknownStorage = true;
+						m_function->globalEffects.hostEffects = true;
+					}
+				}
 			} else if (node.kind() == NodeKind::UnaryOp) {
 				const auto& unary = static_cast<const UnaryOpNode&>(node);
 				if (unary.op().type() == TokenType::INCREMENT || unary.op().type() == TokenType::DECREMENT) {
@@ -747,7 +764,11 @@ void SegmentValues::scan(int i) {
 	for (const QString& name : names) m_output.stringVariables.append({id(i), name});
 
 	m_frameEscapes |= st.frameBarrier;
-	if (m_function) m_function->unknownVariableEffects |= st.frameBarrier;
+	if (m_function) {
+		m_function->unknownVariableEffects |= st.frameBarrier;
+		m_function->globalEffects.hostEffects |= execution::instructionGuiEffect(current) != GuiEffect::None
+			|| execution::instructionImageEffect(current) != execution::ImageEffect::None;
+	}
 }
 
 void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
@@ -1823,8 +1844,10 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSs
 				const bool repeatLatch = op == Op::REND || (op == Op::LOOP && head >= 0 && head < i
 														   && line(head).runnerInstruction == Op::REPEAT);
 				const auto effects = instructionEffects(current, repeatLatch);
-				m_function->globalReads.unite(effects.implicitReads);
-				m_function->globalWrites.unite(effects.implicitWrites);
+				m_function->globalEffects.reads.unite(effects.implicitReads);
+				m_function->globalEffects.writes.unite(effects.implicitWrites);
+				m_function->globalEffects.unknownStorage |= effects.unknownStorage;
+				m_function->globalEffects.hostEffects |= effects.hostEffects;
 				m_function->unknownVariableEffects |= effects.unknownStorage;
 			}
 			if (current.argument.kind == ArgKind::VarSet || current.argument.kind == ArgKind::Swap

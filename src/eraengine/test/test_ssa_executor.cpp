@@ -825,6 +825,100 @@ void checkMultiFunctionSsa() {
 	pool->setMaxThreadCount(previousLimit);
 }
 
+void checkFunctionSummaries() {
+	const QString callerFile = QStringLiteral("SUMMARY_CALLER.ERB");
+	const QString calleeFile = QStringLiteral("SUMMARY_CALLEES.ERB");
+	const QStringList caller{
+		"@SUMMARY_CALLER", "#DIM DYNAMIC BUFFER, 2",
+		"LOCAL:0 = SUM_BRANCH(9, 2)", "LOCAL:1 = SUM_BRANCH()",
+		"LOCAL:2 = SUM_BRANCH(, 2)", "LOCAL:3 = SUM_NESTED(4)",
+		"LOCALS:0 '= SUM_TEXT(\"ok\")",
+		"LOCAL:4 = SUM_REF(BUFFER)", "LOCAL:5 = SUM_IMPURE()",
+		"LOCAL:6 = SUM_RECURSIVE()", "LOCAL:7 = SUM_DIVIDE(0)",
+		"LOCAL:8 = SUM_UNUSED(LOCAL:9++)", "LOCAL:10 = SUM_FALLTHROUGH(0)",
+		"LOCAL:11 = SUM_UNUSED(0, LOCAL:9++)", "RETURN",
+		"@SUMMARY_RUNTIME", "#DIM DYNAMIC BUFFER, 2",
+		"LOCAL:0 = 9", "LOCAL:1 = 2",
+		"PRINTVL SUM_BRANCH(9, 2)", "PRINTVL SUM_BRANCH(LOCAL:0, LOCAL:1)",
+		"PRINTVL SUM_REF(BUFFER)", "PRINTVL BUFFER:1", "RETURN"};
+	const QStringList callee{
+		"@SUM_BRANCH(ARG = 8, ARG:1 = 0)", "#FUNCTION", "IF ARG:1", "RETURNF ARG + ARG:1",
+		"ELSE", "RETURNF ARG - 1", "ENDIF",
+		"@SUM_NESTED(ARG)", "#FUNCTION", "RETURNF SUM_BRANCH(ARG, 3)",
+		"@SUM_TEXT(ARGS)", "#FUNCTIONS", "RETURNF ARGS + \"!\"",
+		"@SUM_REF(OUT)", "#FUNCTION", "#DIM REF OUT", "OUT:1 = 99", "RETURNF 42",
+		"@SUM_IMPURE", "#FUNCTION", "PRINTL side effect", "RETURNF 4",
+		"@SUM_RECURSIVE", "#FUNCTION", "RETURNF SUM_RECURSIVE()",
+		"@SUM_DIVIDE(ARG)", "#FUNCTION", "RETURNF 100 / ARG",
+		"@SUM_UNUSED(ARG)", "#FUNCTION", "RETURNF 6",
+		"@SUM_FALLTHROUGH(ARG)", "#FUNCTION", "SIF ARG", "RETURNF 7",
+		"@SUM_WRITE", "#FUNCTION", "RESULT:0 = 7", "RETURNF 5",
+		"@SUM_FORWARD", "#FUNCTION", "RETURNF SUM_WRITE()",
+		"@SUM_FORWARD_AGAIN", "#FUNCTION", "RETURNF SUM_FORWARD()"};
+	for (auto mode : {EraParseTable::IrLoadMode::Eager, EraParseTable::IrLoadMode::Background}) {
+		ProcessState state;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		EraParseTable table(&state);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		ExecutionEngine engine(&storage);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+		if (!table.loadScript(callerFile, table.buildScriptAst(callerFile, caller))
+			|| !table.loadScript(calleeFile, table.buildScriptAst(calleeFile, callee))) {
+			expect(false, "function summary fixtures load");
+			return;
+		}
+		table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
+		const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+		const auto* script = table.script(callerFile);
+		const auto* ir = script ? script->fragmentAt(0) : nullptr;
+		if (!facts || !ir) { expect(false, "retained summaries and IR are available"); return; }
+		const auto branch = facts->returnSummaries.value(QStringLiteral("SUM_BRANCH"));
+		expect(branch.foldable && branch.parameters.size() == 2 && branch.value
+			&& branch.value->kind == astanalysis::ReturnValue::Kind::Select, "branch joins parameterized returns");
+		const auto ref = facts->returnSummaries.value(QStringLiteral("SUM_REF"));
+		expect(!ref.foldable && ref.parameters.size() == 1 && ref.parameters.first().reference,
+			"REF binding is recorded without folding the call");
+		for (const auto& fn : facts->functions) {
+			if (fn.name == u"SUM_REF") expect(fn.globalEffects.writesReference, "REF write is a caller-visible effect");
+			if (fn.name == u"SUM_FORWARD_AGAIN") expect(fn.globalEffects.writes.contains(QStringLiteral("RESULT")),
+				"global writes propagate through two static method edges");
+			if (fn.name == u"SUMMARY_CALLER") expect(fn.globalEffects.unknownStorage && fn.globalEffects.hostEffects,
+				"caller summaries retain REF and output effects");
+		}
+		QList<execution::ExprPtr> assignments;
+		for (int i = 0; i < ir->nodeCount(); ++i) {
+			const auto& instruction = *ir->instructionAt(execution::NodeId(i));
+			if (instruction.ownerFunction != u"SUMMARY_CALLER" || instruction.assignOperator.isEmpty()) continue;
+			assignments.append(instruction.assignmentValues.isEmpty() ? instruction.arguments.value(1).value
+				: instruction.assignmentValues.first());
+		}
+		if (assignments.size() != 12) { expect(false, "all call sites have lowered assignment operands"); return; }
+		const qint64 integers[]{11, 7, 10, 7};
+		for (int i = 0; i < 4; ++i) {
+			const auto* value = dynamic_cast<const execution::Literal*>(assignments.at(i).data());
+			expect(value && value->isInteger() && value->intValue() == integers[i],
+				"constant binding produces the expected integer literal");
+		}
+		const auto* text = dynamic_cast<const execution::Literal*>(assignments.at(4).data());
+		expect(text && text->strValue() == u"ok!", "string return folds to a literal");
+		for (int i = 5; i < assignments.size(); ++i)
+			expect(assignments.at(i) && assignments.at(i)->kind() == NodeKind::Function,
+				"unsafe, trapping, or observably diagnosed calls remain executable");
+		QStringList output;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) { output.append(text); });
+		table.setEntryPoint(QStringLiteral("SUMMARY_RUNTIME"));
+		runner.runToCompletion();
+		expect(output == QStringList{"11", "11", "42", "99"},
+			"folded and runtime value binding agree and REF writes through to the caller");
+	}
+}
+
 void checkSparseRewrites() {
 	using execution::NodeId;
 	const QString script = QStringLiteral("SPARSE.ERB");
@@ -1147,7 +1241,7 @@ struct ScriptRunnerLookaheadTest {
 			QStringLiteral("LOCAL:1 = 4"),
 			QStringLiteral("PRINTVL ") + sum + QStringLiteral(" + LOCAL:(LOCAL:4++)"),
 			QStringLiteral("RETURN"),
-			QStringLiteral("@GUI_METHOD"), QStringLiteral("#FUNCTION"), QStringLiteral("RETURNF 5"),
+			QStringLiteral("@GUI_METHOD"), QStringLiteral("#FUNCTION"), QStringLiteral("RETURNF LOCAL:0"),
 		};
 		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
 			expect(false, "GUI SSA fixture loads");
@@ -1236,6 +1330,7 @@ int main(int argc, char** argv) {
 	checkValueVersions();
 	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
+	checkFunctionSummaries();
 	checkSparseRewrites();
 	checkLoadSpecialization();
 	checkStaticStringSearch();

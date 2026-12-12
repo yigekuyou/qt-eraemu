@@ -19,6 +19,7 @@
 #define ERAENGINE_GAMEPROC_PROGRAM_ANALYSIS_H
 
 #include "ast_analysis.h"
+#include "function_summary.h"
 #include "ast/eval/index_bounds.h"
 #include <QSet>
 
@@ -35,6 +36,7 @@ struct LineId {
 
 struct FunctionFacts {
 	LineId label;
+	GlobalEffectSummary globalEffects;
 	QString name;
 	QList<int> callees; // indices into ProgramFacts::functions, explicit targets
 	int instructionCount = 0;
@@ -49,8 +51,6 @@ struct FunctionFacts {
 	bool normalCallFrame = false;
 	bool dynamicCall = false; // adds ProgramFacts::callableTargets
 	bool dynamicMethodCall = false; // adds ProgramFacts::methodTargets
-	QSet<QString> globalReads;
-	QSet<QString> globalWrites;
 	bool unknownVariableEffects = false; // calls, aliases or unmodeled instructions
 	bool mayWriteGlobals = false; // includes effects through callees
 };
@@ -182,6 +182,7 @@ struct FiniteStringReadFact {
 
 struct ProgramFacts {
 	QList<FunctionFacts> functions;
+	ReturnSummaryMap returnSummaries;
 	// Startup root IDs and per-function static edges before its first input/wait.
 	QList<int> startupRoots;
 	QHash<int, QList<int>> beforeWaitCallees;

@@ -325,6 +325,7 @@ public:
 
 	// Shared with instructions whose operands are already evaluated integers.
 	static QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
+	static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
 
 	// ---- 随机数（对齐 C# VariableEvaluator + MTRandom/MT19937）----
 	//   启动时用系统随机源产生种子；RANDOMIZE / setRandomSeed 可复现。
@@ -344,7 +345,6 @@ public slots:
 
 private:
 	friend class execution::SsaIr;
-	static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
 	// 变量下标求值：字符串下标经 ConstantTable 映射为整数（如 CFLAG:ARG:現在位置）
 	qint64 resolveIndex(const execution::Variable& node, int index,
 						VariableStorage* storage, GameBaseData* gameBaseData,

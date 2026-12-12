@@ -411,6 +411,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			auto& script = *job.script;
 			if (releaseAst) script.beforeOptimization = QList<LogicalLine>();
 			execution::ExpressionLowering expressions(table.m_variableStorage);
+			expressions.setReturnSummaries(facts.returnSummaries);
 			lowerExecutable(*script.ssaIr, script, *script.ssaIr, script.sourceTable, expressions,
 							input.variables, title, variantsByScript.value(job.name),
 							loopFacts.value(job.name), rewrites.value(job.name), facts.stableGlobalIntegers, 0, script.sourceEnd());
@@ -425,6 +426,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			? table.m_variableStorage->snapshotIrBindings() : execution::CellBindingSnapshot{});
 		const auto variables = std::make_shared<const VariableTable>(input.variables);
 		const auto names = eravar::currentNamePool();
+		const auto returns = std::make_shared<const ReturnSummaryMap>(facts.returnSummaries);
 		struct BackgroundFacts {
 			execution::SsaIr cfg;
 			execution::SsaIr::HtmlVariants variants;
@@ -456,6 +458,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			}
 			std::shared_ptr<const ScriptData> retainedSource;
 			execution::ExpressionLowering expressions(*bindings);
+			expressions.setReturnSummaries(*returns);
 			for (int begin = 0, end; begin < size; begin = end) {
 				for (end = begin + 1; end < size && script.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
 				auto& destination = script.irFragments[begin];
@@ -507,10 +510,11 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			for (auto& job : deferred) {
 				job.destination->irFragments.constFind(job.begin)->pending = QtConcurrent::run(table.m_irWorkers.get(),
 					[source = std::move(job.source), facts = std::move(job.facts),
-					 begin = job.begin, end = job.end, title, bindings, variables, names](QPromise<ScriptData::FragmentIr>& promise) mutable {
+					 begin = job.begin, end = job.end, title, bindings, variables, names, returns](QPromise<ScriptData::FragmentIr>& promise) mutable {
 						if (promise.isCanceled()) return;
 						eravar::NamePoolScope scope(names);
 						execution::ExpressionLowering expressions(*bindings);
+						expressions.setReturnSummaries(*returns);
 						ScriptData::FragmentIr result;
 						result.ir = execution::SsaIr::lower(*source, result.source, true, begin, end);
 						lowerExecutable(result.ir, *source, facts->cfg, result.source, expressions,

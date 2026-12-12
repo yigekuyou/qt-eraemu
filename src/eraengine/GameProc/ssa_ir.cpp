@@ -499,7 +499,7 @@ std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir,
 
 	const auto& yes = *ir.instructionAt(after(pc));
 	const auto& no = *ir.instructionAt(after(middle));
-	if (!executable(yes) || !executable(no) || yes.scopeId != head.scopeId || no.scopeId != head.scopeId
+	if (yes.elidedLocalStore || no.elidedLocalStore || !executable(yes) || !executable(no) || yes.scopeId != head.scopeId || no.scopeId != head.scopeId
 		|| yes.runnerInstruction != Op::Other || no.runnerInstruction != Op::Other) return {};
 	const auto yesValue = assignmentValue(yes), noValue = assignmentValue(no);
 	const auto* l = irInteger(yesValue);
@@ -521,14 +521,53 @@ ExprPtr executableRoot(const Instruction& line) {
 
 } // namespace
 
-void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source) {
+std::optional<qint64> SsaIr::foldInteger(TokenType token, qint64 left, qint64 right) {
+	return quietIntBinary(token, left, right);
+}
+
+void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source, const Rewrites& rewrites) {
+	// Mark stores before IF conversion examines the following arms.
+	if (!rewrites.isEmpty()) {
+		for (int i = 0; i < m_nodes.size(); ++i) {
+			const auto it = rewrites.constFind(source.rowOf(i));
+			if (it == rewrites.cend()) continue;
+			auto& node = m_nodes[i];
+			switch (it->kind) {
+			case Rewrite::Elide: node.instruction.elidedLocalStore = true; break;
+			case Rewrite::Branch: node.exit.test = it->value ? Test::Always : Test::Never; break;
+			case Rewrite::Integer:
+				node.instruction.assignmentValues = {QSharedPointer<Literal>::create(it->value)};
+				break;
+			}
+		}
+	}
 	Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
 	NodeId guiLaunch;
 	for (int index = 0; index < m_nodes.size(); ++index) {
 		const NodeId node(index);
 		const auto& line = m_nodes.at(index).instruction;
-		if (!executable(line)) continue;
+		if (!executable(line) || line.elidedLocalStore) continue;
 		Exit& exit = m_nodes[index].exit;
+		if (line.command == BareCommand::FormAssign && line.arguments.size() == 2
+			&& line.assignmentValues.size() <= 1 && !(line.details && line.details->stringAssignment)) {
+			const auto& rhs = line.assignmentValues.isEmpty() ? line.arguments.at(1).value : line.assignmentValues.first();
+			const auto* concat = rhs && rhs->validatedAtLoad() ? stringConcat(*rhs) : nullptr;
+			if (concat && (stringConcat(*concat->left()) || stringConcat(*concat->right()))) {
+				QList<ExprPtr> leaves;
+				const auto collect = [&](auto&& self, const ExprPtr& expr) -> void {
+					if (const auto* bin = stringConcat(*expr)) {
+						self(self, bin->left());
+						self(self, bin->right());
+					} else leaves.append(expr);
+				};
+				collect(collect, rhs);
+				Values::Value op{Values::Op::StringConcat, OperandType::Str, TokenType::PLUS, index};
+				op.literal = int(m_stringConcats.size());
+				m_stringConcats.append(std::move(leaves));
+				exit.expression = m_expressions.add(op);
+			}
+			continue;
+		}
 		if (exit.caseLookup == CaseLookup::Direct) continue;
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate) {
 			if (const auto conversion = convertIf(script, *this, source, node)) {
@@ -954,6 +993,8 @@ QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, Var
 	switch (node.op) {
 	case Op::Literal:
 		return m_expressions.literal(id);
+	case Op::StringConcat:
+		return evaluator.evaluateConcat(nullptr, m_stringConcats.at(node.literal), storage, base, scope);
 	case Op::RuntimeValue:
 		return evaluator.evaluateNode(*m_runtimeValues.at(node.literal), storage, base, scope);
 	case Op::SelectInteger: {

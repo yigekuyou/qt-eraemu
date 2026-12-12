@@ -825,6 +825,54 @@ void checkMultiFunctionSsa() {
 	pool->setMaxThreadCount(previousLimit);
 }
 
+void checkSparseRewrites() {
+	using execution::NodeId;
+	const QString script = QStringLiteral("SPARSE.ERB");
+	const QStringList source{
+		QStringLiteral("@SPARSE"), QStringLiteral("#DIM DYNAMIC TMPX"), QStringLiteral("#DIM DYNAMIC TMPY"),
+		QStringLiteral("IF LOCAL:0"), QStringLiteral("TMPX = 7"), QStringLiteral("ELSE"),
+		QStringLiteral("TMPX = 7"), QStringLiteral("ENDIF"), QStringLiteral("TMPY = TMPX + 1"),
+		QStringLiteral("SIF TMPY > 0"), QStringLiteral("PRINTL ok"),
+		QStringLiteral("TMPX = 1 / LOCAL:0"), QStringLiteral("LOCALS:1 '= \"a\" + LOCALS:0 + \"b\""),
+		QStringLiteral("TMPX = 1"), QStringLiteral("WHILE TMPX"), QStringLiteral("TMPX = 0"),
+		QStringLiteral("WEND"), QStringLiteral("RETURN TMPY")};
+	for (auto mode : {EraParseTable::IrLoadMode::Eager, EraParseTable::IrLoadMode::Background}) {
+		ProcessState state;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		EraParseTable table(&state);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "sparse fixture loads");
+			return;
+		}
+		table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
+		const auto* ir = table.script(script)->fragmentAt(0);
+		if (!ir) { expect(false, "sparse fragment published"); return; }
+		int dead = 0;
+		bool branch = false, concat = false, folded = false;
+		for (int i = 0; i < ir->nodeCount(); ++i) {
+			const NodeId at(i);
+			const auto& ins = *ir->instructionAt(at);
+			if (ins.elidedLocalStore) ++dead;
+			if (ins.runnerInstruction == RunnerInstruction::WHILE)
+				expect(ir->exit(at).test == execution::Test::Evaluate, "backedge invalidates initial constant");
+			if (ins.runnerInstruction == RunnerInstruction::SIF) branch = ir->exit(at).test == execution::Test::Always;
+			if (!ins.elidedLocalStore && ins.assignmentValues.size() == 1 && ins.assignmentValues.first()->isInteger()
+				&& ins.assignmentValues.first()->kind() == NodeKind::Literal) folded = true;
+			if (ins.command == execution::BareCommand::FormAssign && ir->expression(at) >= 0) {
+				const auto rhs = ins.assignmentValues.isEmpty() ? ins.arguments.at(1).value : ins.assignmentValues.first();
+				const auto result = ir->evaluate(ir->expression(at), *rhs, evaluator, &storage, nullptr, ins.scopeId);
+				concat = stringText(result) == u"ab";
+			}
+		}
+		expect(dead == 2, "both phi stores die but a potentially trapping RHS stays");
+		expect(branch && folded, "same-value phi propagates to assignment and SIF");
+		expect(concat, "string IR evaluates ordered leaves after AST release");
+	}
+}
+
 void checkLoadSpecialization() {
 	using execution::CaseLookup;
 	using execution::NodeId;
@@ -1188,6 +1236,7 @@ int main(int argc, char** argv) {
 	checkValueVersions();
 	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
+	checkSparseRewrites();
 	checkLoadSpecialization();
 	checkStaticStringSearch();
 	checkCasePrefix();

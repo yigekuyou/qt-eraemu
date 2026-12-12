@@ -1211,28 +1211,14 @@ QVariant ExpressionEvaluator::evaluateVariable(const execution::Variable &node, 
 	return QVariant();
 }
 
-namespace {
-const execution::Binary* stringConcat(const execution::Expr& expression) {
-	if (expression.kind() != NodeKind::BinaryOp || !expression.isString() || expression.markupTemplate)
-		return nullptr;
-	const auto& binary = static_cast<const execution::Binary&>(expression);
-	return binary.op().type() == TokenType::PLUS && binary.left()->isString() && binary.right()->isString()
-		? &binary : nullptr;
-}
-}
-
-QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
-											   GameBaseData *gameBaseData, eravar::ScopeId scope)
-{
-	if (stringConcat(node) && (stringConcat(*node.left()) || stringConcat(*node.right()))) {
+QVariant ExpressionEvaluator::evaluateConcat(const execution::Binary* tree, const QList<execution::ExprPtr>& leaves,
+	VariableStorage* storage, GameBaseData* gameBaseData, eravar::ScopeId scope) {
 		// Append leaf values in evaluation order. The leftmost leaf supplies
 		// the inherited markup metadata, just as repeated binary '+' does.
 		std::optional<FlatStringValue> out;
 		QVarLengthArray<QString, 8> pieces;
 		qsizetype length = 0;
-		const auto append = [&](auto&& self, const execution::Expr& expression) -> bool {
-			if (const auto* concat = stringConcat(expression))
-				return self(self, *concat->left()) && self(self, *concat->right());
+		const auto append = [&](const execution::Expr& expression) -> bool {
 			const auto value = evaluateNode(expression, storage, gameBaseData, scope);
 			if (!value.isValid()) return false;
 			if (!out) {
@@ -1252,12 +1238,26 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, Va
 			}
 			return !qAddOverflow(length, pieces.last().size(), &length);
 		};
-		if (!append(append, node)) return {};
+		if (tree) {
+			const auto walk = [&](auto&& self, const execution::Expr& expr) -> bool {
+				if (const auto* bin = stringConcat(expr)) return self(self, *bin->left()) && self(self, *bin->right());
+				return append(expr);
+			};
+			if (!walk(walk, *tree)) return {};
+		} else {
+			for (const auto& leaf : leaves) if (!append(*leaf)) return {};
+		}
 		out->text.reserve(length);
 		for (const auto& piece : pieces) out->text += piece;
 		out->markup.verified = false;
 		return toVariant(*out);
-	}
+}
+
+QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
+	GameBaseData *gameBaseData, eravar::ScopeId scope)
+{
+	if (stringConcat(node) && (stringConcat(*node.left()) || stringConcat(*node.right())))
+		return evaluateConcat(&node, {}, storage, gameBaseData, scope);
 	const TokenType op = node.op().type();
 	const bool rightFirst = op == TokenType::DIVIDE || op == TokenType::MODULO;
 	const OperandType leftType = node.left()->valueType();

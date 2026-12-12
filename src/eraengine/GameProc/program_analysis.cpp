@@ -533,6 +533,8 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		auto& output = job.output;
 		facts.unreachable.append(std::move(output.unreachable));
 		facts.deadStores.append(std::move(output.deadStores));
+		for (auto it = output.rewrites.cbegin(); it != output.rewrites.cend(); ++it)
+			facts.rewrites[it.key()].insert(it.value());
 		facts.variables.append(std::move(output.variables));
 		facts.values.append(std::move(output.values));
 		facts.stringVariables.append(std::move(output.stringVariables));

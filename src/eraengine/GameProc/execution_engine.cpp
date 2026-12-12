@@ -676,6 +676,10 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 	m_totalInstructionsExecuted++;
 	m_executionPosition++;
 
+	if (line.elidedLocalStore) {
+		++m_elidedWriteHits;
+		return true;
+	}
 	if (line.details && line.details->stringAssignment) {
 		const auto& assignment = *line.details->stringAssignment;
 		if (assignment.kind == execution::Instruction::StringAssignment::Kind::SetWindowTitle) {
@@ -1684,8 +1688,11 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 					throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不能把数值赋给字符串变量").toStdString());
 			}
 			QList<QVariant> values;
-			for (const auto& node : nodes) {
-				const auto value = getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
+			const int expression = ir && nodes.size() == 1 ? ir->expression(node) : -1;
+			for (const auto& operand : nodes) {
+				const auto value = expression >= 0
+					? ir->evaluate(expression, *operand, getEvaluator(), m_storage, m_gameBaseData, m_activeScope)
+					: getEvaluator().evaluate(*operand, m_storage, m_gameBaseData, m_activeScope);
 				if (!value.isValid()) return false;
 				if (!isStringValue(value))
 					throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不能把数值赋给字符串变量").toStdString());

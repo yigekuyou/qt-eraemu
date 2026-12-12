@@ -149,6 +149,7 @@ struct Instruction {
 	// 不再从拼写或修饰位反推语义。
 	QList<Primitive> primitives;
 	bool isFunctionCall = false;
+	bool elidedLocalStore = false;
 	bool conditionNeedsScope = false;
 	bool conditionValidated = false;
 	bool isError = false;

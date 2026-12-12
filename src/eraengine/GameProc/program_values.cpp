@@ -390,6 +390,7 @@ private:
 	void lowerRow(int, Segment::Row&) const;
 	bool canReportDeadStores() const;
 	void analyzeSsa(const VisitSsa&, bool reportDeadStores);
+	void optimizeLocals();
 	void publish();
 	void recordType(int, OperandType);
 	void recordRange(int, Range);
@@ -1482,6 +1483,137 @@ bool SegmentValues::canReportDeadStores() const {
 	});
 }
 
+// The interval solver supplies an upper bound on executable edges. Revisit only
+// rows with a new incoming edge or a changed SSA operand (including backedges).
+void SegmentValues::optimizeLocals() {
+	using Rewrite = execution::SsaIr::Rewrite;
+	struct State {
+		enum Kind { Unknown, Constant, Varying } kind = Unknown;
+		qint64 number = 0;
+		bool merge(State other) {
+			if (kind == Varying || other.kind == Unknown) return false;
+			if (kind == Constant && other.kind == Constant && number == other.number) return false;
+			*this = kind == Unknown ? other : State{Varying};
+			return true;
+		}
+	};
+	struct Row {
+		QList<int> values, edges;
+		int predicate = -1;
+		bool reached = false, queued = false;
+	};
+	const auto& graph = m_segment;
+	QList<Row> rows(m_lines);
+	QList<State> states(graph.size());
+	QList<QList<int>> users(graph.size());
+	for (int v = 0; v < graph.size(); ++v) {
+		const int site = graph.value(v).site;
+		if (site < 0) {
+			states[v] = {State::Varying};
+			continue;
+		}
+		rows[site].values.append(v);
+		for (int input : graph.operands(v)) users[input].append(site);
+	}
+	for (auto [i, input] : graph.observations()) {
+		const auto op = line(i).runnerInstruction;
+		if ((op == Op::If || op == Op::SIF || op == Op::WHILE) && line(i).conditionValidated
+			&& graph.value(input).type == OperandType::Int && !m_statements[size_t(i)].barrier) {
+			rows[i].predicate = input;
+			users[input].append(i);
+		}
+	}
+	const auto transfer = [&](int v) -> State {
+		const auto& def = graph.value(v);
+		if (def.type != OperandType::Int) return {State::Varying};
+		const auto args = graph.operands(v);
+		switch (def.op) {
+		case ValueOp::Literal: return {State::Constant, graph.literal(v).toLongLong()};
+		case ValueOp::Store: {
+			const auto& st = m_statements[size_t(def.site)];
+			if (st.overwrite && line(def.site).assignOperator == u"=" && st.exactTarget
+				&& m_variables[size_t(st.targetId)].frameLocal) return states.at(args[0]);
+			break;
+		}
+		case ValueOp::Phi: {
+			State result;
+			const auto& preds = graph.predecessors(def.site);
+			for (int k = 0; k < preds.size(); ++k) {
+				const int from = preds.at(k);
+				if (from < 0 || rows.at(from).edges.contains(def.site)) result.merge(states.at(args[k]));
+			}
+			return result;
+		}
+		case ValueOp::Binary: {
+			const auto a = states.at(args[0]), b = states.at(args[1]);
+			if (a.kind == State::Varying || b.kind == State::Varying) break;
+			if (a.kind == State::Unknown || b.kind == State::Unknown) return {};
+			if (const auto n = execution::SsaIr::foldInteger(def.token, a.number, b.number))
+				return {State::Constant, *n};
+			break;
+		}
+		default: break;
+		}
+		return {State::Varying};
+	};
+	QList<int> work;
+	const auto enqueue = [&](int i) {
+		if (!rows.at(i).queued) work.append(i);
+		rows[i].queued = rows[i].reached = true;
+	};
+	enqueue(0);
+	while (!work.isEmpty()) {
+		const int i = work.takeLast();
+		auto& row = rows[i];
+		row.queued = false;
+		for (int v : std::as_const(row.values)) {
+			if (!states[v].merge(transfer(v))) continue;
+			for (int user : users.at(v)) if (rows.at(user).reached) enqueue(user);
+		}
+		const auto& block = graph.lines.at(i);
+		int chosen = -2;
+		if (row.predicate >= 0 && block.whenTrue != -2 && block.whenFalse != -2) {
+			const auto test = states.at(row.predicate);
+			if (test.kind == State::Unknown) continue;
+			if (test.kind == State::Constant) chosen = test.number ? block.whenTrue : block.whenFalse;
+		}
+		for (int next : m_feasibleSuccessors[size_t(i)]) {
+			if (chosen != -2 && next != chosen && (next == block.whenTrue || next == block.whenFalse)) continue;
+			if (row.edges.contains(next)) continue;
+			row.edges.append(next);
+			enqueue(next);
+		}
+	}
+	// Only remove an observation when its entire evaluation is proven safe.
+	// Keep calls, memory effects, unknown reads and potentially trapping RHSs.
+	QList<int> stores(m_lines, -1);
+	for (int v = 0; v < graph.size(); ++v) {
+		const auto& def = graph.value(v);
+		if (def.op == ValueOp::Store && states.at(v).kind == State::Constant) stores[def.site] = v;
+	}
+	QList<bool> live(graph.size(), false);
+	for (auto [i, input] : graph.observations()) {
+		const auto& row = rows.at(i);
+		if (row.reached && row.predicate == input && states.at(input).kind == State::Constant) {
+			m_output.rewrites[m_script].insert(id(i).line, {Rewrite::Branch, states.at(input).number});
+		} else if (stores.at(i) < 0) work.append(input);
+	}
+	while (!work.isEmpty()) {
+		const int v = work.takeLast();
+		if (live.at(v)) continue;
+		live[v] = true;
+		if (graph.value(v).op == ValueOp::Store && states.at(v).kind == State::Constant) continue;
+		for (int input : graph.operands(v)) work.append(input);
+	}
+	for (int i = 0; i < m_lines; ++i) {
+		const int v = stores.at(i);
+		if (v < 0) continue;
+		if (!live.at(v)) m_output.rewrites[m_script].insert(id(i).line, {Rewrite::Elide});
+		else if (m_statements[size_t(i)].source->kind() != NodeKind::Literal)
+			m_output.rewrites[m_script].insert(id(i).line, {Rewrite::Integer, states.at(v).number});
+	}
+}
+
 void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) {
 	std::vector<Segment::Cell> cells;
 	cells.reserve(size_t(m_width) + 3);
@@ -1507,6 +1639,7 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
 						  [this](int i, Segment::Row& row) { lowerRow(i, row); });
 	if (visitSsa) visitSsa(id(0), m_segment);
 	if (!reportDeadStores) return;
+	optimizeLocals();
 	const auto used = m_segment.usedValues();
 	std::vector<bool> dead(size_t(m_lines), false);
 	for (Segment::Id value = 0; value < m_segment.size(); ++value) {

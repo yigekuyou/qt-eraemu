@@ -424,6 +424,8 @@ private:
 	bool readConst(DynamicContext& ctx, QVariant& out);                  // 旧 985-1000
 	bool readStringVariable(DynamicContext& ctx, QVariant& out);         // 旧 1004-1035
 	bool readLastLoad(DynamicContext& ctx, QVariant& out);               // 旧 1037-1038
+	QVariant evaluateConcat(const execution::Binary* tree, const QList<execution::ExprPtr>& leaves,
+		VariableStorage*, GameBaseData*, eravar::ScopeId);
 	QVariant evaluateBinaryOp(const execution::Binary &node, VariableStorage *storage,
 							  GameBaseData *gameBaseData, eravar::ScopeId scope);
 

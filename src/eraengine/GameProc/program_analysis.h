@@ -187,6 +187,7 @@ struct ProgramFacts {
 	QList<int> methodTargets;   // shared domain for unknown expression calls
 	QList<LineId> unreachable;
 	QList<StoreFact> deadStores;
+	QHash<QString, execution::SsaIr::Rewrites> rewrites;
 	QList<VariableFacts> variables;
 	QList<ValueFact> values;
 	QList<StringVariableFact> stringVariables;

@@ -182,6 +182,7 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 		const auto* instruction = ir.instructionAt(NodeId(index));
 		if (!instruction) continue;
 		if (ir.exit(NodeId(index)).test != Test::Evaluate) ++analysis.constantBranches;
+		if (instruction->elidedLocalStore) ++analysis.elidedWrites;
 		if (instruction->details && instruction->details->stringAssignment
 			&& instruction->details->stringAssignment->kind == Instruction::StringAssignment::Kind::Elide)
 			++analysis.elidedWrites;

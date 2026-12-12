@@ -200,10 +200,10 @@ void lowerExecutable(execution::SsaIr& ir, const ScriptData& script, const execu
 					 const execution::SourceTable& source, execution::ExpressionLowering& expressions,
 					 const VariableTable& variables, const QString& title,
 					 const execution::SsaIr::HtmlVariants& variants,
-					 const QHash<int, LoopFact>& loops, int begin, int end) {
+					 const QHash<int, LoopFact>& loops, const execution::SsaIr::Rewrites& rewrites, int begin, int end) {
 	const auto assignments = optimizeStringAssignments(variables, script, cfg, title, begin, end);
 	ir.lowerInstructions(script, source, &expressions, assignments, variants);
-	ir.lowerExecutableValues(script, source);
+	ir.lowerExecutableValues(script, source, rewrites);
 	const auto apply = [&](int pc, const LoopFact& fact) {
 		if (fact.stableCounter || fact.maxIterations)
 			ir.setLoopPolicy(execution::NodeId(source.nodeAtRow(pc)), {fact.maxIterations, fact.stableCounter});
@@ -403,6 +403,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 	}
 	const auto& variantsByScript = std::as_const(htmlVariants);
 	const auto& loopFacts = std::as_const(facts.loops);
+	const auto rewrites = std::move(facts.rewrites);
 	const QString title = table.m_gameBaseData ? table.m_gameBaseData->title() : QString{};
 	if (!backgroundIr) {
 		runScripts([&](ScriptWork& job) {
@@ -411,7 +412,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			execution::ExpressionLowering expressions(table.m_variableStorage);
 			lowerExecutable(*script.ssaIr, script, *script.ssaIr, script.sourceTable, expressions,
 							input.variables, title, variantsByScript.value(job.name),
-							loopFacts.value(job.name), 0, script.sourceEnd());
+							loopFacts.value(job.name), rewrites.value(job.name), 0, script.sourceEnd());
 			if (releaseAst) {
 				script.keepSourceIndex();
 				script.lines = QList<LogicalLine>();
@@ -427,6 +428,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			execution::SsaIr cfg;
 			execution::SsaIr::HtmlVariants variants;
 			QHash<int, LoopFact> loops;
+			execution::SsaIr::Rewrites rewrites;
 		};
 		struct DeferredFragment {
 			std::shared_ptr<const ScriptData> source;
@@ -443,7 +445,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 			if (size == 0) continue;
 			const auto hot = immediate.value(job.name);
 			const auto compileFacts = std::make_shared<const BackgroundFacts>(BackgroundFacts{
-				std::move(*script.ssaIr), htmlVariants.take(job.name), loopFacts.value(job.name)});
+				std::move(*script.ssaIr), htmlVariants.take(job.name), loopFacts.value(job.name), rewrites.value(job.name)});
 			script.ssaIr.reset();
 			script.irSourceRows = size;
 			if (releaseAst) {
@@ -459,7 +461,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 					++immediateCount;
 					auto ir = execution::SsaIr::lower(script, destination.source, true, begin, end);
 					lowerExecutable(ir, script, compileFacts->cfg, destination.source, expressions,
-									*variables, title, compileFacts->variants, compileFacts->loops, begin, end);
+									*variables, title, compileFacts->variants, compileFacts->loops, compileFacts->rewrites, begin, end);
 					if (releaseAst)
 						for (int pc = begin; pc < end; ++pc) script.lines[pc] = LogicalLine{};
 					destination.executable = std::move(ir);
@@ -509,7 +511,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 						ScriptData::FragmentIr result;
 						result.ir = execution::SsaIr::lower(*source, result.source, true, begin, end);
 						lowerExecutable(result.ir, *source, facts->cfg, result.source, expressions,
-										*variables, title, facts->variants, facts->loops, begin, end);
+										*variables, title, facts->variants, facts->loops, facts->rewrites, begin, end);
 						source.reset();
 						promise.addResult(std::move(result));
 					});

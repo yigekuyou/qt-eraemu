@@ -135,6 +135,14 @@ private:
 	bool m_typesValid;
 };
 
+inline const Binary* stringConcat(const Expr& expression) {
+	if (expression.kind() != NodeKind::BinaryOp || !expression.isString() || expression.markupTemplate)
+		return nullptr;
+	const auto& binary = static_cast<const Binary&>(expression);
+	return binary.op().type() == TokenType::PLUS && binary.left()->isString() && binary.right()->isString()
+		? &binary : nullptr;
+}
+
 class Unary final : public Expr {
 public:
 	Unary(const ExpressionToken& op, ExprPtr input, bool postfix = false);

@@ -170,7 +170,7 @@ public:
 		static constexpr Id invalid = -1;
 		enum class Op : quint8 {
 			Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, RuntimeValue,
-			SelectInteger, BitAndImmediate, PureCall, ImageEffect, Gui
+			SelectInteger, BitAndImmediate, PureCall, ImageEffect, Gui, StringConcat
 		};
 		struct Value {
 			Op op;
@@ -471,7 +471,13 @@ public:
 	void lowerInstructions(const ScriptData& script, const SourceTable& source,
 						   ExpressionLowering* finalized = nullptr,
 						   const StringAssignments& stringAssignments = {}, const HtmlVariants& htmlVariants = {});
-	void lowerExecutableValues(const ScriptData& script, const SourceTable& source);
+	struct Rewrite {
+		enum Kind { Branch, Integer, Elide } kind;
+		qint64 value = 0;
+	};
+	using Rewrites = QHash<int, Rewrite>;
+	static std::optional<qint64> foldInteger(TokenType, qint64, qint64);
+	void lowerExecutableValues(const ScriptData& script, const SourceTable& source, const Rewrites& = {});
 	void setLoopPolicy(NodeId node, LoopPolicy policy);
 
 	// 可执行、行局部的 SSA 每次使用都读运行期存储。
@@ -501,6 +507,7 @@ private:
 	qsizetype m_eliminatedOperations = 0;
 	QHash<int, std::shared_ptr<const Segment>> m_segments;
 	QList<ExprPtr> m_runtimeValues;
+	QList<QList<ExprPtr>> m_stringConcats;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
 	QHash<int, ConditionLookahead> m_ifLookaheads;

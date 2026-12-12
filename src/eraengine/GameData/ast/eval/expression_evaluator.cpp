@@ -1826,7 +1826,7 @@ QVariant ExpressionEvaluator::evaluateFunction(const execution::Call &node, Vari
 
 	// 2) 用户自定义函数：交给执行链回调（ScriptRunner::invokeUserFunction）
 	if (m_userInvoker) {
-		const QString funcName = node.name().toUpper();
+		const QString& funcName = node.lookupName();
 		const auto* decl = m_userMethodLookup ? m_userMethodLookup(funcName) : nullptr;
 		const qsizetype supplied = node.arguments().size();
 		const qsizetype consumed = decl && node.isUserFunction() ? decl->consumedActualCount(supplied) : supplied;
@@ -2285,7 +2285,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 		const execution::Variable* var = argVar(node, 0);
 		const bool charaRange = op == BuiltinOp::MaxCharaArray || op == BuiltinOp::MinCharaArray;
 		const bool wantMax = op == BuiltinOp::MaxArray || op == BuiltinOp::MaxCharaArray;
-		const QString functionName = node.name().toUpper();
+		const QString& functionName = node.lookupName();
 		const auto invalidVariable = [&]() {
 			const auto expected = charaRange ? QStringLiteral("一维整型角色数组变量")
 											 : QStringLiteral("一维整型数组变量");
@@ -2582,7 +2582,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 			{QStringLiteral("CSVMASTERNAME"), QStringLiteral("MASTERNAME")},
 			{QStringLiteral("CSVCSTR"),       QStringLiteral("CSTR")},
 		};
-		const QString fn = node.name().toUpper();
+		const QString& fn = node.lookupName();
 		const int chara = static_cast<int>(I(0));
 
 		if (kStrVarOf.contains(fn)) {
@@ -3023,7 +3023,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 							|| V()->passesOutputReference(i, node.arguments().size())
 							? QVariant() : evaluateNode(*arg, storage, gameBaseData, scope));
 		}
-		return m_extensionFnInvoker(node.name(), args, argNodes, out);
+		return m_extensionFnInvoker(node.lookupName(), args, argNodes, out);
 	}
 	case BuiltinOp::GetKey:
 	case BuiltinOp::GetKeyTriggered: {

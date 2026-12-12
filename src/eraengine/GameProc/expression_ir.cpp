@@ -22,9 +22,18 @@ ExprPtr inlineStringBuiltin(const FunctionNode& source, const QList<ExprPtr>& ar
 	const auto* operand = plainStringLiteral(args.first());
 	if (!operand) return {};
 	const QString& text = operand->strValue();
-	if (spec->op == BuiltinOp::StrFindU && args.size() == 2 && !source.isArgOmitted(1)) {
-		if (const auto* needle = plainStringLiteral(args.at(1)))
-			return QSharedPointer<Literal>::create(text.isEmpty() ? qint64(-1) : qint64(text.indexOf(needle->strValue())));
+	if (spec->op == BuiltinOp::StrFindU && (args.size() == 2 || args.size() == 3) && !source.isArgOmitted(1)) {
+		const auto* needle = plainStringLiteral(args.at(1));
+		if (!needle) return {};
+		int start = 0;
+		if (args.size() == 3) {
+			const auto& offset = args.at(2);
+			if (source.isArgOmitted(2) || !offset || offset->kind() != NodeKind::Literal || !offset->isInteger()
+				|| offset->markupTemplate || offset->constantIndex.isInvalid()) return {};
+			start = static_cast<int>(static_cast<const Literal&>(*offset).intValue());
+		}
+		return QSharedPointer<Literal>::create(start < 0 || start >= text.size()
+			? qint64(-1) : qint64(text.indexOf(needle->strValue(), start)));
 	}
 	if (args.size() != 1) return {};
 	// These builtins consume plain text and depend on neither runtime language nor host state.

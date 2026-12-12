@@ -637,7 +637,7 @@ namespace {
 // Worker opcodes are defined only for reviewed core functions. The spec identity
 // check also excludes registry entries that happen to have a familiar spelling.
 bool pureIntegerCall(const Call& call) {
-	const int core = builtinFunctionIndex(call.name().toUpper());
+	const int core = builtinFunctionIndex(call.lookupName());
 	if (call.isUserFunction() || core < 0 || call.builtinSpec() != &kBuiltinFunctions[core]
 		|| !call.arityError().isEmpty()) return false;
 	const auto count = call.arguments().size();

@@ -34,11 +34,11 @@
 // ---------------------------------------------------------------------------
 // 式中函数求值入口
 // ---------------------------------------------------------------------------
-bool ExtensionDispatcher::runExpression(const QString& name, const QList<QVariant>& args,
+bool ExtensionDispatcher::runExpression(const QString& upperName, const QList<QVariant>& args,
 										const QList<const execution::Expr*>& argNodes,
 										QVariant& out)
 {
-	const ExtensionRegistry::ExprFn* fn = m_registry.findExpression(name.toUpper());
+	const ExtensionRegistry::ExprFn* fn = m_registry.findExpression(upperName);
 	if (fn == nullptr) return false;
 	return (*fn)(args, argNodes, out);
 }
@@ -141,7 +141,6 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const execution
 		// 对齐 C# METHOD_Instruction.DoInstruction：式中函数裸写成语句时，
 		// 整数返回 RESULT，字符串返回 RESULTS。
 		if (handled && m_context.storage) {
-			const BuiltinFunctionSpec* spec = findExtensionFunction(upperName.toStdString());
 			const bool returnsStr = spec ? (spec->ret == OperandType::Str)
 										 : isStringValue(value);
 			if (returnsStr) {

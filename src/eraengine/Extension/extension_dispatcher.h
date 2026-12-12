@@ -49,8 +49,8 @@ public:
 		: m_registry(registry), m_context(context) {}
 
 	// 式中函数求值入口（ExpressionEvaluator 的 BuiltinOp::Extension 回调转来）。
-	// 未命中的名字返回 false（调用方按求值失败处理）。名字大小写不敏感。
-	bool runExpression(const QString& name, const QList<QVariant>& args,
+	// 调用节点提供已规范化的大写名字。未命中返回 false。
+	bool runExpression(const QString& upperName, const QList<QVariant>& args,
 					   const QList<const execution::Expr*>& argNodes, QVariant& out);
 
 	// 命中即执行；未命中返回 false（调用方落到通用路径）。

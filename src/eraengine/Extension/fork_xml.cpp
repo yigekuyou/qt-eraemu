@@ -37,6 +37,7 @@
 #include <QXmlStreamReader>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 #include "Extension/fork_support.h"
@@ -65,7 +66,25 @@ struct XNode : public std::enable_shared_from_this<XNode> {
 	[[nodiscard]] bool isElement() const { return kind == Element; }
 };
 
-struct Store { QHash<QString, XNodePtr> objects; };
+struct XStep {
+	enum Type { Name, Wildcard, Self, Parent, Attr } type = Name;
+	QString name;
+	int index = -1;          // [n]，1 起算；-1 = 无谓词
+	QString attrName;
+	QString attrValue;
+	bool descendant = false; // 该步前面是 '//'
+};
+
+struct XPath {
+	QString text;
+	QList<XStep> steps;
+	bool valid = false;
+};
+
+struct Store {
+	QHash<QString, XNodePtr> objects;
+	std::optional<XPath> lastPath; // Syntax only. A hit always walks the current document.
+};
 
 namespace {
 
@@ -230,15 +249,6 @@ XNodePtr parseXml(const QString& xml, bool& ok, bool preserveWhitespace = false)
 //   path := ('/' | '//')? step ('/' | '//') step*
 //   step := '.' | '..' | '@' name | '*' | name   （可带 [n] 位置谓词或 [@attr='value'] 属性等值谓词）
 // ---------------------------------------------------------------------------
-struct XStep {
-	enum Type { Name, Wildcard, Self, Parent, Attr } type = Name;
-	QString name;
-	int index = -1;          // [n]，1 起算；-1 = 无谓词
-	QString attrName;
-	QString attrValue;
-	bool descendant = false; // 该步前面是 '//'
-};
-
 bool parseXPath(const QString& path, QList<XStep>& steps) {
 	int i = 0;
 	const int n = path.size();
@@ -380,12 +390,17 @@ void selectStep(const QList<XNodePtr>& cur, const XStep& s, QList<XNodePtr>& out
 	}
 }
 
-QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) {
+XPath compileXPath(const QString& path) {
+	XPath result;
+	result.text = path;
+	result.valid = parseXPath(path, result.steps);
+	return result;
+}
+
+QList<XNodePtr> selectNodes(const XNodePtr& doc, const XPath& path) {
+	if (!path.valid) return {};
 	QList<XNodePtr> cur{ doc };
-	QList<XStep> steps;
-	ok = parseXPath(path, steps);
-	if (!ok) return {};
-	for (const XStep& s : steps) {
+	for (const XStep& s : path.steps) {
 		QList<XNodePtr> next;
 		selectStep(cur, s, next);
 		if (!s.attrName.isEmpty()) {
@@ -403,6 +418,18 @@ QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) 
 		if (cur.isEmpty()) break;
 	}
 	return cur;
+}
+
+QList<XNodePtr> selectNodes(Store& store, const XNodePtr& doc, const QString& text, bool& ok) {
+	constexpr qsizetype maxCachedPathLength = 1024;
+	if (text.size() > maxCachedPathLength) {
+		const auto path = compileXPath(text);
+		ok = path.valid;
+		return selectNodes(doc, path);
+	}
+	if (!store.lastPath || store.lastPath->text != text) store.lastPath = compileXPath(text);
+	ok = store.lastPath->valid;
+	return selectNodes(doc, *store.lastPath);
 }
 
 // ---------------------------------------------------------------------------
@@ -609,11 +636,14 @@ bool readMapXml(const QString& xml, QList<QPair<QString, QString>>& entries)
 	bool parsed = false;
 	const XNodePtr doc = parseXml(xml, parsed, true);
 	if (!parsed) return false;
-	bool pathOk = false;
-	if (selectNodes(doc, QStringLiteral("/map"), pathOk).isEmpty()) return false;
-	for (const XNodePtr& entry : selectNodes(doc, QStringLiteral("/map/p"), pathOk)) {
-		const auto keys = selectNodes(entry, QStringLiteral("k"), pathOk);
-		const auto values = selectNodes(entry, QStringLiteral("v"), pathOk);
+	static const auto mapPath = compileXPath(QStringLiteral("/map"));
+	static const auto entryPath = compileXPath(QStringLiteral("/map/p"));
+	static const auto keyPath = compileXPath(QStringLiteral("k"));
+	static const auto valuePath = compileXPath(QStringLiteral("v"));
+	if (selectNodes(doc, mapPath).isEmpty()) return false;
+	for (const XNodePtr& entry : selectNodes(doc, entryPath)) {
+		const auto keys = selectNodes(entry, keyPath);
+		const auto values = selectNodes(entry, valuePath);
 		if (keys.size() != 1 || values.size() != 1) continue;
 		const XNodePtr& value = values.first();
 		// Plain text (including escaped markup) round-trips as decoded text. Keep
@@ -734,7 +764,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 			if (!doc) { out = QVariant::fromValue<qint64>(-1); return true; }
 
 			bool pathOk = false;
-			const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
+			const QList<XNodePtr> hits = selectNodes(ctx.storage->forkDocuments(), doc, stringText(a.value(1)), pathOk);
 			if (!pathOk) { out = QVariant::fromValue<qint64>(0); return true; }
 
 			if (const execution::Expr* output = nodes.value(2)) {
@@ -770,7 +800,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 			XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
 			if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
 			bool pathOk = false;
-			const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
+			const QList<XNodePtr> hits = selectNodes(ctx->storage->forkDocuments(), doc, stringText(a.value(1)), pathOk);
 			if (!pathOk) { out = QVariant::fromValue<qint64>(0); return; }
 			const QString val = stringText(a.value(2));
 			const bool setAll = a.size() >= 4 && a.value(3).toLongLong() != 0;
@@ -813,7 +843,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 			XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
 			if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
 			bool pathOk = false;
-			const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
+			const QList<XNodePtr> hits = selectNodes(ctx->storage->forkDocuments(), doc, stringText(a.value(1)), pathOk);
 			if (!pathOk) { out = QVariant::fromValue<qint64>(0); return; }
 
 			const int methodPos = attribute ? 5 : 4;      // C#: methodPos
@@ -883,7 +913,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 			XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
 			if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
 			bool pathOk = false;
-			const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
+			const QList<XNodePtr> hits = selectNodes(ctx->storage->forkDocuments(), doc, stringText(a.value(1)), pathOk);
 			if (!pathOk) { out = QVariant::fromValue<qint64>(0); return; }
 			if (!hits.isEmpty()) {
 				const bool setAll = a.size() == 3 && a.value(2).toLongLong() != 0;
@@ -948,7 +978,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 			XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
 			if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
 			bool pathOk = false;
-			const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
+			const QList<XNodePtr> hits = selectNodes(ctx->storage->forkDocuments(), doc, stringText(a.value(1)), pathOk);
 			if (!pathOk) throw std::runtime_error("XML_REPLACE: invalid XPath");
 			if (!hits.isEmpty()) {
 				const bool setAll = a.size() >= 4 && a.value(3).toLongLong() != 0;

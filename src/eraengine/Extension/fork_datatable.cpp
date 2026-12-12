@@ -41,6 +41,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <optional>
 
 #include "Extension/fork_support.h"
 #include "Extension/extension_api.h"
@@ -159,7 +160,12 @@ struct DValue {
 };
 
 enum class FT { Name, Number, Str };
-struct FToken { FT type = FT::Name; QString text; };
+struct FToken {
+	FT type = FT::Name;
+	QString text;
+	// Bound on first use by this query: numeric value or column (-1 = missing/ambiguous).
+	std::optional<qint64> resolved{};
+};
 
 bool tokenizeFilter(const QString& in, QList<FToken>& out) {
 	int i = 0;
@@ -217,12 +223,13 @@ bool tokenizeFilter(const QString& in, QList<FToken>& out) {
 }
 
 struct FilterParser {
-	const QList<FToken>& t;
+	QList<FToken>& t;
 	const DTable& table;
+	QHash<int, QRegularExpression> literalLikes;
 	int pos = 0;
 	bool ok = true;
 
-	FilterParser(const QList<FToken>& tokens, const DTable& dt) : t(tokens), table(dt) {}
+	FilterParser(QList<FToken>& tokens, const DTable& dt) : t(tokens), table(dt) {}
 
 	[[nodiscard]] bool atEnd() const { return pos >= t.size(); }
 	[[nodiscard]] const FToken* peek() const { return atEnd() ? nullptr : &t.at(pos); }
@@ -236,21 +243,15 @@ struct FilterParser {
 	}
 
 	DValue operand(const QList<QVariant>& row) {
-		const FToken* tk = peek();
-		if (tk == nullptr) { ok = false; return {}; }
-		if (tk->type == FT::Number) {
-			++pos;
-			DValue d; d.kind = DValue::Int; d.i = tk->text.toLongLong();
-			return d;
+		if (atEnd()) { ok = false; return {}; }
+		auto& tk = t[pos++];
+		if (tk.type == FT::Number) {
+			if (!tk.resolved) tk.resolved = tk.text.toLongLong();
+			return {DValue::Int, *tk.resolved, {}};
 		}
-		if (tk->type == FT::Str) {
-			++pos;
-			DValue d; d.kind = DValue::Str; d.s = tk->text;
-			return d;
-		}
-		// 列名
-		++pos;
-		const int idx = table.columnIndex(tk->text);
+		if (tk.type == FT::Str) return {DValue::Str, 0, tk.text};
+		if (!tk.resolved) tk.resolved = table.columnIndex(tk.text);
+		const auto idx = *tk.resolved;
 		if (idx < 0) return DValue{};                 // 未知列 -> NULL
 		return DValue::fromVariant(row.value(idx));
 	}
@@ -279,7 +280,7 @@ struct FilterParser {
 		return 0;
 	}
 
-	bool like(const QString& value, const QString& pattern) const {
+	QRegularExpression compileLike(const QString& pattern) const {
 		QString re;
 		for (const QChar c : pattern) {
 			if (c == QLatin1Char('%')) re += QStringLiteral(".*");
@@ -288,7 +289,7 @@ struct FilterParser {
 		}
 		auto options = QRegularExpression::PatternOptions(QRegularExpression::DotMatchesEverythingOption);
 		if (!table.caseSensitive) options |= QRegularExpression::CaseInsensitiveOption;
-		return QRegularExpression(QRegularExpression::anchoredPattern(re), options).match(value).hasMatch();
+		return QRegularExpression(QRegularExpression::anchoredPattern(re), options);
 	}
 
 	bool primary(const QList<QVariant>& row) {
@@ -312,8 +313,14 @@ struct FilterParser {
 		if (op->type == FT::Name
 			&& (op->text.compare(QLatin1String("LIKE"), Qt::CaseInsensitive) == 0)) {
 			++pos;
+			const int patternPos = pos;
+			const bool literal = peek() && peek()->type == FT::Str;
 			const DValue rhs = operand(row);
-			return like(lhs.kind == DValue::Str ? lhs.s : QString::number(lhs.i), rhs.s);
+			const QString value = lhs.kind == DValue::Str ? lhs.s : QString::number(lhs.i);
+			if (!literal) return compileLike(rhs.s).match(value).hasMatch();
+			auto it = literalLikes.constFind(patternPos);
+			if (it == literalLikes.cend()) it = literalLikes.insert(patternPos, compileLike(rhs.s));
+			return it->match(value).hasMatch();
 		}
 		if (op->type == FT::Name
 			&& (op->text.compare(QLatin1String("IN"), Qt::CaseInsensitive) == 0)) {

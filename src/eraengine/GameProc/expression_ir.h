@@ -177,9 +177,11 @@ private:
 class Call final : public Expr {
 public:
 	Call(const QString& name, QList<ExprPtr> args)
-		: Expr(NodeKind::Function, OperandType::Int), m_name(name), m_args(std::move(args)) {}
+		: Expr(NodeKind::Function, OperandType::Int), m_name(name), m_lookupName(name.toUpper()),
+		  m_args(std::move(args)) {}
 	QString toString() const override;
 	const QString& name() const { return m_name; }
+	const QString& lookupName() const { return m_lookupName; }
 	const QList<ExprPtr>& arguments() const { return m_args; }
 	const QString& arityError() const { return m_error; }
 	void setArityError(const QString& error) { m_error = error; }
@@ -205,7 +207,7 @@ public:
 	std::unique_ptr<const QStringMatcher> literalNeedle;
 
 private:
-	QString m_name;
+	QString m_name, m_lookupName;
 	QList<ExprPtr> m_args;
 	QString m_error;
 	QList<bool> m_references, m_omitted;

@@ -907,6 +907,28 @@ void checkLoadSpecialization() {
 		   "literal STRFINDU inlines the case-sensitive UTF-16 search result");
 }
 
+void checkStaticStringSearch() {
+	const QString name = QStringLiteral("StrFindU");
+	ExpressionEvaluator evaluator;
+	VariableStorage storage;
+	for (const auto& [start, expected] : {std::pair<qint64, qint64>{2, 3}, {-1, -1}, {4, -1}}) {
+		FunctionNode ast(name, {QSharedPointer<LiteralNode>::create(QStringLiteral("a中a中")),
+			QSharedPointer<LiteralNode>::create(QStringLiteral("中")), QSharedPointer<LiteralNode>::create(start)});
+		ast.setBuiltinIndex(builtinFunctionIndex(QStringLiteral("STRFINDU")));
+		execution::ExpressionLowering dynamic;
+		execution::ExpressionLowering finalized(static_cast<const VariableStorage*>(nullptr));
+		const auto ordinary = dynamic.lower(ast);
+		const auto folded = finalized.lower(ast);
+		const auto& call = static_cast<const execution::Call&>(*ordinary);
+		expect(call.name() == name && call.lookupName() == QStringLiteral("STRFINDU"),
+			   "executable calls preserve source spelling and cache the lookup name");
+		expect(folded->kind() == NodeKind::Literal && folded->isInteger()
+			   && static_cast<const execution::Literal&>(*folded).intValue() == expected
+			   && evaluator.evaluate(*ordinary, &storage).toLongLong() == expected,
+			   "literal STRFINDU offset matches runtime UTF-16 search, including invalid offsets");
+	}
+}
+
 void checkCasePrefix() {
 	using execution::CaseLookup;
 	using execution::NodeId;
@@ -1156,6 +1178,7 @@ int main(int argc, char** argv) {
 	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
 	checkLoadSpecialization();
+	checkStaticStringSearch();
 	checkCasePrefix();
 	ScriptRunnerLookaheadTest::checkGuiPrint();
 	checkExecutor();

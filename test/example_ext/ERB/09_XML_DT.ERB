@@ -178,6 +178,12 @@ CALL ASSERT_EQ, XML_GET(904, "/test/zz"), 0, "未命中=0"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_GET(904, "!!!"), 0, "非法 xpath=0（C# 抛 CodeEE；本移植口径）"
 FAILS += RESULT
+CALL ASSERT_EQ, Xml_Get(904, "/test/["), 0, "部分合法 XPath 仍按非法路径处理，混合大小写的函数名可分派"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test/["), 0, "复用非法路径时仍返回 0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/Test//file"), 0, "XML 路径区分大小写"
+FAILS += RESULT
 CALL ASSERT_EQ, XML_GET(904, "/test//file", 1), 2, "doOutput 非 0：返回个数并写 RESULTS"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file", 1, 4), 2, "XML_GET_BYNAME 个数=2"
@@ -735,6 +741,8 @@ FAILS += RESULT
 CALL ASSERT_EQ, DT_SELECT("e09nc", "name = 'name1'"), 1, "忽略大小写时字符串相等比较命中一行"
 FAILS += RESULT
 CALL ASSERT_EQ, DT_SELECT("e09nc", "name IN ('name1', 'NAME2')"), 2, "IN 字符串比较也忽略大小写"
+FAILS += RESULT
+CALL ASSERT_EQ, Dt_Select("e09nc", "Name liKE 'n%' AnD NAME LIKE '%2'"), 1, "两个 LIKE 各自保留模式，列名与关键字可混合大小写"
 FAILS += RESULT
 CALL ASSERT_EQ, DT_NOCASE("e09nc", 0), 1, "DT_NOCASE(...,0) 也=1（ignoreCase=0 → 不忽略）"
 FAILS += RESULT

@@ -216,7 +216,7 @@ public:
 	// 求值归扩展侧：BuiltinOp::Extension 的节点交给此回调（实参已求值）。
 	// 引擎不内联任何扩展名/实现；回调由 ExtensionDispatcher 提供。
 	// 返回 true 表示已处理（out 为返回值）。
-	using ExtensionFunctionInvoker = std::function<bool(const QString& name,
+	using ExtensionFunctionInvoker = std::function<bool(const QString& upperName,
 													   const QList<QVariant>& args,
 													   const QList<const execution::Expr*>& argNodes,
 													   QVariant& out)>;

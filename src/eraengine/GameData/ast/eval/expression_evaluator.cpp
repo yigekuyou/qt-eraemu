@@ -1,4 +1,5 @@
 #include "user_function.h"
+#include <QVarLengthArray>
 #include "print_template.h"
 #include "game_paths.h"
 #include "file_system_io.h"
@@ -1227,25 +1228,33 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const execution::Binary &node, Va
 		// Append leaf values in evaluation order. The leftmost leaf supplies
 		// the inherited markup metadata, just as repeated binary '+' does.
 		std::optional<FlatStringValue> out;
+		QVarLengthArray<QString, 8> pieces;
+		qsizetype length = 0;
 		const auto append = [&](auto&& self, const execution::Expr& expression) -> bool {
 			if (const auto* concat = stringConcat(expression))
 				return self(self, *concat->left()) && self(self, *concat->right());
 			const auto value = evaluateNode(expression, storage, gameBaseData, scope);
 			if (!value.isValid()) return false;
-			if (!out) out = flatString(value);
-			else if (isFlatStringValue(value)) {
+			if (!out) {
+				out = flatString(value);
+				length = out->text.size();
+				return true;
+			}
+			if (isFlatStringValue(value)) {
 				const auto& part = *static_cast<const FlatStringValue*>(value.constData());
-				out->text += part.text;
+				pieces.append(part.text);
 				out->markup.parts.append(part.markup.parts);
 			} else {
 				PrintTemplatePart part;
 				part.text = stringText(value);
-				out->text += part.text;
+				pieces.append(part.text);
 				out->markup.parts.append(std::move(part));
 			}
-			return true;
+			return !qAddOverflow(length, pieces.last().size(), &length);
 		};
 		if (!append(append, node)) return {};
+		out->text.reserve(length);
+		for (const auto& piece : pieces) out->text += piece;
 		out->markup.verified = false;
 		return toVariant(*out);
 	}

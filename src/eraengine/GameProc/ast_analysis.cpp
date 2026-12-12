@@ -347,7 +347,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 	runScripts([](ScriptWork& job) {
 		optimizeAst(*job.script);
 		job.loops = findLoopCandidates(*job.script);
-		job.script->ssaIr = execution::SsaIr::lower(*job.script, job.script->sourceTable, true);
+		job.script->ssaIr = execution::SsaIr::lower(*job.script, job.script->sourceTable, true, 0, -1, /*cacheSegments=*/true);
 	});
 	LoopCandidates candidates;
 	for (auto& job : scripts)
@@ -378,6 +378,8 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 	// The replacements are visible to final instruction/expression lowering.
 	runScripts([&](ScriptWork& job) {
 		propagateFixedStrings(input.variables, job.name, *job.script, job.finiteReads);
+		// FORM folding can change operands inspected by SegmentBuilder.
+		job.script->ssaIr->releaseSegments();
 	});
 	// Merge analysis output in source order irrespective of worker completion.
 	for (auto& job : scripts)

@@ -508,8 +508,13 @@ public:
 
 	// Total instructions executed counter
 	int m_totalInstructionsExecuted;
+	quint64 m_elidedWriteHits = 0;
+	quint64 m_constantBranchHits = 0;
 
 public:
+	quint64 elidedWriteHits() const { return m_elidedWriteHits; }
+	quint64 constantBranchHits() const { return m_constantBranchHits; }
+	void recordConstantBranch() { ++m_constantBranchHits; }
 	// Setters
 	void setCurrentScript(const QString& script) { m_currentScript = script; }
 	void setExecutionPosition(int pos) { m_executionPosition = pos; }

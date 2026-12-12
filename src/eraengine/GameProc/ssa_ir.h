@@ -276,7 +276,9 @@ public:
 
 	// 降级：positions 写进 IR 之外的 source；IR 自身不保存任何源行。
 	static SsaIr lower(const ScriptData& script, SourceTable& source, bool specialize,
-					   int begin = 0, int end = -1);
+					   int begin = 0, int end = -1, bool cacheSegments = false);
+	void releaseSegments() { m_segments.clear(); }
+	qsizetype eliminatedOperations() const { return m_eliminatedOperations; }
 
 	// ---- 节点访问（唯一的运行期寻址方式）---------------------------------
 	[[nodiscard]] qsizetype nodeCount() const { return m_nodes.size(); }
@@ -487,7 +489,7 @@ private:
 	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, bool condition, NodeId priorLaunch = {});
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
-	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end);
+	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end, bool cacheSegments);
 	void buildDominators();
 	void buildGuiDataflow();
 	// this 表：每段一份（段首 @标签定义，段内继承）。在 lowerInstructions 末尾建，
@@ -496,6 +498,8 @@ private:
 
 	QList<SsaNode> m_nodes;
 	Values m_expressions;
+	qsizetype m_eliminatedOperations = 0;
+	QHash<int, std::shared_ptr<const Segment>> m_segments;
 	QList<ExprPtr> m_runtimeValues;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;

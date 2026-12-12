@@ -1033,6 +1033,7 @@ const execution::Instruction& ScriptRunner::fragmentInstructionAt(const executio
 bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId node, bool& out) {
 	const auto& exit = ir.exit(node);
 	if (exit.test != execution::Test::Evaluate) {
+		if (m_engine) m_engine->recordConstantBranch();
 		out = exit.test == execution::Test::Always;
 		return true;
 	}

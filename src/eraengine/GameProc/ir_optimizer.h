@@ -62,6 +62,8 @@ struct FragmentAnalysis {
 	qsizetype nodes = 0;
 	qsizetype blocks = 0;
 	qsizetype loops = 0;
+	qsizetype elidedWrites = 0;
+	qsizetype constantBranches = 0;
 	QList<CellOccurrences> cells;   // 只收「有定义」的单元，按键排序
 	QStringList problems;           // 结构不变量违例（空 = 通过）
 	[[nodiscard]] bool ok() const { return problems.isEmpty(); }
@@ -95,6 +97,10 @@ struct OptimizationSummary {
 	qsizetype cells = 0;
 	qsizetype phiSites = 0;
 	qsizetype trivialPhis = 0;
+	// Static executable rewrites, not analysis candidates or execution counts.
+	qsizetype eliminatedOperations = 0;
+	qsizetype elidedWrites = 0;
+	qsizetype constantBranches = 0;
 	QStringList problems;   // 已带 scope 前缀，按输入顺序排列
 	// 每个输入片段的 φ 站点数（下标与 OptimizationInput 一一对应）。
 	QList<qsizetype> phiSitesPerFragment;

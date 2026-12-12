@@ -181,6 +181,10 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 	for (int index = 0; index < ir.nodeCount(); ++index) {
 		const auto* instruction = ir.instructionAt(NodeId(index));
 		if (!instruction) continue;
+		if (ir.exit(NodeId(index)).test != Test::Evaluate) ++analysis.constantBranches;
+		if (instruction->details && instruction->details->stringAssignment
+			&& instruction->details->stringAssignment->kind == Instruction::StringAssignment::Kind::Elide)
+			++analysis.elidedWrites;
 		const int thisId = ir.thisIdAt(NodeId(index));
 		Accesses accesses{{}, {}, dynamic};
 		const auto* target = assignmentTarget(*instruction);
@@ -352,6 +356,9 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 	for (int fragment = 0; fragment < inputs.size(); ++fragment) {
 		const auto& facts = analysis[size_t(fragment)];
 		const QString& scope = inputs.at(fragment).scope;
+		if (const auto* ir = inputs.at(fragment).ir) summary.eliminatedOperations += ir->eliminatedOperations();
+		summary.elidedWrites += facts.elidedWrites;
+		summary.constantBranches += facts.constantBranches;
 		summary.nodes += facts.nodes;
 		summary.blocks += facts.blocks;
 		summary.loops += facts.loops;

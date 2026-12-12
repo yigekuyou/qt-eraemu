@@ -78,7 +78,7 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 }
 } // namespace
 
-SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specialize, int begin, int end) {
+SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specialize, int begin, int end, bool cacheSegments) {
 	if (end < 0) end = script.sourceEnd();
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
 	SsaIr ir;
@@ -273,7 +273,7 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 		}
 	}
 	if (!specialize) ir.lowerInstructions(script, source);
-	ir.buildControlFlow(script, source, begin, end);
+	ir.buildControlFlow(script, source, begin, end, cacheSegments);
 	ir.buildDominators();
 	ir.buildGuiDataflow();
 	return ir;
@@ -538,8 +538,22 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 		}
 		if (hasGuiEffect(line.guiEffect, GuiEffect::Mutation)) guiLaunch = lowerGuiToken(node, guiLaunch);
 		const auto root = executableRoot(line);
-		if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
+		if (!root) continue;
+		const bool branch = exit.test == Test::Evaluate && (line.runnerInstruction == Op::If
+			|| line.runnerInstruction == Op::SIF || line.runnerInstruction == Op::WHILE);
+		if (branch && irInteger(root)) {
+			exit.test = irInteger(root)->intValue() ? Test::Always : Test::Never;
+			continue;
+		}
+		if (!executableBinary(*root) && !executableSelect(*root)) continue;
 		exit.expression = lowerExpression(node, root);
+		if (branch && m_expressions.value(exit.expression).op == Values::Op::Literal) {
+			exit.test = m_expressions.literal(exit.expression).toLongLong() ? Test::Always : Test::Never;
+			m_expressions.m_values.removeLast();
+			m_expressions.m_literals.removeLast();
+			exit.expression = -1;
+			continue;
+		}
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate)
 			lowerLookahead(node, root,
 				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, true);
@@ -573,6 +587,7 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 		const auto lhs = integer(left);
 		if (lhs) {
 			if (const auto folded = ExpressionEvaluator::shortCircuitInt(token, *lhs)) {
+				++m_eliminatedOperations;
 				popInteger(left);
 				return emitInteger(*folded);
 			}
@@ -581,10 +596,19 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 		if (const auto rhs = integer(right)) {
 			if (lhs) {
 				if (const auto folded = quietIntBinary(token, *lhs, *rhs)) {
+					++m_eliminatedOperations;
 					popInteger(right);
 					popInteger(left);
 					return emitInteger(*folded);
 				}
+			}
+			// Only forward computed integers. RuntimeValue may still need conversion.
+			if (!lhs && m_expressions.value(left).op != Op::RuntimeValue
+				&& ((*rhs == 0 && (token == TokenType::PLUS || token == TokenType::MINUS))
+					|| (*rhs == 1 && (token == TokenType::MULTIPLY || token == TokenType::DIVIDE)))) {
+				popInteger(right);
+				++m_eliminatedOperations;
+				return left;
 			}
 			if (token == TokenType::BIT_AND) {
 				popInteger(right);
@@ -1513,7 +1537,7 @@ private:
 // 控制流图 / 支配树
 // ---------------------------------------------------------------------------
 
-void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end) {
+void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end, bool cacheSegments) {
 	m_cfg = ControlFlow{};
 	m_successors.clear();
 	m_fallthroughPrev.clear();
@@ -1525,6 +1549,7 @@ void SsaIr::buildControlFlow(const ScriptData& script, const SourceTable& source
 	for (int first = begin, last; first < end; first = last) {
 		for (last = first + 1; last < end && script.sourceLineAt(last).kind != LineKind::FunctionLabel; ++last) {}
 		const auto segment = buildSegment(script, source, first, last);
+		if (cacheSegments) m_segments.insert(first, std::make_shared<const Segment>(segment));
 		const int offset = source.nodeAtRow(first);
 		m_cfg.m_entries.append(NodeId(offset));
 		for (int row = 0; row < segment.lines.size(); ++row) {
@@ -2004,6 +2029,9 @@ NodeId SsaIr::firstLabelNode(const QString& name, bool functionLabel) const {
 
 SsaIr::Segment SsaIr::buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const {
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
+	const auto cached = m_segments.constFind(begin);
+	if (cached != m_segments.cend() && cached.value()->lines.size() == end - begin)
+		return *cached.value();
 	Segment segment;
 	segment.begin = begin;
 	segment.lines.resize(end - begin);

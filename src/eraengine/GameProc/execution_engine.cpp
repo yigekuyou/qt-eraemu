@@ -681,6 +681,8 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 		if (assignment.kind == execution::Instruction::StringAssignment::Kind::SetWindowTitle) {
 			if (!m_storage) return false;
 			m_storage->setWindowTitle(assignment.title);
+		} else {
+			++m_elidedWriteHits;
 		}
 		return true;
 	}
@@ -2363,6 +2365,7 @@ void ExecutionEngine::clearForReload() {
 	m_executionPosition = 0;
 	m_running = false;
 	m_totalInstructionsExecuted = 0;
+	m_elidedWriteHits = m_constantBranchHits = 0;
 	m_skipDisp = false;
 	m_forceKana = 0;
 	m_mesSkip = false;

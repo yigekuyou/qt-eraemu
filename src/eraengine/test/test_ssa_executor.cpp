@@ -860,6 +860,8 @@ void checkLoadSpecialization() {
 		QStringLiteral("LOCAL:3 = (STRLENU(TOUPPER(\"a中\")) + 3 == 0) && LOCAL:0++"),
 		QStringLiteral("LOCAL:4 = (STRLENU(TOUPPER(\"a中\")) + 3 == 5) ? 42 # LOCAL:0++"),
 		QStringLiteral("LOCAL:5 = STRFINDU(TOLOWER(\"A中\"), \"中\")"),
+		QStringLiteral("SIF STRLENU(TOUPPER(\"a中\")) == 0"),
+		QStringLiteral("PRINTL unreachable"),
 		QStringLiteral("RETURN"),
 	};
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
@@ -901,6 +903,10 @@ void checkLoadSpecialization() {
 	} else {
 		expect(false, "string builtin assignment lowered");
 	}
+	const auto& branch = ir.exit(NodeId(28));
+	expect(branch.test == execution::Test::Never && branch.expression < 0, "constant SIF drops the expression");
+	const auto stats = table.irOptimization();
+	expect(stats.constantBranches > 0 && stats.eliminatedOperations > 0, "count executable folds and branches");
 	const auto firstFold = ir.exit(NodeId(25)).expression;
 	const auto secondFold = ir.exit(NodeId(26)).expression;
 	expect(firstFold >= 0 && secondFold == firstFold + 1 && ir.valueCount() == secondFold + 1,

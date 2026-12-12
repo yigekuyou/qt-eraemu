@@ -787,6 +787,11 @@ void checkMultiFunctionSsa() {
 		const auto& cfg = ir.controlFlow();
 		const auto& dom = ir.dominators();
 		expect(cfg.entries() == QList<NodeId>{NodeId(0), NodeId(2), NodeId(13)}, "each function is a CFG entry");
+		const auto joinName = QStringLiteral("join");
+		expect(!ir.labelNode(joinName, false, NodeId(0)).valid() && !ir.labelNode(joinName, false).valid(),
+			"a sole goto table cannot leak into other functions or the file header");
+		expect(ir.labelNode(joinName, false, NodeId(2)) == NodeId(11) && ir.firstLabelNode(joinName, false) == NodeId(11),
+			"local and script-wide lookup still find JOIN");
 		expect(dom.dominates(NodeId(2), NodeId(12)) && !dom.dominates(NodeId(0), NodeId(12)),
 			   "the second function has its own dominance root");
 		expect(ir.nextNode(NodeId(1)) == NodeId(2), "the runner still reaches the next label for natural return");

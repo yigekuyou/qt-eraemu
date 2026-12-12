@@ -1966,7 +1966,10 @@ NodeId SsaIr::labelNode(const QString& name, bool functionLabel, NodeId segmentL
 		if (it != m_gotoLabels.cend()) table = &it.value();
 	}
 	// 片段 IR = 一个函数段：$ 标签段内唯一，不需要段身份就能查。
-	if (!table && m_gotoLabels.size() == 1) table = &m_gotoLabels.cbegin().value();
+	if (segment < 0 && m_segmentEntries.size() == 1 && m_segmentEntries.contains(0)) {
+		const auto it = m_gotoLabels.constFind(0);
+		if (it != m_gotoLabels.cend()) table = &it.value();
+	}
 	// 文件头段没有 @标签，键是无效 NodeId（-1）。
 	if (!table && segment < 0) {
 		const auto it = m_gotoLabels.constFind(-1);

@@ -141,6 +141,10 @@ private:
 			if (m_locals || m_stringRead) {
 				const auto left = rewrite(node.left()), right = rewrite(node.right());
 				if (left == node.left() && right == node.right()) return expr;
+				if (m_stringRead && node.typesValid() && node.op().type() == TokenType::PLUS
+					&& literal(left) && literal(right) && left->isString() && right->isString())
+					return atSource(QSharedPointer<LiteralNode>::create(
+						literal(left)->strValue() + literal(right)->strValue()), node);
 				return atSource(QSharedPointer<BinaryOpNode>::create(left, node.op(), right), node);
 			}
 			if (!node.typesValid()) return expr;

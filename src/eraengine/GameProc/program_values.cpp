@@ -81,6 +81,17 @@ const ExpressionNode* arg(const QList<Operand>& operands, qsizetype n) {
 	return n < operands.size() && !operands.at(n).omitted ? operands.at(n).ast.data() : nullptr;
 }
 
+std::optional<QString> staticElementKey(const VariableNode& node) {
+	if (node.indices().isEmpty()) return {};
+	QString key = node.name().toUpper();
+	for (const auto& index : node.indices()) {
+		if (!index || !index->isInteger() || index->kind() != NodeKind::Literal) return {};
+		key += u':';
+		key += QString::number(static_cast<const LiteralNode&>(*index).intValue());
+	}
+	return key;
+}
+
 bool zeroCell(const VariableNode& node) {
 	if (node.indices().isEmpty()) return true;
 	if (node.indices().size() != 1) return false;
@@ -445,6 +456,9 @@ int SegmentValues::addVariable(const QString& name, const VariableDecl* decl, Op
 			for (const auto& param : line(0).labelArgs())
 				if (VariableTable::baseName(param).toUpper() == name) info.frameLocal = false;
 		}
+		if (decl->type == OperandType::Int && info.facts.scope.isEmpty()
+			&& info.facts.defaultValue.isValid())
+			info.facts.invariantValue = info.facts.defaultValue.toLongLong();
 		if ((info.frameLocal || decl->isConst) && decl->type == OperandType::Int
 			&& info.facts.defaultValue.isValid() && !m_segment.uncertain) {
 			const auto value = info.facts.defaultValue.toLongLong();
@@ -465,7 +479,10 @@ const VariableDecl* SegmentValues::boundDecl(const VariableNode& node) const {
 
 void SegmentValues::noteAccess(const VariableNode& node, bool write) {
 	if (!m_function || !globalAccess(node, boundDecl(node))) return;
-	(write ? m_function->globalWrites : m_function->globalReads).insert(node.name().toUpper());
+	const auto name = node.name().toUpper();
+	(write ? m_function->globalWrites : m_function->globalReads).insert(name);
+	if (!node.indices().isEmpty() && !staticElementKey(node))
+		m_function->unknownVariableEffects = true;
 }
 
 int SegmentValues::allocateSlot(int id) {
@@ -514,6 +531,13 @@ void SegmentValues::recordRange(int id, Range value) {
 	if (id < 0) return;
 	auto& info = m_variables[size_t(id)];
 	if (info.facts.declaredType == OperandType::Int) {
+		info.facts.hasWrite = true;
+		if (info.facts.scope.isEmpty() && value && value->min == value->max) {
+			if (!info.facts.invariantValue) info.facts.invariantValue = value->min;
+			else if (*info.facts.invariantValue != value->min) info.facts.invariantValue.reset();
+		} else if (info.facts.scope.isEmpty()) {
+			info.facts.invariantValue.reset();
+		}
 		if (!info.facts.integerWrite) info.facts.writtenValues = value;
 		else if (info.facts.writtenValues && value)
 			info.facts.writtenValues = hull(*info.facts.writtenValues, *value);
@@ -1663,7 +1687,15 @@ void SegmentValues::publish() {
 		if (!st.active) continue;
 		if (!m_segment.uncertain && !m_seen[size_t(i)]) continue;
 		const auto before = m_segment.uncertain ? std::span<const Range>{} : std::span<const Range>{row(i)};
-		if (st.targetId >= 0) recordRange(st.targetId, m_segment.uncertain ? Range{} : writeValue(i, before));
+		const auto written = m_segment.uncertain ? Range{} : writeValue(i, before);
+		if (st.targetId >= 0) recordRange(st.targetId, written);
+		if (st.target && globalAccess(*st.target, boundDecl(*st.target))) {
+			const auto key = staticElementKey(*st.target);
+			if (key && written && written->min == written->max)
+				m_output.stableGlobalElements.insert(*key, written->min);
+			else if (!st.target->indices().isEmpty())
+				m_output.unstableGlobalElements.insert(st.target->name().toUpper());
+		}
 		if (m_segment.uncertain) continue;
 		quint64 reads = st.reads;
 		while (reads) {

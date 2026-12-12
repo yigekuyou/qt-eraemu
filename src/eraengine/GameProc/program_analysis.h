@@ -65,6 +65,8 @@ struct VariableFacts {
 	bool integerWrite = false;
 	// Range across recognized integer writes. Empty with integerWrite means a write was unknown.
 	std::optional<indexbounds::IntInterval> writtenValues;
+	std::optional<qint64> invariantValue;
+	bool hasWrite = false;
 	bool pureLocal = false;
 };
 
@@ -188,6 +190,9 @@ struct ProgramFacts {
 	QList<LineId> unreachable;
 	QList<StoreFact> deadStores;
 	QHash<QString, execution::SsaIr::Rewrites> rewrites;
+	QHash<QString, qint64> stableGlobalIntegers;
+	QHash<QString, qint64> stableGlobalElements;
+	QSet<QString> unstableGlobalElements;
 	QList<VariableFacts> variables;
 	QList<ValueFact> values;
 	QList<StringVariableFact> stringVariables;

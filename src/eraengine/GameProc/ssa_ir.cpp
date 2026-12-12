@@ -402,6 +402,17 @@ bool executableSelect(const execution::Expr& node) {
 		&& branch.elseExpr() && branch.elseExpr()->isInteger();
 }
 
+std::optional<QString> stableElementKey(const execution::Variable& variable) {
+	if (variable.indices().isEmpty()) return {};
+	QString key = variable.name().toUpper();
+	for (const auto& index : variable.indices()) {
+		if (!index || index->kind() != NodeKind::Literal || !index->isInteger()) return {};
+		key += u':';
+		key += QString::number(static_cast<const execution::Literal&>(*index).intValue());
+	}
+	return key;
+}
+
 const Literal* irInteger(const ExprPtr& expr) {
 	return expr && expr->isInteger() && !expr->markupTemplate && !expr->constantIndex.isInvalid()
 		&& expr->kind() == NodeKind::Literal
@@ -525,7 +536,9 @@ std::optional<qint64> SsaIr::foldInteger(TokenType token, qint64 left, qint64 ri
 	return quietIntBinary(token, left, right);
 }
 
-void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source, const Rewrites& rewrites) {
+void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& source,
+		const Rewrites& rewrites, const QHash<QString, qint64>& stableGlobals) {
+	m_stableGlobals = &stableGlobals;
 	// Mark stores before IF conversion examines the following arms.
 	if (!rewrites.isEmpty()) {
 		for (int i = 0; i < m_nodes.size(); ++i) {
@@ -535,6 +548,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 			switch (it->kind) {
 			case Rewrite::Elide: node.instruction.elidedLocalStore = true; break;
 			case Rewrite::Branch: node.exit.test = it->value ? Test::Always : Test::Never; break;
+			case Rewrite::Expression: break;
 			case Rewrite::Integer:
 				node.instruction.assignmentValues = {QSharedPointer<Literal>::create(it->value)};
 				break;
@@ -619,6 +633,14 @@ SsaIr::Values::Id SsaIr::lowerExpression(NodeId at, const ExprPtr& expression) {
 		m_expressions.m_literals.removeLast();
 	};
 	if (const auto* constant = irInteger(expression)) return emitInteger(constant->intValue());
+	if (m_stableGlobals && node.kind() == NodeKind::Variable && node.isInteger()) {
+		const auto& variable = static_cast<const execution::Variable&>(node);
+		if (!variable.accessKey.isPrivate()) {
+			const auto key = stableElementKey(variable);
+			const auto found = m_stableGlobals->constFind(key ? *key : variable.name().toUpper());
+			if (found != m_stableGlobals->cend()) return emitInteger(*found);
+		}
+	}
 	if (executableBinary(node)) {
 		const auto& binary = static_cast<const execution::Binary&>(node);
 		const auto token = binary.op().type();

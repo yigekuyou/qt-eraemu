@@ -302,6 +302,11 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 		for (auto type : fact.writtenTypes) {
 			if (!it->writtenTypes.contains(type)) it->writtenTypes.append(type);
 		}
+		if (fact.invariantValue) {
+			if (!it->invariantValue) it->invariantValue = fact.invariantValue;
+			else if (*it->invariantValue != *fact.invariantValue) it->invariantValue.reset();
+		} else if (fact.hasWrite) it->invariantValue.reset();
+		it->hasWrite |= fact.hasWrite;
 		if (fact.integerWrite) {
 			if (!it->integerWrite) it->writtenValues = fact.writtenValues;
 			else if (it->writtenValues && fact.writtenValues) {
@@ -322,6 +327,8 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 			|| decl.isArg || decl.isReference || decl.isReferenceByName) continue;
 		if (decl.isConst) fact.defaultValue = table.constantValue(decl.name);
 		else if (decl.type == OperandType::Int) fact.defaultValue = QVariant::fromValue(decl.defaultInt.value(0));
+		if (decl.type == OperandType::Int && decl.dimension == 1 && decl.lengths.value(0, 1) == 1
+			&& fact.defaultValue.isValid()) fact.invariantValue = fact.defaultValue.toLongLong();
 		else if (decl.type == OperandType::Str) fact.defaultValue = decl.defaultStr.value(0);
 		else if (decl.type == OperandType::Float) fact.defaultValue = decl.defaultFloat.value(0);
 		if (decl.isConst && decl.type == OperandType::Int && fact.defaultValue.isValid()) {
@@ -535,6 +542,13 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		facts.deadStores.append(std::move(output.deadStores));
 		for (auto it = output.rewrites.cbegin(); it != output.rewrites.cend(); ++it)
 			facts.rewrites[it.key()].insert(it.value());
+		facts.unstableGlobalElements.unite(output.unstableGlobalElements);
+		for (auto it = output.stableGlobalElements.cbegin(); it != output.stableGlobalElements.cend(); ++it) {
+			const auto old = facts.stableGlobalElements.constFind(it.key());
+			if (old != facts.stableGlobalElements.cend() && *old != it.value())
+				facts.unstableGlobalElements.insert(it.key());
+			else facts.stableGlobalElements.insert(it.key(), it.value());
+		}
 		facts.variables.append(std::move(output.variables));
 		facts.values.append(std::move(output.values));
 		facts.stringVariables.append(std::move(output.stringVariables));
@@ -546,6 +560,46 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 	}
 	analyzeCallGraph(facts);
 	mergeGlobalVariables(input.variables, facts);
+	QSet<QString> constGlobals;
+	for (const auto& decl : input.variables.declarationsRef())
+		if (decl.scope == VarScope::Global && decl.isConst) constGlobals.insert(decl.name.toUpper());
+	const bool unknownGlobalEffects = std::ranges::any_of(facts.functions,
+		[](const FunctionFacts& fn) {
+			return fn.unknownVariableEffects && (fn.dynamicCall || fn.dynamicMethodCall
+				|| !fn.globalReads.isEmpty() || !fn.globalWrites.isEmpty());
+		});
+	for (const auto& fact : facts.variables) {
+		if (fact.scope.isEmpty() && fact.declaredType == OperandType::Int && fact.invariantValue
+			&& (!unknownGlobalEffects || constGlobals.contains(fact.name)))
+			facts.stableGlobalIntegers.insert(fact.name, *fact.invariantValue);
+	}
+	QHash<QString, const VariableDecl*> globalDecls;
+	for (const auto& decl : input.variables.declarationsRef())
+		if (decl.scope == VarScope::Global) globalDecls.insert(decl.name.toUpper(), &decl);
+	for (auto it = facts.stableGlobalElements.begin(); it != facts.stableGlobalElements.end();) {
+		const auto base = it.key().section(u':', 0, 0);
+		const auto* decl = globalDecls.value(base, nullptr);
+		bool initialMatches = decl && !decl->defaultInt.isEmpty();
+		int offset = 0;
+		const auto coordinates = it.key().section(u':', 1).split(u':', Qt::SkipEmptyParts);
+		if (initialMatches && coordinates.size() == decl->dimension) {
+			for (int n = 0; n < coordinates.size(); ++n) {
+				bool ok = false;
+				const int index = coordinates.at(n).toInt(&ok);
+				if (!ok || index < 0 || n >= decl->lengths.size()
+					|| index >= decl->lengths.at(n)) { initialMatches = false; break; }
+				const int stride = decl->dimension == 1 ? 1 : decl->strides.value(n, 1);
+				offset += index * stride;
+			}
+		} else initialMatches = false;
+		if (initialMatches && (offset < 0 || offset >= decl->defaultInt.size()
+			|| decl->defaultInt.at(offset) != it.value())) initialMatches = false;
+		if (unknownGlobalEffects || !initialMatches || facts.unstableGlobalElements.contains(base)
+			|| facts.unstableGlobalElements.contains(it.key())) it = facts.stableGlobalElements.erase(it);
+		else ++it;
+	}
+	for (auto it = facts.stableGlobalElements.cbegin(); it != facts.stableGlobalElements.cend(); ++it)
+		facts.stableGlobalIntegers.insert(it.key(), it.value());
 	results.set(std::move(facts));
 }
 

@@ -472,12 +472,13 @@ public:
 						   ExpressionLowering* finalized = nullptr,
 						   const StringAssignments& stringAssignments = {}, const HtmlVariants& htmlVariants = {});
 	struct Rewrite {
-		enum Kind { Branch, Integer, Elide } kind;
+		enum Kind { Branch, Integer, Expression, Elide } kind;
 		qint64 value = 0;
 	};
 	using Rewrites = QHash<int, Rewrite>;
 	static std::optional<qint64> foldInteger(TokenType, qint64, qint64);
-	void lowerExecutableValues(const ScriptData& script, const SourceTable& source, const Rewrites& = {});
+	void lowerExecutableValues(const ScriptData& script, const SourceTable& source,
+			const Rewrites& = {}, const QHash<QString, qint64>& stableGlobals = {});
 	void setLoopPolicy(NodeId node, LoopPolicy policy);
 
 	// 可执行、行局部的 SSA 每次使用都读运行期存储。
@@ -508,6 +509,7 @@ private:
 	QHash<int, std::shared_ptr<const Segment>> m_segments;
 	QList<ExprPtr> m_runtimeValues;
 	QList<QList<ExprPtr>> m_stringConcats;
+	const QHash<QString, qint64>* m_stableGlobals = nullptr;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
 	QHash<int, ConditionLookahead> m_ifLookaheads;

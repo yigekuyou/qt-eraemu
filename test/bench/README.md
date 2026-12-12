@@ -1,6 +1,6 @@
 # ERB 性能基准
 
-`test/bench` 是统一的脚本性能入口。测速负载全部位于 [`ERB/bench.ERB`](ERB/bench.ERB)，全局和角色数据声明位于 [`ERB/bench.ERH`](ERB/bench.ERH)。`CSV/.gitkeep` 只用于满足游戏目录结构要求。
+`test/bench` 是统一的脚本性能入口。测速入口与循环位于 [`ERB/bench.ERB`](ERB/bench.ERB)，函数摘要用例的跨文件被调函数位于 [`ERB/summary_callees.ERB`](ERB/summary_callees.ERB)，全局和角色数据声明位于 [`ERB/bench.ERH`](ERB/bench.ERH)。`CSV/.gitkeep` 只用于满足游戏目录结构要求。
 
 在仓库根目录运行：
 
@@ -11,9 +11,10 @@ QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
   "$PWD/test/bench" --no-stderr-debug </dev/null
 ```
 
-脚本依次覆盖原先的 C++ benchmark 负载：
+脚本覆盖原先的 C++ benchmark 负载及新增的函数摘要用例。
 
 - `script flow` 测量分支、`SELECTCASE`、三元表达式、线性赋值和字符串拼接。
+- `function summaries` 对应 `test_ssa_executor` 的 `checkFunctionSummaries`。两组整数调用使用相同的参数值和校验和，分别从字面量和运行时形参传值。其他用例覆盖省略实参、跨文件嵌套、字符串返回及 `REF` 写回。这组结果在打印洪泛结束后输出，可在 `test_cli` 的最终快照中看到。
 - `variable storage` 测量一维、二维、三维整数变量，角色变量，浮点变量和字符串变量的 ERB 读写。
 - `print` 测量 `PRINTL`、`PRINTFORML` 和 `PRINTFORMSL`。
 - `SORTCHARA` 对 100、1000、4000 个角色交替执行 `FORWARD` 和 `BACK`。

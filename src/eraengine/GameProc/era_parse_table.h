@@ -23,7 +23,9 @@
 #include <QString>
 #include <QList>
 #include <QMetaType>
+#include <QFuture>
 #include <QSharedPointer>
+#include <memory>
 #include <utility>
 #include "ast/model/logical_line.h"
 #include "ast/tables/variable_table.h"
@@ -47,6 +49,20 @@ class ExpressionEvaluator;
 // 这里只前置声明：makeIrView() 的定义在 .cpp（那边才需要完整类型）。
 namespace parsecheck { struct ParseIrView; }
 namespace loadpass { struct LoadContext; }
+
+// Runtime compilation result. The AST and single-line Instruction are created
+// on the engine thread. The optional SSA object is produced from an immutable
+// temporary ScriptData and never enters the loaded script table.
+struct CompiledLine {
+	LogicalLine ast;
+	execution::Instruction instruction;
+	std::shared_ptr<const ScriptData> sourceData;
+	std::shared_ptr<const execution::SourceTable> sourceTable;
+	std::shared_ptr<const execution::SsaIr> ssa;
+
+	[[nodiscard]] bool hasSsa() const { return bool(ssa); }
+	[[nodiscard]] bool valid() const { return instruction.kind != LineKind::Null || ast.isError; }
+};
 
 // ---------------------------------------------------------------------------
 // 调用帧 (Call frame)
@@ -393,6 +409,13 @@ public:
 	// Dynamic command compilation uses the real frontend and validation in the
 	// current scope, without registering declarations or appending script lines.
 	[[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);
+	// Unified runtime frontend. The returned AST, Instruction and optional SSA
+	// are private to this command and never modify scripts, labels or functions.
+	[[nodiscard]] CompiledLine compileLine(const QString& text, ParseDiagnostics& diagnostics,
+		bool lowerToSsa = true);
+	// Lower an already parsed immutable line on a worker thread. AST construction
+	// and symbol lookup stay on the engine thread, while SSA publication is by value.
+	[[nodiscard]] QFuture<CompiledLine> compileLineAsync(CompiledLine line);
 	// 上面那次「文本 -> 变量项」的**唯一**缓存（表在 private：m_runtimeRefCache）。
 	// 键 = (名字文本.trimmed(), 段身份文本) —— 见 .cpp 里「决定输入」的清单；
 	// 缓存内容在**解析输入世代**（装载/装配）变化时整表作废，失效点只有

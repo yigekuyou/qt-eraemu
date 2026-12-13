@@ -478,6 +478,69 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 	return std::move(lines.first());
 }
 
+CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& diagnostics,
+		bool lowerToSsa) {
+	CompiledLine compiled;
+	compiled.ast = runtimeCommand(text, diagnostics);
+	// Runtime commands have no load-pass traversal, so finalize the same
+	// static callable binding here before lowering the Instruction. The pointer
+	// refers to the finalized function table and the call still enters through
+	// transferToCallable, which preserves the frame and return address.
+	switch (compiled.ast.runnerInstruction) {
+	case RunnerInstruction::CALL:
+	case RunnerInstruction::TRYCALL:
+	case RunnerInstruction::TRYCCALL:
+	case RunnerInstruction::JUMP:
+	case RunnerInstruction::TRYJUMP:
+	case RunnerInstruction::TRYCJUMP: {
+		const QString key = compiled.ast.arguments.isEmpty() ? QString()
+			: m_variables.functionKey(compiled.ast.arguments.first().raw);
+		const auto callee = m_functions.constFind(key);
+		compiled.ast.ensureExtras().staticCallee = callee != m_functions.constEnd()
+			? &callee.value() : nullptr;
+		compiled.ast.staticCallBound = true;
+		break;
+	}
+	default:
+		break;
+	}
+	compiled.instruction = execution::Instruction::lower(compiled.ast);
+	if (compiled.ast.isError || !compiled.ast.isInstruction()) return compiled;
+
+	// This ScriptData is deliberately detached from m_scripts. It carries only
+	// the validated line and the immutable policies needed by SsaIr::lower.
+	auto source = std::make_shared<ScriptData>();
+	source->sourceBegin = 0;
+	source->ignoreFunctionCase = m_variables.ignoreIdentifierCase();
+	source->ignoreGotoCase = m_variables.ignoreIdentifierCase();
+	source->lines.append(compiled.ast);
+	source->keepSourceIndex();
+	compiled.sourceData = std::move(source);
+	if (!lowerToSsa) return compiled;
+	auto table = std::make_shared<execution::SourceTable>();
+	auto ir = std::make_shared<execution::SsaIr>(
+		execution::SsaIr::lower(*compiled.sourceData, *table, false, 0, 1, false));
+	table->seal();
+	compiled.sourceTable = std::move(table);
+	compiled.ssa = std::move(ir);
+	return compiled;
+}
+
+QFuture<CompiledLine> EraParseTable::compileLineAsync(CompiledLine line) {
+	if (!line.sourceData || line.ssa) return QtConcurrent::run([line = std::move(line)]() mutable {
+		return line;
+	});
+	return QtConcurrent::run([line = std::move(line)]() mutable {
+		auto table = std::make_shared<execution::SourceTable>();
+		auto ir = std::make_shared<execution::SsaIr>(
+			execution::SsaIr::lower(*line.sourceData, *table, false, 0, 1, false));
+		table->seal();
+		line.sourceTable = std::move(table);
+		line.ssa = std::move(ir);
+		return line;
+	});
+}
+
 void EraParseTable::syncRuntimeRefCache() {
 	// 热路径只有**一次整数比较**：世代没变就直接返回。
 	if (m_runtimeRefCacheEpoch == m_runtimeRefEpoch) return;

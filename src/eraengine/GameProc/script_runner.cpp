@@ -1672,7 +1672,8 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			return fail(QStringLiteral("expected '(' or ',' after the call target"));
 		}
 		ParseDiagnostics diagnostics;
-		auto call = execution::Instruction::lower(m_table->runtimeCommand(QStringLiteral("CALL ") + text, diagnostics));
+		auto compiled = m_table->compileLine(QStringLiteral("CALL ") + text, diagnostics, false);
+		auto call = std::move(compiled.instruction);
 		if (call.isError || call.kind != LineKind::Instruction || call.runnerInstruction != RunnerInstruction::CALL
 			|| call.arguments.isEmpty() || call.arguments.first().raw.isEmpty())
 			return fail(QStringLiteral("invalid call syntax"));

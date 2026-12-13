@@ -322,6 +322,26 @@ void checkControlFlow() {
 		}
 	}
 
+	// Runtime commands use the same AST/validation/Instruction path and can
+	// publish a detached SSA unit without entering the loaded script table.
+	{
+		ParseDiagnostics diagnostics;
+		const auto before = table.scriptCount();
+		auto pending = table.compileLine(QStringLiteral("CALL CFGTEST"), diagnostics, false);
+		expect(pending.sourceData && !pending.ssa,
+			"runtime compile keeps a detached source for background SSA");
+		expect(pending.instruction.runnerInstruction == RunnerInstruction::CALL,
+			"runtime compile lowers CALL through the regular instruction path");
+		expect(pending.instruction.staticCallBound && pending.instruction.staticCallee(),
+			"static CALL binds its stable function declaration before SSA");
+		auto future = table.compileLineAsync(std::move(pending));
+		const auto compiled = future.result();
+		expect(compiled.ssa && compiled.ssa->nodeCount() == 1,
+			"background runtime compile publishes one-node SSA");
+		expect(table.scriptCount() == before,
+			"temporary runtime SSA does not append a script");
+	}
+
 	// 节点 -> 块是满射，块内首尾同块。
 	int mismatchedBlocks = 0;
 	for (int i = 0; i < ir.nodeCount(); ++i) {

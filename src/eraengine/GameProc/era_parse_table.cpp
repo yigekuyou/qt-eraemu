@@ -504,6 +504,40 @@ CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& d
 	default:
 		break;
 	}
+	const auto observe = [&compiled, this](const QSharedPointer<ExpressionNode>& root) {
+		if (!root) return;
+		walkExpression(std::as_const(*root), [&compiled, this](const ExpressionNode& node) {
+			if (node.kind() != NodeKind::Variable) return;
+			const auto& variable = static_cast<const VariableNode&>(node);
+			RuntimeBindingObservation observation;
+			observation.name = variable.name();
+			if (variable.accessKind == VariableNode::AccessKind::Dynamic) {
+				observation.kind = RuntimeBindingKind::DynamicName;
+			} else if (m_variables.typeOf(variable.name(), compiled.ast.scopeKey) != OperandType::Unknown
+				|| variableFlags(variable.name()) != 0) {
+				observation.kind = RuntimeBindingKind::Stable;
+			} else if (m_variables.typeOf(variable.name(), QString()) != OperandType::Unknown) {
+				observation.kind = RuntimeBindingKind::ScopeMismatch;
+			} else {
+				observation.kind = RuntimeBindingKind::MissingDeclaration;
+			}
+			const bool duplicate = std::any_of(compiled.bindings.cbegin(), compiled.bindings.cend(),
+				[&observation](const auto& existing) {
+					return existing.kind == observation.kind && existing.name == observation.name;
+				});
+			if (!duplicate) compiled.bindings.append(std::move(observation));
+		});
+	};
+	for (const auto& argument : compiled.ast.arguments) observe(argument.ast);
+	for (const auto& expression : compiled.ast.argument.exprs) observe(expression);
+	for (const auto& expression : compiled.ast.assignmentAsts) observe(expression);
+	observe(compiled.ast.condition);
+	if (compiled.ast.functionName.compare(QStringLiteral("PRINT_IMG"), Qt::CaseInsensitive) == 0
+		|| compiled.ast.functionName.compare(QStringLiteral("SETBGIMAGE"), Qt::CaseInsensitive) == 0
+		|| compiled.ast.functionName.compare(QStringLiteral("REMOVEBGIMAGE"), Qt::CaseInsensitive) == 0
+		|| compiled.ast.functionName.compare(QStringLiteral("CLEARBGIMAGE"), Qt::CaseInsensitive) == 0) {
+		compiled.bindings.append({RuntimeBindingKind::FreeText, compiled.ast.raw});
+	}
 	compiled.instruction = execution::Instruction::lower(compiled.ast);
 	if (compiled.ast.isError || !compiled.ast.isInstruction()) return compiled;
 
@@ -516,7 +550,10 @@ CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& d
 	source->lines.append(compiled.ast);
 	source->keepSourceIndex();
 	compiled.sourceData = std::move(source);
-	if (!lowerToSsa) return compiled;
+	// Do not freeze an SSA binding while the variable fact is unresolved.
+	// The interpreter may still execute the dynamic path, and a later compile
+	// can produce a stable candidate after the runtime name/type is known.
+	if (!lowerToSsa || compiled.requiresRuntimeResolution()) return compiled;
 	auto table = std::make_shared<execution::SourceTable>();
 	auto ir = std::make_shared<execution::SsaIr>(
 		execution::SsaIr::lower(*compiled.sourceData, *table, false, 0, 1, false));

@@ -25,6 +25,7 @@
 #include <QMetaType>
 #include <QFuture>
 #include <QSharedPointer>
+#include <algorithm>
 #include <memory>
 #include <utility>
 #include "ast/model/logical_line.h"
@@ -50,17 +51,38 @@ class ExpressionEvaluator;
 namespace parsecheck { struct ParseIrView; }
 namespace loadpass { struct LoadContext; }
 
+enum class RuntimeBindingKind : quint8 {
+	Stable,
+	DynamicName,
+	FreeText,
+	MissingDeclaration,
+	ScopeMismatch,
+};
+
+struct RuntimeBindingObservation {
+	RuntimeBindingKind kind = RuntimeBindingKind::Stable;
+	QString name;
+};
+
 // Runtime compilation result. The AST and single-line Instruction are created
 // on the engine thread. The optional SSA object is produced from an immutable
-// temporary ScriptData and never enters the loaded script table.
+// temporary ScriptData and never enters the loaded script table. A line with
+// unresolved variable facts intentionally carries sourceData without SSA.
 struct CompiledLine {
 	LogicalLine ast;
 	execution::Instruction instruction;
 	std::shared_ptr<const ScriptData> sourceData;
 	std::shared_ptr<const execution::SourceTable> sourceTable;
 	std::shared_ptr<const execution::SsaIr> ssa;
+	QList<RuntimeBindingObservation> bindings;
 
 	[[nodiscard]] bool hasSsa() const { return bool(ssa); }
+	[[nodiscard]] bool requiresRuntimeResolution() const {
+		return std::any_of(bindings.cbegin(), bindings.cend(), [](const auto& binding) {
+			return binding.kind == RuntimeBindingKind::MissingDeclaration
+				|| binding.kind == RuntimeBindingKind::ScopeMismatch;
+		});
+	}
 	[[nodiscard]] bool valid() const { return instruction.kind != LineKind::Null || ast.isError; }
 };
 

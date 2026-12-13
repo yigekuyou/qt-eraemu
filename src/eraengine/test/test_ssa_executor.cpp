@@ -334,12 +334,22 @@ void checkControlFlow() {
 			"runtime compile lowers CALL through the regular instruction path");
 		expect(pending.instruction.staticCallBound && pending.instruction.staticCallee(),
 			"static CALL binds its stable function declaration before SSA");
+		expect(!pending.requiresRuntimeResolution(),
+			"stable CALL has no unresolved runtime binding");
 		auto future = table.compileLineAsync(std::move(pending));
 		const auto compiled = future.result();
 		expect(compiled.ssa && compiled.ssa->nodeCount() == 1,
 			"background runtime compile publishes one-node SSA");
 		expect(table.scriptCount() == before,
 			"temporary runtime SSA does not append a script");
+
+		ParseDiagnostics unresolvedDiagnostics;
+		auto unresolved = table.compileLine(QStringLiteral("IF UNKNOWN_RUNTIME"),
+			unresolvedDiagnostics, true);
+		expect(unresolved.requiresRuntimeResolution(),
+			"unknown runtime variable is classified before SSA");
+		expect(!unresolved.ssa,
+			"unknown runtime variable does not freeze an SSA binding");
 	}
 
 	// 节点 -> 块是满射，块内首尾同块。

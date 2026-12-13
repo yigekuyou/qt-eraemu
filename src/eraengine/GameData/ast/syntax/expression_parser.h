@@ -65,6 +65,7 @@ public:
 		m_constantValueProvider = std::move(provider);
 	}
 
+	void setIgnoreFunctionCase(bool ignoreCase) { m_ignoreFunctionCase = ignoreCase; }
 	void setExtensionSelection(ExtensionSelection selection) { m_extensions = selection; }
 	void setVariableTypeProvider(FunctionTypeProvider p) { m_variableTypeProvider = std::move(p); }
 
@@ -108,6 +109,7 @@ private:
 	bool m_quiet = false;
 	FunctionTypeProvider m_functionTypeProvider;
 	FunctionTypeProvider m_variableTypeProvider;
+	bool m_ignoreFunctionCase = true;
 	ExtensionSelection m_extensions;
 	FormProvider m_formProvider;
 	ConstantNameProvider m_constantNameProvider;

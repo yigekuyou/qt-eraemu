@@ -164,14 +164,24 @@ bool returnFromCall(PositionState& state, const ScriptView&, PositionEffects& fx
 const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool callableOnly,
 						   const QString& onlyScript) {
 	if (!view.labelIndex) return nullptr;
-	const auto it = view.labelIndex->constFind(name.toUpper());
-	if (it == view.labelIndex->constEnd()) return nullptr;
-	for (const LabelRef& ref : it.value()) {
-		if (callableOnly && !ref.isFunction) continue;
-		if (!onlyScript.isEmpty() && !erastring::equal(ref.script, onlyScript)) continue;
-		return &ref;
-	}
-	return nullptr;
+	const bool ignoreFunctions = !view.variables || view.variables->ignoreFunctionCase();
+	const bool ignoreGoto = !view.variables || view.variables->ignoreIdentifierCase();
+	const QString functionKey = ignoreFunctions ? name.toUpper() : name;
+	const QString gotoKey = ignoreGoto == ignoreFunctions ? functionKey : (ignoreGoto ? name.toUpper() : name);
+	const auto find = [&](const QString& key, bool functions, bool jumps) -> const LabelRef* {
+		const auto it = view.labelIndex->constFind(key);
+		if (it == view.labelIndex->constEnd()) return nullptr;
+		for (const LabelRef& ref : it.value()) {
+			if (ref.isFunction ? !functions : !jumps) continue;
+			if (!onlyScript.isEmpty() && !erastring::equal(ref.script, onlyScript)) continue;
+			return &ref;
+		}
+		return nullptr;
+	};
+	if (callableOnly || functionKey == gotoKey) return find(functionKey, true, !callableOnly);
+	const LabelRef* function = find(functionKey, true, false);
+	const LabelRef* jump = find(gotoKey, false, true);
+	return jump && (!function || labelRefLess(*jump, *function)) ? jump : function;
 }
 
 QString normalizeGotoLabel(QString label) {
@@ -183,7 +193,8 @@ QString normalizeGotoLabel(QString label) {
 const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
 							   const QString& script, int functionSegmentLine) {
 	if (!view.labelIndex) return nullptr;
-	const auto it = view.labelIndex->constFind(name.toUpper());
+	const auto it = view.labelIndex->constFind(
+		!view.variables || view.variables->ignoreIdentifierCase() ? name.toUpper() : name);
 	if (it == view.labelIndex->constEnd()) return nullptr;
 	for (const LabelRef& ref : it.value()) {
 		if (ref.isFunction) continue;

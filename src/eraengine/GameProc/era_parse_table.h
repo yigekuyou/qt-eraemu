@@ -190,6 +190,7 @@ inline bool functionDeclLess(const UserFunctionInfo& a, const UserFunctionInfo& 
 struct ScriptView {
 	const QHash<QString, ScriptData>* scripts = nullptr;
 	const QHash<QString, QList<LabelRef>>* labelIndex = nullptr;
+	const VariableTable* variables = nullptr;
 };
 
 // ---------------------------------------------------------------------------
@@ -421,13 +422,15 @@ public:
 
 	// 用户自定义函数注册表（对齐 C# FunctionLabelLine）
 	[[nodiscard]] const UserFunctionInfo* userFunction(const QString& name) const;
+	[[nodiscard]] const UserFunctionInfo* userFunctionByKey(const QString& key) const;
 	// 式子调用该名字时的返回类型；Unknown = 交给内置函数解析。
 	// 对齐 C#：用户 @label 优先于内置函数，但无 #FUNCTION/#FUNCTIONS 的 @label
 	// 不覆盖同名内置函数（1.721「#FUNCTION の無い関数は組み込み関数を上書きしない」）。
 	[[nodiscard]] OperandType userCallReturnType(const QString& name) const;
+	[[nodiscard]] OperandType userCallReturnTypeByKey(const QString& key) const;
 	[[nodiscard]] const QHash<QString, UserFunctionInfo>& userFunctions() const { return m_functions; }
 	// EXISTFUNCTION 语义（EmueraEE）：通常=1 / #FUNCTION=2 / #FUNCTIONS=3 / 未知=0。
-	// caseInsensitive=false 时按声明处原始大小写精确匹配。
+	// By default use the loaded game’s function name policy.
 	[[nodiscard]] int functionExistsKind(const QString& name, bool caseInsensitive) const;
 
 	// 同名标签的全部声明（按 脚本名 + 行号 排序；供事件四分组导航）
@@ -465,6 +468,9 @@ public:
 	}
 
 	// 变量表（#DIM/#DIMS/#GLOBAL/#PRIVATE + 函数形参）
+	void setScriptNameCase(bool ignoreCase, bool functionCaseSensitive) {
+		m_variables.setScriptNameCase(ignoreCase, functionCaseSensitive);
+	}
 	[[nodiscard]] const VariableTable& variableTable() const { return m_variables; }
 
 	// 装载收尾（唯一入口）：全局声明定稿 → 全体脚本就地定型/重绑 → 统一出诊断，

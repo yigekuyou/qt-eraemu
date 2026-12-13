@@ -926,7 +926,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 							  ParseDiagnostics* diagnostics,
 							  const std::function<OperandType(const QString&)>& declaredType,
 							  const AstResolver& foldedResolve,
-							  bool ignoreTripleSymbols, ExtensionSelection extensions) {
+							  bool ignoreTripleSymbols, ExtensionSelection extensions, bool ignoreCommandCase) {
 	LogicalLine line;
 	line.raw = rawLine;
 	line.position = position;
@@ -1039,7 +1039,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 	// 这类 **LHS 含空白** 的赋值才能被识别，而 `PRINTFORML a = b` 仍是指令。
 	// Only dispatch uses this token. Each instruction parses its own operands.
 	const WordCollection wcHead = tokenizeWords(trimmed, true);
-	const QString head = wcHead.isEmpty() ? QString() : wcHead.words().first().text.toUpper();
+	const QString rawHead = wcHead.isEmpty() ? QString() : wcHead.words().first().text;
+	const QString head = ignoreCommandCase ? rawHead.toUpper() : rawHead;
 	bool knownHead;
 	const InstructionToken headToken = tokenizeInstruction(head, knownHead);
 	const auto group = knownHead && extensions.anyDisabled() ? extensionStatementGroup(head) : std::nullopt;

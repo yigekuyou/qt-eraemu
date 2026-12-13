@@ -249,7 +249,7 @@ private:
 //   * 未定义函数                        -> 两者皆否，arityError() = 「未定义的函数」。
 class FunctionNode : public ExpressionNode {
 public:
-	FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args);
+	FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args, bool ignoreCase = true);
 	FunctionNode(const FunctionNode& source, QList<QSharedPointer<ExpressionNode>> args);
 
 	[[nodiscard]] NodeKind kind() const noexcept override { return NodeKind::Function; }
@@ -293,8 +293,10 @@ public:
 	[[nodiscard]] const QString& arityError() const noexcept { return m_arityError; }
 	void setArityError(const QString& error) { m_arityError = error; }
 
-	// 名字（原始写法；调用前统一 toUpper() 比较，对齐 Config.ICFunction）
+	// Retain the source spelling for diagnostics and the bound key for lowering.
 	[[nodiscard]] const QString& name() const { return m_name; }
+	[[nodiscard]] const QString& lookupName() const { return m_lookupName; }
+	void setLookupName(const QString& key) { m_lookupName = key; }
 	[[nodiscard]] const QList<QSharedPointer<ExpressionNode>>& arguments() const { return m_args; }
 
 	// 空实参占位（`FINDELEMENT(A, X, 1, , 1)`）：解析器用 LiteralNode(0) 占位，
@@ -311,6 +313,7 @@ public:
 
 private:
 	QString m_name;
+	QString m_lookupName;
 	QList<QSharedPointer<ExpressionNode>> m_args;
 	QList<bool> m_referenceArguments;
 	QList<bool> m_argOmitted;   // 该位实参是否写成空（见 markArgOmitted）
@@ -361,7 +364,7 @@ struct FunctionResolution {
 [[nodiscard]] FunctionResolution resolveFunctionCall(
 	const QString& name,
 	const std::function<OperandType(const QString&)>& userTypeProvider,
-	ExtensionSelection extensions = {});
+	ExtensionSelection extensions = {}, bool ignoreCase = true);
 
 // 扩展注册的数值函数可根据已定型实参选择 Int 或 Float 返回类型。
 [[nodiscard]] OperandType resolvedFunctionReturnType(

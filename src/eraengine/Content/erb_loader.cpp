@@ -464,7 +464,7 @@ QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
 	bool ignoreTripleSymbols, bool foldConstants) const {
 	return loadpass::parseExpressionSource(expr.trimmed(), scope,
 		m_parseTable ? &m_parseTable->variableTable() : nullptr, m_constantTable,
-		[&types](const QString& name) { return types.value(name.toUpper(), OperandType::Unknown); },
+		[&types](const QString& name) { return types.value(name, OperandType::Unknown); },
 		[varTypes, &scope](const QString& name) {
 			return varTypes ? varTypes->typeOf(name, scope) : OperandType::Unknown;
 		}, quiet, ignoreTripleSymbols, foldConstants);
@@ -575,7 +575,8 @@ ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const ErbPreprocessed& lin
 		const auto trimmed = lines.textViewAt(i).trimmed();
 		if (!trimmed.startsWith(QLatin1Char('@'))) continue;
 		const QString labelText = StrFormParser::stripComment(trimmed.mid(1).toString()).trimmed();
-		const QString label = labelText.left(AstBuilder::labelNameEnd(labelText)).toUpper();
+		const QString original = labelText.left(AstBuilder::labelNameEnd(labelText));
+		const QString label = m_parseTable ? m_parseTable->variableTable().functionKey(original) : original.toUpper();
 		if (label.isEmpty()) continue;
 
 		OperandType returnType = OperandType::Unknown;
@@ -686,7 +687,8 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
 				line = AstBuilder::build(text, pos, resolver, quietResolver,
 										 &pf.diagnostics, declaredType, foldedResolver, ignoreTriples,
 										 m_parseTable ? m_parseTable->variableTable().extensionSelection()
-													  : ExtensionSelection{});
+													  : ExtensionSelection{},
+										 !m_parseTable || m_parseTable->variableTable().ignoreIdentifierCase());
 			}
 			line.lineIndex = i;
 			// 作用域切换在构建**之后**（与 loadScript 的顺序一致：行自身先按

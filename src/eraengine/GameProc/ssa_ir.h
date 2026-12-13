@@ -537,6 +537,8 @@ private:
 	QHash<int, int> m_primitiveThisByNode;   // 节点下标 -> m_primitiveGroups 下标
 	// 节点级边（值 = 节点下标；== nodeCount 表示段尾）。CFG/支配树共用一份。
 	QList<QVarLengthArray<int, 2>> m_successors;
+	bool m_ignoreFunctionCase = true;
+	bool m_ignoreGotoCase = true;
 	QList<LabelEntry> m_labelDeclarations;            // 行序的全部声明（行 -> 地址建表用）
 	QHash<QString, NodeId> m_functionLabels;          // 名字 -> 第一份声明（查询用）
 	// 段身份 -> 节点：键是该段 @标签自己的节点下标（-1 = 文件头段），不是源行。

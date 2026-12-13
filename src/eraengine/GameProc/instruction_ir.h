@@ -201,6 +201,7 @@ struct Instruction {
 		QSharedPointer<const PrintTemplate> htmlOperations;
 		QList<HtmlVariant> htmlVariants;
 		std::optional<CompiledPrintForms> compiledPrintForms;
+		std::optional<BoundMethodCall> staticMethodCall;
 	};
 	std::shared_ptr<const Details> details;
 

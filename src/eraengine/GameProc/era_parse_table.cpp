@@ -465,7 +465,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 		resolve, resolve, &diagnostics,
 		[this, scope](const QString& lhs) {
 			return m_variables.typeOf(VariableTable::baseName(lhs), scope);
-		}, resolve, ignoreTripleSymbols(), m_variables.extensionSelection());
+		}, resolve, ignoreTripleSymbols(), m_variables.extensionSelection(), m_variables.ignoreIdentifierCase());
 	line.scopeKey = scope;
 	line.lineIndex = 0; // A real compiled line, including strict identifier validation.
 	if (const auto* current = instructionAt(currentAddress())) {
@@ -534,7 +534,7 @@ QString EraParseTable::scriptPath(const QString& scriptName) const {
 bool EraParseTable::hasLabel(const QString& label) const {
 	// @ 与 $ 通吃 = 「索引里有没有这个键」。唯一索引建成后不再需要
 	// m_hasLabelCache（旧实现是 for(m_scripts) 全量扫描 + 逐名缓存）。
-	return m_labelIndex.contains(label.toUpper());
+	return position::firstLabel(makeScriptView(), label, /*callableOnly=*/false) != nullptr;
 }
 
 // 「可作为 CALL/JUMP 目标」的存在性判定：与 resolveCallableLabel 完全同源
@@ -609,7 +609,11 @@ const LogicalLine* EraParseTable::lineAt(const QString& scriptName, int line) co
 }
 
 const UserFunctionInfo* EraParseTable::userFunction(const QString& name) const {
-	auto it = m_functions.constFind(name.toUpper());
+	return userFunctionByKey(m_variables.functionKey(name));
+}
+
+const UserFunctionInfo* EraParseTable::userFunctionByKey(const QString& key) const {
+	const auto it = m_functions.constFind(key);
 	return it == m_functions.constEnd() ? nullptr : &it.value();
 }
 
@@ -628,29 +632,31 @@ const UserFunctionInfo* EraParseTable::userFunction(const QString& name) const {
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType EraParseTable::userCallReturnType(const QString& name) const {
-	return loadpass::userCallReturnType(m_functions, name, m_variables.extensionSelection());
+	return userCallReturnTypeByKey(m_variables.functionKey(name));
+}
+
+OperandType EraParseTable::userCallReturnTypeByKey(const QString& key) const {
+	return loadpass::userCallReturnType(m_functions, key, m_variables.extensionSelection(), /*ignoreCase=*/false);
 }
 
 int EraParseTable::functionExistsKind(const QString& name, bool caseInsensitive) const {
-	Q_UNUSED(caseInsensitive);
 	const auto kindOf = [](const UserFunctionInfo& fn) -> int {
-		if (!fn.isMethod) return 1;                       // 通常関数
-		return fn.returnType == OperandType::Str ? 3 : 2; // #FUNCTIONS / #FUNCTION
+		if (fn.isEvent) return 0;
+		if (!fn.isMethod) return 1;
+		return fn.returnType == OperandType::Str ? 3 : 2;
 	};
-	// C# ExistFunctionMethod（Creator.Method.cs:7216）两条路：
-	//   第 2 引数省略或 = 0 -> GlobalStatic.LabelDictionary.GetNonEventLabel()，
-	//                         比较方式取 Config.StringComparison（默认 OrdinalIgnoreCase）
-	//   第 2 引数 != 0     -> 遍历 NoneventKeys，两边 ToUpper() 后比较
-	// 两条路的结果集合**相同**（都是大小写无关 + 只认非事件函数），C# 里第二条只是 O(n)。
-	//
-	// 本移植此前把「第 2 引数不写」当成大小写敏感，退化成逐个比对 originalName 的线性
-	// 扫描 —— FL3.8 的 @FL_INIT_LOADER 用 `FOR LOCAL, 0, 6000` 调 EXISTFUNCTION 扫
-	// 6000 次 × 11000 个函数 ≈ 6600 万次字符串比较，选「重新開始」后要几十秒才走到下一步，
-	// 看上去就是「状态机直接死」。函数表以大写为键（ICVariable 语义），直接散列查。
-	const auto it = m_functions.constFind(name.toUpper());
-	if (it == m_functions.constEnd()) return 0;
-	if (it.value().isEvent) return 0;   // GetNonEventLabel：事件函数不算（C# 同）
-	return kindOf(it.value());
+	if (const auto* fn = userFunction(name)) {
+		if (const int kind = kindOf(*fn)) return kind;
+	}
+	if (!caseInsensitive || m_variables.ignoreFunctionCase()) return 0;
+	// Explicit case-insensitive queries are allowed even in case-sensitive games.
+	const QString key = name.toUpper();
+	const UserFunctionInfo* first = nullptr;
+	for (const auto& fn : m_functions) {
+		if (!fn.isEvent && fn.name.toUpper() == key && (!first || functionDeclLess(fn, *first)))
+			first = &fn;
+	}
+	return first ? kindOf(*first) : 0;
 }
 
 QList<LabelRef> EraParseTable::labels(const QString& name) const {
@@ -658,7 +664,7 @@ QList<LabelRef> EraParseTable::labels(const QString& name) const {
 	//（#SINGLE/#PRI/#LATER/#ONLY 分组）—— 同一张索引的一个投影：滤掉 $ 标签。
 	// 顺序在 finalizeLabelIndex 固化；装载期（LSP 增删脚本）尚未定型，
 	// 这时按同一个全序（labelRefLess）惰性排一次。
-	const auto it = m_labelIndex.constFind(name.toUpper());
+	const auto it = m_labelIndex.constFind(m_variables.functionKey(name));
 	if (it == m_labelIndex.constEnd()) return {};
 	QList<LabelRef> out;
 	out.reserve(it.value().size());
@@ -927,6 +933,8 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 	// beginIncrementalLoad，这里也拦住「替换脚本后旧 AST 复用」。
 	invalidateRuntimeParsingCaches();
 	m_phase = LoadPhase::Loading;
+	data.ignoreFunctionCase = m_variables.ignoreFunctionCase();
+	data.ignoreGotoCase = m_variables.ignoreIdentifierCase();
 	// 重复装载同名脚本 = 用新 AST **替换** m_scripts 里的旧条目。索引是「名字 ->
 	// 行号」的唯一来源，必须同步替换：否则旧版本的声明会留在全序里，firstLabel
 	// 可能答出一个在当前 ScriptData 里根本不存在的行。初次装载时 m_scripts
@@ -947,7 +955,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 			if (old.lines.at(i).kind != LineKind::FunctionLabel) continue;
 			const QString scopeKey = eravar::segmentKeyText(scriptName, i);
 			m_paramNamesBySegment.remove(scopeKey);
-			replacedFunctionNames.insert(old.lines.at(i).labelName.toUpper());
+			replacedFunctionNames.insert(m_variables.functionKey(old.lines.at(i).labelName));
 		}
 		// 函数声明贡献随 ScriptData 安装替换；变量声明已在 AST 构建前准备，
 		// 此处不能再撤销，否则会删除新 AST 所使用的那一版声明。
@@ -1055,21 +1063,12 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 		}
 
 		if (line.isLabel()) {
-			// 标签名大小写不敏感（对齐 C# ErbLoader.LabelDic 以 ToUpper 为键）：
-			// 存储与查找统一折叠为大写。否则会出现「声明 @ForagePlaceName、
-			// 表达式调用把名字 toUpper 成 FORAGEPLACENAME 后查不到标签」的错配
-			// —— eraTW @SHOW_GATHERING_LIST 的 %ForagePlaceName(...)% 恒返回 0
-			// （「採集場所一覧」选项显示成数字 0、输入 99 无法返回）正是此例。
-			labelNames.insert(line.labelName.toUpper());
+			const bool functionLabel = line.kind == LineKind::FunctionLabel;
+			const bool ignoreCase = functionLabel ? data.ignoreFunctionCase : data.ignoreGotoCase;
+			const QString key = ignoreCase ? line.labelName.toUpper() : line.labelName;
+			labelNames.insert(key);
 
-			// 唯一标签索引的**唯一追加点**：@函数标签与 $GOTO 标签都收
-			//（键 = 大写折叠；同脚本内按行号升序追加，跨脚本的全序在
-			//  finalizeLabelIndex 里按 (脚本名, 行号) 固化）。isFunction 区分
-			//  CALL 能不能用它。这是「名字 -> 行号」**唯一**的一张表：
-			//  ScriptData 不再另存 labelPositions（旧表是 last-wins，与本索引的
-			//  first-wins 会是两个答案）。
-			// 同一次登记顺手记下段起点（functionLine）—— GOTO 的「$ 只在
-			//  本函数内」这条规则于是变成索引上的一个字段比较，运行期不再扫行。
+			// Keep original spelling in the declaration and the lookup key in the index.
 			LabelRef ref;
 			ref.script = scriptName;
 			ref.name = line.labelName;
@@ -1081,7 +1080,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 			// 注册用户自定义函数（@label 即函数入口）—— 构建完整的声明节点
 			if (line.kind == LineKind::FunctionLabel) {
 				UserFunctionDecl decl;
-				decl.name = line.labelName.toUpper();
+				decl.name = key;
 				decl.originalName = line.labelName;
 				decl.script = scriptName;
 				decl.scopeKey = line.scopeKey;
@@ -1232,7 +1231,7 @@ bool EraParseTable::installScript(const QString& scriptName, ScriptData&& data,
 				ref.isOnly = decl.isOnly;
 			}
 			// 追加点只有一个：到这里 ref 已经带全了 isFunction / 事件分组位。
-			m_labelIndex[line.labelName.toUpper()].append(ref);
+			m_labelIndex[key].append(ref);
 		}
 	}
 
@@ -1342,7 +1341,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
 			line.skipDebugExecution = true;
 		} else {
 			line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics,
-									 declaredType, quiet, ignoreTriples, m_variables.extensionSelection());
+									 declaredType, quiet, ignoreTriples, m_variables.extensionSelection(), m_variables.ignoreIdentifierCase());
 		}
 		line.lineIndex = i;
 		line.segmentStart = scan.segmentStartOfLine.at(i);
@@ -1519,6 +1518,7 @@ ScriptView EraParseTable::makeScriptView() const {
 	ScriptView view;
 	view.scripts = &m_scripts;
 	view.labelIndex = &m_labelIndex;
+	view.variables = &m_variables;
 	return view;
 }
 

@@ -79,6 +79,8 @@ struct VariableDecl {
 
 class VariableTable {
 	ExtensionSelection m_extensions;
+	bool m_ignoreFunctionCase = true;
+	bool m_ignoreIdentifierCase = true;
 	QSet<QString> m_macroNames;
 	QSet<QString> m_refMethodNames;
 public:
@@ -88,6 +90,15 @@ public:
 							  SystemInstrument, UserMacro, UserGlobalVariable, UserRefMethod };
 	[[nodiscard]] NameConflict userNameConflict(const QString& name, bool includeExtensions = true) const;
 	[[nodiscard]] const ExtensionSelection& extensionSelection() const { return m_extensions; }
+	void setScriptNameCase(bool ignoreCase, bool functionCaseSensitive) {
+		m_ignoreIdentifierCase = ignoreCase;
+		m_ignoreFunctionCase = ignoreCase && !functionCaseSensitive;
+	}
+	[[nodiscard]] bool ignoreFunctionCase() const { return m_ignoreFunctionCase; }
+	[[nodiscard]] bool ignoreIdentifierCase() const { return m_ignoreIdentifierCase; }
+	[[nodiscard]] QString functionKey(const QString& name) const {
+		return m_ignoreFunctionCase ? name.toUpper() : name;
+	}
 	bool disableExtension(ExtensionGroup group) { return m_extensions.disable(group); }
 
 	// ---- 常量查询的统一空判据（O(1)，运行期热路径用）----

@@ -236,8 +236,8 @@ void ScriptRunner::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
 		// 节点级整数分派（readIntNode/writeIntNode）需要存储：作用域守卫与
 		// 名字级原语都在 VariableStorage 上（顺带注册维数 provider）。
 		m_evaluator->setVariableStorage(m_storage);
-		m_evaluator->setUserMethodLookup([this](const QString& name) {
-			return m_table->userFunction(name);
+		m_evaluator->setUserMethodLookup([this](const QString& name, bool boundKey) {
+			return boundKey ? m_table->userFunctionByKey(name) : m_table->userFunction(name);
 		});
 		// 表达式中的用户自定义函数经本执行链回调
 		m_evaluator->setUserFunctionInvoker(
@@ -1745,18 +1745,20 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		} else if (isForm) {
 			throw std::runtime_error("FORM function name has no load-time AST");
 		}
-		// TRY：先做存在性判定（0=未定义 1=普通関数(标签) 2=#FUNCTION 3=#FUNCTIONS）。
-		// 只有 2/3 才是 CALLF 系列的目标 —— 与 C# 的 null 判定等价。
-		if (isTry && (!m_table || m_table->functionExistsKind(funcName, true) < 2)) {
+		const auto* bound = !isForm && line.details && line.details->staticMethodCall
+			? &*line.details->staticMethodCall : nullptr;
+		const QString key = bound ? bound->key : m_table->variableTable().functionKey(funcName);
+		const auto* decl = m_table->userFunctionByKey(key);
+		if (isTry && (!decl || !decl->isMethod || decl->isEvent)) {
 			qCDebug(eraTrace) << "[trycallf]" << funcName << "不存在（TRYCALLF 静默跳过）行"
 							  << positionText();
 			advance();
 			return ExecState::Continue;
 		}
-		const auto resolution = resolveFunctionCall(funcName, [this](const QString& name) {
-			return m_table ? m_table->userCallReturnType(name) : OperandType::Unknown;
-		}, m_table ? m_table->variableTable().extensionSelection() : ExtensionSelection{});
-		const auto* decl = resolution.isUserFunction ? m_table->userFunction(funcName) : nullptr;
+		const auto resolution = bound ? bound->resolution : resolveFunctionCall(key, [this](const QString& name) {
+			return m_table->userCallReturnTypeByKey(name);
+		}, m_table->variableTable().extensionSelection(), /*ignoreCase=*/false);
+		if (!resolution.isUserFunction) decl = nullptr;
 		const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
 		const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;
 		if (consumed < supplied) reportUserCallSurplus(userCallSurplusMessage(*decl, supplied));
@@ -1784,7 +1786,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		}
 		// Function dispatch may depend on a FORM label, but its arguments are
 		// already compiled nodes. Do not rebuild or tokenize a call string.
-		execution::Call call(funcName, arguments);
+		execution::Call call(funcName, arguments, key);
 		for (int oi : omittedArgs) call.markArgOmitted(oi);
 		if (resolution.isUserFunction) { call.setUserFunction(true); call.setValueType(resolution.returnType); }
 		else if (resolution.isBuiltin) {
@@ -3380,7 +3382,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
 
 bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>& args,
 									  const QList<const execution::Expr*>& argNodes, QVariant& out) {
-	const UserFunctionDecl* info = m_table->userFunction(name);
+	const UserFunctionDecl* info = m_table->userFunctionByKey(name);
 	if (!info || !info->isMethod) {
 		return false;   // 非用户函数（交给内置函数）
 	}
@@ -3612,7 +3614,8 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
 	}
 
 	// 以 savedPc 为返回地址压帧并进入函数体
-	if (!m_table->callLabelWithReturn(info->name, savedAddress)) {
+	const Address target = m_table->addressOfCallable(info->originalName, info->script, info->labelLine);
+	if (!m_table->callLabelAt(info->name, target, savedAddress)) {
 		restoreLastCallContext();
 		return false;
 	}

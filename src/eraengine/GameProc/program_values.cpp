@@ -711,7 +711,7 @@ void SegmentValues::scan(int i) {
 				st.gui = st.gui | (unknownEffects ? GuiEffect::Read | GuiEffect::Mutation
 					: execution::builtinGuiEffect(spec->op));
 				st.imageEffect |= unknownEffects || execution::builtinImageEffect(spec->op) != execution::ImageEffect::None;
-				const auto name = fn.name().toUpper();
+				const auto& name = fn.lookupName();
 				if (nameFunction(name) && !fn.isUserFunction()) {
 					const auto target = namedOperand(fn.arguments().value(0).data(), name != u"EXISTVAR");
 					if (name == u"SETVAR") {

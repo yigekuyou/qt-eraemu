@@ -176,7 +176,7 @@ QList<VariableDecl> localizeGlobals(const Input& input, QHash<QString, ScriptDat
 		for (int begin = 0, end; begin < lines; begin = end) {
 			for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
 			const auto& label = data.lines.at(begin);
-			const auto fn = input.functions.constFind(label.labelName.toUpper());
+			const auto fn = input.functions.constFind(input.variables.functionKey(label.labelName));
 			const bool eligible = label.kind == LineKind::FunctionLabel && fn != input.functions.cend()
 				&& fn->script == scriptName && fn->labelLine == begin && !fn->isEvent && !fn->isSystem
 				&& !fn->isMethod && fn->scopeId != eravar::kGlobalScope

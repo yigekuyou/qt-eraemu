@@ -825,6 +825,35 @@ void checkMultiFunctionSsa() {
 	pool->setMaxThreadCount(previousLimit);
 }
 
+void checkScriptNameCase() {
+	const QString file = QStringLiteral("CASE_POLICY.ERB");
+	const QStringList source{
+		"@MiXeD", "printl lower", "@MiXeDMethod(ARG)", "#FUNCTION", "RETURNF ARG"};
+	for (const auto& [ignoreCase, functionCaseSensitive] : {
+			std::pair{true, false}, std::pair{true, true}, std::pair{false, false}}) {
+		ProcessState state;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		EraParseTable table(&state);
+		table.setScriptNameCase(ignoreCase, functionCaseSensitive);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		const auto built = table.buildScriptAst(file, source);
+		const bool foldFunctions = ignoreCase && !functionCaseSensitive;
+		const bool commandKnown = built.lines.at(1).instructionToken.keyword != InstructionKeyword::Other;
+		expect(built.lines.size() == source.size() && commandKnown == ignoreCase,
+			"AST command lookup follows IgnoreCase");
+		if (!table.loadScript(file, built)) {
+			expect(false, "case policy fixture loads");
+			continue;
+		}
+		table.markLoadComplete(EraParseTable::IrLoadMode::Eager, EraParseTable::AstRetention::Keep);
+		expect((table.hasCallableLabel(QStringLiteral("mixed")) == foldFunctions)
+			&& ((table.userFunction(QStringLiteral("mixedmethod")) != nullptr) == foldFunctions),
+			"function and label lookup follow CompatiFunctionNoignoreCase");
+	}
+}
+
 void checkFunctionSummaries() {
 	const QString callerFile = QStringLiteral("SUMMARY_CALLER.ERB");
 	const QString calleeFile = QStringLiteral("SUMMARY_CALLEES.ERB");
@@ -1331,6 +1360,7 @@ int main(int argc, char** argv) {
 	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
 	checkFunctionSummaries();
+	checkScriptNameCase();
 	checkSparseRewrites();
 	checkLoadSpecialization();
 	checkStaticStringSearch();

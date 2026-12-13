@@ -296,13 +296,13 @@ QString UnaryOpNode::toString() const {
 // ---------------------------------------------------------------------------
 // FunctionNode
 // ---------------------------------------------------------------------------
-FunctionNode::FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args)
-	: m_name(name), m_args(args) {}
+FunctionNode::FunctionNode(const QString& name, const QList<QSharedPointer<ExpressionNode>>& args, bool ignoreCase)
+	: m_name(name), m_lookupName(ignoreCase ? name.toUpper() : name), m_args(args) {}
 
 FunctionNode::FunctionNode(const FunctionNode& source, QList<QSharedPointer<ExpressionNode>> args)
 	: ExpressionNode(source),
 	  literalRegex(source.literalRegex ? std::make_unique<QRegularExpression>(*source.literalRegex) : nullptr),
-	  m_name(source.m_name), m_args(std::move(args)), m_referenceArguments(source.m_referenceArguments),
+	  m_name(source.m_name), m_lookupName(source.m_lookupName), m_args(std::move(args)), m_referenceArguments(source.m_referenceArguments),
 	  m_argOmitted(source.m_argOmitted), m_type(source.m_type), m_isUserFunction(source.m_isUserFunction),
 	  m_builtinIndex(source.m_builtinIndex), m_extensionSpec(source.m_extensionSpec),
 	  m_arityError(source.m_arityError) {}
@@ -320,13 +320,13 @@ QString FunctionNode::toString() const {
 // ---------------------------------------------------------------------------
 FunctionResolution resolveFunctionCall(const QString& name,
 									   const std::function<OperandType(const QString&)>& userTypeProvider,
-									   ExtensionSelection extensions) {
+									   ExtensionSelection extensions, bool ignoreCase) {
 	FunctionResolution out;
-	const QString upper = name.toUpper();
+	const QString key = ignoreCase ? name.toUpper() : name;
 
 	// 1) 用户自定义函数优先（C#：labelDic.GetNonEventLabel(codeStr)，且 IsMethod）
 	if (userTypeProvider) {
-		const OperandType t = userTypeProvider(upper);
+		const OperandType t = userTypeProvider(key);
 		if (isKnown(t)) {
 			out.isUserFunction = true;
 			out.returnType = t;
@@ -335,7 +335,7 @@ FunctionResolution resolveFunctionCall(const QString& name,
 	}
 	// 2) 原生内置函数（methodDic）—— O(1) 哈希查（189 项线性扫描已在
 	//    builtinFunctionIndex 内建索引）；upper 已是大写 QString，不再 toStdString。
-	const int index = builtinFunctionIndex(upper);
+	const int index = builtinFunctionIndex(key);
 	if (index >= 0) {
 		out.isBuiltin = true;
 		out.builtinIndex = index;
@@ -343,7 +343,7 @@ FunctionResolution resolveFunctionCall(const QString& name,
 		return out;
 	}
 	// 3) 扩展式中函数（运行期注册表；实现住在扩展侧）
-	if (const BuiltinFunctionSpec* ext = findExtensionFunction(upper.toStdString(), extensions)) {
+	if (const BuiltinFunctionSpec* ext = findExtensionFunction(key.toStdString(), extensions)) {
 		out.isBuiltin = true;
 		out.extensionSpec = ext;
 		out.returnType = ext->ret;

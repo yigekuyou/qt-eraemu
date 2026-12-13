@@ -1836,7 +1836,7 @@ QVariant ExpressionEvaluator::evaluateFunction(const execution::Call &node, Vari
 	// 2) 用户自定义函数：交给执行链回调（ScriptRunner::invokeUserFunction）
 	if (m_userInvoker) {
 		const QString& funcName = node.lookupName();
-		const auto* decl = m_userMethodLookup ? m_userMethodLookup(funcName) : nullptr;
+		const auto* decl = m_userMethodLookup ? m_userMethodLookup(funcName, /*boundKey=*/true) : nullptr;
 		const qsizetype supplied = node.arguments().size();
 		const qsizetype consumed = decl && node.isUserFunction() ? decl->consumedActualCount(supplied) : supplied;
 		if (consumed < supplied) emit userCallSurplus(userCallSurplusMessage(*decl, supplied));
@@ -2516,8 +2516,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 	case BuiltinOp::ExistMeth:
 	case BuiltinOp::GetMeth:
 	case BuiltinOp::GetMethS: {
-		const QString name = S(0).toUpper();
-		const auto* method = m_userMethodLookup ? m_userMethodLookup(name) : nullptr;
+		const QString name = S(0);
+		const auto* method = m_userMethodLookup ? m_userMethodLookup(name, /*boundKey=*/false) : nullptr;
 		if (op == BuiltinOp::ExistMeth) {
 			const bool callable = method && method->isMethod
 				&& checkUserCallArgs(*method, execution::Call(name, {})).isEmpty();
@@ -2535,7 +2535,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 		}
 		const qsizetype supplied = qMax(qsizetype(0), node.arguments().size() - 2);
 		const auto arguments = node.arguments().mid(2, method->consumedActualCount(supplied));
-		execution::Call call(name, arguments);
+		execution::Call call(name, arguments, method->name);
 		for (int i = 0; i < arguments.size(); ++i)
 			if (node.isArgOmitted(i + 2)) call.markArgOmitted(i);
 		const QString error = checkUserCallArgs(*method, call);

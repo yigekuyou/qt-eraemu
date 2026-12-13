@@ -81,7 +81,7 @@ public:
 							 const std::function<OperandType(const QString&)>& declaredType = {},
 							 const AstResolver& foldedResolve = {},
 							 bool ignoreTripleSymbols = false,
-							 ExtensionSelection extensions = {});
+							 ExtensionSelection extensions = {}, bool ignoreCommandCase = true);
 
 	// C# SkipWhiteSpace treats leading ;!; as executable code, not a comment.
 	[[nodiscard]] static QStringView codeAfterMarkers(QStringView line);

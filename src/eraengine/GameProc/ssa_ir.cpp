@@ -82,6 +82,8 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	if (end < 0) end = script.sourceEnd();
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());
 	SsaIr ir;
+	ir.m_ignoreFunctionCase = script.ignoreFunctionCase;
+	ir.m_ignoreGotoCase = script.ignoreGotoCase;
 	// 一行一个节点：降级期行号只是「构造节点的顺序」，节点一旦建成，
 	// 地址就是 NodeId，控制流只走 Exit/fallthrough 里的显式边。
 	// 源位置写进 IR 之外的 source 表；IR 自己不保存行号。
@@ -257,7 +259,8 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	for (int pc = begin; pc < end; ++pc) {
 		const auto& line = script.sourceLineAt(pc);
 		if (!line.isLabel()) continue;
-		const QString key = line.labelName.toUpper();
+		const bool ignoreCase = line.kind == LineKind::FunctionLabel ? script.ignoreFunctionCase : script.ignoreGotoCase;
+		const QString key = ignoreCase ? line.labelName.toUpper() : line.labelName;
 		if (key.isEmpty()) continue;
 		// 段身份 = 该段 @标签的节点地址（文件头段 = -1）。名字只在段内唯一，
 		// 于是「同名 @ 的多份声明」「同名 $ 在不同函数里」都靠节点键区分 ——
@@ -1227,7 +1230,7 @@ private:
 			const Op op = current.runnerInstruction;
 			loopAt[pc - begin] = stack.isEmpty() ? -1 : stack.last();
 			if (current.kind == LineKind::GotoLabel) {
-				const QString name = current.labelName.toUpper();
+				const QString name = script.ignoreGotoCase ? current.labelName.toUpper() : current.labelName;
 				if (!name.isEmpty() && !labels.contains(name)) {
 					labels.insert(name, pc);
 					labelTargets.append(pc);
@@ -1358,7 +1361,7 @@ private:
 			return false;
 		}
 		if (name) {
-			const int target = labels.value(name->toUpper(), -1);
+			const int target = labels.value(script.ignoreGotoCase ? name->toUpper() : *name, -1);
 			if (target < 0) return true;
 			next(pc, target);
 			return false;
@@ -2036,7 +2039,7 @@ QList<SsaIr::PhiSite> SsaIr::placePhis(const QList<NodeId>& definitions,
 }
 
 NodeId SsaIr::labelNode(const QString& name, bool functionLabel, NodeId segmentLabel) const {
-	const auto key = name.toUpper();
+	const auto key = (functionLabel ? m_ignoreFunctionCase : m_ignoreGotoCase) ? name.toUpper() : name;
 	const int segment = segmentLabel.index();
 	if (functionLabel) {
 		// 该段只有一个 @标签，它就是段入口（同名 @ 的多份声明靠节点键区分）。
@@ -2071,7 +2074,7 @@ NodeId SsaIr::labelNode(const QString& name, bool functionLabel, NodeId segmentL
 NodeId SsaIr::firstLabelNode(const QString& name, bool functionLabel) const {
 	// 脚本级查询（标签索引来自 IR 之外的行表）：@ 取第一份声明，$ 取节点序最早
 	// 的那一份 —— 与装载期 first-wins 的标签索引是同一个答案。
-	const auto key = name.toUpper();
+	const auto key = (functionLabel ? m_ignoreFunctionCase : m_ignoreGotoCase) ? name.toUpper() : name;
 	if (functionLabel) {
 		const auto it = m_functionLabels.constFind(key);
 		return it == m_functionLabels.cend() ? NodeId() : it.value();

@@ -185,8 +185,9 @@ private:
 
 class Call final : public Expr {
 public:
-	Call(const QString& name, QList<ExprPtr> args)
-		: Expr(NodeKind::Function, OperandType::Int), m_name(name), m_lookupName(name.toUpper()),
+	Call(const QString& name, QList<ExprPtr> args, const QString& lookupName = {})
+		: Expr(NodeKind::Function, OperandType::Int), m_name(name),
+		  m_lookupName(lookupName.isEmpty() ? name.toUpper() : lookupName),
 		  m_args(std::move(args)) {}
 	QString toString() const override;
 	const QString& name() const { return m_name; }

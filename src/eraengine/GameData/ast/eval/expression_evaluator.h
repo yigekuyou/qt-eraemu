@@ -118,7 +118,7 @@ public:
 												   QVariant &out)>;
 	void setUserFunctionInvoker(UserFunctionInvoker invoker) { m_userInvoker = std::move(invoker); }
 
-	using UserMethodLookup = std::function<const UserFunctionDecl*(const QString&)>;
+	using UserMethodLookup = std::function<const UserFunctionDecl*(const QString&, bool boundKey)>;
 	void setUserMethodLookup(UserMethodLookup lookup) { m_userMethodLookup = std::move(lookup); }
 
 	// CSV 常量名表（把变量字符串下标解析为整数下标，对齐 C# VariableStrArgTerm）

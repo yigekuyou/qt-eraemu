@@ -97,9 +97,9 @@ std::optional<QString> staticText(const ExpressionNode* expression) {
 }
 
 void scanCalls(const LogicalLine& line, Op listOp, const QHash<QString, Names>& names,
-			   FunctionFacts& function) {
+			   FunctionFacts& function, const VariableTable& variables) {
 	const auto target = [&](const QString& name, bool method = false) {
-		const auto it = names.constFind(name.toUpper());
+		const auto it = names.constFind(variables.functionKey(name));
 		if (it == names.cend() || it->winner < 0 || (method && !it->method)) return;
 		function.callees.append(it->winner);
 	};
@@ -113,14 +113,14 @@ void scanCalls(const LogicalLine& line, Op listOp, const QHash<QString, Names>& 
 		break;
 	case Op::CALLF: case Op::TRYCALLF: {
 		const auto resolution = resolveFunctionCall(raw, [&](const QString& name) {
-			const auto it = names.constFind(name.toUpper());
+			const auto it = names.constFind(name);
 			return it != names.cend() && it->method ? OperandType::Int : OperandType::Unknown;
-		});
+		}, variables.extensionSelection(), variables.ignoreFunctionCase());
 		if (resolution.isUserFunction) target(raw, true);
 		break;
 	}
 	case Op::CALLEVENT: case Op::TRYCALLEVENT: {
-		const auto it = names.constFind(raw.toUpper());
+		const auto it = names.constFind(variables.functionKey(raw));
 		if (it != names.cend()) function.callees.append(it->events);
 		break;
 	}
@@ -279,7 +279,7 @@ ReturnPtr summarizeExpression(const ExpressionNode* node, const UserFunctionDecl
 	case NodeKind::Function: {
 		const auto& call = static_cast<const FunctionNode&>(*node);
 		if (!call.isUserFunction() || !call.arityError().isEmpty()) return {};
-		const auto callee = input.functions.constFind(call.name().toUpper());
+		const auto callee = input.functions.constFind(call.lookupName());
 		if (callee == input.functions.cend() || !callee->isMethod || call.arguments().size() > callee->params.size())
 			return {};
 		auto value = QSharedPointer<ReturnValue>::create();
@@ -672,7 +672,7 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 execution::ExprPtr foldUserReturn(const ReturnSummaryMap& summaries, const FunctionNode& call,
                                   const QList<execution::ExprPtr>& arguments) {
 	if (!call.arityError().isEmpty() || call.markupTemplate || call.constantIndex.isInvalid()) return {};
-	const auto summary = summaries.constFind(call.name().toUpper());
+	const auto summary = summaries.constFind(call.lookupName());
 	if (summary == summaries.cend() || !summary->foldable || summary->type != call.valueType()
 		|| arguments.size() > summary->parameters.size()) return {};
 	QList<QVariant> actuals;
@@ -758,7 +758,7 @@ void forEachExpression(const LogicalLine& line,
 void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results,
 					const VisitSsa& visitSsa) {
 	ProgramFacts facts;
-	const auto directEntry = input.directEntry.toUpper();
+	const auto directEntry = input.variables.functionKey(input.directEntry);
 	QHash<QString, Names> names;
 	struct SegmentWork {
 		QString name;
@@ -790,7 +790,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 			segments.push_back({script, &data, &ir, i, end, id, loops.first(count), nullptr, {}, {}});
 			loops = loops.subspan(count);
 			if (!isFunction) continue;
-			const auto name = line.labelName.toUpper();
+			const auto name = input.variables.functionKey(line.labelName);
 			auto& entry = names[name];
 			const auto decl = input.functions.constFind(name);
 			const bool winner = decl != input.functions.cend() && decl->script == script && decl->labelLine == i;
@@ -827,7 +827,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 		detail::traceHtmlStrings(script, data, segment, output.htmlStrings);
 		if (job.declaration) job.returns = summarizeReturns(input, *job.declaration, data, segment);
 		FunctionFacts* fn = id < 0 ? nullptr : &functions[id];
-		if (fn && fn->entry && startupRoot(fn->name.toUpper(), directEntry)) output.startupRoots.append(id);
+		if (fn && fn->entry && startupRoot(input.variables.functionKey(fn->name), directEntry)) output.startupRoots.append(id);
 		std::optional<QList<bool>> beforeWait;
 		detail::analyzeVariables(input, script, data, segment, job.loops, fn, frameSafe, output, visitSsa);
 		QHash<int, Op> listOps;
@@ -850,7 +850,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
 				}
 				if (!line.skipDebugExecution && (node.reachable || segment.uncertain)) {
 					const auto first = fn->callees.size();
-					scanCalls(line, listOps.value(i), names, *fn);
+					scanCalls(line, listOps.value(i), names, *fn, input.variables);
 					if (first != fn->callees.size()) {
 						if (!beforeWait)
 							beforeWait = segment.uncertain ? QList<bool>{} : beforeFirstWait(data, segment);

@@ -65,7 +65,7 @@ void checkNotCalledFunctions(const parsecheck::ParseIrView& view, ParseDiagnosti
 	for (auto script = scripts.constBegin(); script != scripts.constEnd(); ++script) {
 		for (const LogicalLine& line : script.value().lines) {
 			if (line.kind != LineKind::FunctionLabel) continue;
-			const QString key = line.labelName.toUpper();
+			const QString key = view.variables->functionKey(line.labelName);
 			auto it = labels.find(key);
 			if (it == labels.end()) {
 				it = labels.insert(key, LabelInfo{});
@@ -104,13 +104,13 @@ void checkNotCalledFunctions(const parsecheck::ParseIrView& view, ParseDiagnosti
 		QString current;
 		for (const LogicalLine& line : script.value().lines) {
 			if (line.kind == LineKind::FunctionLabel) {
-				current = line.labelName.toUpper();
+				current = view.variables->functionKey(line.labelName);
 				continue;
 			}
 			if (current.isEmpty()) continue;
 			const auto mark = [&](const QString& target) {
 				if (target.isEmpty()) return;
-				edges[current].insert(target.toUpper());
+				edges[current].insert(view.variables->functionKey(target));
 			};
 			switch (line.runnerInstruction) {
 			case RunnerInstruction::CALL:
@@ -487,6 +487,8 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 					// Share its immutable indexes and move only this job's AST rows.
 					auto source = std::make_shared<ScriptData>();
 					source->sourceBegin = begin;
+					source->ignoreFunctionCase = script.ignoreFunctionCase;
+					source->ignoreGotoCase = script.ignoreGotoCase;
 					source->loopEndLines = script.loopEndLines;
 					source->ifBranches = script.ifBranches;
 					source->catchLines = script.catchLines;

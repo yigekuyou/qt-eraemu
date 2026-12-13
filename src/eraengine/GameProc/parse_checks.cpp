@@ -63,7 +63,7 @@ namespace {
 // EraParseTable::userFunction 的同源实现：m_functions 按大写名字查。
 const UserFunctionInfo* userFunctionIn(const ParseIrView& view, const QString& name) {
 	if (!view.functions) return nullptr;
-	const auto it = view.functions->constFind(name.toUpper());
+	const auto it = view.functions->constFind(view.variables ? view.variables->functionKey(name) : name.toUpper());
 	return it == view.functions->constEnd() ? nullptr : &it.value();
 }
 
@@ -92,8 +92,8 @@ QSet<QString> collectLabelNames(const ParseIrView& view) {
 //     EraParseTable::hasLabel 的旧判据一致，这里不改。
 //   * GOTO 的 $标签归属要看**段身份**（(script, LabelRef::functionLine)），
 //     由 position::firstGotoLabel 回答（见 resolveStaticTargetsInScript）。
-bool hasLabelInScripts(const QSet<QString>& allLabels, const QString& label) {
-	return allLabels.contains(label.toUpper());
+bool hasLabelInScripts(const QSet<QString>& allLabels, const VariableTable* variables, const QString& label) {
+	return allLabels.contains(variables ? variables->functionKey(label) : label.toUpper());
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ void reportStaticCallSurplus(const ParseIrView& view, const LogicalLine& line, P
 	}
 	const QString target = staticCallTarget(line);
 	if (target.isEmpty()) return;
-	const auto* decl = userFunctionIn(view, target.toUpper());
+	const auto* decl = userFunctionIn(view, target);
 	if (!decl) return;
 	if (line.instructionToken.has(InstructionSuffix::Method) && !decl->isMethod) return;
 	reportUserCallSurplus(*decl, line.arguments.size() - 1, line.position, line.raw, diags);
@@ -236,7 +236,7 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
 	// LabelRef::functionLine（era_parse_table.cpp 的 currentFunctionLine）。
 	// 这里不复用名字（ownerFunction）—— 同名函数的第二份声明是另一个段。
 	// 一次前序遍历 + 一个循环变量，与装载期那条状态机同形，不另建表。
-	const ScriptView scriptView{view.scripts, view.labelIndex};
+	const ScriptView scriptView{view.scripts, view.labelIndex, view.variables};
 	int segment = -1;   // 当前行的段起点（见上）
 
 	for (int i = 0; i < data.lines.size(); ++i) {
@@ -269,7 +269,7 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
 		QString message;
 		if (checkFunction) {
 			// 函数一侧与段无关：CALL/JUMP 的目标是**全库**的 @标签名。
-			if (hasLabelInScripts(allLabels, target)) {
+			if (hasLabelInScripts(allLabels, view.variables, target)) {
 				// 目标存在 -> 装载期就把实参校验掉（对齐 C# CALL_Instruction.SetJumpTo
 				// 里调用 ConvertArg；C# 只在「常量目标且能找到」时才做这一步）。
 				checkCallStatementArgs(view, line, target, diags);
@@ -307,7 +307,7 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
 //   * 目标带 %…%/{…}/[[…]]（运行期求值）、TRY* 系（语义就是找不到就跳过）。
 void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
 							const QString& target, ParseDiagnostics& diags) {
-	const UserFunctionDecl* decl = userFunctionIn(view, target.toUpper());
+	const UserFunctionDecl* decl = userFunctionIn(view, target);
 	if (!decl) return;   // 目标存在但没登记成函数（BEGIN/CALLEVENT 之类）：不判定
 
 	// 实参表 = 目标名之后的全部操作数（剔除 "," 独立分隔符，与 ArgumentParser 同口径）
@@ -465,7 +465,7 @@ void checkStructuresInScript(const ParseIrView& view, const ScriptData& data,
 			break;
 		case StructureIssueKind::Returnf: {
 			// RETURNF：必须在 #FUNCTION(S) 内，且返回类型要一致（判据未动）。
-			const UserFunctionDecl* decl = userFunctionIn(view, line->ownerFunction.toUpper());
+			const UserFunctionDecl* decl = userFunctionIn(view, line->ownerFunction);
 			if (!decl || !decl->isMethod) {
 				add(*line, QCoreApplication::translate("ParseDiagnostics",
 					"RETURNF 只能用在 #FUNCTION 系函数内"));

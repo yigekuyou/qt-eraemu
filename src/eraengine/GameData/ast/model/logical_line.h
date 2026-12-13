@@ -334,6 +334,11 @@ struct PreparedPrintForms {
 	std::optional<PrintFormsContext> context; // empty for plain text
 };
 
+struct BoundMethodCall {
+	QString key;
+	FunctionResolution resolution;
+};
+
 struct LineExtras {
 	QList<QSharedPointer<ExpressionNode>> columnDefaults; // ordered DEFAULT expressions
 	QStringList labelArgs;        // 形参名 @NAME(a, b)（用户自定义函数）
@@ -348,6 +353,7 @@ struct LineExtras {
 	QList<QList<int>> printDataGroups;
 	int printDataEndLine = -1;
 	const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
+	std::optional<BoundMethodCall> staticMethodCall;
 	PreparedPrintForms preparedPrintForms;
 };
 
@@ -431,6 +437,9 @@ struct LogicalLine {
 	// Bound even when the target is missing. The pointer is usable only in the
 	// parse table's Bound/Finalized phases and is replaced on incremental load.
 	bool staticCallBound = false;
+	const BoundMethodCall* staticMethodCall() const {
+		return m_extras && m_extras->staticMethodCall ? &*m_extras->staticMethodCall : nullptr;
+	}
 	const UserFunctionDecl* staticCallee() const {
 		return m_extras ? m_extras->staticCallee : nullptr;
 	}

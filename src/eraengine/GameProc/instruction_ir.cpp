@@ -795,11 +795,12 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	if (integerCompound) result.primitives = assignmentPrimitives(integerCompound->operation);
 	const bool useHtmlVariants = printsHtml && !line.isError && !htmlOperations && !htmlVariants.isEmpty();
 	if (htmlOperations || useHtmlVariants || compiledPrintForms || integerCompound || !line.errMes().isEmpty()
-		|| !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee()) {
+		|| !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee() || line.staticMethodCall()) {
 		result.details = std::make_shared<Details>(Details{
 			line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
 			line.staticCallee(), std::move(integerCompound), std::nullopt, std::move(htmlOperations),
-			useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}, std::move(compiledPrintForms)});
+			useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}, std::move(compiledPrintForms),
+			line.staticMethodCall() ? std::optional(*line.staticMethodCall()) : std::nullopt});
 	}
 	return result;
 }

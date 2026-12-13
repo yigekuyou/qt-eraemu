@@ -214,8 +214,8 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
 			spec != nullptr && spec->minArgs == 0) {
 			const ExpressionToken token = advance();
 			const QList<QSharedPointer<ExpressionNode>> noArgs;
-			auto fn = QSharedPointer<FunctionNode>::create(token.value(), noArgs);
-			const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider, m_extensions);
+			auto fn = QSharedPointer<FunctionNode>::create(token.value(), noArgs, m_ignoreFunctionCase);
+			const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider, m_extensions, m_ignoreFunctionCase);
 			if (res.isUserFunction) {
 				fn->setUserFunction(true);
 				fn->setValueType(res.returnType);
@@ -437,12 +437,12 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
 		return nullptr;
 	}
 
-	auto fn = QSharedPointer<FunctionNode>::create(token.value(), args);
+	auto fn = QSharedPointer<FunctionNode>::create(token.value(), args, m_ignoreFunctionCase);
 	for (int oi : omittedArgs) fn->markArgOmitted(oi);
 
 	// 解析函数调用（对齐 C# IdentifierDictionary.GetFunctionMethod）：
 	//   用户自定义函数（#FUNCTION(S)）优先 → 内置函数（内部命令）→ 未定义。
-	const FunctionResolution res = resolveFunctionCall(token.value(), m_functionTypeProvider, m_extensions);
+	const FunctionResolution res = resolveFunctionCall(fn->lookupName(), m_functionTypeProvider, m_extensions, /*ignoreCase=*/false);
 	if (res.isUserFunction) {
 		fn->setUserFunction(true);
 		fn->setValueType(res.returnType);

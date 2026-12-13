@@ -262,7 +262,7 @@ ExprPtr ExpressionLowering::lower(const ExpressionNode& node) {
 			else result = inlineStringBuiltin(source, arguments);
 			if (result) break;
 		}
-		auto call = QSharedPointer<Call>::create(source.name(), std::move(arguments));
+		auto call = QSharedPointer<Call>::create(source.name(), std::move(arguments), source.lookupName());
 		call->setExtensionSpec(source.builtinSpec());
 		call->setUserFunction(source.isUserFunction());
 		call->setValueType(source.valueType());

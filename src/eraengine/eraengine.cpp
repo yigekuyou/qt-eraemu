@@ -462,7 +462,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 					arguments.append(QSharedPointer<execution::Literal>::create(0));
 				}
 			}
-			execution::Call call(method->name, arguments);
+			execution::Call call(method->originalName, arguments, method->name);
 			call.setUserFunction(true);
 			call.setValueType(method->returnType);
 			for (qsizetype i = 0; i < nodes.size(); ++i)
@@ -1364,6 +1364,9 @@ void EraEngine::loadConfigFiles()
 						m_executionEngine.getErbLoader().loadRenameFile(renameCsv);
 				}
 		}
+		m_parseTable.setScriptNameCase(
+			m_configLoader.getBool(QStringLiteral("IgnoreCase"), true),
+			m_configLoader.getBool(QStringLiteral("CompatiFunctionNoignoreCase"), false));
 		m_executionEngine.getErbLoader().setSortWithFilename(m_configLoader.getBool(
 			QStringLiteral("読み込み順をファイル名順にソートする"), true));
 		// 界面设置（字体/字号/行高/颜色/帧率/窗口…）从配置读入（对齐 C# ConfigData）

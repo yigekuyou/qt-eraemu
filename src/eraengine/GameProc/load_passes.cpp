@@ -156,7 +156,7 @@ namespace {
 // 用户函数表查询（与原成员实现的同一判据：大写键）。
 const UserFunctionInfo* userFunction(const QHash<QString, UserFunctionInfo>& functions,
 									 const QString& name) {
-	auto it = functions.constFind(name.toUpper());
+	auto it = functions.constFind(name);
 	return it == functions.constEnd() ? nullptr : &it.value();
 }
 }  // namespace
@@ -167,7 +167,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
 	// 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
 	// 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
 	const auto userType = [ctx](const QString& name) -> OperandType {
-		return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection());
+		return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection(), /*ignoreCase=*/false);
 	};
 
 	const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
@@ -179,12 +179,14 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
 		fn.setBuiltinIndex(-1);
 		fn.setExtensionSpec(nullptr);
 
-		const FunctionResolution res = resolveFunctionCall(fn.name(), userType, ctx.variables.extensionSelection());
+		fn.setLookupName(ctx.variables.functionKey(fn.name()));
+		const FunctionResolution res = resolveFunctionCall(fn.lookupName(), userType,
+			ctx.variables.extensionSelection(), /*ignoreCase=*/false);
 		if (res.isUserFunction) {
 			fn.setUserFunction(true);
 			fn.setValueType(res.returnType);
 			// 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
-			const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
+			const UserFunctionDecl* decl = userFunction(ctx.functions, fn.lookupName());
 			if (decl) {
 				fn.setArityError(checkUserCallArgs(*decl, fn, true));
 			} else {
@@ -209,7 +211,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
 					}
 				}
 			}
-		} else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
+		} else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.lookupName())) {
 			// 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
 			// （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
 			fn.setUserFunction(true);
@@ -220,7 +222,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
 			fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
 		}
 		if (fn.isUserFunction()) {
-			const auto* decl = userFunction(ctx.functions, fn.name().toUpper());
+			const auto* decl = userFunction(ctx.functions, fn.lookupName());
 			if (!decl) return;
 			QList<bool> refs;
 			for (int i = 0; i < decl->params.size(); ++i) {
@@ -251,7 +253,10 @@ QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const 
 	if (text.isEmpty()) return {};
 	ExpressionParser parser;
 	parser.setQuiet(quiet);
-	if (variables) parser.setExtensionSelection(variables->extensionSelection());
+	if (variables) {
+		parser.setExtensionSelection(variables->extensionSelection());
+		parser.setIgnoreFunctionCase(variables->ignoreFunctionCase());
+	}
 	parser.setIgnoreTripleSymbols(ignoreTriples);
 	if (keepFormReferences) parser.keepFormReferences();
 	parser.setFunctionTypeProvider(functionType);
@@ -277,7 +282,7 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
 													 bool foldConstants) {
 	const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
 	auto ast = parseExpressionSource(expr.trimmed(), scope, &ctx.variables, ctx.constantTable,
-		[&ctx](const QString& name) { return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection()); }, {},
+		[&ctx](const QString& name) { return userCallReturnType(ctx.functions, name, ctx.variables.extensionSelection(), /*ignoreCase=*/false); }, {},
 		quiet, ignoreTriples, foldConstants);
 	if (ast) {
 		// 立即按变量表定型（新解析的 AST 也保持强类型）。**带形参表**：
@@ -334,16 +339,16 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 // ——同一个调用在「解析期」被当成内置函数、到 finalize 又被重绑成用户函数，
 // 两步结论不一致。现在两处都走本函数。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
-						const QString& name, ExtensionSelection extensions) {
-	const UserFunctionDecl* fn = userFunction(functions, name);
+						const QString& name, ExtensionSelection extensions, bool ignoreCase) {
+	const QString key = ignoreCase ? name.toUpper() : name;
+	const UserFunctionDecl* fn = userFunction(functions, key);
 	if (!fn) return OperandType::Unknown;
 	if (fn->isMethod) return isKnown(fn->returnType) ? fn->returnType : OperandType::Int;
 	// 无 #FUNCTION：#FUNCTION が無い関数は組み込み関数を上書きしない
 	// 内置表走 O(1) 索引；toStdString() 的堆分配只在「既非内置、又可能是扩展」
 	// 时付（findExtensionFunction 的键类型是 std::string）。
-	const QString upper = name.toUpper();
-	if (builtinFunctionIndex(upper) >= 0) return OperandType::Unknown;
-	if (findExtensionFunction(upper.toStdString(), extensions) != nullptr) return OperandType::Unknown;
+	if (builtinFunctionIndex(key) >= 0) return OperandType::Unknown;
+	if (findExtensionFunction(key.toStdString(), extensions) != nullptr) return OperandType::Unknown;
 	return OperandType::Int;
 }
 
@@ -691,7 +696,7 @@ void resolveFunctionNodes(LoadContext& ctx) {
 		scripts.append({it.key(), &it.value()});
 	}
 
-	const ScriptView view{&ctx.scripts, &ctx.labelIndex};
+	const ScriptView view{&ctx.scripts, &ctx.labelIndex, &ctx.variables};
 	const auto& functions = std::as_const(ctx.functions);
 	const auto processScript = [pool = eravar::currentNamePool(), &resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
 		eravar::NamePoolScope names(pool);
@@ -710,13 +715,24 @@ void resolveFunctionNodes(LoadContext& ctx) {
 			case RunnerInstruction::TRYJUMP:
 			case RunnerInstruction::TRYCJUMP: {
 				const QString name = line.arguments.isEmpty() ? QString()
-					: line.arguments.first().raw.toUpper();
+					: view.variables->functionKey(line.arguments.first().raw);
 				const auto callee = functions.constFind(name);
 				if (callee != functions.constEnd() || line.staticCallee()) {
 					line.ensureExtras().staticCallee = callee != functions.constEnd()
 						? &callee.value() : nullptr;
 				}
 				line.staticCallBound = true;
+				break;
+			}
+			case RunnerInstruction::CALLF:
+			case RunnerInstruction::TRYCALLF: {
+				const QString key = line.arguments.isEmpty() ? QString()
+					: view.variables->functionKey(line.arguments.first().raw);
+				const auto extensions = view.variables->extensionSelection();
+				const auto resolution = resolveFunctionCall(key, [&](const QString& name) {
+					return userCallReturnType(functions, name, extensions, /*ignoreCase=*/false);
+				}, extensions, /*ignoreCase=*/false);
+				line.ensureExtras().staticMethodCall = BoundMethodCall{key, resolution};
 				break;
 			}
 			case RunnerInstruction::GOTO:
@@ -1304,12 +1320,12 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
 					const UserFunctionDecl* decl = nullptr;
 					qsizetype supplied = call.arguments().size();
 					if (call.isUserFunction()) {
-						decl = userFunction(ctx.functions, call.name().toUpper());
+						decl = userFunction(ctx.functions, call.lookupName());
 					} else if ((call.builtinOp() == BuiltinOp::GetMeth || call.builtinOp() == BuiltinOp::GetMethS)
 							   && supplied > 2 && !call.isArgOmitted(0)) {
 						const auto* target = dynamic_cast<const LiteralNode*>(call.arguments().first().data());
 						if (target && target->valueType() == OperandType::Str) {
-							decl = userFunction(ctx.functions, target->strValue().toUpper());
+							decl = userFunction(ctx.functions, ctx.variables.functionKey(target->strValue()));
 							const auto expected = call.builtinOp() == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
 							if (!decl || !decl->isMethod || decl->returnType != expected) decl = nullptr;
 							supplied -= 2;
@@ -1370,7 +1386,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
 					if (!ctx.variables.isPrivateOnlyName(var.name())) return;
 					// 形参名（`@ASSERT_EQ(GOT, WANT, SNAME)` 的 GOT/WANT 是 ARG
 					// 的**别名**，不在变量表里）在本函数内是合法的。
-					if (const UserFunctionDecl* decl = userFunction(ctx.functions, line.ownerFunction.toUpper())) {
+					if (const UserFunctionDecl* decl = userFunction(ctx.functions, ctx.variables.functionKey(line.ownerFunction))) {
 						for (const UserParamDecl& p : decl->params) {
 							if (p.name.compare(var.name(), Qt::CaseInsensitive) == 0
 								|| (!p.varName.isEmpty()

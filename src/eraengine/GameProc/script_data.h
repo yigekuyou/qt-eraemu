@@ -64,6 +64,8 @@ struct ScriptData {
 	QList<LogicalLine> lines; // load-time AST, optionally discarded after lowering
 	// A lowering job can own just one slice while keeping script-relative PCs.
 	int sourceBegin = 0;
+	bool ignoreFunctionCase = true;
+	bool ignoreGotoCase = true;
 	[[nodiscard]] int sourceEnd() const { return sourceBegin + int(lines.size()); }
 	[[nodiscard]] const LogicalLine& sourceLineAt(int pc) const { return lines.at(pc - sourceBegin); }
 

@@ -2,7 +2,7 @@
 
 `test/bench` 是统一的脚本性能入口。测速入口与循环位于 [`ERB/bench.ERB`](ERB/bench.ERB)，函数摘要用例的跨文件被调函数位于 [`ERB/summary_callees.ERB`](ERB/summary_callees.ERB)，全局和角色数据声明位于 [`ERB/bench.ERH`](ERB/bench.ERH)。`CSV/.gitkeep` 只用于满足游戏目录结构要求。
 
-在仓库根目录运行：
+在仓库根目录运行基准：
 
 ```sh
 cmake --preset gcc-release
@@ -10,6 +10,16 @@ cmake --build --preset gcc-release --target test_cli
 QT_QPA_PLATFORM=offscreen build/gcc-release/src/eraengine/test_cli \
   "$PWD/test/bench" --no-stderr-debug </dev/null
 ```
+
+装载期 AST、SSA/CFG、程序分析、字符串传播、FORM 后处理和 IR lowering 使用同一份脚本负载单独采样。`--test-cli` 在 `ir-ready` 阶段退出，不进入运行期循环：
+
+```sh
+python3 test/bench_startup.py \
+  build/gcc-release/src/eraengine/test_cli \
+  --test-cli --game "$PWD/test/bench" --runs 7
+```
+
+输出中的 `ast-cfg` 包含 AST 后处理与 CFG 建立，`program-analysis` 对应全局/局部传播和控制流分析，`string-propagation` 与 `form-folding` 对应后续 AST/IR 重写，`ir-ready` 是可执行 IR 完成的累计时间。脚本另外报告 `program-analysis-phase`、`string-propagation-phase` 和 `ir-postprocessing-phase`，其中最后一项覆盖字符串传播结束到 IR 完成之间的 FORM 折叠与可执行 IR 后处理，结果取七次样本的中位数。
 
 脚本覆盖原先的 C++ benchmark 负载及新增的函数摘要用例。
 

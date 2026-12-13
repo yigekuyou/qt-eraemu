@@ -34,6 +34,7 @@
 #include <QtConcurrentMap>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <utility>
 
 namespace astanalysis {
 namespace {
@@ -371,7 +372,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 		table.m_variableStorage->installDynamicPrivateVars(optimizedVariables.declarationsRef());
 	}
 	mark("program-analysis");
-	auto facts = *results.find<ProgramFacts>();
+	auto facts = results.take<ProgramFacts>();
 	ParseDiagnostics html;
 	reportHtmlTraceProblems(input, facts, html);
 	table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());

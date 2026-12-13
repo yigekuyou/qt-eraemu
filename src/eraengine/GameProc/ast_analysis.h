@@ -54,6 +54,14 @@ struct Input {
 class Results {
 public:
 	template<class T>
+	[[nodiscard]] T take() {
+		for (auto& value : m_values) {
+			if (auto* fact = std::any_cast<T>(&value)) return std::move(*fact);
+		}
+		return {};
+	}
+
+	template<class T>
 	[[nodiscard]] const T* find() const {
 		for (const auto& value : m_values) {
 			if (const auto* fact = std::any_cast<T>(&value)) return fact;

@@ -495,6 +495,11 @@ std::optional<IfConversion> convertIf(const ScriptData& script, const SsaIr& ir,
 	const int pc = source.rowOf(node.index());
 	const int close = script.sourceLineAt(pc).jumpTo;
 	if (!head.conditionValidated || !head.condition || close <= pc + 1) return {};
+	// ENDIF may be the final source row. In that case its continuation is the
+	// end of the segment, which has no NodeId. Keep the ordinary CFG path so
+	// execution can finish at ENDIF instead of creating an invalid shortcut.
+	const NodeId continuation = at(close);
+	if (!continuation.valid()) return {};
 	const auto* tail = ir.instructionAt(NodeId(source.nodeBeforeRow(close)));
 	if (!tail) return {};
 	const auto& end = *tail;

@@ -297,6 +297,31 @@ void checkControlFlow() {
 	expect(dom.built(), "dominator tree is built");
 	expect(dom.entry() == execution::NodeId(0), "entry is the first node");
 
+	// ENDIF may be the final source row. AST structure pairing and SSA lowering
+	// must preserve the terminal continuation without manufacturing a NodeId.
+	{
+		EraParseTable terminalTable(&state);
+		const QString terminalScript = QStringLiteral("CFG_TERMINAL_ENDIF.ERB");
+		const QStringList terminalSource{
+			QStringLiteral("@CFGTEST"),
+			QStringLiteral("IF 1"),
+			QStringLiteral("ENDIF"),
+		};
+		expect(terminalTable.loadScript(terminalScript,
+				terminalTable.buildScriptAst(terminalScript, terminalSource)),
+			"terminal ENDIF fixture loads");
+		terminalTable.markLoadComplete();
+		const auto* terminalData = terminalTable.script(terminalScript);
+		expect(terminalData != nullptr, "terminal ENDIF script exists");
+		if (terminalData) {
+			const auto& terminalIr = terminalData->ir();
+			expect(terminalIr.nodeCount() == terminalSource.size(),
+				"terminal ENDIF keeps its AST/IR row");
+			expect(!terminalIr.exit(execution::NodeId(1)).target.valid(),
+				"terminal ENDIF has an end-of-segment continuation");
+		}
+	}
+
 	// 节点 -> 块是满射，块内首尾同块。
 	int mismatchedBlocks = 0;
 	for (int i = 0; i < ir.nodeCount(); ++i) {

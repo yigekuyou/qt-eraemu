@@ -527,10 +527,17 @@ CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& d
 }
 
 QFuture<CompiledLine> EraParseTable::compileLineAsync(CompiledLine line) {
-	if (!line.sourceData || line.ssa) return QtConcurrent::run([line = std::move(line)]() mutable {
-		return line;
-	});
-	return QtConcurrent::run([line = std::move(line)]() mutable {
+	// Runtime SSA and startup/function-fragment SSA deliberately share this
+	// pool. The parse table owns the pool, so stopBackgroundIr() waits for both
+	// kinds of jobs before the table or its immutable source snapshots disappear.
+	if (!m_irWorkers) {
+		m_irWorkers = std::make_unique<QThreadPool>();
+		m_irWorkers->setMaxThreadCount(qBound(1, QThread::idealThreadCount() / 2, 2));
+	}
+	if (!line.sourceData || line.ssa) return QtConcurrent::run(m_irWorkers.get(),
+		[line = std::move(line)]() mutable { return line; });
+
+	return QtConcurrent::run(m_irWorkers.get(), [line = std::move(line)]() mutable {
 		auto table = std::make_shared<execution::SourceTable>();
 		auto ir = std::make_shared<execution::SsaIr>(
 			execution::SsaIr::lower(*line.sourceData, *table, false, 0, 1, false));

@@ -9,6 +9,7 @@ CALL BENCH_GUI_SCRIPT
 CALL BENCH_IMAGE_COMMANDS
 ; Print optimization-path timings after the console flood and its history trimming.
 CALL BENCH_SSA_SPECIALIZATION
+CALL BENCH_DT_XML
 CALL BENCH_FUNCTION_SUMMARIES
 PRINTL ERB benchmark complete
 QUIT
@@ -203,6 +204,75 @@ RETURN LOCAL:0
 LOCAL:0 = 0
 REPEAT ARG:0
 	LOCAL:0 += STRLENU(TOUPPER("a中")) + STRFINDU(TOLOWER("A中"), "中")
+REND
+RETURN LOCAL:0
+
+; ============================================================
+; DT/XML workloads. Tables and documents are initialized once, then each
+; sampled function performs a bounded query or an idempotent update.
+; ============================================================
+@BENCH_DT_XML
+#DIM CONST DT_ITERATIONS = 20000
+#DIM CONST DT_CELL_ITERATIONS = 200000
+#DIM CONST XML_ITERATIONS = 20000
+PRINTL == DT/XML ==
+DT_CREATE "BENCH_DT"
+DT_COLUMN_ADD "BENCH_DT", "name"
+DT_COLUMN_ADD "BENCH_DT", "height", "int16"
+DT_COLUMN_ADD "BENCH_DT", "age", "int16"
+DT_ROW_ADD "BENCH_DT", "name", "Name1", "age", 11, "height", 132
+DT_ROW_ADD "BENCH_DT", "name", "Name2", "age", 21, "height", 164
+DT_ROW_ADD "BENCH_DT", "name", "Name3", "age", 18, "height", 159
+DT_ROW_ADD "BENCH_DT", "name", "Name4", "age", 33, "height", 180
+DT_ROW_ADD "BENCH_DT", "name", "Name5", "age", 18, "height", 172
+XML_DOCUMENT "BENCH_XML", "<root><item id='a'>alpha</item><item id='b'>beta</item><item id='c'>gamma</item><item id='d'>delta</item></root>"
+CALL BENCH_SAMPLE, "BENCH_DT_SELECT", DT_ITERATIONS, DT_ITERATIONS * 4, 0
+CALL BENCH_SAMPLE, "BENCH_DT_CELL", DT_CELL_ITERATIONS, DT_CELL_ITERATIONS * 143, 0
+CALL BENCH_SAMPLE, "BENCH_DT_TOXML", DT_ITERATIONS, DT_ITERATIONS, 0
+CALL BENCH_SAMPLE, "BENCH_XML_GET", XML_ITERATIONS, XML_ITERATIONS * 4, 0
+CALL BENCH_SAMPLE, "BENCH_XML_SET", XML_ITERATIONS, XML_ITERATIONS * 4, 0
+CALL BENCH_SAMPLE, "BENCH_XML_TOSTR", XML_ITERATIONS, XML_ITERATIONS, 0
+RETURN 0
+
+@BENCH_DT_SELECT(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += DT_SELECT("BENCH_DT", "age >= 18", "age ASC, height DESC")
+REND
+RETURN LOCAL:0
+
+@BENCH_DT_CELL(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += DT_CELL_GET("BENCH_DT", 0, "age") + DT_CELL_GET("BENCH_DT", 0, "height")
+REND
+RETURN LOCAL:0
+
+@BENCH_DT_TOXML(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += STRLENU(DT_TOXML("BENCH_DT")) > 0
+REND
+RETURN LOCAL:0
+
+@BENCH_XML_GET(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += XML_GET_BYNAME("BENCH_XML", "/root/item", 0, 1)
+REND
+RETURN LOCAL:0
+
+@BENCH_XML_SET(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += XML_SET_BYNAME("BENCH_XML", "/root/item", "value", 1, 1)
+REND
+RETURN LOCAL:0
+
+@BENCH_XML_TOSTR(ARG:0)
+LOCAL:0 = 0
+REPEAT ARG:0
+	LOCAL:0 += STRLENU(XML_TOSTR("BENCH_XML")) > 0
 REND
 RETURN LOCAL:0
 

@@ -64,12 +64,16 @@ struct RuntimeBindingObservation {
 	QString name;
 };
 
-// Runtime IR result. AST construction is local to compileLine and is never
-// published. The result owns only executable instruction/SSA data.
-struct RuntimeIr {
+// Unified executable IR payload. AST construction is local to lowering and is
+// never published. The payload owns the writable instruction/SSA data that is
+// published after lowering and can later be specialized by a branch decision.
+struct UnifiedIr {
 	execution::Instruction instruction;
 	std::shared_ptr<const execution::SourceTable> sourceTable;
-	std::shared_ptr<const execution::SsaIr> ssa;
+	// The same mutable IR object is used by load-time publication and runtime
+	// specialization. Writers finish a detached unit before publishing it.
+	// Readers retain const access through the normal shared_ptr conversion.
+	std::shared_ptr<execution::SsaIr> ssa;
 	QList<RuntimeBindingObservation> bindings;
 
 	[[nodiscard]] bool hasSsa() const { return bool(ssa); }
@@ -429,11 +433,11 @@ public:
 	[[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);
 	// Unified runtime frontend. The returned AST, Instruction and optional SSA
 	// are private to this command and never modify scripts, labels or functions.
-	[[nodiscard]] RuntimeIr compileLine(const QString& text, ParseDiagnostics& diagnostics,
+	[[nodiscard]] UnifiedIr compileLine(const QString& text, ParseDiagnostics& diagnostics,
 		bool lowerToSsa = true);
 	// Reparse and lower a runtime command on the shared IR worker pool. The
-	// returned RuntimeIr contains no AST or ScriptData ownership.
-	[[nodiscard]] QFuture<RuntimeIr> compileLineAsync(const QString& text);
+	// returned UnifiedIr contains no AST or ScriptData ownership.
+	[[nodiscard]] QFuture<UnifiedIr> compileLineAsync(const QString& text);
 	// 上面那次「文本 -> 变量项」的**唯一**缓存（表在 private：m_runtimeRefCache）。
 	// 键 = (名字文本.trimmed(), 段身份文本) —— 见 .cpp 里「决定输入」的清单；
 	// 缓存内容在**解析输入世代**（装载/装配）变化时整表作废，失效点只有

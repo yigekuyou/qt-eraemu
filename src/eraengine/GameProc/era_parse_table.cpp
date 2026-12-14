@@ -478,9 +478,9 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 	return std::move(lines.first());
 }
 
-RuntimeIr EraParseTable::compileLine(const QString& text, ParseDiagnostics& diagnostics,
+UnifiedIr EraParseTable::compileLine(const QString& text, ParseDiagnostics& diagnostics,
 		bool lowerToSsa) {
-	RuntimeIr compiled;
+	UnifiedIr compiled;
 	LogicalLine ast = runtimeCommand(text, diagnostics);
 	// Runtime commands have no load-pass traversal, so finalize the same
 	// static callable binding here before lowering the Instruction. The pointer
@@ -560,7 +560,7 @@ RuntimeIr EraParseTable::compileLine(const QString& text, ParseDiagnostics& diag
 	return compiled;
 }
 
-QFuture<RuntimeIr> EraParseTable::compileLineAsync(const QString& text) {
+QFuture<UnifiedIr> EraParseTable::compileLineAsync(const QString& text) {
 	if (!m_irWorkers) {
 		m_irWorkers = std::make_unique<QThreadPool>();
 		m_irWorkers->setMaxThreadCount(qBound(1, QThread::idealThreadCount() / 2, 2));

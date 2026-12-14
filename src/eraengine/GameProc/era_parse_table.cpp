@@ -85,7 +85,7 @@ void EraParseTable::stopBackgroundIr() {
 	m_irWorkers.reset();
 }
 
-QString ScriptData::labelNameAt(int pc) const {
+QString AstTable::labelNameAt(int pc) const {
 	if (!sourceLineNumbers.isEmpty()) {
 		const auto label = sourceLabels.constFind(pc);
 		return label == sourceLabels.cend() ? QString{} : label->name;
@@ -93,7 +93,7 @@ QString ScriptData::labelNameAt(int pc) const {
 	return pc >= 0 && pc < lines.size() ? lines.at(pc).labelName : QString{};
 }
 
-void ScriptData::keepSourceIndex() {
+void AstTable::keepSourceIndex() {
 	sourceLineNumbers.reserve(lines.size());
 	for (int pc = 0; pc < lines.size(); ++pc) {
 		const auto& line = lines.at(pc);
@@ -103,23 +103,23 @@ void ScriptData::keepSourceIndex() {
 	}
 }
 
-ScriptData::FragmentIterator ScriptData::irFragmentAt(int pc) const {
+ScriptData::FragmentIterator IrData::irFragmentAt(int pc) const {
 	if (pc < 0 || pc >= irSourceRows) return irFragments.cend();
 	const auto next = irFragments.upperBound(pc);
 	return next == irFragments.cbegin() ? irFragments.cend() : std::prev(next);
 }
 
-bool ScriptData::executableIrReady(int pc) const {
+bool IrData::executableIrReady(int pc) const {
 	return fragmentForSourceRow(pc) != nullptr;
 }
 
-int ScriptData::fragmentCount() const {
+int IrData::fragmentCount() const {
 	return irFragments.isEmpty() ? 1 : int(irFragmentKeys.size());
 }
 
-const execution::SsaIr* ScriptData::fragmentAt(int ordinal) const {
+const execution::SsaIr* IrData::fragmentAt(int ordinal) const {
 	if (ordinal < 0) return nullptr;
-	if (irFragments.isEmpty()) return ordinal == 0 ? &ir() : nullptr;
+	if (irFragments.isEmpty()) return ordinal == 0 && ssaIr ? &*ssaIr : nullptr;
 	if (ordinal >= irFragmentKeys.size()) return nullptr;
 	const auto it = irFragments.constFind(irFragmentKeys.at(ordinal));
 	if (it == irFragments.cend()) return nullptr;
@@ -139,7 +139,7 @@ const execution::SsaIr* ScriptData::fragmentAt(int ordinal) const {
 	return fragment.executable ? &*fragment.executable : nullptr;
 }
 
-int ScriptData::fragmentOrdinalAtSourceRow(int pc) const {
+int IrData::fragmentOrdinalAtSourceRow(int pc) const {
 	if (irFragments.isEmpty()) return 0;
 	if (irFragmentKeys.isEmpty()) return -1;
 	const auto next = std::upper_bound(irFragmentKeys.cbegin(), irFragmentKeys.cend(), pc);
@@ -147,11 +147,11 @@ int ScriptData::fragmentOrdinalAtSourceRow(int pc) const {
 	return int(std::distance(irFragmentKeys.cbegin(), std::prev(next)));
 }
 
-const execution::SsaIr* ScriptData::fragmentForSourceRow(int pc) const {
+const execution::SsaIr* IrData::fragmentForSourceRow(int pc) const {
 	return fragmentAt(fragmentOrdinalAtSourceRow(pc));
 }
 
-const execution::SourceTable* ScriptData::sourceTableAt(int ordinal) const {
+const execution::SourceTable* IrData::sourceTableAt(int ordinal) const {
 	if (irFragments.isEmpty()) return ordinal == 0 ? &sourceTable : nullptr;
 	if (!fragmentAt(ordinal)) return nullptr;   // 后台片段先取齐（表随 IR 一起发布）
 	if (ordinal < 0 || ordinal >= irFragmentKeys.size()) return nullptr;
@@ -159,28 +159,28 @@ const execution::SourceTable* ScriptData::sourceTableAt(int ordinal) const {
 	return it == irFragments.cend() ? nullptr : &it.value().source;
 }
 
-const ScriptPosition* ScriptData::sourcePosition(int fragment, int node) const {
+const ScriptPosition* IrData::sourcePosition(int fragment, int node) const {
 	const auto* table = sourceTableAt(fragment);
 	return table ? table->position(node) : nullptr;
 }
 
-Address ScriptData::addressOf(const QString& scriptName, int ordinal, execution::NodeId node) const {
+Address IrData::addressOf(const QString& scriptName, int ordinal, execution::NodeId node) const {
 	return {scriptName, ordinal, node};
 }
 
-int ScriptData::nextNode(int fragment, int node) const {
+int IrData::nextNode(int fragment, int node) const {
 	const auto* ir = fragmentAt(fragment);
 	return ir ? ir->nextNodeIndex(node) : -1;
 }
 
-Address ScriptData::advanceFrom(const Address& address) const {
+Address IrData::advanceFrom(const Address& address) const {
 	const auto* ir = fragmentAt(address.fragment);
 	if (!ir) return {};
 	const auto next = ir->nextNode(address.node);
 	return {address.script, address.fragment, next.valid() ? next : ir->exitNode()};
 }
 
-Address ScriptData::labelAddress(const QString& scriptName, const QString& name,
+Address IrData::labelAddress(const QString& scriptName, const QString& name,
 								 bool functionLabel, int sourceRow) const {
 	// 源行在这里只做一件事：选出**片段**（标签索引是 IR 之外的表）。
 	// 片段内的定位是 NodeId；找不到就是找不到，不回退到入口节点。
@@ -195,7 +195,7 @@ Address ScriptData::labelAddress(const QString& scriptName, const QString& name,
 	return node.valid() ? Address{scriptName, ordinal, node} : Address{};
 }
 
-void ScriptData::resolveLabelAddresses(const QString& scriptName) {
+void IrData::resolveLabelAddresses(const QString& scriptName) {
 	labelAddresses.clear();
 	// 片段模式：每个片段自带符号表（片段 = 一个函数段），运行期按名字查即可。
 	if (!irFragments.isEmpty() || !ssaIr) return;
@@ -208,7 +208,7 @@ void ScriptData::resolveLabelAddresses(const QString& scriptName) {
 	}
 }
 
-const execution::Instruction* ScriptData::instructionAt(const Address& address) const {
+const execution::Instruction* IrData::instructionAt(const Address& address) const {
 	const auto* ir = fragmentAt(address.fragment);
 	return ir ? ir->instructionAt(address.node) : nullptr;
 }
@@ -2131,7 +2131,7 @@ void EraParseTable::markLoadComplete(IrLoadMode mode, AstRetention ast) {
 	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it)
 		it.value().resolveLabelAddresses(it.key());
 	// 收尾之后 IR 只按 NodeId 寻址：源位置表的行寻址一律封死（再调用会 qFatal）。
-	// 后台片段在第一次取用时补齐（见 ScriptData::fragmentAt）。
+	// 后台片段在第一次取用时补齐（见 IrData::fragmentAt）。
 	for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {
 		it.value().sourceTable.seal();
 		for (auto fragment = it.value().irFragments.begin(); fragment != it.value().irFragments.end(); ++fragment)

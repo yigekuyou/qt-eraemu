@@ -418,7 +418,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 							loopFacts.value(job.name), rewrites.value(job.name), facts.stableGlobalIntegers, 0, script.sourceEnd());
 			if (releaseAst) {
 				script.keepSourceIndex();
-				script.lines = QList<LogicalLine>();
+				script.releaseAstRows();
 			}
 		});
 	} else {
@@ -501,7 +501,7 @@ void Pipeline::runLoad(EraParseTable& table, bool backgroundIr, bool releaseAst)
 					deferred.push_back({std::move(source), compileFacts, &script, begin, end});
 				}
 			}
-			if (releaseAst) script.lines = QList<LogicalLine>();
+			if (releaseAst) script.releaseAstRows();
 		}
 		if (!deferred.empty()) {
 			table.m_irWorkers = std::make_unique<QThreadPool>();

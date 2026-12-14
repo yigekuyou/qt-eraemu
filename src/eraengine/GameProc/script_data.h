@@ -60,7 +60,7 @@ struct Address {
 	friend bool operator==(const Address&, const Address&) = default;
 };
 
-struct ScriptData {
+struct AstTable {
 	QList<LogicalLine> lines; // load-time AST, optionally discarded after lowering
 	// A lowering job can own just one slice while keeping script-relative PCs.
 	int sourceBegin = 0;
@@ -84,6 +84,7 @@ struct ScriptData {
 	}
 	[[nodiscard]] QString labelNameAt(int pc) const;
 	void keepSourceIndex();
+	void releaseAstRows() { lines.clear(); beforeOptimization.clear(); }
 	// 循环配对：开块行（REPEAT/FOR/WHILE/DO） -> 收尾行（REND/NEXT/WEND/LOOP）。
 	// **唯一**的开块 -> 收尾索引（读侧 jumpmark::loopEndTarget；只有装载期用：
 	// 降级器把配对写进 Exit，分析 Pass 读段视图，运行期不再碰行）。
@@ -112,6 +113,9 @@ struct ScriptData {
 	// the original expressions again against the new declarations. Restore in
 	// reverse order when successive passes changed the same row.
 	QList<LogicalLine> beforeOptimization;
+};
+
+struct IrData {
 	// The full IR is used for analysis, loading-phase queries and eager execution.
 	mutable std::optional<execution::SsaIr> ssaIr;
 	// 整表 IR 的源位置表（独立于 IR；报错按 CFG 位置查这里）。
@@ -165,8 +169,11 @@ struct ScriptData {
 	[[nodiscard]] const ScriptPosition* sourcePosition(int fragment, int node) const;
 
 	[[nodiscard]] bool executableIrReady(int pc) const;   // 装载期判定（工具/诊断）
-	const execution::SsaIr& ir() const;
 	QString             path;           // 源文件路径（供入口点/诊断显示）
+};
+
+struct ScriptData : AstTable, IrData {
+	const execution::SsaIr& ir() const;
 };
 
 #endif  // ERAENGINE_GAMEPROC_SCRIPT_DATA_H

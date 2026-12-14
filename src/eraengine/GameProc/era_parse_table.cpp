@@ -478,42 +478,42 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
 	return std::move(lines.first());
 }
 
-CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& diagnostics,
+RuntimeIr EraParseTable::compileLine(const QString& text, ParseDiagnostics& diagnostics,
 		bool lowerToSsa) {
-	CompiledLine compiled;
-	compiled.ast = runtimeCommand(text, diagnostics);
+	RuntimeIr compiled;
+	LogicalLine ast = runtimeCommand(text, diagnostics);
 	// Runtime commands have no load-pass traversal, so finalize the same
 	// static callable binding here before lowering the Instruction. The pointer
 	// refers to the finalized function table and the call still enters through
 	// transferToCallable, which preserves the frame and return address.
-	switch (compiled.ast.runnerInstruction) {
+	switch (ast.runnerInstruction) {
 	case RunnerInstruction::CALL:
 	case RunnerInstruction::TRYCALL:
 	case RunnerInstruction::TRYCCALL:
 	case RunnerInstruction::JUMP:
 	case RunnerInstruction::TRYJUMP:
 	case RunnerInstruction::TRYCJUMP: {
-		const QString key = compiled.ast.arguments.isEmpty() ? QString()
-			: m_variables.functionKey(compiled.ast.arguments.first().raw);
+		const QString key = ast.arguments.isEmpty() ? QString()
+			: m_variables.functionKey(ast.arguments.first().raw);
 		const auto callee = m_functions.constFind(key);
-		compiled.ast.ensureExtras().staticCallee = callee != m_functions.constEnd()
+		ast.ensureExtras().staticCallee = callee != m_functions.constEnd()
 			? &callee.value() : nullptr;
-		compiled.ast.staticCallBound = true;
+		ast.staticCallBound = true;
 		break;
 	}
 	default:
 		break;
 	}
-	const auto observe = [&compiled, this](const QSharedPointer<ExpressionNode>& root) {
+	const auto observe = [&compiled, &ast, this](const QSharedPointer<ExpressionNode>& root) {
 		if (!root) return;
-		walkExpression(std::as_const(*root), [&compiled, this](const ExpressionNode& node) {
+		walkExpression(std::as_const(*root), [&compiled, &ast, this](const ExpressionNode& node) {
 			if (node.kind() != NodeKind::Variable) return;
 			const auto& variable = static_cast<const VariableNode&>(node);
 			RuntimeBindingObservation observation;
 			observation.name = variable.name();
 			if (variable.accessKind == VariableNode::AccessKind::Dynamic) {
 				observation.kind = RuntimeBindingKind::DynamicName;
-			} else if (m_variables.typeOf(variable.name(), compiled.ast.scopeKey) != OperandType::Unknown
+			} else if (m_variables.typeOf(variable.name(), ast.scopeKey) != OperandType::Unknown
 				|| variableFlags(variable.name()) != 0) {
 				observation.kind = RuntimeBindingKind::Stable;
 			} else if (m_variables.typeOf(variable.name(), QString()) != OperandType::Unknown) {
@@ -528,60 +528,46 @@ CompiledLine EraParseTable::compileLine(const QString& text, ParseDiagnostics& d
 			if (!duplicate) compiled.bindings.append(std::move(observation));
 		});
 	};
-	for (const auto& argument : compiled.ast.arguments) observe(argument.ast);
-	for (const auto& expression : compiled.ast.argument.exprs) observe(expression);
-	for (const auto& expression : compiled.ast.assignmentAsts) observe(expression);
-	observe(compiled.ast.condition);
-	if (compiled.ast.functionName.compare(QStringLiteral("PRINT_IMG"), Qt::CaseInsensitive) == 0
-		|| compiled.ast.functionName.compare(QStringLiteral("SETBGIMAGE"), Qt::CaseInsensitive) == 0
-		|| compiled.ast.functionName.compare(QStringLiteral("REMOVEBGIMAGE"), Qt::CaseInsensitive) == 0
-		|| compiled.ast.functionName.compare(QStringLiteral("CLEARBGIMAGE"), Qt::CaseInsensitive) == 0) {
-		compiled.bindings.append({RuntimeBindingKind::FreeText, compiled.ast.raw});
+	for (const auto& argument : ast.arguments) observe(argument.ast);
+	for (const auto& expression : ast.argument.exprs) observe(expression);
+	for (const auto& expression : ast.assignmentAsts) observe(expression);
+	observe(ast.condition);
+	if (ast.functionName.compare(QStringLiteral("PRINT_IMG"), Qt::CaseInsensitive) == 0
+		|| ast.functionName.compare(QStringLiteral("SETBGIMAGE"), Qt::CaseInsensitive) == 0
+		|| ast.functionName.compare(QStringLiteral("REMOVEBGIMAGE"), Qt::CaseInsensitive) == 0
+		|| ast.functionName.compare(QStringLiteral("CLEARBGIMAGE"), Qt::CaseInsensitive) == 0) {
+		compiled.bindings.append({RuntimeBindingKind::FreeText, ast.raw});
 	}
-	compiled.instruction = execution::Instruction::lower(compiled.ast);
-	if (compiled.ast.isError || !compiled.ast.isInstruction()) return compiled;
+	compiled.instruction = execution::Instruction::lower(ast);
+	if (ast.isError || !ast.isInstruction()) return compiled;
 
-	// This ScriptData is deliberately detached from m_scripts. It carries only
-	// the validated line and the immutable policies needed by SsaIr::lower.
+	// Unresolved bindings execute through the runtime path. Once their facts are
+	// published, compileLineAsync reparses this command and lowers a fresh SSA
+	// candidate. The AST is only a local lowering input.
+	if (!lowerToSsa || compiled.requiresRuntimeResolution()) return compiled;
 	auto source = std::make_shared<ScriptData>();
 	source->sourceBegin = 0;
 	source->ignoreFunctionCase = m_variables.ignoreIdentifierCase();
 	source->ignoreGotoCase = m_variables.ignoreIdentifierCase();
-	source->lines.append(compiled.ast);
+	source->lines.append(std::move(ast));
 	source->keepSourceIndex();
-	compiled.sourceData = std::move(source);
-	// Do not freeze an SSA binding while the variable fact is unresolved.
-	// The interpreter may still execute the dynamic path, and a later compile
-	// can produce a stable candidate after the runtime name/type is known.
-	if (!lowerToSsa || compiled.requiresRuntimeResolution()) return compiled;
 	auto table = std::make_shared<execution::SourceTable>();
 	auto ir = std::make_shared<execution::SsaIr>(
-		execution::SsaIr::lower(*compiled.sourceData, *table, false, 0, 1, false));
+		execution::SsaIr::lower(*source, *table, false, 0, 1, false));
 	table->seal();
 	compiled.sourceTable = std::move(table);
 	compiled.ssa = std::move(ir);
 	return compiled;
 }
 
-QFuture<CompiledLine> EraParseTable::compileLineAsync(CompiledLine line) {
-	// Runtime SSA and startup/function-fragment SSA deliberately share this
-	// pool. The parse table owns the pool, so stopBackgroundIr() waits for both
-	// kinds of jobs before the table or its immutable source snapshots disappear.
+QFuture<RuntimeIr> EraParseTable::compileLineAsync(const QString& text) {
 	if (!m_irWorkers) {
 		m_irWorkers = std::make_unique<QThreadPool>();
 		m_irWorkers->setMaxThreadCount(qBound(1, QThread::idealThreadCount() / 2, 2));
 	}
-	if (!line.sourceData || line.ssa) return QtConcurrent::run(m_irWorkers.get(),
-		[line = std::move(line)]() mutable { return line; });
-
-	return QtConcurrent::run(m_irWorkers.get(), [line = std::move(line)]() mutable {
-		auto table = std::make_shared<execution::SourceTable>();
-		auto ir = std::make_shared<execution::SsaIr>(
-			execution::SsaIr::lower(*line.sourceData, *table, false, 0, 1, false));
-		table->seal();
-		line.sourceTable = std::move(table);
-		line.ssa = std::move(ir);
-		return line;
+	return QtConcurrent::run(m_irWorkers.get(), [this, text]() mutable {
+		ParseDiagnostics diagnostics;
+		return compileLine(text, diagnostics, true);
 	});
 }
 

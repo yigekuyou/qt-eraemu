@@ -328,15 +328,15 @@ void checkControlFlow() {
 		ParseDiagnostics diagnostics;
 		const auto before = table.scriptCount();
 		auto pending = table.compileLine(QStringLiteral("CALL CFGTEST"), diagnostics, false);
-		expect(pending.sourceData && !pending.ssa,
-			"runtime compile keeps a detached source for background SSA");
+		expect(!pending.ssa,
+			"runtime compile returns instruction IR without retaining AST");
 		expect(pending.instruction.runnerInstruction == RunnerInstruction::CALL,
 			"runtime compile lowers CALL through the regular instruction path");
 		expect(pending.instruction.staticCallBound && pending.instruction.staticCallee(),
 			"static CALL binds its stable function declaration before SSA");
 		expect(!pending.requiresRuntimeResolution(),
 			"stable CALL has no unresolved runtime binding");
-		auto future = table.compileLineAsync(std::move(pending));
+		auto future = table.compileLineAsync(QStringLiteral("CALL CFGTEST"));
 		const auto compiled = future.result();
 		expect(compiled.ssa && compiled.ssa->nodeCount() == 1,
 			"background runtime compile publishes one-node SSA");

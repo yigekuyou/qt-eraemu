@@ -21,6 +21,7 @@
 #include <utility>
 
 struct ScriptData;
+struct LogicalLine;
 class ExpressionEvaluator;
 class VariableStorage;
 class GameBaseData;
@@ -277,6 +278,9 @@ public:
 	// 降级：positions 写进 IR 之外的 source；IR 自身不保存任何源行。
 	static SsaIr lower(const ScriptData& script, SourceTable& source, bool specialize,
 					   int begin = 0, int end = -1, bool cacheSegments = false);
+	// Runtime and deferred load work use the same one-row AST-table boundary.
+	// The temporary table is owned by this lowering call and never escapes.
+	static SsaIr lowerLine(LogicalLine line, SourceTable& source, bool specialize = false);
 	void releaseSegments() { m_segments.clear(); }
 	qsizetype eliminatedOperations() const { return m_eliminatedOperations; }
 

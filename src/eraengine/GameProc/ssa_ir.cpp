@@ -78,6 +78,14 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 }
 } // namespace
 
+SsaIr SsaIr::lowerLine(LogicalLine line, SourceTable& source, bool specialize) {
+	ScriptData table;
+	table.sourceBegin = 0;
+	table.lines.append(std::move(line));
+	table.keepSourceIndex();
+	return lower(table, source, specialize, 0, 1, false);
+}
+
 SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specialize, int begin, int end, bool cacheSegments) {
 	if (end < 0) end = script.sourceEnd();
 	Q_ASSERT(begin >= script.sourceBegin && begin <= end && end <= script.sourceEnd());

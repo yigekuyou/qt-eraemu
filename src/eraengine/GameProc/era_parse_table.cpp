@@ -545,17 +545,11 @@ UnifiedIr EraParseTable::compileLine(const QString& text, ParseDiagnostics& diag
 	// published, compileLineAsync reparses this command and lowers a fresh SSA
 	// candidate. The AST is only a local lowering input.
 	if (!lowerToSsa || compiled.requiresRuntimeResolution()) return compiled;
-	auto source = std::make_shared<ScriptData>();
-	source->sourceBegin = 0;
-	source->ignoreFunctionCase = m_variables.ignoreIdentifierCase();
-	source->ignoreGotoCase = m_variables.ignoreIdentifierCase();
-	source->lines.append(std::move(ast));
-	source->keepSourceIndex();
-	auto table = std::make_shared<execution::SourceTable>();
+	auto sourceTable = std::make_shared<execution::SourceTable>();
 	auto ir = std::make_shared<execution::SsaIr>(
-		execution::SsaIr::lower(*source, *table, false, 0, 1, false));
-	table->seal();
-	compiled.sourceTable = std::move(table);
+		execution::SsaIr::lowerLine(std::move(ast), *sourceTable, false));
+	sourceTable->seal();
+	compiled.sourceTable = std::move(sourceTable);
 	compiled.ssa = std::move(ir);
 	return compiled;
 }

@@ -435,21 +435,28 @@ public:
 		}
 	};
 
-	// GUI position dataflow is a scalar SSA value. A mutation defines its
-	// position from its own effect. A read consumes input and leaves output at
-	// the same version. Phi versions are created at control-flow joins.
-	struct GuiPosition {
+	// World orders all writes. Gui tracks the narrower, replaceable GUI position.
+	enum class EffectKind { World, Gui };
+	struct EffectPosition {
 		std::optional<Version> input;
 		Version output;
 		bool reads = false;
 		bool mutates = false;
 	};
-	[[nodiscard]] const GuiPosition* guiPosition(NodeId node) const {
-		if (!node.valid() || node.index() >= m_guiPositions.size()) return nullptr;
-		const auto& position = m_guiPositions.at(node.index());
+	using GuiPosition = EffectPosition;
+	[[nodiscard]] const EffectPosition* effectPosition(EffectKind kind, NodeId node) const {
+		const auto& positions = (kind == EffectKind::Gui ? m_gui : m_world).positions;
+		if (!node.valid() || node.index() >= positions.size()) return nullptr;
+		const auto& position = positions.at(node.index());
 		return position.reads || position.mutates ? &position : nullptr;
 	}
-	[[nodiscard]] const QList<PhiSite>& guiPositionPhis() const { return m_guiPositionPhis; }
+	[[nodiscard]] const QList<PhiSite>& effectPhis(EffectKind kind) const {
+		return (kind == EffectKind::Gui ? m_gui : m_world).phis;
+	}
+	[[nodiscard]] const GuiPosition* guiPosition(NodeId node) const {
+		return effectPosition(EffectKind::Gui, node);
+	}
+	[[nodiscard]] const QList<PhiSite>& guiPositionPhis() const { return effectPhis(EffectKind::Gui); }
 	// 只给插入点（节点序、去重）。liveIn 为空 = 不剪枝。
 	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions) const;
 	[[nodiscard]] QList<NodeId> phiNodes(const QList<NodeId>& definitions,
@@ -527,7 +534,11 @@ private:
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end, bool cacheSegments);
 	void buildDominators();
-	void buildGuiDataflow();
+	struct EffectFlow {
+		QList<EffectPosition> positions;
+		QList<PhiSite> phis;
+	};
+	void buildEffectDataflow(EffectKind kind);
 	// this 表：每段一份（段首 @标签定义，段内继承）。在 lowerInstructions 末尾建，
 	// 因为段身份（Instruction::segmentLabel）与 scopeId 都在那里才齐。
 	void buildThisScopes();
@@ -548,8 +559,7 @@ private:
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;
-	QList<GuiPosition> m_guiPositions;
-	QList<PhiSite> m_guiPositionPhis;
+	EffectFlow m_gui, m_world;
 	struct DenseCases {
 		qint64 first;
 		QList<NodeId> targets;

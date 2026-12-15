@@ -293,7 +293,8 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	if (!specialize) ir.lowerInstructions(script, source);
 	ir.buildControlFlow(script, source, begin, end, cacheSegments);
 	ir.buildDominators();
-	ir.buildGuiDataflow();
+	ir.buildEffectDataflow(EffectKind::Gui);
+	ir.buildEffectDataflow(EffectKind::World);
 	return ir;
 }
 
@@ -347,7 +348,10 @@ void SsaIr::lowerInstructions(const ScriptData& script, const SourceTable& sourc
 	buildThisScopes();
 	// The normal load path builds CFG/dominators before lowering instructions.
 	// The direct lower(false) path completes those structures in lower().
-	if (m_dom.built()) buildGuiDataflow();
+	if (m_dom.built()) {
+		buildEffectDataflow(EffectKind::Gui);
+		buildEffectDataflow(EffectKind::World);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -2066,9 +2070,15 @@ void SsaIr::buildDominators() {
 	}
 }
 
-void SsaIr::buildGuiDataflow() {
-	m_guiPositions.clear();
-	m_guiPositionPhis.clear();
+void SsaIr::buildEffectDataflow(EffectKind kind) {
+	auto& flow = kind == EffectKind::Gui ? m_gui : m_world;
+	const auto access = [&](int index) -> EffectAccess {
+		const auto& op = m_nodes.at(index).instruction;
+		if (kind == EffectKind::World) return op.worldEffect;
+		return {hasGuiEffect(op.guiEffect, GuiEffect::Read), hasGuiEffect(op.guiEffect, GuiEffect::Mutation)};
+	};
+	flow.positions.clear();
+	flow.phis.clear();
 	const int count = m_nodes.size();
 	if (count == 0 || !m_dom.built()) return;
 
@@ -2101,8 +2111,7 @@ void SsaIr::buildGuiDataflow() {
 					input = {Version::Kind::Phi, NodeId(index)};
 					break;
 				}
-			const auto& instruction = m_nodes.at(index).instruction;
-			const Version output = hasGuiEffect(instruction.guiEffect, GuiEffect::Mutation)
+			const Version output = access(index).mutates
 				? Version{Version::Kind::Write, NodeId(index)} : input;
 			if (!known.at(index) || inputs.at(index) != input || outputs.at(index) != output) {
 				known[index] = true;
@@ -2113,21 +2122,19 @@ void SsaIr::buildGuiDataflow() {
 		}
 	}
 
-	m_guiPositions.resize(count);
+	flow.positions.resize(count);
 	for (int index = 0; index < count; ++index) {
 		if (!known.at(index)) continue;
-		const auto effects = m_nodes.at(index).instruction.guiEffect;
-		const bool reads = hasGuiEffect(effects, GuiEffect::Read);
-		const bool mutates = hasGuiEffect(effects, GuiEffect::Mutation);
-		m_guiPositions[index] = {reads ? std::optional<Version>{inputs.at(index)} : std::nullopt,
+		const auto [reads, mutates] = access(index);
+		flow.positions[index] = {reads ? std::optional<Version>{inputs.at(index)} : std::nullopt,
 			outputs.at(index), reads, mutates};
-		if (inputs.at(index).kind != Version::Kind::Phi) continue;
+		if (inputs.at(index) != Version{Version::Kind::Phi, NodeId(index)}) continue;
 		PhiSite site{m_cfg.blockOf(NodeId(index)), NodeId(index), {}};
 		if (entries.at(index)) site.inputs.append(PhiInput{-1, Version{}});
 		for (const int predecessor : std::as_const(predecessors).at(index))
 			if (known.at(predecessor))
 				site.inputs.append(PhiInput{m_cfg.blockOf(NodeId(predecessor)), outputs.at(predecessor)});
-		m_guiPositionPhis.append(std::move(site));
+		flow.phis.append(std::move(site));
 	}
 }
 

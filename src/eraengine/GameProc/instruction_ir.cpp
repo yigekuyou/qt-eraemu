@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "instruction_ir.h"
+#include "effect_summary.h"
 #include "ast/build/ast_builder.h"
 #include "ast/model/print_template.h"
 #include "command_id.h"
@@ -56,7 +57,13 @@ GuiEffect instructionGuiEffect(const LogicalLine& line) {
 	return GuiEffect::None;
 }
 
-GuiEffect guiDataflowEffect(const LogicalLine& line) {
+static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
+	// One conservative chain across storage and host state. Without callee
+	// summaries even a statically resolved CALL is a barrier.
+	const auto summary = astanalysis::instructionEffects(line, true);
+	world.reads = !summary.implicitReads.isEmpty();
+	world.mutates = summary.hostEffects || summary.unknownStorage || !summary.implicitWrites.isEmpty()
+		|| !line.assignOperator.isEmpty();
 	GuiEffect effects = instructionGuiEffect(line);
 	QVarLengthArray<const ExpressionNode*, 16> roots;
 	const auto add = [&roots](const QSharedPointer<ExpressionNode>& expression) {
@@ -73,6 +80,7 @@ GuiEffect guiDataflowEffect(const LogicalLine& line) {
 	for (const auto* root : roots) {
 		walkExpression(*root, [&](const ExpressionNode& node) {
 			if (node.kind() == NodeKind::Variable) {
+				world.reads = true;
 				const auto& variable = static_cast<const VariableNode&>(node);
 				if (variable.name().compare(u"LINECOUNT", Qt::CaseInsensitive) == 0
 					|| variable.name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
@@ -81,6 +89,7 @@ GuiEffect guiDataflowEffect(const LogicalLine& line) {
 			}
 			if (node.kind() != NodeKind::Function) return;
 			const auto& call = static_cast<const FunctionNode&>(node);
+			if (!astanalysis::expressionEffects(call).pure()) world.mutates = true;
 			const auto* spec = call.builtinSpec();
 			effects = effects | (call.isUserFunction() || !spec
 				? GuiEffect::Read | GuiEffect::Mutation : builtinGuiEffect(spec->op));
@@ -89,6 +98,8 @@ GuiEffect guiDataflowEffect(const LogicalLine& line) {
 	if (target && target->kind() == NodeKind::Variable
 		&& static_cast<const VariableNode&>(*target).name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
 		effects = effects | GuiEffect::Mutation;
+	world.mutates |= hasGuiEffect(effects, GuiEffect::Mutation);
+	world.reads |= world.mutates || hasGuiEffect(effects, GuiEffect::Read);
 	return effects;
 }
 
@@ -654,7 +665,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.kind = line.kind;
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
-	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = guiDataflowEffect(line);
+	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = classifyEffects(line, result.worldEffect);
 	result.instructionToken = line.instructionToken;
 	// 输入/等待族：展开一次，折叠一次。运行期读 input（折叠结果），装载期检查/
 	// 测试读 primitives（有序序列）—— 两者是同一份展开的两种视图。

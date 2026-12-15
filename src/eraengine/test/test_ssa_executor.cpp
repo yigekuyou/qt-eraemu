@@ -723,6 +723,38 @@ void checkValueVersions() {
 	expect(uses.at(2).input == phi, "the exit uses the dominating phi version");
 }
 
+void checkWorldVersions() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("WORLD.ERB");
+	const QStringList source{
+		QStringLiteral("@WORLD"), QStringLiteral("LOCAL:0 = 1"),
+		QStringLiteral("WHILE LOCAL:0"), QStringLiteral("CALL UPDATE_WORLD"),
+		QStringLiteral("LOCAL:0 -= 1"), QStringLiteral("WEND"),
+		QStringLiteral("RETURN"), QStringLiteral("@UPDATE_WORLD"),
+		QStringLiteral("PRINTL hello"), QStringLiteral("RETURN"),
+	};
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "World fixture loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto& ir = table.script(script)->ir();
+	constexpr auto world = SsaIr::EffectKind::World;
+	using Kind = SsaIr::Version::Kind;
+	const auto* head = ir.effectPosition(world, execution::NodeId(2));
+	const auto* call = ir.effectPosition(world, execution::NodeId(3));
+	const auto* store = ir.effectPosition(world, execution::NodeId(4));
+	expect(head && head->reads && !head->mutates && head->input == head->output
+		&& head->output.kind == Kind::Phi, "loop condition reads the World phi");
+	expect(head && call && store && call->input == head->output && call->mutates
+		&& store->input == call->output && store->mutates, "CALL orders the next store");
+	const auto& phis = ir.effectPhis(world);
+	expect(phis.size() == 1 && phis.first().inputs.size() == 2 && head
+		&& head->output == SsaIr::Version{Kind::Phi, phis.first().node},
+		"only the loop join defines a phi, consumers do not duplicate it");
+}
+
 void checkGuiPositionVersions() {
 	ProcessState state;
 	EraParseTable table(&state);
@@ -743,6 +775,9 @@ void checkGuiPositionVersions() {
 	table.markLoadComplete();
 	const auto& executable = table.script(script)->ir();
 	using PositionKind = SsaIr::Version::Kind;
+	const auto* merged = executable.effectPosition(SsaIr::EffectKind::World, execution::NodeId(8));
+	expect(merged && merged->input && merged->input->kind == PositionKind::Phi && merged->mutates,
+		"assignment consumes the joined PRINT World versions");
 	const auto* thenPosition = executable.guiPosition(execution::NodeId(4));
 	const auto* elsePosition = executable.guiPosition(execution::NodeId(6));
 	const auto* branchRead = executable.guiPosition(execution::NodeId(8));
@@ -1638,6 +1673,7 @@ int main(int argc, char** argv) {
 	checkPrunedPhis();
 	checkEntryPhi();
 	checkValueVersions();
+	checkWorldVersions();
 	checkGuiPositionVersions();
 	checkMultiFunctionSsa();
 	checkFunctionSummaries();

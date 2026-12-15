@@ -25,6 +25,8 @@ package "GameProc/execution（可执行 IR）" {
     + operatesOnThis(NodeId) : bool        ' 该指令是否对 this 操作
     + primitiveGroups() : const QList<PrimitiveThis>&
     + primitiveThis(NodeId) / primitiveThis(Primitive)  ' 原语在操作谁
+    + effectPosition(EffectKind, NodeId) : const EffectPosition*
+    + effectPhis(EffectKind) : const QList<PhiSite>&
     + phiNodes(defs[, liveIn]) : QList<NodeId>
     + placePhis(defs[, liveIn]) : QList<PhiSite>        ' 支配边界 + 活跃性剪枝
   }
@@ -96,7 +98,8 @@ package "GameProc/execution（可执行 IR）" {
     command : BareCommand
     instructionToken : InstructionToken
     print : PrintPlan
-    guiEffect : GuiEffect   ' 指令自身的效果，操作数单独检查
+    guiEffect : GuiEffect
+    worldEffect : EffectAccess
     primitives : QList<Primitive>   ' 复合 token 的展开（有序；空 = 单 token）
     thisRelative : bool             ' 是否对 this 操作（LOCAL/ARGS/私有变量）
     arguments / condition / assignmentValues
@@ -111,7 +114,7 @@ package "GameProc/execution（可执行 IR）" {
     self : ThisRef        ' 这一条在操作谁（同一次展开共享）
   }
 
-  class GuiPosition {
+  class EffectPosition {
     input : Version       ' 静态消费位置
     output : Version      ' 静态效果位置
     reads : bool
@@ -172,7 +175,12 @@ SsaIr *-- ThisScope : this 继承表（0 = 全局，每段一条）
 SsaIr *-- PrimitiveThis : 展开序列的 this 登记处
 SsaIr *-- PhiSite : 支配边界上的插入点
 SsaIr *-- Segment
-SsaIr *-- GuiPosition : NodeId -> GUI 位置数据流
+SsaIr *-- EffectPosition : 每个域独立构造版本和 φ
+note right of EffectPosition
+  World 合并变量和宿主状态。写入消费旧版本，调用保守地定义新版本。
+  Gui 保留 GUI 位置语义，覆盖操作可无输入。
+  版本按指令记录，控制流仍由 Exit 决定。
+end note
 SsaIr *-- GuiToken : launch -> 独立 GUI token 列表
 Instruction *-- Primitive : 复合 token 的展开
 IrOptimizer --> SsaIr : 只读（const SsaIr&）\nA 按片段或单个大片段的节点区间并行\nB 按 (片段, 单元) 并行

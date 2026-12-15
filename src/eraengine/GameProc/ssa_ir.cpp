@@ -21,12 +21,15 @@
 #include "ast/model/string_compare.h"
 
 #include "jump_markings.h"
+#include "program_analysis.h"
+#include <QtConcurrent/QtConcurrentMap>
 #include "position_state.h"
 #include "script_data.h"
 
 #include <QVarLengthArray>
 #include <QtNumeric>
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <utility>
 
@@ -576,6 +579,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 		}
 	}
 	Q_ASSERT(m_expressions.size() == 0 && m_ifConversions.isEmpty());
+	int countedBudget = 512 * 1024; // maximum evaluated program nodes per IR
 	NodeId guiLaunch;
 	for (int index = 0; index < m_nodes.size(); ++index) {
 		const NodeId node(index);
@@ -602,6 +606,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 			}
 			continue;
 		}
+		if (line.runnerInstruction == Op::FOR && countedBudget > 0) lowerCounted(node, countedBudget);
 		if (exit.caseLookup == CaseLookup::Direct) continue;
 		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate) {
 			if (const auto conversion = convertIf(script, *this, source, node)) {
@@ -755,22 +760,10 @@ bool pureIntegerCall(const Call& call) {
 }
 }
 
-NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope,
-							 bool condition, NodeId priorLaunch) {
-	using ValueOp = Values::Op;
+static std::optional<SsaIr::Program> compileInteger(const ExprPtr& root, eravar::ScopeId scope, int minOps) {
+	using Program = SsaIr::Program;
+	using ValueOp = SsaIr::Values::Op;
 	using Access = Variable::AccessKind;
-	constexpr int maxSteps = 64;
-	const auto& head = m_nodes.at(node.index()).instruction;
-	const auto previousOf = [this](NodeId current) {
-		return NodeId(m_fallthroughPrev.value(current.index(), -1));
-	};
-	// WHILE: scan the straight tail before WEND for next iteration's predicate.
-	const bool backedge = condition && head.runnerInstruction == Op::WHILE;
-	const NodeId anchor = backedge ? exit(node).secondary : node;
-	if (backedge && (!instructionAt(anchor) || instructionAt(anchor)->runnerInstruction != Op::WEND)) return {};
-	const NodeId previous = previousOf(anchor);
-	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(anchor);
-
 	Program program;
 	program.scope = scope;
 	int operations = 0;
@@ -868,7 +861,84 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 		return int(program.nodes.size() - 1);
 	};
 	program.root = lower(lower, root, 0);
-	if (program.root < 0 || operations < 32 || program.reads.isEmpty()) return {};
+	if (program.root < 0 || operations < minOps || program.reads.isEmpty()) return {};
+	return program;
+}
+
+std::optional<qint64> SsaIr::CountedValues::lookup(qint64 current) const {
+	if ((step > 0 && current < start) || (step < 0 && current > start)) return {};
+	const quint64 delta = step > 0 ? quint64(current) - quint64(start) : quint64(start) - quint64(current);
+	const quint64 stride = step > 0 ? quint64(step) : 0 - quint64(step);
+	if (!stride || delta % stride || delta / stride >= quint64(values.size())) return {};
+	return values.at(qsizetype(delta / stride));
+}
+
+void SsaIr::lowerCounted(NodeId header, int& budget) {
+	const auto& line = *instructionAt(header);
+	const auto latch = exit(header).secondary;
+	if (!instructionAt(latch) || instructionAt(latch)->runnerInstruction != Op::NEXT) return;
+	const bool typed = line.argument.kind == ArgKind::ForNext && line.argument.params.size() >= 3;
+	QList<ExprPtr> args;
+	for (const auto& arg : typed ? line.argument.params : line.arguments)
+		if (typed || arg.raw != u",") args.append(arg.value);
+	if (args.size() < 3 || args.size() > 4) return;
+	const auto* first = irInteger(args.at(1));
+	const auto* end = irInteger(args.at(2));
+	const auto* stride = args.size() == 4 ? irInteger(args.at(3)) : nullptr;
+	if (!first || !end || (args.size() == 4 && !stride)) return;
+	const qint64 start = first->intValue(), step = stride ? stride->intValue() : 1;
+	const auto trips = astanalysis::countedIterations(start, end->intValue(), step);
+	if (trips < 64 || trips > 8192) return;
+	const int count = int(trips);
+	// Only precompute pure RHS values. All control flow and writes stay at their original PCs.
+	for (int i = header.index() + 1; i < latch.index() && budget >= count; ++i) {
+		const auto& body = *instructionAt(NodeId(i));
+		if (body.runnerInstruction != Op::Other) break;
+		if (body.elidedLocalStore || body.command != BareCommand::Assign) continue;
+		const auto rhs = assignmentValue(body);
+		if (!rhs) continue;
+		const auto program = compileInteger(rhs, body.scopeId, 1);
+		if (!program || program->reads.size() != 1 || !sameIntegerDestination(args.first(), program->reads.first().variable)
+			|| program->nodes.size() > budget / count) continue;
+		budget -= count * int(program->nodes.size());
+		CountedValues table{program->reads.first().variable, start, step, {}};
+		table.values.resize(count);
+		auto* output = table.values.data();
+		QList<int> chunks;
+		for (int begin = 0; begin < count; begin += 128) chunks.append(begin);
+		std::atomic<bool> failed{false};
+		const auto fill = [&](int begin) {
+			for (int n = begin; n < std::min(begin + 128, count); ++n) {
+				const qint64 input = qint64(quint64(start) + quint64(n) * quint64(step));
+				const auto value = program->evaluate({&input, 1});
+				if (!value) { failed.store(true); return; }
+				output[n] = *value;
+			}
+		};
+		if (chunks.size() > 1 && count * program->nodes.size() >= 16384)
+			QtConcurrent::blockingMap(chunks, fill);
+		else for (int begin : std::as_const(chunks)) fill(begin);
+		if (!failed.load()) m_countedValues.insert(i, std::move(table));
+	}
+}
+
+NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope,
+							 bool condition, NodeId priorLaunch) {
+	constexpr int maxSteps = 64;
+	const auto& head = m_nodes.at(node.index()).instruction;
+	const auto previousOf = [this](NodeId current) {
+		return NodeId(m_fallthroughPrev.value(current.index(), -1));
+	};
+	// WHILE: scan the straight tail before WEND for next iteration's predicate.
+	const bool backedge = condition && head.runnerInstruction == Op::WHILE;
+	const NodeId anchor = backedge ? exit(node).secondary : node;
+	if (backedge && (!instructionAt(anchor) || instructionAt(anchor)->runnerInstruction != Op::WEND)) return {};
+	const NodeId previous = previousOf(anchor);
+	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(anchor);
+
+	auto compiledProgram = compileInteger(root, scope, 32);
+	if (!compiledProgram) return {};
+	auto& program = *compiledProgram;
 
 	// A straight-line run can share a launch until it hits a wait or the
 	// lookahead window ends. Pool capacity decides how many values run.

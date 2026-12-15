@@ -1362,6 +1362,51 @@ void checkExecutor() {
 } // namespace
 
 struct ScriptRunnerLookaheadTest {
+	static void checkCounted() {
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		ProcessState state;
+		EraParseTable table(&state);
+		ExecutionEngine engine(&storage);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+
+		QString sum = QStringLiteral("LOCAL:0");
+		for (int i = 0; i < 6; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+		const QString script = QStringLiteral("COUNTED.ERB");
+		const QStringList source{"@COUNTED", "FOR LOCAL:0, 1, 1001", "LOCAL:1 = " + sum, "NEXT",
+			"PRINTVL LOCAL:1", "PRINTVL LOCAL:0", "FOR LOCAL:0, 1, 1001", "LOCAL:1 = LOCAL:1 + LOCAL:0",
+			"BREAK", "NEXT", "PRINTVL LOCAL:1", "FOR LOCAL:0, 200, 0, -2", "LOCAL:1 = LOCAL:0 * 2",
+			"NEXT", "PRINTVL LOCAL:1", "RETURN", "@OVERBUDGET", "FOR LOCAL:0, 0, 8192",
+			"LOCAL:1 = " + sum, "NEXT", "RETURN"};
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "counted loop fixture loads");
+			return;
+		}
+		table.markLoadComplete();
+		QStringList output;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) { output.append(text); });
+		table.setEntryPoint(QStringLiteral("COUNTED"));
+		const auto& ir = table.script(script)->ir();
+		using execution::NodeId;
+		const auto* values = ir.countedValues(NodeId(2));
+		expect(values && values->values.size() == 1000 && values->lookup(1) == 64
+			&& values->lookup(1000) == 64000 && !values->lookup(1001) && !values->lookup(0),
+			"counted RHS covers the half-open interval");
+		const auto* descending = ir.countedValues(NodeId(12));
+		expect(descending && descending->lookup(2) == 4 && !descending->lookup(3) && !descending->lookup(0),
+			"negative stride checks alignment and end");
+		expect(!ir.countedValues(NodeId(7)) && !ir.countedValues(NodeId(18)),
+			"loop-carried and over-budget expressions use normal evaluation");
+		runner.runToCompletion();
+		expect(output == QStringList{"64000", "1001", "64001", "4"}, "counted values and break");
+	}
+
 	static void checkBranches(bool asynchronous) {
 		using execution::NodeId;
 		VariableStorage storage;
@@ -1544,6 +1589,7 @@ int main(int argc, char** argv) {
 	checkLoadSpecialization();
 	checkStaticStringSearch();
 	checkCasePrefix();
+	ScriptRunnerLookaheadTest::checkCounted();
 	ScriptRunnerLookaheadTest::checkBranches(false);
 	ScriptRunnerLookaheadTest::checkBranches(true);
 	ScriptRunnerLookaheadTest::checkGuiPrint();

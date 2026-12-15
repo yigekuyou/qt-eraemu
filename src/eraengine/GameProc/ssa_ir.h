@@ -491,6 +491,16 @@ public:
 
 	// 可执行、行局部的 SSA 每次使用都读运行期存储。
 	// 无效的 SSA 根使用指令自己的值 IR。
+	struct CountedValues {
+		ExprPtr counter;
+		qint64 start, step;
+		QList<qint64> values;
+		std::optional<qint64> lookup(qint64 current) const;
+	};
+	const CountedValues* countedValues(NodeId node) const {
+		const auto it = m_countedValues.constFind(node.index());
+		return it == m_countedValues.cend() ? nullptr : &it.value();
+	}
 	Values::Id expression(NodeId node) const { return exit(node).expression; }
 	QVariant evaluate(Values::Id, const Expr& source, ExpressionEvaluator&,
 					  VariableStorage*, GameBaseData*, eravar::ScopeId) const;
@@ -499,6 +509,8 @@ public:
 	Segment buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const;
 
 private:
+	QHash<int, CountedValues> m_countedValues;
+	void lowerCounted(NodeId, int& budget);
 	Values::Id lowerExpression(NodeId, const ExprPtr&);
 	NodeId lowerGuiToken(NodeId, NodeId priorLaunch);
 	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, bool condition, NodeId priorLaunch = {});

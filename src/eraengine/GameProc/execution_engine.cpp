@@ -1634,6 +1634,16 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 				return handleStringAssignment(args[0].value.data(), args[1].raw, args[1].value,
 											  line.scopeKey);
 			}
+			if (const auto* table = ir ? ir->countedValues(node) : nullptr;
+				table && m_storage && getEvaluator().canSnapshotVariables()) {
+				const auto& counter = static_cast<const execution::Variable&>(*table->counter);
+				if (const auto current = m_storage->tryReadFixedInt(counter, line.scopeId)) {
+					if (const auto result = table->lookup(*current)) {
+						const auto value = QVariant::fromValue(*result);
+						return writeAssignmentValues(args[0].value.data(), line.scopeKey, {&value, 1}, line.scopeId);
+					}
+				}
+			}
 			return handleAssignment(args[0].value.data(), args[1].raw, args[1].value,
 									line.assignmentValues, line.scopeKey, ir,
 									ir ? ir->expression(node) : -1, line.scopeId);

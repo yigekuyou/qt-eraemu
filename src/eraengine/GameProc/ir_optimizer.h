@@ -22,7 +22,7 @@ namespace execution {
 // 真正独立单位是**存储单元（cell）** —— 一个单元的 φ 放置只看它自己的定义点
 // 和它自己的活跃性，与别的单元无关。于是：
 //
-//   阶段 A（每片段一条任务）：结构不变量 + 定义/使用表
+//   阶段 A（多片段按片段，单个大片段按节点区间扫描）：结构不变量 + 定义/使用表
 //   阶段 B（每条任务 = 一个 (片段, 单元)）：支配边界 + 活跃性 -> φ 插入点
 //
 // 阶段 B 的任务数 = 全部单元的个数（eraTW 量级是十万级），天然均衡；两个
@@ -112,7 +112,7 @@ struct OptimizationSummary {
 [[nodiscard]] OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs,
 											  QThreadPool* pool = nullptr);
 
-// 单片段便利入口（测试/诊断）：A + B 串行跑完一个片段。
+// 单片段便利入口（测试/诊断）：复用全局池，单线程对照用 optimizeAll 指定池。
 [[nodiscard]] OptimizationSummary optimizeFragment(const SsaIr& ir, const QString& scope = {});
 
 } // namespace execution

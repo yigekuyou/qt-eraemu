@@ -162,30 +162,25 @@ QString blockProblem(const SsaIr& ir)
 	return {};
 }
 
-} // namespace
-
-FragmentAnalysis analyzeFragment(const SsaIr& ir)
-{
-	FragmentAnalysis analysis;
-	analysis.nodes = ir.nodeCount();
-	analysis.blocks = ir.controlFlow().blocks().size();
-	analysis.loops = ir.dominators().naturalLoops().size();
-	const QString problem = blockProblem(ir);
-	if (!problem.isEmpty()) analysis.problems.append(problem);
-	if (ir.nodeCount() == 0) return analysis;
-
-	// 定义/使用表：按单元聚合。每个节点只读它自己的指令，所以这一步与
-	// 别的片段、别的节点都无关 —— 这正是并行的来源。
+struct Scan {
 	QHash<CellKey, CellOccurrences> cells;
 	QSet<CellKey> dynamic;
-	for (int index = 0; index < ir.nodeCount(); ++index) {
+	qsizetype constantBranches = 0;
+	qsizetype elidedWrites = 0;
+};
+
+void scanNodes(const SsaIr& ir, int begin, int end, Scan& scan)
+{
+	auto& cells = scan.cells;
+	auto& dynamic = scan.dynamic;
+	for (int index = begin; index < end; ++index) {
 		const auto* instruction = ir.instructionAt(NodeId(index));
 		if (!instruction) continue;
-		if (ir.exit(NodeId(index)).test != Test::Evaluate) ++analysis.constantBranches;
-		if (instruction->elidedLocalStore) ++analysis.elidedWrites;
+		if (ir.exit(NodeId(index)).test != Test::Evaluate) ++scan.constantBranches;
+		if (instruction->elidedLocalStore) ++scan.elidedWrites;
 		if (instruction->details && instruction->details->stringAssignment
 			&& instruction->details->stringAssignment->kind == Instruction::StringAssignment::Kind::Elide)
-			++analysis.elidedWrites;
+			++scan.elidedWrites;
 		const int thisId = ir.thisIdAt(NodeId(index));
 		Accesses accesses{{}, {}, dynamic};
 		const auto* target = assignmentTarget(*instruction);
@@ -220,6 +215,50 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 			if (uses.isEmpty() || uses.last() != NodeId(index)) uses.append(NodeId(index));
 		}
 	}
+}
+
+FragmentAnalysis analyzeRanges(const SsaIr& ir, QThreadPool* pool)
+{
+	FragmentAnalysis analysis;
+	analysis.nodes = ir.nodeCount();
+	analysis.blocks = ir.controlFlow().blocks().size();
+	analysis.loops = ir.dominators().naturalLoops().size();
+	const QString problem = blockProblem(ir);
+	if (!problem.isEmpty()) analysis.problems.append(problem);
+	if (ir.nodeCount() == 0) return analysis;
+
+	// 仅在外层没有片段并行时拆分。每段至少 512 个节点，限制临时表数量。
+	const int count = pool ? std::clamp<int>(ir.nodeCount() / 512, 1, std::max(1, pool->maxThreadCount())) : 1;
+	Scan merged;
+	auto& cells = merged.cells;
+	auto& dynamic = merged.dynamic;
+	if (count == 1) {
+		scanNodes(ir, 0, ir.nodeCount(), merged);
+	} else {
+		std::vector<Scan> ranges(static_cast<size_t>(count));
+		QList<int> order;
+		for (int i = 0; i < count; ++i) order.append(i);
+		QtConcurrent::blockingMap(pool, order, [&, names = eravar::currentNamePool()](int i) {
+			eravar::NamePoolScope scope(names);
+			scanNodes(ir, qint64(i) * ir.nodeCount() / count,
+				qint64(i + 1) * ir.nodeCount() / count, ranges[size_t(i)]);
+		});
+		// 按节点序合并后才能过滤只读单元和动态下标，读写可能分属不同段。
+		merged = std::move(ranges.front());
+		for (int i = 1; i < count; ++i) {
+			const auto& part = ranges[size_t(i)];
+			merged.constantBranches += part.constantBranches;
+			merged.elidedWrites += part.elidedWrites;
+			for (const auto& key : part.dynamic) dynamic.insert(key);
+			for (auto it = part.cells.cbegin(); it != part.cells.cend(); ++it) {
+				auto& cell = cells[it.key()];
+				cell.definitions.append(it.value().definitions);
+				cell.uses.append(it.value().uses);
+			}
+		}
+	}
+	analysis.constantBranches = merged.constantBranches;
+	analysis.elidedWrites = merged.elidedWrites;
 	analysis.cells.reserve(cells.size());
 	for (auto it = cells.cbegin(); it != cells.cend(); ++it) {
 		if (it.value().definitions.isEmpty()) continue;   // 只读单元不需要 φ
@@ -235,6 +274,13 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 			b.key.indices.cbegin(), b.key.indices.cend());
 	});
 	return analysis;
+}
+
+} // namespace
+
+FragmentAnalysis analyzeFragment(const SsaIr& ir)
+{
+	return analyzeRanges(ir, nullptr);
 }
 
 CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
@@ -301,7 +347,7 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 	QThreadPool* workers = pool ? pool : QThreadPool::globalInstance();
 	const bool parallel = inputs.size() > 1 && workers && workers->maxThreadCount() > 1;
 
-	// ---- 阶段 A：每片段一条任务（长片段先派活，缩短并行尾巴）-------------
+	// ---- 阶段 A：多片段各一条任务（长片段先派活，缩短并行尾巴）-------------
 	std::vector<FragmentAnalysis> analysis(size_t(inputs.size()));
 	if (parallel) {
 		QList<int> order;
@@ -316,7 +362,7 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 		});
 	} else {
 		for (int i = 0; i < inputs.size(); ++i)
-			analysis[size_t(i)] = analyzeFragment(*inputs.at(i).ir);
+			analysis[size_t(i)] = analyzeRanges(*inputs.at(i).ir, workers);
 	}
 
 	// ---- 阶段 B：每条任务 = 一个 (片段, 单元) ---------------------------
@@ -379,9 +425,7 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 
 OptimizationSummary optimizeFragment(const SsaIr& ir, const QString& scope)
 {
-	QThreadPool pool;
-	pool.setMaxThreadCount(1);
-	return optimizeAll({{&ir, scope}}, &pool);
+	return optimizeAll({{&ir, scope}});
 }
 
 } // namespace execution

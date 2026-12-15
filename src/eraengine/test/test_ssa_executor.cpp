@@ -549,6 +549,35 @@ void checkControlFlow() {
 	expect(loopFound, "REPEAT/REND is detected as a natural loop");
 }
 
+void checkLargeFragment() {
+	ProcessState state;
+	EraParseTable table(&state);
+	const QString script = QStringLiteral("LARGE.ERB");
+	QStringList source{QStringLiteral("@LARGE"), QStringLiteral("FLAG:1 = 1"),
+		QStringLiteral("IF LOCAL:0"), QStringLiteral("LOCAL:1 = 1"),
+		QStringLiteral("ELSE"), QStringLiteral("LOCAL:1 = 2"), QStringLiteral("ENDIF")};
+	for (int i = 0; i < 4096; ++i) source.append(QStringLiteral("LOCAL:2 += LOCAL:0"));
+	source.append(QStringLiteral("RETURN LOCAL:1 + FLAG:(LOCAL:0)"));
+	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+		expect(false, "large fragment loads");
+		return;
+	}
+	table.markLoadComplete();
+	const auto* data = table.script(script);
+	if (!data) { expect(false, "large script exists"); return; }
+	const QList<execution::OptimizationInput> inputs{{&data->ir(), script}};
+	QThreadPool pool;
+	pool.setMaxThreadCount(1);
+	const auto serial = execution::optimizeAll(inputs, &pool);
+	pool.setMaxThreadCount(4);
+	const auto parallel = execution::optimizeAll(inputs, &pool);
+	expect(serial.cells == 2 && serial.phiSites > 0, "dynamic FLAG excluded and distant LOCAL use live");
+	expect(parallel.cells == serial.cells && parallel.phiSitesPerFragment == serial.phiSitesPerFragment
+		&& parallel.trivialPhis == serial.trivialPhis && parallel.problems == serial.problems
+		&& parallel.constantBranches == serial.constantBranches && parallel.elidedWrites == serial.elidedWrites,
+		"large fragment preserves cross-range uses and dynamic exclusions");
+}
+
 // ---- 4. this 把同名存储单元隔开 -------------------------------------------
 // 整表 IR 里两个函数的 `LOCAL:0` 是同一个名字，却是**不同的存储**（不同帧）。
 // 单元键必须带 this，否则 φ 会被插到别的函数里去。
@@ -1454,6 +1483,7 @@ int main(int argc, char** argv) {
 	checkHandwritten();
 	checkRandomDags();
 	checkControlFlow();
+	checkLargeFragment();
 	checkThisSeparatesCells();
 	checkPrunedPhis();
 	checkEntryPhi();

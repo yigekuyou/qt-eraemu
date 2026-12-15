@@ -274,8 +274,8 @@ public:
 				if (token.target == target) return &token;
 		return nullptr;
 	}
-	bool hasLookaheads(bool enableIf) const {
-		return !m_guiTokens.isEmpty() || (enableIf && !m_ifLookaheads.isEmpty());
+	bool hasLookaheads() const {
+		return !m_guiTokens.isEmpty() || !m_ifLookaheads.isEmpty();
 	}
 
 

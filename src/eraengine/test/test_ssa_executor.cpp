@@ -1388,7 +1388,7 @@ struct ScriptRunnerLookaheadTest {
 			"LOCAL:2 = LOCAL:0 * 2", "PRINTVL LOCAL:1", "SIF LOCAL:0 >= 3", "BREAK", "NEXT",
 			"PRINTVL LOCAL:2", "FOR LOCAL:0, 0, 1000", "IF LOCAL:0 == 0", "LOCAL:1 = LOCAL:0 + 7",
 			"ELSE", "LOCAL:1 = 1000 / LOCAL:0", "ENDIF", "LOCAL:2 = LOCAL:1 * 2",
-			"LOCAL:3 = LOCAL:2 + 1", "LOCAL:4 = LOCAL:3 + 1", "NEXT",
+			"LOCAL:3 = LOCAL:2 - LOCAL:0", "LOCAL:4 = LOCAL:0 - LOCAL:3", "NEXT",
 			"PRINTVL LOCAL:2", "PRINTVL LOCAL:4", "RETURN", "@PARTIAL", "FOR LOCAL:0, 0, 1000",
 			"LOCAL:1 = 1000 / LOCAL:0", "LOCAL:2 = LOCAL:1 * 2", "NEXT", "RETURN"};
 		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
@@ -1412,7 +1412,7 @@ struct ScriptRunnerLookaheadTest {
 		expect(!ir.countedValues(NodeId(7)) && !ir.countedValues(NodeId(19)),
 			"loop-carried and over-budget expressions use normal evaluation");
 		runner.runToCompletion();
-		expect(output == QStringList{"64000", "1001", "64001", "4", "11", "22", "33", "6", "2", "4"},
+		expect(output == QStringList{"64000", "1001", "64001", "4", "11", "22", "33", "6", "2", "1996"},
 			"counted branches, join and early break");
 		const auto* division = ir.countedValues(NodeId(41));
 		expect(division && !division->lookup(0) && division->lookup(1) == 1000, "mask avoids inactive division by zero");
@@ -1420,7 +1420,7 @@ struct ScriptRunnerLookaheadTest {
 		expect(join && join->lookup(0, 7) == 14 && join->lookup(1, 1000) == 2000
 			&& !join->lookup(1, 7) && !join->lookup(1), "phi checks the live incoming value");
 		const auto* chain = ir.countedValues(NodeId(45));
-		expect(chain && chain->lookup(999, 3) == 4 && !chain->lookup(999, 4), "guarded multi-stage propagation");
+		expect(chain && chain->lookup(999, -997) == 1996 && !chain->lookup(999, 4), "guarded multi-stage propagation");
 		const auto* partial = ir.countedValues(NodeId(53));
 		expect(partial && !partial->lookup(0, 0) && partial->lookup(1, 1000) == 2000,
 			"failed lane invalidates its dependent but preserves other lanes");

@@ -900,6 +900,7 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 		Program program;
 		CountedValues table;
 		int predicate = -1, source = -1, alternate = -1;
+		int inputSlot = 0;
 		bool whenTrue = false;
 		qint64* output = nullptr;
 		quint8* valid = nullptr;
@@ -930,11 +931,17 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 		}
 		if (!root) continue;
 		auto program = compileInteger(root, body.scopeId, 1);
-		if (!program || program->reads.size() != 1 || program->nodes.size() > budget / count) continue;
-		const auto read = program->reads.first().variable;
+		if (!program || program->reads.size() > 2 || program->nodes.size() > budget / count) continue;
+		// Preserve operand order. A second read must pair the counter with one guarded SSA input.
+		const bool pair = program->reads.size() == 2;
+		const bool firstCounter = sameIntegerDestination(args.first(), program->reads.first().variable);
+		if (pair && firstCounter == sameIntegerDestination(args.first(), program->reads.at(1).variable)) continue;
+		const int inputSlot = pair && firstCounter ? 1 : 0;
+		const auto read = program->reads.at(inputSlot).variable;
 		Stage stage{i, std::move(*program), {read, start, step, {}, {}, {}, {}}};
 		auto& table = stage.table;
-		if (!sameIntegerDestination(args.first(), read)) {
+		if (pair || !firstCounter) {
+			stage.inputSlot = inputSlot;
 			if (body.command != BareCommand::Assign || stages.isEmpty()) continue;
 			const int last = int(stages.size()) - 1;
 			const auto definesRead = [&](int index) {
@@ -988,13 +995,14 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 					if (source >= 0) source = taken ? source : stage.alternate;
 					else if (taken != stage.whenTrue) continue;
 				}
-				qint64 input = qint64(quint64(start) + quint64(n) * quint64(step));
+				const qint64 counter = qint64(quint64(start) + quint64(n) * quint64(step));
+				qint64 inputs[]{counter, counter};
 				if (source >= 0) {
 					const auto& producer = stages.at(source);
 					if (!producer.valid[n]) continue;
-					input = stage.expected[n] = producer.output[n];
+					inputs[stage.inputSlot] = stage.expected[n] = producer.output[n];
 				}
-				if (const auto result = stage.program.evaluate({&input, 1})) {
+				if (const auto result = stage.program.evaluate({inputs, size_t(stage.program.reads.size())})) {
 					stage.output[n] = *result;
 					stage.valid[n] = 1;
 				}

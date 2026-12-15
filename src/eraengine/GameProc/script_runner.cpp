@@ -194,8 +194,6 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 	, m_engine(engine)
 	, m_state(state)
 	, m_storage(storage)
-	, m_ifLookaheadEnabled(!qEnvironmentVariableIsSet("EMUERA_IF_LOOKAHEAD")
-		|| qEnvironmentVariableIntValue("EMUERA_IF_LOOKAHEAD") == 1)
 {
 	if (m_engine) {
 		connect(m_engine, &ExecutionEngine::diagnosticReported, this, &ScriptRunner::reportDiagnostic);
@@ -826,7 +824,7 @@ bool ScriptRunner::stepOnce(int* sliceRemaining) {
 			&& (m_callContexts.isEmpty()
 			|| m_callContexts.last().depth != m_table->depth() - 1))
 			initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
-		if (sd->hasLookaheads(m_ifLookaheadEnabled) || !m_lookaheadPending.isEmpty())
+		if (sd->hasLookaheads() || !m_lookaheadPending.isEmpty())
 			advanceLookaheads(*sd, node);
 		r = line.imageEffect == execution::ImageEffect::Ordered
 			? imageops::invoke([&] { return executeLine(line, sd, sliceRemaining); })
@@ -988,7 +986,7 @@ void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::Node
 		}
 	};
 	const auto tokens = ir.guiTokens(node);
-	const auto* condition = m_ifLookaheadEnabled ? ir.conditionLookahead(node) : nullptr;
+	const auto* condition = ir.conditionLookahead(node);
 	if (tokens.empty() && !condition) return;
 	if (m_diagnosticErrors || !m_table->isFinalized() || !m_storage
 		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread())
@@ -1047,7 +1045,7 @@ bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId n
 	}
 	const auto& line = *ir.instructionAt(node);
 	// A short window or a late worker can still use the integer program at retirement.
-	if (m_ifLookaheadEnabled && !m_diagnosticErrors && m_storage) {
+	if (!m_diagnosticErrors && m_storage) {
 		const auto* table = ir.countedValues(node);
 		const auto* program = ir.conditionProgram(node);
 		if ((table || program) && m_table->isFinalized() && m_table->thread() == QThread::currentThread()

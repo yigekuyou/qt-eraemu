@@ -312,7 +312,6 @@ private:
 	};
 	// Small groups fit inline. The pool and the IR lookahead window bound in-flight work.
 	QVarLengthArray<LookaheadPending, 4> m_lookaheadPending;
-	bool m_ifLookaheadEnabled = false;
 	ExpressionEvaluator* m_evaluator = nullptr;
 	std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;
 	// perf：stepOnce 只在**段身份**变化时重算私有作用域（见 stepOnce）。

@@ -627,7 +627,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 			exit.expression = -1;
 			continue;
 		}
-		if (line.runnerInstruction == Op::If && exit.test == Test::Evaluate)
+		if (branch || (line.runnerInstruction == Op::LOOP && exit.test == Test::Evaluate))
 			lowerLookahead(node, root,
 				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, true);
 	}
@@ -764,9 +764,12 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 	const auto previousOf = [this](NodeId current) {
 		return NodeId(m_fallthroughPrev.value(current.index(), -1));
 	};
-	const NodeId previous = previousOf(node);
-	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(node);
-	if (!sameBlock && condition) return {};
+	// WHILE: scan the straight tail before WEND for next iteration's predicate.
+	const bool backedge = condition && head.runnerInstruction == Op::WHILE;
+	const NodeId anchor = backedge ? exit(node).secondary : node;
+	if (backedge && (!instructionAt(anchor) || instructionAt(anchor)->runnerInstruction != Op::WEND)) return {};
+	const NodeId previous = previousOf(anchor);
+	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(anchor);
 
 	Program program;
 	program.scope = scope;
@@ -877,9 +880,9 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 			launch = priorLaunch;
 	}
 	if (!launch.valid()) {
-		for (NodeId prev = previous; prev.valid() && m_cfg.blockOf(prev) == m_cfg.blockOf(node);
+		for (NodeId prev = previous; prev.valid() && m_cfg.blockOf(prev) == m_cfg.blockOf(anchor);
 			 prev = previousOf(prev)) {
-			if (node.index() - prev.index() > maxSteps) break;
+			if (anchor.index() - prev.index() > maxSteps || (backedge && prev.index() <= node.index())) break;
 			const auto& line = m_nodes.at(prev.index()).instruction;
 			if (line.segmentLabel != head.segmentLabel || line.scopeId != head.scopeId) break;
 			if (line.kind == LineKind::Null) continue;
@@ -903,12 +906,14 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 	// Start at the print itself after a preceding effect or at block entry.
 	// The first value can fall back while later values use this same launch.
 	if (!launch.valid()) {
-		if (condition) return {};
 		launch = node;
 	}
 	if (condition) {
-		m_ifLookaheads.insert(launch.index(), ConditionLookahead{node,
-			std::make_shared<const Program>(std::move(program))});
+		auto compiled = std::make_shared<const Program>(std::move(program));
+		m_conditionPrograms.insert(node.index(), compiled);
+		// Short windows retire before a worker can usefully overlap the interpreter.
+		if (launch != node && anchor.index() - launch.index() >= 4)
+			m_ifLookaheads.insert(launch.index(), ConditionLookahead{node, std::move(compiled)});
 	} else {
 		NodeId position = node;
 		if (const auto* dataflow = guiPosition(node);

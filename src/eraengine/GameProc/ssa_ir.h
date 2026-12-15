@@ -255,6 +255,10 @@ public:
 		std::shared_ptr<const Program> program;
 	};
 
+	const Program* conditionProgram(NodeId target) const {
+		const auto it = m_conditionPrograms.constFind(target.index());
+		return it == m_conditionPrograms.cend() ? nullptr : it.value().get();
+	}
 	const ConditionLookahead* conditionLookahead(NodeId launch) const {
 		const auto it = m_ifLookaheads.constFind(launch.index());
 		return it == m_ifLookaheads.cend() ? nullptr : &it.value();
@@ -517,6 +521,7 @@ private:
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
 	QHash<int, ConditionLookahead> m_ifLookaheads;
+	QHash<int, std::shared_ptr<const Program>> m_conditionPrograms;
 	QHash<int, QList<GuiToken>> m_guiTokens; // keyed by launch
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;

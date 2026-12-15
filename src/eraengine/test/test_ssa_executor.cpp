@@ -571,7 +571,7 @@ void checkLargeFragment() {
 	const auto serial = execution::optimizeAll(inputs, &pool);
 	pool.setMaxThreadCount(4);
 	const auto parallel = execution::optimizeAll(inputs, &pool);
-	expect(serial.cells == 2 && serial.phiSites > 0, "dynamic FLAG excluded and distant LOCAL use live");
+	expect(serial.cells == 3 && serial.phiSites > 0, "dynamic FLAG read retained and distant LOCAL use live");
 	expect(parallel.cells == serial.cells && parallel.phiSitesPerFragment == serial.phiSitesPerFragment
 		&& parallel.trivialPhis == serial.trivialPhis && parallel.problems == serial.problems
 		&& parallel.constantBranches == serial.constantBranches && parallel.elidedWrites == serial.elidedWrites,
@@ -635,7 +635,7 @@ void checkPrunedPhis() {
 		QStringLiteral("ENDIF"),
 		QStringLiteral("LOCAL:1 = 3"),
 		QStringLiteral("GRID:0:31 = 3"),
-		QStringLiteral("RETURN LOCAL:1 + GRID:1:0"),
+		QStringLiteral("RETURN LOCAL:1 + GRID:1:(LOCAL:0)"),
 	};
 	for (const auto mode : {EraParseTable::IrLoadMode::Eager, EraParseTable::IrLoadMode::Background}) {
 		ProcessState state;
@@ -1362,6 +1362,53 @@ void checkExecutor() {
 } // namespace
 
 struct ScriptRunnerLookaheadTest {
+	static void checkBranches(bool asynchronous) {
+		using execution::NodeId;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		ProcessState state;
+		EraParseTable table(&state);
+		ExecutionEngine engine(&storage);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+
+		QString sum = QStringLiteral("LOCAL:0");
+		for (int i = 0; i < 6; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+		const QString script = QStringLiteral("ASYNC.ERB");
+		QStringList source{"@ASYNC", "LOCAL:0 = 3", "LOCAL:2 = 1", "SIF " + sum,
+			"PRINTL yes", "WHILE " + sum, "LOCAL:0 -= 1", "LOCAL:2 += 1", "WEND",
+			"PRINTVL LOCAL:2", "DO", "LOCAL:2 += 1", "LOOP " + sum, "PRINTVL LOCAL:2", "WHILE " + sum + " + 1", "BREAK", "WEND", "RETURN"};
+		if (asynchronous) {
+			for (const int at : {12, 8, 3})
+				for (int i = 0; i < 3; ++i) source.insert(at, QStringLiteral("LOCAL:3 += 1"));
+		}
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "async branches load");
+			return;
+		}
+		table.markLoadComplete();
+		const auto& ir = table.script(script)->ir();
+		if (asynchronous) {
+			for (const auto& [launch, target] : {std::pair{2, 6}, {10, 8}, {17, 21}}) {
+				const auto* plan = ir.conditionLookahead(NodeId(launch));
+				expect(plan && plan->target == NodeId(target), "SIF, WEND backedge and LOOP have predicate plans");
+			}
+		} else {
+			expect(!ir.conditionLookahead(NodeId(7)) && ir.conditionProgram(NodeId(5)),
+				"short loop keeps the integer program without dispatch");
+		}
+		QStringList output;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) { output.append(text); });
+		table.setEntryPoint(QStringLiteral("ASYNC"));
+		runner.runToCompletion();
+		expect(output == QStringList{"yes", "4", "5"}, "loop predicates observe updated slots");
+	}
+
 	static void checkGuiPrint() {
 		using execution::GuiEffect;
 		using execution::NodeId;
@@ -1497,6 +1544,8 @@ int main(int argc, char** argv) {
 	checkLoadSpecialization();
 	checkStaticStringSearch();
 	checkCasePrefix();
+	ScriptRunnerLookaheadTest::checkBranches(false);
+	ScriptRunnerLookaheadTest::checkBranches(true);
 	ScriptRunnerLookaheadTest::checkGuiPrint();
 	checkExecutor();
 	std::printf("ssa_executor failures=%d result=%s\n", failures, failures == 0 ? "PASS" : "FAIL");

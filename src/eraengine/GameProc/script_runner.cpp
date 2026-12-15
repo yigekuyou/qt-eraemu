@@ -194,7 +194,8 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 	, m_engine(engine)
 	, m_state(state)
 	, m_storage(storage)
-	, m_ifLookaheadEnabled(qEnvironmentVariableIntValue("EMUERA_IF_LOOKAHEAD") == 1)
+	, m_ifLookaheadEnabled(!qEnvironmentVariableIsSet("EMUERA_IF_LOOKAHEAD")
+		|| qEnvironmentVariableIntValue("EMUERA_IF_LOOKAHEAD") == 1)
 {
 	if (m_engine) {
 		connect(m_engine, &ExecutionEngine::diagnosticReported, this, &ScriptRunner::reportDiagnostic);
@@ -958,16 +959,17 @@ bool ScriptRunner::evalInt(const QSharedPointer<execution::Expr>& ast, const QSt
 }
 
 void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::NodeId node) noexcept {
-	// 1) 推进/淘汰已开算的作业。前瞻只覆盖「从发起节点到目标节点的直线段」：
-	//    到达的行必须正好是 next，且调用深度不变；否则这条路径走岔了，丢弃。
-	//    通常表里只有一条，线性扫描比哈希更便宜（本函数每条指令都进来）。
+	// Follow exact fallthrough edges, with one explicit WEND -> WHILE transition.
 	for (qsizetype i = 0; i < m_lookaheadPending.size();) {
 		auto& pending = m_lookaheadPending[i];
 		if (!m_diagnosticErrors && pending.ir == &ir && node == pending.next
-			&& node.index() <= pending.target.index()
 			&& pending.depth == m_table->depth()) {
 			// 到达目标节点时游标停在它上面（消费方要判断「正好走到这里」）。
-			if (node != pending.target) pending.next = ir.fallthrough(node);
+			if (node != pending.target) {
+				const bool loopTail = !pending.gui && pending.target.index() < node.index()
+					&& ir.exit(pending.target).secondary == node;
+				pending.next = loopTail ? pending.target : ir.fallthrough(node);
+			}
 			++i;
 			continue;
 		}
@@ -1031,6 +1033,12 @@ const execution::Instruction& ScriptRunner::fragmentInstructionAt(const executio
 }
 
 bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId node, bool& out) {
+	if (!m_lookaheadPending.isEmpty()) {
+		if (const auto value = takeLookahead(ir, node, false)) {
+			out = *value != 0;
+			return true;
+		}
+	}
 	const auto& exit = ir.exit(node);
 	if (exit.test != execution::Test::Evaluate) {
 		if (m_engine) m_engine->recordConstantBranch();
@@ -1038,6 +1046,22 @@ bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId n
 		return true;
 	}
 	const auto& line = *ir.instructionAt(node);
+	// A short window or a late worker can still use the integer program at retirement.
+	if (m_ifLookaheadEnabled && !m_diagnosticErrors && m_storage) {
+		if (const auto* program = ir.conditionProgram(node); program && m_table->isFinalized()
+			&& m_table->thread() == QThread::currentThread() && m_storage->thread() == m_table->thread()) {
+			try {
+				if (const auto inputs = program->snapshot(*m_storage, getEvaluator())) {
+					if (const auto result = program->evaluate(inputs->span())) {
+						out = *result != 0;
+						return true;
+					}
+				}
+			} catch (...) {
+				// The ordinary evaluator owns diagnostics.
+			}
+		}
+	}
 	if (!line.condition) {
 		m_state->setErrorState();
 		reportError(QStringLiteral("条件表达式缺少装载期 AST：%1").arg(line.raw.trimmed()));
@@ -1128,9 +1152,8 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	case RunnerInstruction::If: {
 		const auto& ir = *sd;
 		const auto& exit = ir.exit(node);
-		const auto prepared = takeLookahead(ir, node, false);
-		bool condition = prepared.value_or(0) != 0;
-		const bool evaluated = prepared.has_value() || evalCondition(ir, node, condition);
+		bool condition = false;
+		const bool evaluated = evalCondition(ir, node, condition);
 		if (const auto* conversion = ir.ifConversion(exit); conversion && evaluated && m_state->isRunning()) {
 			// 空菱形：不落节点的执行步数由谓词决定；带存储的形态固定两步。
 			const int extraSteps = conversion->hasStore() ? 2 : int(condition);

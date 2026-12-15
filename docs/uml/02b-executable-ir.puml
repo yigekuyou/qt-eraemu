@@ -180,7 +180,7 @@ IrOptimizer --> OptimizeFacts
 Exit ..> LoopPolicy : detail
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
-ScriptRunner --> SsaExecutor : 复制固定整数槽，异步预计算纯操作数
+ScriptRunner --> SsaExecutor : 整数快照，异步预计算 GUI 和 IF、SIF、LOOP、WHILE 回边条件
 ScriptRunner --> ExecutionEngine : 复核快照后按序提交 GUI 效果
 ExecutionEngine --> SsaIr : exit / expression 求值（见 02-runtime-step）
 note right of SsaIr

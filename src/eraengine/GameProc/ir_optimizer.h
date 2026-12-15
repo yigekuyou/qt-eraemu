@@ -69,7 +69,7 @@ struct FragmentAnalysis {
 	[[nodiscard]] bool ok() const { return problems.isEmpty(); }
 };
 
-// 阶段 A：结构不变量 + 显式读写统计。带动态下标的变量跳过 φ 分析。
+// 阶段 A：结构不变量 + 显式读写统计。动态读计入各固定单元，动态写排除同名变量。
 [[nodiscard]] FragmentAnalysis analyzeFragment(const SsaIr& ir);
 
 // 阶段 B 的产物：一个单元的 φ 插入点。

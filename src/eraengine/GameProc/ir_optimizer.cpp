@@ -24,10 +24,9 @@ namespace {
 struct Accesses {
 	QList<CellKey> reads;
 	QList<CellKey> writes;
-	QSet<CellKey>& dynamic;
 };
 
-void recordAccess(const Variable& variable, int thisId, QList<CellKey>& list, QSet<CellKey>& dynamic)
+void recordAccess(const Variable& variable, int thisId, QList<CellKey>& list, QSet<CellKey>* dynamicWrites = nullptr)
 {
 	CellKey key;
 	key.thisId = thisId;
@@ -37,7 +36,8 @@ void recordAccess(const Variable& variable, int thisId, QList<CellKey>& list, QS
 	for (const auto& index : variable.indices()) {
 		if (!index || index->markupTemplate || index->kind() != NodeKind::Literal || !index->isInteger()) {
 			key.indices.clear();
-			dynamic.insert(key);
+			if (dynamicWrites) dynamicWrites->insert(key);
+			else list.append(key); // empty indices denote a read of any element
 			return;
 		}
 		key.indices.append(static_cast<const Literal&>(*index).intValue());
@@ -53,7 +53,7 @@ void collectAccesses(const ExprPtr& expression, int thisId, Accesses& out, int d
 	switch (expression->kind()) {
 	case NodeKind::Variable: {
 		const auto& variable = static_cast<const Variable&>(*expression);
-		recordAccess(variable, thisId, out.reads, out.dynamic);
+		recordAccess(variable, thisId, out.reads);
 		for (const auto& index : variable.indices())
 			collectAccesses(index, thisId, out, depth + 1);
 		return;
@@ -182,7 +182,7 @@ void scanNodes(const SsaIr& ir, int begin, int end, Scan& scan)
 			&& instruction->details->stringAssignment->kind == Instruction::StringAssignment::Kind::Elide)
 			++scan.elidedWrites;
 		const int thisId = ir.thisIdAt(NodeId(index));
-		Accesses accesses{{}, {}, dynamic};
+		Accesses accesses;
 		const auto* target = assignmentTarget(*instruction);
 		for (qsizetype operand = 0; operand < instruction->arguments.size(); ++operand) {
 			const auto& value = instruction->arguments.at(operand).value;
@@ -203,11 +203,11 @@ void scanNodes(const SsaIr& ir, int begin, int end, Scan& scan)
 			collectAccesses(test.valueB, thisId, accesses);
 		}
 		if (target) {
-			recordAccess(*target, thisId, accesses.writes, dynamic);
+			recordAccess(*target, thisId, accesses.writes, &dynamic);
 			// 复合赋值先读取左值旧值。
 			if (instruction->command != BareCommand::Assign
 				&& instruction->command != BareCommand::FormAssign)
-				recordAccess(*target, thisId, accesses.reads, dynamic);
+				recordAccess(*target, thisId, accesses.reads);
 		}
 		for (const auto& key : accesses.writes) cells[key].definitions.append(NodeId(index));
 		for (const auto& key : accesses.reads) {
@@ -262,9 +262,17 @@ FragmentAnalysis analyzeRanges(const SsaIr& ir, QThreadPool* pool)
 	analysis.cells.reserve(cells.size());
 	for (auto it = cells.cbegin(); it != cells.cend(); ++it) {
 		if (it.value().definitions.isEmpty()) continue;   // 只读单元不需要 φ
-		if (dynamic.contains(CellKey{it.key().thisId, it.key().name, {}})) continue;
+		const CellKey family{it.key().thisId, it.key().name, {}};
+		if (dynamic.contains(family)) continue;
 		CellOccurrences entry = it.value();
 		entry.key = it.key();
+		// A dynamic read may observe any fixed definition, but never kills it.
+		const auto wildcard = cells.constFind(family);
+		if (wildcard != cells.cend()) {
+			entry.uses.append(wildcard->uses);
+			std::sort(entry.uses.begin(), entry.uses.end(), [](NodeId a, NodeId b) { return a.index() < b.index(); });
+			entry.uses.erase(std::unique(entry.uses.begin(), entry.uses.end()), entry.uses.end());
+		}
 		analysis.cells.append(std::move(entry));
 	}
 	std::sort(analysis.cells.begin(), analysis.cells.end(), [](const auto& a, const auto& b) {
@@ -283,14 +291,17 @@ FragmentAnalysis analyzeFragment(const SsaIr& ir)
 	return analyzeRanges(ir, nullptr);
 }
 
-CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
+static CellPhiPlacement computePhis(const SsaIr& ir, const CellOccurrences& cell, bool countCandidates)
 {
 	CellPhiPlacement placement;
 	placement.key = cell.key;
 	if (cell.definitions.isEmpty()) return placement;
 	const auto& cfg = ir.controlFlow();
-	placement.candidates = ir.phiNodes(cell.definitions).size();
-	if (placement.candidates == 0 || cell.uses.isEmpty()) return placement;
+	if (countCandidates) {
+		placement.candidates = ir.phiNodes(cell.definitions).size();
+		if (!placement.candidates) return placement;
+	}
+	if (cell.uses.isEmpty()) return placement;
 
 	const auto& dom = ir.dominators();
 	QHash<int, int> firstDefinitionDepth;
@@ -336,6 +347,11 @@ CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
 		placement.phis.append(fact);
 	}
 	return placement;
+}
+
+CellPhiPlacement placeCellPhis(const SsaIr& ir, const CellOccurrences& cell)
+{
+	return computePhis(ir, cell, true);
 }
 
 OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadPool* pool)
@@ -388,13 +404,13 @@ OptimizationSummary optimizeAll(const QList<OptimizationInput>& inputs, QThreadP
 		QtConcurrent::blockingMap(workers, tasks, [&](const Task& task) {
 			const auto& cells = analysis[size_t(task.fragment)].cells;
 			placements[size_t(task.slot)] =
-				placeCellPhis(*inputs.at(task.fragment).ir, cells.at(task.cell));
+				computePhis(*inputs.at(task.fragment).ir, cells.at(task.cell), false);
 		});
 	} else {
 		for (const Task& task : tasks) {
 			const auto& cells = analysis[size_t(task.fragment)].cells;
 			placements[size_t(task.slot)] =
-				placeCellPhis(*inputs.at(task.fragment).ir, cells.at(task.cell));
+				computePhis(*inputs.at(task.fragment).ir, cells.at(task.cell), false);
 		}
 	}
 

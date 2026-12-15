@@ -1386,6 +1386,8 @@ struct ScriptRunnerLookaheadTest {
 			"@DIAMOND", "FOR LOCAL:0, 1, 1001", "IF LOCAL:0 < 2", "LOCAL:1 = LOCAL:0 + 10",
 			"ELSEIF LOCAL:0 == 2", "LOCAL:1 = LOCAL:0 + 20", "ELSE", "LOCAL:1 = LOCAL:0 + 30", "ENDIF",
 			"LOCAL:2 = LOCAL:0 * 2", "PRINTVL LOCAL:1", "SIF LOCAL:0 >= 3", "BREAK", "NEXT",
+			"PRINTVL LOCAL:2", "FOR LOCAL:0, 0, 1000", "IF LOCAL:0 == 0", "LOCAL:1 = LOCAL:0 + 7",
+			"ELSE", "LOCAL:1 = 1000 / LOCAL:0", "ENDIF", "LOCAL:2 = LOCAL:1 * 2", "NEXT",
 			"PRINTVL LOCAL:2", "RETURN"};
 		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
 			expect(false, "counted loop fixture loads");
@@ -1408,8 +1410,13 @@ struct ScriptRunnerLookaheadTest {
 		expect(!ir.countedValues(NodeId(7)) && !ir.countedValues(NodeId(19)),
 			"loop-carried and over-budget expressions use normal evaluation");
 		runner.runToCompletion();
-		expect(output == QStringList{"64000", "1001", "64001", "4", "11", "22", "33", "6"},
+		expect(output == QStringList{"64000", "1001", "64001", "4", "11", "22", "33", "6", "2"},
 			"counted branches, join and early break");
+		const auto* division = ir.countedValues(NodeId(41));
+		expect(division && !division->lookup(0) && division->lookup(1) == 1000, "mask avoids inactive division by zero");
+		const auto* join = ir.countedValues(NodeId(43));
+		expect(join && join->lookup(0, 7) == 14 && join->lookup(1, 1000) == 2000
+			&& !join->lookup(1, 7) && !join->lookup(1), "phi checks the live incoming value");
 		for (int index : {24, 25, 26, 27, 29, 31, 33})
 			expect(ir.countedValues(NodeId(index)), "branch, arm and join tables");
 	}

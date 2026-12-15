@@ -179,6 +179,10 @@ IrOptimizer --> SsaIr : 只读（const SsaIr&）\nA 按片段或单个大片段�
 IrOptimizer --> OptimizeFacts
 Exit ..> LoopPolicy : detail
 SsaIr *-- CountedValues : FOR 常量区间，分块预计算 IF、ELSEIF、SIF 条件与各路径纯整数 RHS，按节点和实际计数器查表
+note right of CountedValues
+  单赋值 IF/ELSE 按迭代掩码求值。
+  汇合后首条赋值复核 φ 输入，失配时回退。
+end note
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
 ScriptRunner --> SsaExecutor : 整数快照，异步预计算 GUI 和 IF、SIF、LOOP、WHILE 回边条件

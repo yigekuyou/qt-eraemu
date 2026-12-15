@@ -495,7 +495,10 @@ public:
 		ExprPtr counter;
 		qint64 start, step;
 		QList<qint64> values;
-		std::optional<qint64> lookup(qint64 current) const;
+		QList<quint8> active;
+		ExprPtr phiInput;
+		QList<qint64> expected;
+		std::optional<qint64> lookup(qint64 current, std::optional<qint64> input = {}) const;
 	};
 	const CountedValues* countedValues(NodeId node) const {
 		const auto it = m_countedValues.constFind(node.index());

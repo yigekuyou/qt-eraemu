@@ -865,12 +865,15 @@ static std::optional<SsaIr::Program> compileInteger(const ExprPtr& root, eravar:
 	return program;
 }
 
-std::optional<qint64> SsaIr::CountedValues::lookup(qint64 current) const {
+std::optional<qint64> SsaIr::CountedValues::lookup(qint64 current, std::optional<qint64> input) const {
 	if ((step > 0 && current < start) || (step < 0 && current > start)) return {};
 	const quint64 delta = step > 0 ? quint64(current) - quint64(start) : quint64(start) - quint64(current);
 	const quint64 stride = step > 0 ? quint64(step) : 0 - quint64(step);
 	if (!stride || delta % stride || delta / stride >= quint64(values.size())) return {};
-	return values.at(qsizetype(delta / stride));
+	const auto lane = qsizetype(delta / stride);
+	if (!active.isEmpty() && !active.at(lane)) return {};
+	if (phiInput && (!input || *input != expected.at(lane))) return {};
+	return values.at(lane);
 }
 
 void SsaIr::lowerCounted(NodeId header, int& budget) {
@@ -891,7 +894,9 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 	if (trips < 64 || trips > 8192) return;
 	const int count = int(trips);
 	// Tables are keyed by PC and the actual counter, never by the predicted path.
-	// Both sides of a diamond may be evaluated, but only the taken side commits.
+	// Track the canonical IF / store / ELSE / store / ENDIF shape only.
+	int diamond = -1;
+	QList<qint64> predicate;
 	for (int i = header.index() + 1; i < latch.index() && budget >= count; ++i) {
 		const auto& body = *instructionAt(NodeId(i));
 		if (body.segmentLabel != line.segmentLabel || body.scopeId != line.scopeId) break;
@@ -912,10 +917,27 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 		}
 		if (!root) continue;
 		const auto program = compileInteger(root, body.scopeId, 1);
-		if (!program || program->reads.size() != 1 || !sameIntegerDestination(args.first(), program->reads.first().variable)
-			|| program->nodes.size() > budget / count) continue;
+		if (!program || program->reads.size() != 1 || program->nodes.size() > budget / count) continue;
+		const auto& read = program->reads.first().variable;
+		CountedValues table{read, start, step, {}, {}, {}, {}};
+		if (!sameIntegerDestination(args.first(), read)) {
+			// A join can use the chosen incoming value only if it still matches at retirement.
+			if (diamond < 0 || i != diamond + 5 || body.command != BareCommand::Assign) continue;
+			const auto* yes = countedValues(NodeId(diamond + 1));
+			const auto* no = countedValues(NodeId(diamond + 3));
+			if (!yes || !no || !sameIntegerDestination(read, instructionAt(NodeId(diamond + 1))->arguments.first().value)
+				|| !sameIntegerDestination(read, instructionAt(NodeId(diamond + 3))->arguments.first().value)) continue;
+			table.counter = yes->counter;
+			table.phiInput = read;
+			table.expected.resize(count);
+			for (int n = 0; n < count; ++n)
+				table.expected[n] = (predicate.at(n) ? yes : no)->values.at(n);
+		} else if (diamond >= 0 && (i == diamond + 1 || i == diamond + 3)) {
+			table.active.resize(count);
+			for (int n = 0; n < count; ++n)
+				table.active[n] = (predicate.at(n) != 0) == (i == diamond + 1);
+		}
 		budget -= count * int(program->nodes.size());
-		CountedValues table{program->reads.first().variable, start, step, {}};
 		table.values.resize(count);
 		auto* output = table.values.data();
 		QList<int> chunks;
@@ -923,7 +945,8 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 		std::atomic<bool> failed{false};
 		const auto fill = [&](int begin) {
 			for (int n = begin; n < std::min(begin + 128, count); ++n) {
-				const qint64 input = qint64(quint64(start) + quint64(n) * quint64(step));
+				if (!table.active.isEmpty() && !table.active.at(n)) continue;
+				const qint64 input = table.phiInput ? table.expected.at(n) : qint64(quint64(start) + quint64(n) * quint64(step));
 				const auto value = program->evaluate({&input, 1});
 				if (!value) { failed.store(true); return; }
 				output[n] = *value;
@@ -932,7 +955,16 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 		if (chunks.size() > 1 && count * program->nodes.size() >= 16384)
 			QtConcurrent::blockingMap(chunks, fill);
 		else for (int begin : std::as_const(chunks)) fill(begin);
-		if (!failed.load()) m_countedValues.insert(i, std::move(table));
+		if (failed.load()) continue;
+		if (body.runnerInstruction == Op::If && i + 4 < latch.index()
+			&& instructionAt(NodeId(i + 1))->command == BareCommand::Assign
+			&& instructionAt(NodeId(i + 2))->runnerInstruction == Op::Else
+			&& instructionAt(NodeId(i + 3))->command == BareCommand::Assign
+			&& instructionAt(NodeId(i + 4))->runnerInstruction == Op::EndIf) {
+			diamond = i;
+			predicate = table.values;
+		}
+		m_countedValues.insert(i, std::move(table));
 	}
 }
 

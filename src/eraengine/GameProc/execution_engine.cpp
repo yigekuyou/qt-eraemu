@@ -1638,7 +1638,10 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 				table && m_storage && getEvaluator().canSnapshotVariables()) {
 				const auto& counter = static_cast<const execution::Variable&>(*table->counter);
 				if (const auto current = m_storage->tryReadFixedInt(counter, line.scopeId)) {
-					if (const auto result = table->lookup(*current)) {
+					std::optional<qint64> input;
+					if (table->phiInput)
+						input = m_storage->tryReadFixedInt(static_cast<const execution::Variable&>(*table->phiInput), line.scopeId);
+					if (const auto result = table->lookup(*current, input)) {
 						const auto value = QVariant::fromValue(*result);
 						return writeAssignmentValues(args[0].value.data(), line.scopeKey, {&value, 1}, line.scopeId);
 					}

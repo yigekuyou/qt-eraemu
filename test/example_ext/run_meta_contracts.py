@@ -29,7 +29,7 @@ PRINTL [42] Numeric choice
 INPUTANY
 ASSERT RESULT == 42 && RESULTS == "untouched"
 PRINTBUTTON "Text choice", "meta-word"
-NEWLINE
+PRINTL
 INPUTANY
 ASSERT RESULT == 42 && RESULTS == "meta-word"
 PRINTL META_INPUTANY_OK

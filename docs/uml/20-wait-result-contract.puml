@@ -13,6 +13,12 @@ R -> M : INPUT(S) / ONEINPUT(S) / BINPUT(S) / ONEBINPUT(S)\nTINPUT(S) / TONEINPU
 M -> M : helper sets wait/results/timer; no UI publication
 R -> E : after suspension: inputRequested(kind, defaultValue)
 E -> C : notifyInputRequested(...)
+note over R,C
+  INPUTANY 连续两次点击（run_meta_contracts.py）
+  [42] → RESULT = 42，RESULTS 保留 "untouched"
+  PRINTBUTTON 后用空 PRINTL 提交按钮行
+  字符串按钮 → RESULTS = "meta-word"，RESULT 保留 42
+end note
 alt integer submission
   C -> E : inputSubmitted(value)
   E -> M : resume(value)

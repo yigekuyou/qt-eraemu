@@ -288,6 +288,7 @@ public:
 			delete engine;
 			return nullptr;
 		}
+		table->markLoadComplete();
 		engine->getVariableStorage()->setResult(1, 99);
 		engine->getVariableStorage()->setResult(2, 123);
 		engine->getVariableStorage()->setResult(3, 99);
@@ -313,6 +314,7 @@ public:
 			delete engine;
 			return nullptr;
 		}
+		table->markLoadComplete();
 		engine->runSystem();
 		return engine;
 	}

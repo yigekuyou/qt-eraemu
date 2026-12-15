@@ -632,7 +632,7 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 			exit.expression = -1;
 			continue;
 		}
-		if (branch || (line.runnerInstruction == Op::LOOP && exit.test == Test::Evaluate))
+		if (!countedValues(node) && (branch || (line.runnerInstruction == Op::LOOP && exit.test == Test::Evaluate)))
 			lowerLookahead(node, root,
 				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, true);
 	}
@@ -890,14 +890,28 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 	const auto trips = astanalysis::countedIterations(start, end->intValue(), step);
 	if (trips < 64 || trips > 8192) return;
 	const int count = int(trips);
-	// Only precompute pure RHS values. All control flow and writes stay at their original PCs.
+	// Tables are keyed by PC and the actual counter, never by the predicted path.
+	// Both sides of a diamond may be evaluated, but only the taken side commits.
 	for (int i = header.index() + 1; i < latch.index() && budget >= count; ++i) {
 		const auto& body = *instructionAt(NodeId(i));
-		if (body.runnerInstruction != Op::Other) break;
-		if (body.elidedLocalStore || body.command != BareCommand::Assign) continue;
-		const auto rhs = assignmentValue(body);
-		if (!rhs) continue;
-		const auto program = compileInteger(rhs, body.scopeId, 1);
+		if (body.segmentLabel != line.segmentLabel || body.scopeId != line.scopeId) break;
+		ExprPtr root;
+		switch (body.runnerInstruction) {
+		case Op::If: case Op::ElseIf: case Op::SIF:
+			if (exit(NodeId(i)).test != Test::Evaluate) continue;
+			root = executableRoot(body);
+			break;
+		case Op::Else: case Op::EndIf: case Op::BREAK: case Op::CONTINUE:
+			continue;
+		case Op::Other:
+			if (body.elidedLocalStore || body.command != BareCommand::Assign) continue;
+			root = assignmentValue(body);
+			break;
+		default:
+			return;
+		}
+		if (!root) continue;
+		const auto program = compileInteger(root, body.scopeId, 1);
 		if (!program || program->reads.size() != 1 || !sameIntegerDestination(args.first(), program->reads.first().variable)
 			|| program->nodes.size() > budget / count) continue;
 		budget -= count * int(program->nodes.size());

@@ -1048,17 +1048,31 @@ bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId n
 	const auto& line = *ir.instructionAt(node);
 	// A short window or a late worker can still use the integer program at retirement.
 	if (m_ifLookaheadEnabled && !m_diagnosticErrors && m_storage) {
-		if (const auto* program = ir.conditionProgram(node); program && m_table->isFinalized()
-			&& m_table->thread() == QThread::currentThread() && m_storage->thread() == m_table->thread()) {
-			try {
-				if (const auto inputs = program->snapshot(*m_storage, getEvaluator())) {
-					if (const auto result = program->evaluate(inputs->span())) {
+		const auto* table = ir.countedValues(node);
+		const auto* program = ir.conditionProgram(node);
+		if ((table || program) && m_table->isFinalized() && m_table->thread() == QThread::currentThread()
+			&& m_storage->thread() == m_table->thread()) {
+			if (table && getEvaluator().canSnapshotVariables()) {
+				const auto& counter = static_cast<const execution::Variable&>(*table->counter);
+				const auto scope = line.conditionNeedsScope ? m_currentScopeId : eravar::kGlobalScope;
+				if (const auto current = m_storage->tryReadFixedInt(counter, scope)) {
+					if (const auto result = table->lookup(*current)) {
 						out = *result != 0;
 						return true;
 					}
 				}
-			} catch (...) {
-				// The ordinary evaluator owns diagnostics.
+			}
+			if (program) {
+				try {
+					if (const auto inputs = program->snapshot(*m_storage, getEvaluator())) {
+						if (const auto result = program->evaluate(inputs->span())) {
+							out = *result != 0;
+							return true;
+						}
+					}
+				} catch (...) {
+					// The ordinary evaluator owns diagnostics.
+				}
 			}
 		}
 	}

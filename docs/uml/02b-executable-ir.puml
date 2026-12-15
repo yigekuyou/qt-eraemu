@@ -178,7 +178,7 @@ Instruction *-- Primitive : 复合 token 的展开
 IrOptimizer --> SsaIr : 只读（const SsaIr&）\nA 按片段或单个大片段的节点区间并行\nB 按 (片段, 单元) 并行
 IrOptimizer --> OptimizeFacts
 Exit ..> LoopPolicy : detail
-SsaIr *-- CountedValues : FOR 常量区间，纯整数 RHS 分块预计算，按实际计数器查表
+SsaIr *-- CountedValues : FOR 常量区间，分块预计算 IF、ELSEIF、SIF 条件与各路径纯整数 RHS，按节点和实际计数器查表
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
 ScriptRunner --> SsaExecutor : 整数快照，异步预计算 GUI 和 IF、SIF、LOOP、WHILE 回边条件

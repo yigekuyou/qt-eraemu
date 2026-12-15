@@ -1381,8 +1381,12 @@ struct ScriptRunnerLookaheadTest {
 		const QStringList source{"@COUNTED", "FOR LOCAL:0, 1, 1001", "LOCAL:1 = " + sum, "NEXT",
 			"PRINTVL LOCAL:1", "PRINTVL LOCAL:0", "FOR LOCAL:0, 1, 1001", "LOCAL:1 = LOCAL:1 + LOCAL:0",
 			"BREAK", "NEXT", "PRINTVL LOCAL:1", "FOR LOCAL:0, 200, 0, -2", "LOCAL:1 = LOCAL:0 * 2",
-			"NEXT", "PRINTVL LOCAL:1", "RETURN", "@OVERBUDGET", "FOR LOCAL:0, 0, 8192",
-			"LOCAL:1 = " + sum, "NEXT", "RETURN"};
+			"NEXT", "PRINTVL LOCAL:1", "CALL DIAMOND", "RETURN", "@OVERBUDGET", "FOR LOCAL:0, 0, 8192",
+			"LOCAL:1 = " + sum, "NEXT", "RETURN",
+			"@DIAMOND", "FOR LOCAL:0, 1, 1001", "IF LOCAL:0 < 2", "LOCAL:1 = LOCAL:0 + 10",
+			"ELSEIF LOCAL:0 == 2", "LOCAL:1 = LOCAL:0 + 20", "ELSE", "LOCAL:1 = LOCAL:0 + 30", "ENDIF",
+			"LOCAL:2 = LOCAL:0 * 2", "PRINTVL LOCAL:1", "SIF LOCAL:0 >= 3", "BREAK", "NEXT",
+			"PRINTVL LOCAL:2", "RETURN"};
 		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
 			expect(false, "counted loop fixture loads");
 			return;
@@ -1401,10 +1405,13 @@ struct ScriptRunnerLookaheadTest {
 		const auto* descending = ir.countedValues(NodeId(12));
 		expect(descending && descending->lookup(2) == 4 && !descending->lookup(3) && !descending->lookup(0),
 			"negative stride checks alignment and end");
-		expect(!ir.countedValues(NodeId(7)) && !ir.countedValues(NodeId(18)),
+		expect(!ir.countedValues(NodeId(7)) && !ir.countedValues(NodeId(19)),
 			"loop-carried and over-budget expressions use normal evaluation");
 		runner.runToCompletion();
-		expect(output == QStringList{"64000", "1001", "64001", "4"}, "counted values and break");
+		expect(output == QStringList{"64000", "1001", "64001", "4", "11", "22", "33", "6"},
+			"counted branches, join and early break");
+		for (int index : {24, 25, 26, 27, 29, 31, 33})
+			expect(ir.countedValues(NodeId(index)), "branch, arm and join tables");
 	}
 
 	static void checkBranches(bool asynchronous) {

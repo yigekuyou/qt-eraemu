@@ -317,7 +317,7 @@ void checkControlFlow() {
 			const auto& terminalIr = terminalData->ir();
 			expect(terminalIr.nodeCount() == terminalSource.size(),
 				"terminal ENDIF keeps its AST/IR row");
-			expect(!terminalIr.exit(execution::NodeId(1)).target.valid(),
+			expect(terminalIr.isExitNode(terminalIr.exit(execution::NodeId(1)).target),
 				"terminal ENDIF has an end-of-segment continuation");
 		}
 	}
@@ -1003,6 +1003,52 @@ void checkFunctionSummaries() {
 	}
 }
 
+void checkControlFlowProgress() {
+	const QString script = QStringLiteral("PROGRESS.ERB");
+	const QStringList source{
+		"@PROGRESS", "CALL CHECK_FLOW, 0", "CALL CHECK_FLOW, 1", "RETURN",
+		"@CHECK_FLOW(ARG)", "CALL H1, ARG", "PRINTVL RESULT:1", "CALL H3, ARG", "PRINTVL RESULT:1",
+		"CALL H6, ARG", "CALL H9, ARG", "PRINTL end", "RETURN",
+		"@MARK_FLOW", "PRINTL call", "RETURN"};
+	const QStringList files[]{
+		{"@H1(ARG)", "IF ARG", "RESULT:1 = 1", "ELSE", "RESULT:1 = 2", "ENDIF"},
+		{"@H3(ARG)", "IF ARG", "RESULT:1 = 3", "ENDIF"},
+		{"@H6(ARG)", "IF ARG", "CALL MARK_FLOW", "ENDIF"},
+		{"@H9(ARG)", "WHILE ARG", "PRINTL loop", "ARG = 0", "WEND"}};
+	for (auto mode : {EraParseTable::IrLoadMode::Eager, EraParseTable::IrLoadMode::Background}) {
+		ProcessState state;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		EraParseTable table(&state);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		ExecutionEngine engine(&storage);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "control flow fixture loads");
+			return;
+		}
+		for (const auto& lines : files) {
+			const QString file = lines.first().mid(1, 2) + QStringLiteral(".ERB");
+			if (!table.loadScript(file, table.buildScriptAst(file, lines))) {
+				expect(false, "EOF fixture loads");
+				return;
+			}
+		}
+		table.markLoadComplete(mode, EraParseTable::AstRetention::Release);
+		QStringList output;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) { output.append(text); });
+		table.setEntryPoint(QStringLiteral("PROGRESS"));
+		runner.runToCompletion();
+		expect(output == QStringList{"2", "2", "end", "1", "3", "call", "loop", "end"},
+			"diamond, conditional store, call and while reach their continuations");
+	}
+}
+
 void checkSparseRewrites() {
 	using execution::NodeId;
 	const QString script = QStringLiteral("SPARSE.ERB");
@@ -1416,6 +1462,7 @@ int main(int argc, char** argv) {
 	checkMultiFunctionSsa();
 	checkFunctionSummaries();
 	checkScriptNameCase();
+	checkControlFlowProgress();
 	checkSparseRewrites();
 	checkLoadSpecialization();
 	checkStaticStringSearch();

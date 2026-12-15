@@ -100,9 +100,13 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	for (int pc = begin; pc < end; ++pc) {
 		source.append(script.sourceLineAt(pc).position);
 	}
-	const auto at = [&source](int row) { return NodeId(source.nodeAtRow(row)); };
-	// 跳转标记按源行给目标；「收尾行之后 / 之前」的问法只查表，不在降级器里做加减。
-	const auto after = [&source](int row) { return NodeId(source.nodeAfterRow(row)); };
+	// 结构收尾行之后可以恰好是段出口。只有这个边界对应 exitNode，其他越界目标仍然无效。
+	const auto at = [&](int row) {
+		return row == source.endRow() ? ir.exitNode() : NodeId(source.nodeAtRow(row));
+	};
+	const auto after = [&](int row) {
+		return row == source.endRow() - 1 ? ir.exitNode() : NodeId(source.nodeAfterRow(row));
+	};
 	for (int pc = begin; pc < end; ++pc) {
 		const auto& line = script.sourceLineAt(pc);
 		if (!line.isInstruction()) continue;
@@ -1231,7 +1235,9 @@ private:
 	// 段视图按段内行工作（分析 Pass 需要源行）；IR 的地址是 NodeId。
 	const Exit& exitAt(int pc) const { return ir.exit(NodeId(source.nodeAtRow(pc))); }
 	// 节点 -> 段内行：只问 SourceTable（表是唯一权威，节点与行不假定一一对应）。
-	int rowOfNode(NodeId node) const { return node.valid() ? source.rowOf(node.index()) : -1; }
+	int rowOfNode(NodeId node) const {
+		return ir.isExitNode(node) ? source.endRow() : source.rowOf(node.index());
+	}
 	int context(int pc) const { return contains(pc) ? loopAt.at(pc - begin) : -1; }
 	int loopEnd(int pc) const { return rowOfNode(exitAt(pc).secondary); }
 	bool stopsOnError(int pc) const { return line(pc).isError || !line(pc).argument.typeOk; }

@@ -494,8 +494,8 @@ const auto& instructionHeads() {
 		// Standalone commands handled outside the instruction schema and runner.
 		// END is a valid variable name in ERB.
 		constexpr std::u16string_view extraCommands[] = {
-			u"FORM", u"CHKFONT", u"SETCOLOR", u"RESETCOLOR", u"ALIGNMENT", u"REDRAW",
-			u"NEWLINE", u"DOUBLEPRINT", u"HTML_TAGSPLIT", u"PRINT_IMG", u"RESETDATA",
+			u"CHKFONT", u"SETCOLOR", u"RESETCOLOR", u"ALIGNMENT", u"REDRAW",
+			u"DOUBLEPRINT", u"HTML_TAGSPLIT", u"PRINT_IMG", u"RESETDATA",
 			u"DATALIST", u"ENDLIST", u"DATA", u"ENDDATA", u"SKIPDISP",
 			u"REUSELASTLINE", u"TIMES", u"BAR", u"BARL", u"POWER", u"SORTCHARA",
 			u"VARSET", u"CVARSET", u"ADDCHARA", u"DELCHARA", u"ADDCHARAALL", u"SPLIT",

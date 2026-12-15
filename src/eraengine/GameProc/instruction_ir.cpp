@@ -48,7 +48,7 @@ GuiEffect instructionGuiEffect(const LogicalLine& line) {
 	default:
 		break;
 	}
-	if (line.is("CLEAR") || line.is("CLEARLINE") || line.is("REDRAW") || line.is("NEWLINE") || line.is("REUSELASTLINE")
+	if (line.is("CLEAR") || line.is("CLEARLINE") || line.is("REDRAW") || line.is("REUSELASTLINE")
 		|| line.is("DOUBLEPRINT") || line.is("BAR") || line.is("BARL") || line.is("ALIGNMENT")
 		|| line.is("UPCHECK") || line.is("CUPCHECK") || line.is("FORCEKANA")
 		|| line.is("SKIPDISP") || line.is("NOSKIP") || line.is("ENDNOSKIP") || line.is("PRINTCPERLINE") || line.is("PRINTCLENGTH"))

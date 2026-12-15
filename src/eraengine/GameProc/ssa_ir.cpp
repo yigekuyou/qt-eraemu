@@ -29,7 +29,7 @@
 #include <QVarLengthArray>
 #include <QtNumeric>
 #include <algorithm>
-#include <atomic>
+#include <QThreadPool>
 #include <limits>
 #include <utility>
 
@@ -895,8 +895,20 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 	const int count = int(trips);
 	// Tables are keyed by PC and the actual counter, never by the predicted path.
 	// Track the canonical IF / store / ELSE / store / ENDIF shape only.
+	struct Stage {
+		int pc;
+		Program program;
+		CountedValues table;
+		int predicate = -1, source = -1, alternate = -1;
+		bool whenTrue = false;
+		qint64* output = nullptr;
+		quint8* valid = nullptr;
+		qint64* expected = nullptr;
+	};
+	QList<Stage> stages;
+	const int initialBudget = budget;
 	int diamond = -1;
-	QList<qint64> predicate;
+	int predicate = -1;
 	for (int i = header.index() + 1; i < latch.index() && budget >= count; ++i) {
 		const auto& body = *instructionAt(NodeId(i));
 		if (body.segmentLabel != line.segmentLabel || body.scopeId != line.scopeId) break;
@@ -913,58 +925,93 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 			root = assignmentValue(body);
 			break;
 		default:
-			return;
+			i = latch.index();
+			continue;
 		}
 		if (!root) continue;
-		const auto program = compileInteger(root, body.scopeId, 1);
+		auto program = compileInteger(root, body.scopeId, 1);
 		if (!program || program->reads.size() != 1 || program->nodes.size() > budget / count) continue;
-		const auto& read = program->reads.first().variable;
-		CountedValues table{read, start, step, {}, {}, {}, {}};
+		const auto read = program->reads.first().variable;
+		Stage stage{i, std::move(*program), {read, start, step, {}, {}, {}, {}}};
+		auto& table = stage.table;
 		if (!sameIntegerDestination(args.first(), read)) {
-			// A join can use the chosen incoming value only if it still matches at retirement.
-			if (diamond < 0 || i != diamond + 5 || body.command != BareCommand::Assign) continue;
-			const auto* yes = countedValues(NodeId(diamond + 1));
-			const auto* no = countedValues(NodeId(diamond + 3));
-			if (!yes || !no || !sameIntegerDestination(read, instructionAt(NodeId(diamond + 1))->arguments.first().value)
-				|| !sameIntegerDestination(read, instructionAt(NodeId(diamond + 3))->arguments.first().value)) continue;
-			table.counter = yes->counter;
+			if (body.command != BareCommand::Assign || stages.isEmpty()) continue;
+			const int last = int(stages.size()) - 1;
+			const auto definesRead = [&](int index) {
+				const auto& ins = *instructionAt(NodeId(stages.at(index).pc));
+				return ins.command == BareCommand::Assign && sameIntegerDestination(read, ins.arguments.first().value);
+			};
+			if (diamond >= 0 && i == diamond + 5 && last == predicate + 2
+				&& stages.at(last - 1).pc == diamond + 1 && stages.at(last).pc == diamond + 3
+				&& definesRead(last - 1) && definesRead(last)) {
+				stage.predicate = predicate;
+				stage.source = last - 1;
+				stage.alternate = last;
+			} else if (stages.at(last).pc == i - 1 && definesRead(last)) {
+				stage.source = last;
+			} else continue;
+			table.counter = stages.at(stage.source).table.counter;
 			table.phiInput = read;
 			table.expected.resize(count);
-			for (int n = 0; n < count; ++n)
-				table.expected[n] = (predicate.at(n) ? yes : no)->values.at(n);
 		} else if (diamond >= 0 && (i == diamond + 1 || i == diamond + 3)) {
-			table.active.resize(count);
-			for (int n = 0; n < count; ++n)
-				table.active[n] = (predicate.at(n) != 0) == (i == diamond + 1);
+			stage.predicate = predicate;
+			stage.whenTrue = i == diamond + 1;
 		}
-		budget -= count * int(program->nodes.size());
-		table.values.resize(count);
-		auto* output = table.values.data();
-		QList<int> chunks;
-		for (int begin = 0; begin < count; begin += 128) chunks.append(begin);
-		std::atomic<bool> failed{false};
-		const auto fill = [&](int begin) {
-			for (int n = begin; n < std::min(begin + 128, count); ++n) {
-				if (!table.active.isEmpty() && !table.active.at(n)) continue;
-				const qint64 input = table.phiInput ? table.expected.at(n) : qint64(quint64(start) + quint64(n) * quint64(step));
-				const auto value = program->evaluate({&input, 1});
-				if (!value) { failed.store(true); return; }
-				output[n] = *value;
-			}
-		};
-		if (chunks.size() > 1 && count * program->nodes.size() >= 16384)
-			QtConcurrent::blockingMap(chunks, fill);
-		else for (int begin : std::as_const(chunks)) fill(begin);
-		if (failed.load()) continue;
+		budget -= count * int(stage.program.nodes.size());
 		if (body.runnerInstruction == Op::If && i + 4 < latch.index()
 			&& instructionAt(NodeId(i + 1))->command == BareCommand::Assign
 			&& instructionAt(NodeId(i + 2))->runnerInstruction == Op::Else
 			&& instructionAt(NodeId(i + 3))->command == BareCommand::Assign
 			&& instructionAt(NodeId(i + 4))->runnerInstruction == Op::EndIf) {
 			diamond = i;
-			predicate = table.values;
+			predicate = int(stages.size());
 		}
-		m_countedValues.insert(i, std::move(table));
+		stages.append(std::move(stage));
+	}
+	if (stages.isEmpty()) return;
+	// Allocate before dispatch. Each worker owns a disjoint range in every stage.
+	for (auto& stage : stages) {
+		stage.table.values.resize(count);
+		stage.table.active.fill(0, count);
+		stage.output = stage.table.values.data();
+		stage.valid = stage.table.active.data();
+		if (stage.source >= 0) stage.expected = stage.table.expected.data();
+	}
+	const auto fill = [&](int begin) {
+		for (const auto& stage : std::as_const(stages)) {
+			for (int n = begin; n < std::min(begin + 128, count); ++n) {
+				int source = stage.source;
+				if (stage.predicate >= 0) {
+					const auto& test = stages.at(stage.predicate);
+					if (!test.valid[n]) continue;
+					const bool taken = test.output[n] != 0;
+					if (source >= 0) source = taken ? source : stage.alternate;
+					else if (taken != stage.whenTrue) continue;
+				}
+				qint64 input = qint64(quint64(start) + quint64(n) * quint64(step));
+				if (source >= 0) {
+					const auto& producer = stages.at(source);
+					if (!producer.valid[n]) continue;
+					input = stage.expected[n] = producer.output[n];
+				}
+				if (const auto result = stage.program.evaluate({&input, 1})) {
+					stage.output[n] = *result;
+					stage.valid[n] = 1;
+				}
+			}
+		}
+	};
+	QList<int> chunks;
+	for (int begin = 0; begin < count; begin += 128) chunks.append(begin);
+	auto* pool = QThreadPool::globalInstance();
+	if (chunks.size() > 1 && initialBudget - budget >= 16384 && pool->maxThreadCount() > 1)
+		QtConcurrent::blockingMap(pool, chunks, fill);
+	else for (int begin : std::as_const(chunks)) fill(begin);
+	for (auto& stage : stages) {
+		const auto& active = stage.table.active;
+		if (!active.contains(1)) continue;
+		if (!active.contains(0)) stage.table.active.clear();
+		m_countedValues.insert(stage.pc, std::move(stage.table));
 	}
 }
 

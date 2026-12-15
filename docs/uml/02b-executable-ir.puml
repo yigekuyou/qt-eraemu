@@ -181,7 +181,8 @@ Exit ..> LoopPolicy : detail
 SsaIr *-- CountedValues : FOR 常量区间，分块预计算 IF、ELSEIF、SIF 条件与各路径纯整数 RHS，按节点和实际计数器查表
 note right of CountedValues
   单赋值 IF/ELSE 按迭代掩码求值。
-  汇合后首条赋值复核 φ 输入，失配时回退。
+  按循环总工作量分块并行，块内按依赖顺序计算。
+  汇合后连续赋值逐级复核输入，失配仅回退当前求值。
 end note
 Exit ..> IfConversion : detail
 ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）

@@ -987,12 +987,14 @@ void ScriptRunner::advanceLookaheads(const execution::SsaIr& ir, execution::Node
 	};
 	const auto tokens = ir.guiTokens(node);
 	const auto* condition = ir.conditionLookahead(node);
-	if (tokens.empty() && !condition) return;
+	const auto assignments = ir.assignmentLookaheads(node);
+	if (tokens.empty() && !condition && assignments.empty()) return;
 	if (m_diagnosticErrors || !m_table->isFinalized() || !m_storage
 		|| m_table->thread() != QThread::currentThread() || m_storage->thread() != m_table->thread())
 		return;
 	for (const auto& token : tokens) submit(token, true);
 	if (condition) submit(*condition, false);
+	for (const auto& assignment : assignments) submit(assignment, false);
 }
 
 std::optional<qint64> ScriptRunner::takeLookahead(const execution::SsaIr& ir, execution::NodeId node,
@@ -2654,8 +2656,10 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		const auto* ir = line.assignOperator == u"=" ? sd : nullptr;
 		const bool printInFlight = sd && !m_lookaheadPending.isEmpty()
 			&& line.print.output != execution::PrintPlan::Output::None;
-		const auto prepared = printInFlight && !m_engine->skipDisp()
+		auto prepared = printInFlight && !m_engine->skipDisp()
 			? takeLookahead(*sd, node, true) : std::nullopt;
+		if (ir && line.command == execution::BareCommand::Assign && !m_lookaheadPending.isEmpty())
+			prepared = takeLookahead(*ir, node, false);
 		const bool accepted = m_engine->executeInstruction(line, m_currentScopeId, ir, node, prepared);
 		if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
 			return ExecState::Error; // executeInstruction already emitted the diagnostic.

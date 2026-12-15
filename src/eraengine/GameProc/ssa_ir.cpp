@@ -634,7 +634,10 @@ void SsaIr::lowerExecutableValues(const ScriptData& script, const SourceTable& s
 		}
 		if (!countedValues(node) && (branch || (line.runnerInstruction == Op::LOOP && exit.test == Test::Evaluate)))
 			lowerLookahead(node, root,
-				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, true);
+				line.conditionNeedsScope ? line.scopeId : eravar::kGlobalScope, LookaheadKind::Condition);
+		else if (line.runnerInstruction == Op::Other && line.command == BareCommand::Assign
+			&& !countedValues(node) && assignmentValue(line))
+			lowerLookahead(node, root, line.scopeId, LookaheadKind::Assignment);
 	}
 }
 
@@ -740,7 +743,7 @@ NodeId SsaIr::lowerGuiToken(NodeId node, NodeId priorLaunch) {
 		|| line.arguments.size() != 1) return {};
 	const auto& root = line.arguments.first().value;
 	return root && root->isInteger()
-		? lowerLookahead(node, root, line.scopeId, false, priorLaunch) : NodeId{};
+		? lowerLookahead(node, root, line.scopeId, LookaheadKind::Print, priorLaunch) : NodeId{};
 }
 
 namespace {
@@ -1024,7 +1027,8 @@ void SsaIr::lowerCounted(NodeId header, int& budget) {
 }
 
 NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId scope,
-							 bool condition, NodeId priorLaunch) {
+							 LookaheadKind kind, NodeId priorLaunch) {
+	const bool condition = kind == LookaheadKind::Condition;
 	constexpr int maxSteps = 64;
 	const auto& head = m_nodes.at(node.index()).instruction;
 	const auto previousOf = [this](NodeId current) {
@@ -1037,6 +1041,7 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 	const NodeId previous = previousOf(anchor);
 	const bool sameBlock = previous.valid() && m_cfg.blockOf(previous) == m_cfg.blockOf(anchor);
 
+	if (kind == LookaheadKind::Assignment && !sameBlock) return {};
 	auto compiledProgram = compileInteger(root, scope, 32);
 	if (!compiledProgram) return {};
 	auto& program = *compiledProgram;
@@ -1074,6 +1079,12 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 			launch = prev;
 		}
 	}
+	if (kind == LookaheadKind::Assignment) {
+		if (!launch.valid() || node.index() - launch.index() < 4) return {};
+		m_assignmentLookaheads[launch.index()].append(ValueLookahead{node,
+			std::make_shared<const Program>(std::move(program))});
+		return launch;
+	}
 	// Start at the print itself after a preceding effect or at block entry.
 	// The first value can fall back while later values use this same launch.
 	if (!launch.valid()) {
@@ -1084,7 +1095,7 @@ NodeId SsaIr::lowerLookahead(NodeId node, const ExprPtr& root, eravar::ScopeId s
 		m_conditionPrograms.insert(node.index(), compiled);
 		// Short windows retire before a worker can usefully overlap the interpreter.
 		if (launch != node && anchor.index() - launch.index() >= 4)
-			m_ifLookaheads.insert(launch.index(), ConditionLookahead{node, std::move(compiled)});
+			m_ifLookaheads.insert(launch.index(), ValueLookahead{node, std::move(compiled)});
 	} else {
 		NodeId position = node;
 		if (const auto* dataflow = guiPosition(node);

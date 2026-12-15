@@ -250,7 +250,7 @@ public:
 		NodeId position;
 		std::shared_ptr<const Program> program;
 	};
-	struct ConditionLookahead {
+	struct ValueLookahead {
 		NodeId target;
 		std::shared_ptr<const Program> program;
 	};
@@ -259,7 +259,12 @@ public:
 		const auto it = m_conditionPrograms.constFind(target.index());
 		return it == m_conditionPrograms.cend() ? nullptr : it.value().get();
 	}
-	const ConditionLookahead* conditionLookahead(NodeId launch) const {
+	std::span<const ValueLookahead> assignmentLookaheads(NodeId launch) const {
+		const auto it = m_assignmentLookaheads.constFind(launch.index());
+		if (it == m_assignmentLookaheads.cend()) return {};
+		return {it->constData(), size_t(it->size())};
+	}
+	const ValueLookahead* conditionLookahead(NodeId launch) const {
 		const auto it = m_ifLookaheads.constFind(launch.index());
 		return it == m_ifLookaheads.cend() ? nullptr : &it.value();
 	}
@@ -275,7 +280,7 @@ public:
 		return nullptr;
 	}
 	bool hasLookaheads() const {
-		return !m_guiTokens.isEmpty() || !m_ifLookaheads.isEmpty();
+		return !m_guiTokens.isEmpty() || !m_ifLookaheads.isEmpty() || !m_assignmentLookaheads.isEmpty();
 	}
 
 
@@ -516,7 +521,8 @@ private:
 	void lowerCounted(NodeId, int& budget);
 	Values::Id lowerExpression(NodeId, const ExprPtr&);
 	NodeId lowerGuiToken(NodeId, NodeId priorLaunch);
-	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, bool condition, NodeId priorLaunch = {});
+	enum class LookaheadKind { Condition, Print, Assignment };
+	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, LookaheadKind, NodeId priorLaunch = {});
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end, bool cacheSegments);
@@ -535,7 +541,8 @@ private:
 	const QHash<QString, qint64>* m_stableGlobals = nullptr;
 	QList<LoopPolicy> m_loopPolicies;
 	QList<IfConversion> m_ifConversions;
-	QHash<int, ConditionLookahead> m_ifLookaheads;
+	QHash<int, ValueLookahead> m_ifLookaheads;
+	QHash<int, QList<ValueLookahead>> m_assignmentLookaheads;
 	QHash<int, std::shared_ptr<const Program>> m_conditionPrograms;
 	QHash<int, QList<GuiToken>> m_guiTokens; // keyed by launch
 	QList<std::array<qint64, 2>> m_integerChoices;

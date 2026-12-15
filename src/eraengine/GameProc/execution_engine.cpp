@@ -661,7 +661,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
 bool ExecutionEngine::executeInstruction(const execution::Instruction& line, eravar::ScopeId scope,
 										 const execution::SsaIr* ir, execution::NodeId node,
-										 std::optional<qint64> preparedPrintValue) {
+										 std::optional<qint64> preparedValue) {
 	if (line.skipDebugExecution) return true;
 	QScopedValueRollback<const execution::Instruction*> context(m_activeInstruction, &line);
 	QScopedValueRollback<execution::NodeId> nodeContext(m_activeNode, node);
@@ -705,7 +705,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 	}
 
 	if (line.print.output != execution::PrintPlan::Output::None) {
-		handlePrintInstruction(line, preparedPrintValue);
+		handlePrintInstruction(line, preparedValue);
 		return true;
 	}
 	if (token.keyword == Key::Html && token.mode<HtmlKind>() != HtmlKind::TagSplit)
@@ -1633,6 +1633,10 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 			if (destType == OperandType::Str) {
 				return handleStringAssignment(args[0].value.data(), args[1].raw, args[1].value,
 											  line.scopeKey);
+			}
+			if (preparedValue && ir) {
+				const auto value = QVariant::fromValue(*preparedValue);
+				return writeAssignmentValues(args[0].value.data(), line.scopeKey, {&value, 1}, line.scopeId);
 			}
 			if (const auto* table = ir ? ir->countedValues(node) : nullptr;
 				table && m_storage && getEvaluator().canSnapshotVariables()) {

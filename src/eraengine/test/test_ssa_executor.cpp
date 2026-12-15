@@ -1428,6 +1428,43 @@ struct ScriptRunnerLookaheadTest {
 			expect(ir.countedValues(NodeId(index)), "branch, arm and join tables");
 	}
 
+	static void checkAssignments() {
+		using execution::NodeId;
+		VariableStorage storage;
+		ExpressionEvaluator evaluator;
+		ProcessState state;
+		EraParseTable table(&state);
+		ExecutionEngine engine(&storage);
+		table.setVariableStorage(&storage);
+		table.setExpressionEvaluator(&evaluator);
+		engine.setParseTable(&table);
+		engine.setExpressionEvaluator(&evaluator);
+		ScriptRunner runner(&table, &engine, &state, &storage);
+		runner.setExpressionEvaluator(&evaluator);
+
+		QString sum = QStringLiteral("LOCAL:0");
+		for (int i = 0; i < 6; ++i) sum = QStringLiteral("(%1 + %1)").arg(sum);
+		const QString script = QStringLiteral("BLOCK.ERB");
+		const QStringList source{"@BLOCK", "LOCAL:0 = 1", "LOCAL:4 = 1", "LOCAL:4 += 1",
+			"LOCAL:4 += 1", "LOCAL:4 += 1", "LOCAL:1 = " + sum, "LOCAL:2 = " + sum + " + 1",
+			"LOCAL:0 = 0", "LOCAL:3 = " + sum, "PRINTVL LOCAL:1", "PRINTVL LOCAL:2", "PRINTVL LOCAL:3", "RETURN"};
+		if (!table.loadScript(script, table.buildScriptAst(script, source))) {
+			expect(false, "assignment block loads");
+			return;
+		}
+		table.markLoadComplete();
+		const auto& ir = table.script(script)->ir();
+		const auto plans = ir.assignmentLookaheads(NodeId(2));
+		expect(plans.size() == 2 && plans[0].target == NodeId(6) && plans[1].target == NodeId(7),
+			"independent assignments share a launch after the input definition");
+		QStringList output;
+		QObject::connect(&engine, &ExecutionEngine::consolePrint, &runner,
+			[&](const QString& text, bool) { output.append(text); });
+		table.setEntryPoint(QStringLiteral("BLOCK"));
+		runner.runToCompletion();
+		expect(output == QStringList{"64", "65", "0"}, "assignment order and input rewrite");
+	}
+
 	static void checkBranches(bool asynchronous) {
 		using execution::NodeId;
 		VariableStorage storage;
@@ -1616,6 +1653,7 @@ int main(int argc, char** argv) {
 		pool->setMaxThreadCount(threads);
 		ScriptRunnerLookaheadTest::checkCounted();
 	}
+	ScriptRunnerLookaheadTest::checkAssignments();
 	ScriptRunnerLookaheadTest::checkBranches(false);
 	ScriptRunnerLookaheadTest::checkBranches(true);
 	ScriptRunnerLookaheadTest::checkGuiPrint();

@@ -239,7 +239,7 @@ public:
 	bool executeInstruction(const LogicalLine& line, eravar::ScopeId scope = eravar::kGlobalScope);
 	bool executeInstruction(const execution::Instruction& line, eravar::ScopeId scope = eravar::kGlobalScope,
 							const execution::SsaIr* ir = nullptr, execution::NodeId node = {},
-							std::optional<qint64> preparedPrintValue = {});
+							std::optional<qint64> preparedValue = {});
 
 	// IF conversion has already selected the integer; reuse the regular assignment write path.
 	void executePredicatedAssignment(const execution::Instruction& line, qint64 value, eravar::ScopeId scope);

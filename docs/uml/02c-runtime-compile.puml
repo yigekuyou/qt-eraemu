@@ -1,0 +1,26 @@
+@startuml 02c-runtime-compile
+!pragma layout smetana
+' GameProc/era_parse_table.cpp 与 ssa_ir.cpp
+title 运行时单行编译与 UnifiedIr
+start
+if (compileLineAsync(text)？) then (异步)
+  :提交到 EraParseTable::m_irWorkers\n调用方获得 QFuture<UnifiedIr>;
+  :工作线程创建局部诊断，调用 compileLine(text, diagnostics, true);
+else (同步)
+  :调用 compileLine(text, diagnostics, lowerToSsa);
+endif
+:runtimeCommand 在当前作用域调用 AstBuilder::build\n补充所属函数与段信息，执行 loadpass::validateLines;
+:对静态 CALL / JUMP 及其 TRY 变体查询函数表;
+:遍历参数、赋值与条件表达式\n按名称和种类去重变量观察，另记 FreeText;
+:UnifiedIr.instruction = Instruction::lower(ast);
+if (无错误的指令且 lowerToSsa 开启？) then (是)
+  if (bindings 含 MissingDeclaration 或 ScopeMismatch？) then (是)
+    :保留绑定观察，跳过 SSA;
+    note right: 绑定更新后可再次提交文本重新编译
+  else (否)
+    :SsaIr::lowerLine 移入临时 LogicalLine\n封存 SourceTable，设置 ssa 与 sourceTable;
+  endif
+endif
+:返回 UnifiedIr，临时 AST 不写入脚本表;
+stop
+@enduml

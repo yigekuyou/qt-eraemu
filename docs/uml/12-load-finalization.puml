@@ -11,7 +11,7 @@ participant "GameProc::EraParseTable" as Table
 participant "astanalysis::Pipeline" as Analysis
 participant "ScriptData" as Script
 participant "Executable IR workers" as Workers
-participant "QFuture<SsaIr>" as Future
+participant "QFuture<FragmentIr>" as Future
 participant "ScriptRunner" as Runner
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
@@ -50,16 +50,16 @@ opt Background
   par 后台任务可在 Finalized 前开始
     loop 每个待编译片段
       Workers -> Workers : 生成可执行 IR，附加循环策略
-      Workers ->> Future : addResult(SsaIr)
+      Workers ->> Future : addResult(FragmentIr{ir, source})
     end
   else 引擎线程按需取用
     Table --> User : 启动 IR 与装载诊断就绪
     User -> Runner : 运行启动段
     loop 首次访问后台片段
-      Runner -> Table : instructionAt(script, original PC)
-      Table -> Script : executableIrAt(original PC)
+      Runner -> Table : instructionAt(Address)
+      Table -> Script : instructionAt(Address) → fragmentAt(Address.fragment)
       Script -> Future : takeResult()，只等待命中的片段
-      Future --> Script : 可执行 IR
+      Future --> Script : SsaIr 与 SourceTable
       Script -> Script : 安装片段并清除 pending
       Script --> Table : 返回片段，后续直接复用
       Table --> Runner : 返回对应指令

@@ -18,8 +18,9 @@
 | --- | --- |
 | [00-overview](00-overview.puml) | 模块依赖总览与依赖方向 |
 | [01-load-classes](01-load-classes.puml) | 装载类型与模块结构 |
-| [02-runtime-step](02-runtime-step.puml) | 按 PC 取可执行 IR、步进、调用栈与求值入口 |
+| [02-runtime-step](02-runtime-step.puml) | 按 Address 取可执行 IR、步进、调用栈与求值入口 |
 | [02b-executable-ir](02b-executable-ir.puml) | 可执行 IR 的程序形态（`SsaIr`/`Instruction`/`Exit`/`Segment`）与 `ScriptData` 持有关系 |
+| [02c-runtime-compile](02c-runtime-compile.puml) | `compileLine` / `compileLineAsync` 的临时 AST、绑定观察与 `UnifiedIr` 发布条件 |
 | [03-runtime-system](03-runtime-system.puml) | 状态机、宿主；`ExecState` 与 `ProcessState` 的唯一 owner |
 | [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合（只画装配接线，成员表见 02、03） |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
@@ -68,13 +69,14 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 | --- | --- |
 | `loadpass::parseExpressionSource` / `parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeForm` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
 | `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand` / `stepOnce` / `executeLine`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`（`LogicalLine` 与 `execution::Instruction` 两个重载）；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
-| `SsaIr::instructionAt` / `exit` / `buildSegment`、`ScriptData::ssaIr` / `irFragments`、`Exit` 的 `LoopPolicy` / `IfConversion` | [02b-executable-ir](02b-executable-ir.puml)：IR 程序形态与段构造 |
+| `SsaIr::instructionAt` / `exit` / `buildSegment`、`IrData::ssaIr` / `irFragments`、`Exit` 的 `LoopPolicy` / `IfConversion` | [02b-executable-ir](02b-executable-ir.puml)：IR 程序形态与段构造 |
+| [02c-runtime-compile](02c-runtime-compile.puml) | `compileLine` / `compileLineAsync` 的临时 AST、绑定观察与 `UnifiedIr` 发布条件 |
 | `computeVariableAccess`、`VariableStorage::resolveVariableAccess`（accessKind/accessKey 定型）；`resolveSlot` / `resolveCell`；`ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`ExecutionEngine::LhsRef` / `readLhs` / `writeLhs`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：装载期分类、运行期按键/按名分派与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
 | `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09b-runtime-diagnostics](09b-runtime-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
 | `ParseDiagnostics::add` / `replaceOrigin` / `removeOriginFiles`、`DiagnosticPass::run`、`ErbAnalyzer::analyzeWorkspace` | [09-diagnostics](09-diagnostics.puml)：装载期诊断汇聚与 LSP 派生 |
 | `ErbLoader::loadDirectory` / `loadDirectoryAsync`、`buildScriptAst`、`loadScript` | [12-load-pipeline](12-load-pipeline.puml) 文件读入、声明就绪与 AST 安装 |
-| `markLoadComplete(mode, astRetention)`、`loadpass::finalizeBindings` / `finalizeValidation`、`ScriptData::executableIrAt` | [12-load-finalization](12-load-finalization.puml) 定型、IR 发布与 AST 生命周期 |
+| `markLoadComplete(mode, astRetention)`、`loadpass::finalizeBindings` / `finalizeValidation`、`IrData::fragmentAt` | [12-load-finalization](12-load-finalization.puml) 定型、IR 发布与 AST 生命周期 |
 | `ExtensionRegistry` / `ExtensionContext` / `ExtensionAstAdapter` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明目录与实例装配 |
 | `ExtensionDispatcher` / `ExtensionSaveAdapter` / `SqlProvider` | [17b-extension-runtime](17b-extension-runtime.puml)：运行期分派、查询与扩展存档 |
 | `PrintTemplateCompiler`、`handlePrintInstruction`、`flushPendingToSegments` | [31-print-path](31-print-path.puml)：排版串编译、指令执行与行提交 |

@@ -42,12 +42,18 @@ package "GameProc" {
     + markLoadComplete(mode, astRetention)
     + executableIrReady(script, pc) : bool
     + lineAt(script, pc) : const LogicalLine*
-    + instructionAt(script, pc) : const Instruction*
+    + instructionAt(Address) : const Instruction*
   }
-  class ScriptData {
+  class ScriptData
+  class AstTable {
     + lines / beforeOptimization : QList<LogicalLine>
     + sourceLineNumbers : QList<int>
     + sourceLabels : QMap<int, SourceLabel>
+    + releaseAstRows()
+  }
+  class IrData {
+    + sourceTable : SourceTable
+    + fragmentAt(ordinal) : const SsaIr*
     + ssaIr : optional<SsaIr>
     + irFragments : QMap<int, IrFragment>
   }
@@ -67,7 +73,9 @@ EraParseTable --> VariableTable : declaration view / finalized facts
 EraParseTable --> ParseDiagnostics : owns diagnostic store
 EraParseTable --> Checks : ordered passes / read-only checks
 EraParseTable *-- ScriptData : per script
-ScriptData *-- LogicalLine : source AST while retained
+ScriptData --|> AstTable
+ScriptData --|> IrData
+AstTable *-- LogicalLine : source AST while retained
 ErbLoader --> EraParseTable : merge loaded scripts
 AstBuilder --> VariableTable : resolve declarations
 Checks --> VariableTable : finalize types and scopes

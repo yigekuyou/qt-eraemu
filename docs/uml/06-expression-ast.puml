@@ -74,6 +74,8 @@ package "GameData/ast" {
     + runtimePrintForm(text, diagnostics, error) : ExprPtr
     + runtimeVariableReference(text) : QSharedPointer<ExpressionNode>
     + runtimeCommand(text, diagnostics) : LogicalLine
+    + compileLine(text, diagnostics, lowerToSsa = true) : UnifiedIr
+    + compileLineAsync(text) : QFuture<UnifiedIr>
   }
 }
 

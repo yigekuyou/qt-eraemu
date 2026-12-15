@@ -3,7 +3,7 @@
 ' 可执行 IR 的程序形态：节点按 NodeId 寻址，显式 CFG + 支配树；源行不是地址，
 ' 源位置在 IR 之外的 SourceTable（报错按 CFG 位置查它）。
 ' 降级与循环候选见 10b-program-analysis，解释执行见 02-runtime-step，片段发布见 12-load-finalization。
-' 来源：GameProc/{instruction_ir,ssa_ir}.h；持有者 GameProc/era_parse_table.h::ScriptData
+' 来源：GameProc/{instruction_ir,ssa_ir}.h；持有者 GameProc/script_data.h::IrData
 
 title 可执行 IR：指令、终结符与段
 
@@ -13,6 +13,8 @@ package "GameProc/execution（可执行 IR）" {
     - m_cfg : ControlFlow
     - m_dom : DominatorTree
     + instructionAt(NodeId) : const Instruction*
+    + exitNode() : NodeId
+    + isExitNode(node) : bool
     + exit(NodeId) / fallthrough(NodeId) / nextNode(NodeId)
     + labelNode(name, functionLabel, segmentLabel : NodeId) : NodeId
     + firstLabelNode(name, functionLabel) : NodeId
@@ -151,18 +153,18 @@ package "GameProc/execution（可执行 IR）" {
   }
 }
 
-class ScriptData
+class IrData
 class "astanalysis::Pipeline (optimizeAst -> lower)" as Pipeline
 class "IrOptimizer (阶段 A/B，按单元并行)" as IrOptimizer
 class "FragmentAnalysis / CellPhiPlacement" as OptimizeFacts
 class ScriptRunner
 class ExecutionEngine
 
-ScriptData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes）
+IrData *-- SsaIr : 每脚本一份 ssaIr / irFragments（见 01-load-classes）
 Pipeline --> SsaIr : 优化后的 AST 降级（见 10b-program-analysis）
 SsaIr *-- SsaNode : 节点按 NodeId 寻址
-ScriptData *-- SourceTable : 位置表独立于 IR（整表一份、每片段一份）
-ScriptData *-- "labelAddresses" : 声明行 -> Address（装载期建好，运行期只查）
+IrData *-- SourceTable : 位置表独立于 IR（整表一份、每片段一份）
+IrData *-- "labelAddresses" : 声明行 -> Address（装载期建好，运行期只查）
 SourceTable ..> SsaIr : 按 NodeId 查
 SsaIr *-- ControlFlow : 显式边（无 pc+1）
 SsaIr *-- DominatorTree : idom / 支配边界 / 自然循环
@@ -181,4 +183,9 @@ ScriptRunner --> SsaIr : 当前 Address 的片段（见 02-runtime-step）
 ScriptRunner --> SsaExecutor : 复制固定整数槽，异步预计算纯操作数
 ScriptRunner --> ExecutionEngine : 复核快照后按序提交 GUI 效果
 ExecutionEngine --> SsaIr : exit / expression 求值（见 02-runtime-step）
+note right of SsaIr
+  exitNode() = NodeId(m_nodes.size())，表示段出口。
+  末行 ENDIF 或 WEND 之后的边指向该出口。
+  其他越界目标仍无效。
+end note
 @enduml

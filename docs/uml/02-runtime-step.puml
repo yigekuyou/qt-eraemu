@@ -28,7 +28,7 @@ package "GameProc" {
     + executeDiagnosticCommand(line) : bool
     - stepOnce(sliceRemaining) : bool
     - executeLine(line, ir, sliceRemaining) : ExecState
-    - doCallLine(line, isForm, isTry, isJump, returnLine) : ExecState
+    - doCallLine(line, isForm, isTry, isJump, returnAddress) : ExecState
     - doTryListLine(line, ir) : ExecState
     - doGotoLine(line, ir, isForm, isTry) : ExecState
     - enterCall(function, scopeKey, scope, decl, variadic)
@@ -42,7 +42,7 @@ package "GameProc" {
 
   struct LoopFrame {
     kind : Repeat | For | While | Do
-    startLine / endLine : int
+    start / endNode / exitNode : NodeId
     script : QString
     counter : Argument
     value / end / step : qint64
@@ -54,7 +54,8 @@ package "GameProc" {
     scope : ScopeId
     locals : LocalContext
     dynamicScope : bool
-    label / script / line
+    label : QString
+    position : Address
   }
 
   class ExecutionEngine {

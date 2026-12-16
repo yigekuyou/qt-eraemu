@@ -33,7 +33,6 @@
 #include <span>
 #include <variant>
 #include <unordered_map>
-#include <QtQml/qqmlregistration.h>
 
 #include "variable_types.h"
 #include "variable_config.h"

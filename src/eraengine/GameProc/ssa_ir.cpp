@@ -1185,10 +1185,12 @@ std::optional<qint64> SsaIr::Program::evaluateAt(int rootId, std::span<const qin
 			right = self(self, node.right);
 			if (!right || *right == 0) return {};
 		}
-		const auto left = self(self, node.left);
+		// Snapshot operands are pure. A shared child can itself be a large DAG.
+		const bool shared = node.left == node.right;
+		const auto left = rightFirst && shared ? right : self(self, node.left);
 		if (!left) return {};
 		if (const auto shortCircuit = ExpressionEvaluator::shortCircuitInt(node.token, *left)) return shortCircuit;
-		if (!rightFirst) right = self(self, node.right);
+		if (!rightFirst) right = shared ? left : self(self, node.right);
 		if (!right) return {};
 		// The serial evaluator owns all diagnostics, including overflow warnings.
 		return quietIntBinary(node.token, *left, *right);
@@ -2102,10 +2104,13 @@ void SsaIr::buildEffectDataflow() {
 		}
 		if (!active) continue;
 		known.fill(false, count);
-		bool changed = true;
-		while (changed) {
-			changed = false;
-			for (int index = 0; index < count; ++index) {
+		// Forward edges see the updated version in this sweep. Only a changed
+		// output on a backward edge can invalidate an already visited node.
+		int restart = 0;
+		while (restart < count) {
+			const int start = restart;
+			restart = count;
+			for (int index = start; index < count; ++index) {
 				if (m_dom.depth(NodeId(index)) < 0) continue;
 				// 入口带初始版本。首次分歧即可确定 Phi，收敛后再记录完整输入。
 				bool haveInput = entries.at(index);
@@ -2123,11 +2128,12 @@ void SsaIr::buildEffectDataflow() {
 				if (!haveInput) continue;
 				const Version output = access(index).mutates
 					? Version{Version::Kind::Write, NodeId(index)} : input;
-				if (!known.at(index) || inputs.at(index) != input || outputs.at(index) != output) {
+				inputs[index] = input;
+				if (!known.at(index) || outputs.at(index) != output) {
 					known[index] = true;
-					inputs[index] = input;
 					outputs[index] = output;
-					changed = true;
+					for (const int to : std::as_const(m_successors).at(index))
+						if (to >= 0 && to <= index) restart = std::min(restart, to);
 				}
 			}
 		}

@@ -54,6 +54,12 @@ void ExecutionEngine::handlePrintInstruction(const execution::Instruction& line,
 	using Output = execution::PrintPlan::Output;
 	const auto& print = line.print;
 	const auto& args = line.arguments;
+	// Ordinary literal PRINT/PRINTL can emit directly from the instruction.
+	if (print.source == Source::Literal && print.output == Output::Text && !args.isEmpty()
+		&& !print.kana && !print.defaultColor && !print.waitInput) {
+		emit consolePrint(args.first().raw, print.newline);
+		return;
+	}
 	const auto evaluateText = [&](const execution::Expr& expr) {
 		auto& evaluator = getEvaluator();
 		return stringText(print.operandsValidated

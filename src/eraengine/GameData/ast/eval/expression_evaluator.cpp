@@ -35,7 +35,7 @@
 #include "variable_config.h"
 #include "GameView/graphics_store.h"
 #include "GameView/console_types.h"
-#include "GameView/resource_image_provider.h"
+#include "GameView/resource_image_store.h"
 #include "game_base_data.h"
 #include <QDir>
 #include <QFileInfo>
@@ -2844,7 +2844,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const execution::Call &node, VariableS
 		const QString name = S(0);
 		// Keep the port's loose-file fallback without masking a dormant SpriteG.
 		const bool created = GraphicsStore::spriteCreated(name)
-			|| (!GraphicsStore::hasRuntimeSprite(name) && ResourceImageProvider::hasResource(name));
+			|| (!GraphicsStore::hasRuntimeSprite(name) && ResourceImageStore::hasResource(name));
 		out = QVariant::fromValue<qint64>(created ? 1 : 0);
 		return true;
 	}

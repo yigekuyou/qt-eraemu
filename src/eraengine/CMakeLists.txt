@@ -44,6 +44,8 @@ qt_add_qml_module(eraengine
     VERSION 1.0
     SOURCES
     core_qml_types.h
+    GameView/resource_image_provider.cpp
+    GameView/resource_image_provider.h
     # 引擎根：应用门面 + 线程包装
     eraengine.cpp
     eraengine.h
@@ -246,8 +248,8 @@ target_sources(eracoreqt PRIVATE
     GameView/graphics_store.cpp
     GameView/graphics_store.h
     GameView/image_operation_queue.cpp
-    GameView/resource_image_provider.cpp
-    GameView/resource_image_provider.h
+    GameView/resource_image_store.cpp
+    GameView/resource_image_store.h
 
     # 扩展：对外 API、装配骨架、EE/EM/SK/Qt/SQL 族指令实现
     Extension/ast_token.h
@@ -293,7 +295,7 @@ if(ANDROID)
     target_include_directories(eracoreqt PRIVATE ${CMAKE_SOURCE_DIR}/src/platform)
 endif()
 target_link_libraries(eracoreqt
-    PRIVATE Qt6::Quick Qt6::Core Qt6::Widgets Qt6::Concurrent Qt6::Sql)
+    PRIVATE Qt6::Gui Qt6::Core Qt6::Concurrent Qt6::Sql)
 # fork_qt 的性能探针用 GetProcessMemoryInfo 读工作集与峰值工作集。
 if(WIN32)
     target_link_libraries(eracoreqt PRIVATE psapi)

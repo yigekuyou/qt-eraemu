@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "image_operation_queue.h"
-#include "resource_image_provider.h"
+#include "resource_image_store.h"
 
 #include <array>
 #include <cstddef>
@@ -53,12 +53,12 @@ PrintImageResult resolvePrintImage(const PrintImage& image) {
 	complete();
 	PrintImageResult result;
 	result.missingResource = !image.resource.isEmpty()
-		&& !ResourceImageProvider::pinImage(image.resource, image.retain);
+		&& !ResourceImageStore::pinImage(image.resource, image.retain);
 	result.missingAlternate = !image.alternate.isEmpty()
-		&& !ResourceImageProvider::pinImage(image.alternate, image.retain);
+		&& !ResourceImageStore::pinImage(image.alternate, image.retain);
 	if (image.needsIntrinsicSize) {
 		int width = 0, height = 0;
-		if (ResourceImageProvider::intrinsicSize(image.resource, width, height))
+		if (ResourceImageStore::intrinsicSize(image.resource, width, height))
 			result.intrinsicSize = QSize(width, height);
 	}
 	return result;

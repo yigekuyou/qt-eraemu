@@ -18,7 +18,7 @@
 #include "graphics_store.h"
 #include "image_operation_queue.h"
 
-#include "resource_image_provider.h"
+#include "resource_image_store.h"
 
 #include <QDebug>
 #include <cmath>
@@ -136,10 +136,10 @@ bool GraphicsStore::gCreate(int id, int width, int height) {
 bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
 	imageops::complete();
 	if (gImages().contains(id)) return false;   // C#：已存在的 G 不重建
-	const auto file = ResourceImageProvider::resolveFile(resourceName);
+	const auto file = ResourceImageStore::resolveFile(resourceName);
 	if (file.isEmpty()) return false;
 	// loadImageFile：Qt 解不了的图（eraTW 的 34 字节全透明 ダミー.webp）也要拿到尺寸
-	QImage image = ResourceImageProvider::loadImageFile(file);
+	QImage image = ResourceImageStore::loadImageFile(file);
 	if (image.isNull()) return false;
 	gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32));
 	markSpriteDirty(id);
@@ -265,8 +265,8 @@ int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
 	gExtra().anime.clear();
 	dirtySprites().clear();
 	if (!delCsvImage) return runtime;
-	const int statics = ResourceImageProvider::staticSpriteCount();
-	ResourceImageProvider::clearAtlas();
+	const int statics = ResourceImageStore::staticSpriteCount();
+	ResourceImageStore::clearAtlas();
 	return runtime + statics;
 }
 
@@ -295,7 +295,7 @@ bool GraphicsStore::spriteCreateFromFile(const QString& name, const QString& pat
 	if (name.isEmpty() || path.isEmpty() || hasRuntimeSprite(name) || spriteCreated(name)) return false;
 	if (x < 0 || y < 0 || width < 0 || height < 0) return false;
 	// Keep the decoded file alive for the lifetime of the runtime sprite.
-	auto animation = ResourceImageProvider::loadFileAnimation(path, false);
+	auto animation = ResourceImageStore::loadFileAnimation(path, false);
 	QImage image = animation ? animation->frames.constFirst() : QImage(path);
 	if (image.isNull() || x >= image.width() || y >= image.height()) return false;
 	if (width == 0) width = image.width();
@@ -352,7 +352,7 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
 	}
 	// 静态资源：C# 里 SPRITESETPOS 对 CSV 精灵同样有效 -> 记到覆盖表。
 	int sx = 0, sy = 0;
-	if (!ResourceImageProvider::spriteOffset(name, sx, sy)) return false;
+	if (!ResourceImageStore::spriteOffset(name, sx, sy)) return false;
 	spritePosOverrides().insert(key, QPoint(x, y));
 	markSpriteNameDirty(key);
 	return true;
@@ -372,7 +372,7 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
 		return true;
 	}
 	int sx = 0, sy = 0;
-	if (!ResourceImageProvider::spriteOffset(name, sx, sy)) return false;
+	if (!ResourceImageStore::spriteOffset(name, sx, sy)) return false;
 	const auto ov = spritePosOverrides().constFind(name.toUpper());
 	if (ov != spritePosOverrides().constEnd()) {
 		x = ov->x();
@@ -386,7 +386,7 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
 
 bool GraphicsStore::spriteCreated(const QString& name) {
 	if (const Sprite* s = sprite(name)) return s->isCreated();
-	return gExtra().anime.contains(name.toUpper()) || ResourceImageProvider::hasStaticSprite(name);
+	return gExtra().anime.contains(name.toUpper()) || ResourceImageStore::hasStaticSprite(name);
 }
 
 QSize GraphicsStore::spriteSize(const QString& name) {
@@ -396,7 +396,7 @@ QSize GraphicsStore::spriteSize(const QString& name) {
 	}
 	const auto anime = gExtra().anime.constFind(name.toUpper());
 	if (anime != gExtra().anime.cend()) return anime->size;
-	return ResourceImageProvider::resourceSize(name);
+	return ResourceImageStore::resourceSize(name);
 }
 
 QImage GraphicsStore::composeAnimeFrame(const QSize& size, const QImage& source,
@@ -438,7 +438,7 @@ QImage GraphicsStore::spriteImage(const QString& name) {
 			[](qint64 time, const AnimeFrame& f) { return time < f.endTime; });
 		return composeAnimeFrame(anime->size, gImage(frame->gId), frame->rect, frame->offset);
 	}
-	return ResourceImageProvider::loadResourceImage(name);
+	return ResourceImageStore::loadResourceImage(name);
 }
 
 const GraphicsStore::Sprite* GraphicsStore::sprite(const QString& name) {
@@ -748,7 +748,7 @@ bool GraphicsStore::cbgSetSprite(const QString& sprite, int x, int y, int z,
 	imageops::complete();
 	// C# CBGSetCIMGMethod 用 AppContents.GetSprite(name) —— imageDictionary 里
 	// 既有运行期精灵也有 resources/CSV 静态资源，所以这里同样接受静态资源。
-	if (!spriteCreated(sprite) && !ResourceImageProvider::hasResource(sprite)) return false;
+	if (!spriteCreated(sprite) && !ResourceImageStore::hasResource(sprite)) return false;
 	CbgLayer layer;
 	layer.isSprite = true; layer.sprite = sprite.toUpper();
 	layer.x = x; layer.y = y; layer.z = z;
@@ -830,7 +830,7 @@ const QList<GraphicsStore::CbgLayer>& GraphicsStore::cbgLayers() {
 
 // ---------------- 精灵动画 ----------------
 QStringList GraphicsStore::animatedSpriteNames() {
-	QStringList names = ResourceImageProvider::animatedResourceNames();
+	QStringList names = ResourceImageStore::animatedResourceNames();
 	for (auto it = sprites().cbegin(); it != sprites().cend(); ++it)
 		if (it->fileAnimation && it->animationStart.isValid()) names.append(it.key());
 	for (auto it = gExtra().anime.cbegin(); it != gExtra().anime.cend(); ++it)

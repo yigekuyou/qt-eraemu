@@ -37,13 +37,14 @@ package "GameData/Variable" {
   [EraBinaryData 文件格式] as Binary
 }
 
-  [GraphicsStore / ResourceImageProvider] as Images
+  [GraphicsStore / ResourceImageStore] as Images
   [AudioPipelinePool] as Audio
 }
 
 package "eraengine / QML" {
   [EraEngine 装配] as Engine
   [ConsoleBackend] as Console
+  [ResourceImageProvider] as Provider
   [SystemStatusManager] as Status
   [EraDBusDebug 诊断协议适配] as Debug
   [Console.qml / ConsoleInput.qml] as Qml
@@ -58,6 +59,8 @@ Passes --> Diagnostics
 Table --> IR : lower / optimize
 Runner --> IR : fetch
 Execution --> Images
+Qml --> Provider : image requests
+Provider --> Images : resolveImage
 Execution --> Audio
 Audio ..> Qml : playback requests
 Qml --> Audio : token / playback status

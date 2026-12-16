@@ -22,7 +22,6 @@
 #include <QMap>
 #include <QString>
 #include <QVariantMap>
-#include <QQmlEngine>
 
 class GameBaseData : public QObject
 {

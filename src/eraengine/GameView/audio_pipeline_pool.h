@@ -28,7 +28,6 @@
 #include <functional>
 #include <QUrl>
 #include <QVariant>
-#include <QtQml/qqmlregistration.h>
 
 #include <array>
 #include <vector>

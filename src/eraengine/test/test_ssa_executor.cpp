@@ -88,6 +88,16 @@ struct Builder {
 void checkHandwritten() {
 	{
 		Builder b;
+		int x = b.slot(1);
+		for (int i = 0; i < 24; ++i) x = b.binary(TokenType::PLUS, x, x);
+		const auto ratio = b.finish(b.binary(TokenType::DIVIDE, x, x));
+		expect(ratio->evaluateAt(x, b.inputs.span()) == (qint64{1} << 24), "shared DAG");
+		expect(ratio->evaluate(b.inputs.span()) == 1, "shared divisor");
+		b.inputs.values[0] = 0;
+		expect(!ratio->evaluate(b.inputs.span()), "shared zero divisor on a fresh snapshot");
+	}
+	{
+		Builder b;
 		const int sum = b.binary(TokenType::PLUS, b.slot(2), b.slot(3));
 		const int masked = b.bitAnd(sum, 0xF);
 		const auto program = b.finish(masked);

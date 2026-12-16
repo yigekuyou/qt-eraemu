@@ -1173,7 +1173,14 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		const auto& ir = *sd;
 		const auto& exit = ir.exit(node);
 		bool condition = false;
-		const bool evaluated = evalCondition(ir, node, condition);
+		const bool evaluated = [&] {
+			switch (exit.test) {
+			case execution::Test::Always: condition = true; return true;
+			case execution::Test::Never: condition = false; return true;
+			case execution::Test::Evaluate: return evalCondition(ir, node, condition);
+			}
+			return false;
+		}();
 		if (const auto* conversion = ir.ifConversion(exit); conversion && evaluated && m_state->isRunning()) {
 			// 空菱形：不落节点的执行步数由谓词决定；带存储的形态固定两步。
 			const int extraSteps = conversion->hasStore() ? 2 : int(condition);
@@ -1218,7 +1225,19 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		}
 		for (const auto& arm : ir.arms(exit)) {
 			bool matched = false;
-			if (evalCondition(*sd, arm.predicate, matched) && matched) {
+			const auto& armLine = *ir.instructionAt(arm.predicate);
+			bool valid = true;
+			if (armLine.runnerInstruction == RunnerInstruction::ElseIf) {
+				const auto& armExit = ir.exit(arm.predicate);
+				switch (armExit.test) {
+				case execution::Test::Always: matched = true; break;
+				case execution::Test::Never: matched = false; break;
+				case execution::Test::Evaluate: valid = evalCondition(*sd, arm.predicate, matched); break;
+				}
+			} else {
+				valid = evalCondition(*sd, arm.predicate, matched);
+			}
+			if (valid && matched) {
 				gotoLine(arm.target);
 				return ExecState::Continue;
 			}
@@ -1363,7 +1382,13 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	case RunnerInstruction::SIF: {
 		const auto& exit = sd->exit(node);
 		bool cond = false;
-		evalCondition(*sd, node, cond);
+		switch (exit.test) {
+		case execution::Test::Always: cond = true; break;
+		case execution::Test::Never: cond = false; break;
+		case execution::Test::Evaluate:
+			if (!evalCondition(*sd, node, cond)) return ExecState::Error;
+			break;
+		}
 		if (cond) advance();
 		else gotoLine(exit.target);
 		return ExecState::Continue;
@@ -1454,7 +1479,13 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 		if (existing && existing->start == node) {
 			// 由 WEND 回跳而来：重新判断，不重复压栈
 			bool cond = false;
-			if (!evalCondition(*sd, node, cond)) return ExecState::Error;
+			switch (exit.test) {
+			case execution::Test::Always: cond = true; break;
+			case execution::Test::Never: cond = false; break;
+			case execution::Test::Evaluate:
+				if (!evalCondition(*sd, node, cond)) return ExecState::Error;
+				break;
+			}
 			if (cond) {
 				auto* frame = topLoop(LoopFrame::Kind::While);
 				if (!frame || !enterLoopBody(*frame)) return ExecState::Error;
@@ -1467,7 +1498,13 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 			return ExecState::Continue;
 		}
 		bool cond = false;
-		if (!evalCondition(*sd, node, cond)) return ExecState::Error;
+		switch (exit.test) {
+		case execution::Test::Always: cond = true; break;
+		case execution::Test::Never: cond = false; break;
+		case execution::Test::Evaluate:
+			if (!evalCondition(*sd, node, cond)) return ExecState::Error;
+			break;
+		}
 		if (cond) {
 			LoopFrame f;
 			f.kind = LoopFrame::Kind::While;

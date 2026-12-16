@@ -221,6 +221,7 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 			exit.test = specializeTest(line, specialize);
 			[[fallthrough]];
 		case Op::ElseIf: case Op::Else: case Op::Case: case Op::CaseElse:
+			if (op == Op::ElseIf) exit.test = specializeTest(line, specialize);
 			exit.target = at(line.jumpTo);
 			break;
 		case Op::Catch: {

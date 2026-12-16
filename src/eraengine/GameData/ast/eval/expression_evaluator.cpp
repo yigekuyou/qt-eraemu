@@ -537,44 +537,49 @@ std::optional<qint64> ExpressionEvaluator::shortCircuitInt(TokenType op, qint64 
 
 QVariant ExpressionEvaluator::evaluateIntBinary(TokenType op, qint64 l, qint64 r)
 {
-	using QT = QVariant;
+	const auto value = intBinaryValue(op, l, r);
+	return value ? QVariant::fromValue(*value) : QVariant();
+}
+
+std::optional<qint64> ExpressionEvaluator::intBinaryValue(TokenType op, qint64 l, qint64 r)
+{
 	const auto overflow = [l, r](char operation, bool negative) {
 		qWarning().noquote() << QStringLiteral("整数溢出: %1 %2 %3").arg(l).arg(QChar::fromLatin1(operation)).arg(r);
-		return QT::fromValue<qint64>(negative ? std::numeric_limits<qint64>::min()
+		return qint64(negative ? std::numeric_limits<qint64>::min()
 											 : std::numeric_limits<qint64>::max());
 	};
 	qint64 result;
 	switch (op) {
-	case TokenType::PLUS:          return qAddOverflow(l, r, &result) ? overflow('+', l < 0) : QT::fromValue(result);
-	case TokenType::MINUS:         return qSubOverflow(l, r, &result) ? overflow('-', l < 0) : QT::fromValue(result);
-	case TokenType::MULTIPLY:      return qMulOverflow(l, r, &result) ? overflow('*', (l < 0) != (r < 0)) : QT::fromValue(result);
+	case TokenType::PLUS:          return qAddOverflow(l, r, &result) ? overflow('+', l < 0) : result;
+	case TokenType::MINUS:         return qSubOverflow(l, r, &result) ? overflow('-', l < 0) : result;
+	case TokenType::MULTIPLY:      return qMulOverflow(l, r, &result) ? overflow('*', (l < 0) != (r < 0)) : result;
 	case TokenType::DIVIDE:
 	case TokenType::MODULO:
 		if (r == 0) throw std::runtime_error("Division or remainder by zero");
 		if (l == std::numeric_limits<qint64>::min() && r == -1) {
-			if (op == TokenType::MODULO) return QT::fromValue<qint64>(0);
+			if (op == TokenType::MODULO) return qint64(0);
 			throw std::runtime_error("Integer division overflow");
 		}
-		return QT::fromValue<qint64>(op == TokenType::DIVIDE ? l / r : l % r);
-	case TokenType::LESS_THAN:     return QT::fromValue<qint64>(l <  r ? 1 : 0);
-	case TokenType::LESS_EQUAL:    return QT::fromValue<qint64>(l <= r ? 1 : 0);
-	case TokenType::GREATER_THAN:  return QT::fromValue<qint64>(l >  r ? 1 : 0);
-	case TokenType::GREATER_EQUAL: return QT::fromValue<qint64>(l >= r ? 1 : 0);
-	case TokenType::EQUALS:        return QT::fromValue<qint64>(l == r ? 1 : 0);
-	case TokenType::NOT_EQUALS:    return QT::fromValue<qint64>(l != r ? 1 : 0);
-	case TokenType::AND:           return QT::fromValue<qint64>((l != 0 && r != 0) ? 1 : 0);
-	case TokenType::OR:            return QT::fromValue<qint64>((l != 0 || r != 0) ? 1 : 0);
-	case TokenType::LOGICAL_XOR:   return QT::fromValue<qint64>((l != 0) != (r != 0) ? 1 : 0);
-	case TokenType::LOGICAL_NAND:  return QT::fromValue<qint64>(!((l != 0) && (r != 0)) ? 1 : 0);
-	case TokenType::LOGICAL_NOR:   return QT::fromValue<qint64>(!((l != 0) || (r != 0)) ? 1 : 0);
-	case TokenType::BIT_AND:       return QT::fromValue<qint64>(l & r);
-	case TokenType::BIT_OR:        return QT::fromValue<qint64>(l | r);
-	case TokenType::BIT_XOR:       return QT::fromValue<qint64>(l ^ r);
-	case TokenType::SHIFT_LEFT:    return QT::fromValue<qint64>(std::bit_cast<qint64>(quint64(l) << (quint64(r) & 63)));
-	case TokenType::SHIFT_RIGHT:   return QT::fromValue<qint64>(l >> (quint64(r) & 63));
+		return qint64(op == TokenType::DIVIDE ? l / r : l % r);
+	case TokenType::LESS_THAN:     return qint64(l <  r ? 1 : 0);
+	case TokenType::LESS_EQUAL:    return qint64(l <= r ? 1 : 0);
+	case TokenType::GREATER_THAN:  return qint64(l >  r ? 1 : 0);
+	case TokenType::GREATER_EQUAL: return qint64(l >= r ? 1 : 0);
+	case TokenType::EQUALS:        return qint64(l == r ? 1 : 0);
+	case TokenType::NOT_EQUALS:    return qint64(l != r ? 1 : 0);
+	case TokenType::AND:           return qint64((l != 0 && r != 0) ? 1 : 0);
+	case TokenType::OR:            return qint64((l != 0 || r != 0) ? 1 : 0);
+	case TokenType::LOGICAL_XOR:   return qint64((l != 0) != (r != 0) ? 1 : 0);
+	case TokenType::LOGICAL_NAND:  return qint64(!((l != 0) && (r != 0)) ? 1 : 0);
+	case TokenType::LOGICAL_NOR:   return qint64(!((l != 0) || (r != 0)) ? 1 : 0);
+	case TokenType::BIT_AND:       return qint64(l & r);
+	case TokenType::BIT_OR:        return qint64(l | r);
+	case TokenType::BIT_XOR:       return qint64(l ^ r);
+	case TokenType::SHIFT_LEFT:    return qint64(std::bit_cast<qint64>(quint64(l) << (quint64(r) & 63)));
+	case TokenType::SHIFT_RIGHT:   return qint64(l >> (quint64(r) & 63));
 	default: break;
 	}
-	return QVariant();
+	return {};
 }
 
 QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& left, const QVariant& right)

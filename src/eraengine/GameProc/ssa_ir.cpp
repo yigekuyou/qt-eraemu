@@ -459,8 +459,7 @@ std::optional<qint64> quietIntBinary(TokenType token, qint64 left, qint64 right)
 	default:
 		break;
 	}
-	const auto result = ExpressionEvaluator::evaluateIntBinary(token, left, right);
-	return result.isValid() ? std::optional<qint64>(result.toLongLong()) : std::nullopt;
+	return ExpressionEvaluator::intBinaryValue(token, left, right);
 }
 
 bool executable(const Instruction& line) {

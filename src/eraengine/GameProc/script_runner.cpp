@@ -1119,7 +1119,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
 	const QScopedValueRollback<const execution::Instruction*> activeLine(m_activeLine, &line);
 	if (line.isError || !line.argument.typeOk) {
 		m_state->setErrorState();
-		reportError(line.errMes().isEmpty() ? line.argument.typeError : line.errMes());
+		reportError(line.errMes().isEmpty() ? line.typeError() : line.errMes());
 		return ExecState::Error;
 	}
 	if (m_diagnosticErrors) {
@@ -3168,7 +3168,8 @@ bool ScriptRunner::caseMatches(const execution::Instruction& caseLine, const QSt
 		const qint64 number = rhs.toLongLong();
 		return valueInt < number ? -1 : valueInt > number ? 1 : 0;
 	};
-	for (const execution::CaseTest& clause : caseLine.cases) {
+	if (!caseLine.cases) return false;
+	for (const execution::CaseTest& clause : *caseLine.cases) {
 		switch (clause.kind) {
 		case CaseClause::Kind::IsOp: {
 			const int cmp = compare(evalClause(clause, false));

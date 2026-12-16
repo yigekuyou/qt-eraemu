@@ -198,7 +198,7 @@ void scanNodes(const SsaIr& ir, int begin, int end, Scan& scan)
 		collectAccesses(instruction->condition, thisId, accesses);
 		for (const auto& value : instruction->assignmentValues)
 			collectAccesses(value, thisId, accesses);
-		for (const auto& test : instruction->cases) {
+		if (instruction->cases) for (const auto& test : *instruction->cases) {
 			collectAccesses(test.valueA, thisId, accesses);
 			collectAccesses(test.valueB, thisId, accesses);
 		}

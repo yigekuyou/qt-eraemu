@@ -295,7 +295,7 @@ void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& c
 {
 	registry.reg(QStringLiteral("CALLSHARP"), [&context](const execution::Instruction& line, const QList<execution::Argument>& args) {
 		if (line.isError || !line.argument.typeOk)
-			throw std::runtime_error((line.errMes().isEmpty() ? line.argument.typeError : line.errMes()).toStdString());
+			throw std::runtime_error((line.errMes().isEmpty() ? line.typeError() : line.errMes()).toStdString());
 		if (args.isEmpty() || !args.first().isString || args.first().raw.isEmpty())
 			throw std::runtime_error("CALLSHARP requires a method name");
 

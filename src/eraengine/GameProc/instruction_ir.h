@@ -29,7 +29,6 @@ TokenType compoundAssignmentToken(const QString& op);
 struct Arguments {
 	QList<Argument> params;
 	QList<ExprPtr> exprs;
-	QString typeError;
 	ArgKind kind = ArgKind::Raw;
 	bool typeOk = true;
 };
@@ -129,12 +128,6 @@ GuiEffect builtinGuiEffect(BuiltinOp);
 
 struct Instruction {
 	// 源位置不在这里：IR 只认 NodeId，文件:行:列 在 IR 之外的 SourceTable。
-	QString raw;
-	QString functionName;
-	QString labelName;
-	QString ownerFunction;
-	QString assignOperator;
-	QString scopeKey;
 	// 段身份 = 本段 @标签 的节点地址（不是源行）。同名 @ 的多份声明、$ 标签
 	// 的段内作用域都靠它区分；文件头段 = 无效 NodeId。
 	NodeId segmentLabel;
@@ -150,11 +143,6 @@ struct Instruction {
 	PrintPlan print;
 	InputPlan input;
 	InstructionToken instructionToken;
-	// 复合 token 的**降级产物**：按执行顺序排列的原语序列（见 primitive_op.h）。
-	// 空 = 单 token 指令，没有可拆的修饰 —— 绝大多数节点是空的，IR 不为它们
-	// 分配任何东西。非空时长度 >= 2，第一个原语决定族别，运行期只按序列执行，
-	// 不再从拼写或修饰位反推语义。
-	QList<Primitive> primitives;
 	bool isFunctionCall = false;
 	bool elidedLocalStore = false;
 	bool conditionNeedsScope = false;
@@ -169,12 +157,23 @@ struct Instruction {
 	bool caseCacheReady = false;
 	bool staticCallBound = false;
 
+	QString raw;
+	QString functionName;
+	QString labelName;
+	QString ownerFunction;
+	QString assignOperator;
+	QString scopeKey;
+	// 复合 token 的**降级产物**：按执行顺序排列的原语序列（见 primitive_op.h）。
+	// 空 = 单 token 指令，没有可拆的修饰 —— 绝大多数节点是空的，IR 不为它们
+	// 分配任何东西。非空时长度 >= 2，第一个原语决定族别，运行期只按序列执行，
+	// 不再从拼写或修饰位反推语义。
+	QList<Primitive> primitives;
 	QList<Argument> arguments;
 	Arguments argument;
 	QList<ExprPtr> assignmentValues;
 	ExprPtr condition;
 	QSharedPointer<Markup> printTemplate;
-	QList<CaseTest> cases;
+	std::shared_ptr<const QList<CaseTest>> cases;
 
 	struct IntegerCompound {
 		TokenType operation;
@@ -209,6 +208,7 @@ struct Instruction {
 		QList<HtmlVariant> htmlVariants;
 		std::optional<CompiledPrintForms> compiledPrintForms;
 		std::optional<BoundMethodCall> staticMethodCall;
+		QString typeError;
 	};
 	std::shared_ptr<const Details> details;
 
@@ -229,6 +229,7 @@ struct Instruction {
 		return isInstruction() && functionName == QLatin1String(upperName);
 	}
 	const QString& errMes() const;
+	const QString& typeError() const;
 	const QList<ExprPtr>& columnDefaults() const;
 	const QList<QList<int>>& printDataGroups() const;
 	// 降级期把 DATA 组成员从源行改写成本段的节点下标：运行期只按 NodeId 取。

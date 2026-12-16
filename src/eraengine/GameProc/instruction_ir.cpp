@@ -737,7 +737,8 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	};
 	result.arguments = lowerArgs(line.arguments);
 	result.argument = {lowerArgs(line.argument.params), expressions.lower(line.argument.exprs),
-					   line.argument.typeError, line.argument.kind, line.argument.typeOk};
+					   line.argument.kind, line.argument.typeOk};
+	QString typeError = line.argument.typeError;
 	result.assignmentValues = expressions.lower(line.assignmentAsts);
 	result.condition = expressions.lower(line.condition);
 	QSharedPointer<const PrintTemplate> htmlOperations;
@@ -817,10 +818,14 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 			}
 		}
 	}
-	result.cases.reserve(line.caseCache.size());
-	for (const auto& clause : line.caseCache) {
-		result.cases.append({clause.kind, clause.op,
-			expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
+	if (!line.caseCache.isEmpty()) {
+		auto cases = std::make_shared<QList<CaseTest>>();
+		cases->reserve(line.caseCache.size());
+		for (const auto& clause : line.caseCache) {
+			cases->append({clause.kind, clause.op,
+				expressions.lower(clause.astA), expressions.lower(clause.astB), clause.isSimpleStr, clause.strLiteral});
+		}
+		result.cases = std::move(cases);
 	}
 	result.thisRelative = touchesThis(result.condition, 0);
 	for (const auto& operand : result.arguments) {
@@ -835,21 +840,26 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 		const QString error = validateLoweredStringAssignment(result);
 		if (!error.isEmpty()) {
 			result.argument.typeOk = false;
-			result.argument.typeError = error;
+			typeError = error;
 		}
 	}
 	auto integerCompound = lowerIntegerCompound(result);
 	if (integerCompound) result.primitives = assignmentPrimitives(integerCompound->operation);
 	const bool useHtmlVariants = printsHtml && !line.isError && !htmlOperations && !htmlVariants.isEmpty();
-	if (htmlOperations || useHtmlVariants || compiledPrintForms || integerCompound || !line.errMes().isEmpty()
+	if (!typeError.isEmpty() || htmlOperations || useHtmlVariants || compiledPrintForms || integerCompound || !line.errMes().isEmpty()
 		|| !line.columnDefaults().isEmpty() || !line.printDataGroups().isEmpty() || line.staticCallee() || line.staticMethodCall()) {
 		result.details = std::make_shared<Details>(Details{
 			line.errMes(), expressions.lower(line.columnDefaults()), line.printDataGroups(),
 			line.staticCallee(), std::move(integerCompound), std::nullopt, std::move(htmlOperations),
 			useHtmlVariants ? htmlVariants : QList<HtmlVariant>{}, std::move(compiledPrintForms),
-			line.staticMethodCall() ? std::optional(*line.staticMethodCall()) : std::nullopt});
+			line.staticMethodCall() ? std::optional(*line.staticMethodCall()) : std::nullopt, std::move(typeError)});
 	}
 	return result;
+}
+
+const QString& Instruction::typeError() const {
+	static const QString empty;
+	return details ? details->typeError : empty;
 }
 
 const QString& Instruction::errMes() const {

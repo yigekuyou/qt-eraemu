@@ -696,11 +696,11 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 		const auto& target = static_cast<const execution::Variable&>(*args.at(0).value);
 		// Resolve the live cell each time so call frames and REF bindings stay valid.
 		const auto slot = m_storage->resolveCell(target, update.indices, scope, OperandType::Int);
-		const auto value = ExpressionEvaluator::evaluateIntBinary(
+		const auto value = ExpressionEvaluator::intBinaryValue(
 			update.operation, m_storage->readInt(slot), update.value);
 		if (slot.elementType != OperandType::Int || slot.access.kind == VariableNode::AccessKind::Const)
 			return false;
-		m_storage->writeInt(slot, value.toLongLong());
+		m_storage->writeInt(slot, value.value_or(0));
 		return true;
 	}
 
@@ -989,7 +989,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 	if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Rectangle) {
 		if (m_skipDisp) return true;
 		if (!line.argument.typeOk) {
-			reportError(line.argument.typeError);
+			reportError(line.typeError());
 			return false;
 		}
 		ExpressionEvaluator& ev = getEvaluator();
@@ -1620,7 +1620,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
 
 	// ---- 赋值 ----
 	if (!line.argument.typeOk && !line.assignOperator.isEmpty()) {
-		reportError(line.argument.typeError);
+		reportError(line.typeError());
 		return false;
 	}
 	if (cmd == execution::BareCommand::Assign) {

@@ -324,6 +324,7 @@ public:
 	void setVariableStorage(VariableStorage* storage);
 
 	// Shared with instructions whose operands are already evaluated integers.
+	static std::optional<qint64> intBinaryValue(TokenType op, qint64 l, qint64 r);
 	static QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
 	static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
 

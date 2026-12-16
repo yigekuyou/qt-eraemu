@@ -1088,6 +1088,12 @@ bool ScriptRunner::evalCondition(const execution::SsaIr& ir, execution::NodeId n
 	const eravar::ScopeId scope = line.conditionNeedsScope
 		? m_currentScopeId : eravar::kGlobalScope;
 	auto& evaluator = getEvaluator();
+	if (exit.expression >= 0) {
+		if (const auto integer = ir.evaluateInt(exit.expression, evaluator, m_storage, scope)) {
+			out = *integer != 0;
+			return true;
+		}
+	}
 	const QVariant value = exit.expression >= 0
 		? ir.evaluate(exit.expression, *line.condition, evaluator, m_storage, baseData(), scope)
 		: line.conditionValidated && m_table->isBoundOrLater()

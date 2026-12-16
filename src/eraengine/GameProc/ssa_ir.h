@@ -519,6 +519,7 @@ public:
 	Values::Id expression(NodeId node) const { return exit(node).expression; }
 	QVariant evaluate(Values::Id, const Expr& source, ExpressionEvaluator&,
 					  VariableStorage*, GameBaseData*, eravar::ScopeId) const;
+	std::optional<qint64> evaluateInt(Values::Id, ExpressionEvaluator&, VariableStorage*, eravar::ScopeId) const;
 
 	// 装载期分析的段视图（源行索引）。运行期不使用。
 	Segment buildSegment(const ScriptData& script, const SourceTable& source, int begin, int end) const;
@@ -532,6 +533,7 @@ private:
 	NodeId lowerLookahead(NodeId, const ExprPtr&, eravar::ScopeId, LookaheadKind, NodeId priorLaunch = {});
 	QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
 						   GameBaseData*, eravar::ScopeId) const;
+	std::optional<qint64> evaluateValueInt(Values::Id, ExpressionEvaluator&, VariableStorage*, eravar::ScopeId) const;
 	void buildControlFlow(const ScriptData& script, const SourceTable& source, int begin, int end, bool cacheSegments);
 	void buildDominators();
 	struct EffectFlow {

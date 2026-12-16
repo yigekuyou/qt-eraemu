@@ -1219,6 +1219,36 @@ QVariant SsaIr::evaluate(Values::Id id, const execution::Expr& source, Expressio
 	}
 }
 
+std::optional<qint64> SsaIr::evaluateInt(Values::Id id, ExpressionEvaluator& evaluator,
+						 VariableStorage* storage, eravar::ScopeId scope) const {
+	return evaluateValueInt(id, evaluator, storage, scope);
+}
+
+std::optional<qint64> SsaIr::evaluateValueInt(Values::Id id, ExpressionEvaluator& evaluator,
+									 VariableStorage* storage, eravar::ScopeId scope) const {
+	using Op = Values::Op;
+	const auto& node = m_expressions.value(id);
+	const auto operands = m_expressions.operands(id);
+	auto read = [&](int i) { return evaluateValueInt(operands[i], evaluator, storage, scope); };
+	switch (node.op) {
+	case Op::Literal: return m_expressions.literal(id).toLongLong();
+	case Op::RuntimeValue: { qint64 value = 0; return evaluator.evaluateInt(*m_runtimeValues.at(node.literal), storage, value, scope) ? std::optional<qint64>(value) : std::nullopt; }
+	case Op::SelectInteger: { const auto c = read(0); return c ? std::optional<qint64>(m_integerChoices.at(node.literal)[*c != 0]) : std::nullopt; }
+	case Op::BitAndImmediate: { const auto v = read(0); return v ? std::optional<qint64>(*v & m_expressions.literal(id).toLongLong()) : std::nullopt; }
+	case Op::Select: { const auto c = read(0); return c ? read(*c ? 1 : 2) : std::nullopt; }
+	case Op::Binary: {
+		const bool rightFirst = node.token == TokenType::DIVIDE || node.token == TokenType::MODULO;
+		const auto r = rightFirst ? read(1) : std::optional<qint64>{};
+		if (rightFirst && (!r || *r == 0)) return std::nullopt;
+		const auto l = read(0); if (!l) return std::nullopt;
+		if (const auto shortCircuit = ExpressionEvaluator::shortCircuitInt(node.token, *l)) return shortCircuit;
+		const auto rr = rightFirst ? r : read(1); if (!rr) return std::nullopt;
+		return ExpressionEvaluator::intBinaryValue(node.token, *l, *rr);
+	}
+	default: return std::nullopt;
+	}
+}
+
 QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, VariableStorage* storage,
 							  GameBaseData* base, eravar::ScopeId scope) const {
 	using Op = Values::Op;

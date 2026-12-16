@@ -78,7 +78,6 @@ namespace forkdt { struct Store; }
 class VariableStorage : public QObject
 {
 		Q_OBJECT
-		QML_ELEMENT
 
 		enum class IntLocusKind : quint8 {
 			Parameter,      // m_parameters 值绑定（按名，不看 scope）

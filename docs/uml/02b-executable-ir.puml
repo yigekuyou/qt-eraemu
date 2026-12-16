@@ -100,6 +100,7 @@ package "GameProc/execution（可执行 IR）" {
     print : PrintPlan
     guiEffect : GuiEffect
     worldEffect : EffectAccess
+    domains : EffectAccess[]
     primitives : QList<Primitive>   ' 复合 token 的展开（有序；空 = 单 token）
     thisRelative : bool             ' 是否对 this 操作（LOCAL/ARGS/私有变量）
     arguments / condition / assignmentValues
@@ -178,6 +179,7 @@ SsaIr *-- Segment
 SsaIr *-- EffectPosition : 每个域独立构造版本和 φ
 note right of EffectPosition
   World 合并变量和宿主状态。写入消费旧版本，调用保守地定义新版本。
+  Memory、Random、Audio、Input、FileSystem 独立传播。未知调用更新这五个域。
   Gui 保留 GUI 位置语义，覆盖操作可无输入。
   版本按指令记录，控制流仍由 Exit 决定。
 end note

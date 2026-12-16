@@ -215,6 +215,7 @@ if(ANDROID)
     # through a CMake target dependency. Include both the module backend and
     # its plugin explicitly so import io.yigekuoyou.eraengine can initialize.
     set_property(TARGET appemuera APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+        "$<TARGET_FILE:eracoreqt>"
         "$<TARGET_FILE:eraengine>"
         "$<TARGET_FILE:eraengineplugin>")
     # CI 用：把额外 .so 塞进 APK。默认空 —— 本地构建行为不变；CI 传

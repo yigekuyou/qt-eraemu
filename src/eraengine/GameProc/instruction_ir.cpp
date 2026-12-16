@@ -57,7 +57,15 @@ GuiEffect instructionGuiEffect(const LogicalLine& line) {
 	return GuiEffect::None;
 }
 
-static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
+static GuiEffect classifyEffects(const LogicalLine& line, Instruction& instruction) {
+	auto& world = instruction.worldEffect;
+	using E = EffectKind;
+	using Key = InstructionKeyword;
+	auto& memory = instruction.domains[int(E::Memory)];
+	const auto write = [&](E kind) { instruction.domains[int(kind)] = {true, true}; };
+	const auto barrier = [&] {
+		for (int i = int(E::Memory); i < int(E::Count); ++i) write(E(i));
+	};
 	// One conservative chain across storage and host state. Without callee
 	// summaries even a statically resolved CALL is a barrier.
 	const auto summary = astanalysis::instructionEffects(line, true);
@@ -65,6 +73,29 @@ static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
 	world.mutates = summary.hostEffects || summary.unknownStorage || !summary.implicitWrites.isEmpty()
 		|| !line.assignOperator.isEmpty();
 	GuiEffect effects = instructionGuiEffect(line);
+	memory.reads = world.reads;
+	if (!line.assignOperator.isEmpty() || !summary.implicitWrites.isEmpty()) write(E::Memory);
+	const auto key = line.instructionToken.keyword;
+	if (key == Key::Audio || line.is("STOPBGM") || line.is("STOPSOUND")) {
+		write(E::Audio);
+		if (!line.is("STOPBGM") && !line.is("STOPSOUND")) write(E::FileSystem);
+	} else if (line.is("RANDOMIZE")) {
+		write(E::Random);
+	} else if (key == Key::Wait || key == Key::Input) {
+		write(E::Input);
+		write(E::Memory);
+	} else if (line.is("SAVEDATA") || line.is("SAVEGLOBAL")) {
+		write(E::FileSystem);
+		write(E::Memory);
+		instruction.domains[int(E::Random)].reads = true;
+	} else if (key == Key::Print && !AstBuilder::printInfo(line).forms) {
+		if (hasGuiEffect(effects, GuiEffect::Barrier)) {
+			write(E::Input);
+			write(E::Memory);
+		}
+	} else if (summary.unknownStorage || summary.hostEffects) {
+		barrier();
+	}
 	QVarLengthArray<const ExpressionNode*, 16> roots;
 	const auto add = [&roots](const QSharedPointer<ExpressionNode>& expression) {
 		if (expression) roots.append(expression.data());
@@ -80,8 +111,9 @@ static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
 	for (const auto* root : roots) {
 		walkExpression(*root, [&](const ExpressionNode& node) {
 			if (node.kind() == NodeKind::Variable) {
-				world.reads = true;
+				memory.reads = true;
 				const auto& variable = static_cast<const VariableNode&>(node);
+				if (variable.name().compare(u"RAND", Qt::CaseInsensitive) == 0) write(E::Random);
 				if (variable.name().compare(u"LINECOUNT", Qt::CaseInsensitive) == 0
 					|| variable.name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
 					effects = effects | GuiEffect::Read;
@@ -89,7 +121,7 @@ static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
 			}
 			if (node.kind() != NodeKind::Function) return;
 			const auto& call = static_cast<const FunctionNode&>(node);
-			if (!astanalysis::expressionEffects(call).pure()) world.mutates = true;
+			if (!astanalysis::expressionEffects(call).pure()) barrier();
 			const auto* spec = call.builtinSpec();
 			effects = effects | (call.isUserFunction() || !spec
 				? GuiEffect::Read | GuiEffect::Mutation : builtinGuiEffect(spec->op));
@@ -98,6 +130,10 @@ static GuiEffect classifyEffects(const LogicalLine& line, EffectAccess& world) {
 	if (target && target->kind() == NodeKind::Variable
 		&& static_cast<const VariableNode&>(*target).name().compare(u"WINDOW_TITLE", Qt::CaseInsensitive) == 0)
 		effects = effects | GuiEffect::Mutation;
+	for (const auto access : instruction.domains) {
+		world.reads |= access.reads;
+		world.mutates |= access.mutates;
+	}
 	world.mutates |= hasGuiEffect(effects, GuiEffect::Mutation);
 	world.reads |= world.mutates || hasGuiEffect(effects, GuiEffect::Read);
 	return effects;
@@ -665,7 +701,7 @@ Instruction Instruction::lower(const LogicalLine& line, ExpressionLowering& expr
 	result.kind = line.kind;
 	result.runnerInstruction = line.runnerInstruction;
 	result.command = bareCommandOf(line.functionName);
-	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = classifyEffects(line, result.worldEffect);
+	if (line.isInstruction() && !line.skipDebugExecution) result.guiEffect = classifyEffects(line, result);
 	result.instructionToken = line.instructionToken;
 	// 输入/等待族：展开一次，折叠一次。运行期读 input（折叠结果），装载期检查/
 	// 测试读 primitives（有序序列）—— 两者是同一份展开的两种视图。

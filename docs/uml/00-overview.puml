@@ -3,6 +3,7 @@
 ' 只描述模块边界和依赖方向；每个运行期责任有自己的图。
 title emuera 架构总览
 
+package "eracoreqt" {
 package "Content" {
   [ERB / CSV / 编码输入] as ContentInput
   [ErbLoader] as Loader
@@ -15,7 +16,7 @@ package "GameData/ast" {
 }
 
 package "GameProc" {
-  [EraEngine 装配] as Engine
+  [ScriptData / SsaIr] as IR
   [EraParseTable 装载编排] as Table
   [loadpass / parsecheck] as Passes
   [ScriptRunner 步进] as Runner
@@ -36,7 +37,12 @@ package "GameData/Variable" {
   [EraBinaryData 文件格式] as Binary
 }
 
-package "GameView / QML" {
+  [GraphicsStore / ResourceImageProvider] as Images
+  [AudioPipelinePool] as Audio
+}
+
+package "eraengine / QML" {
+  [EraEngine 装配] as Engine
   [ConsoleBackend] as Console
   [SystemStatusManager] as Status
   [EraDBusDebug 诊断协议适配] as Debug
@@ -49,7 +55,12 @@ Loader --> Table : scripts
 AST --> Declarations : typed descriptors
 Table --> Passes : ordered finalization
 Passes --> Diagnostics
-Table --> Runner : finalized lines
+Table --> IR : lower / optimize
+Runner --> IR : fetch
+Execution --> Images
+Execution --> Audio
+Audio ..> Qml : playback requests
+Qml --> Audio : token / playback status
 Engine --> Table
 Engine --> Execution
 Engine --> Runner
@@ -65,8 +76,12 @@ Engine --> System : inject SystemHost callbacks
 Engine --> Storage : assemble storage dependency
 Storage --> SaveMap
 Storage --> Binary
-Execution ..> Console : output signals
-System ..> Console : input requests
+Execution ..> Engine : output signals
+Runner ..> Engine : inputRequested
+System ..> Engine : inputKindRequested
+Engine --> Console : output / input requests
+Console ..> Engine : submissions
+Engine --> System : resume wait
 Console <--> Qml : properties / submissions
 Engine --> Status : signal wiring
 Debug --> Table : shared compile entry

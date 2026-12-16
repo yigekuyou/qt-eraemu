@@ -436,7 +436,7 @@ public:
 	};
 
 	// World orders all writes. Gui tracks the narrower, replaceable GUI position.
-	enum class EffectKind { World, Gui };
+	using EffectKind = execution::EffectKind;
 	struct EffectPosition {
 		std::optional<Version> input;
 		Version output;
@@ -445,13 +445,13 @@ public:
 	};
 	using GuiPosition = EffectPosition;
 	[[nodiscard]] const EffectPosition* effectPosition(EffectKind kind, NodeId node) const {
-		const auto& positions = (kind == EffectKind::Gui ? m_gui : m_world).positions;
+		const auto& positions = m_effects[int(kind)].positions;
 		if (!node.valid() || node.index() >= positions.size()) return nullptr;
 		const auto& position = positions.at(node.index());
 		return position.reads || position.mutates ? &position : nullptr;
 	}
 	[[nodiscard]] const QList<PhiSite>& effectPhis(EffectKind kind) const {
-		return (kind == EffectKind::Gui ? m_gui : m_world).phis;
+		return m_effects[int(kind)].phis;
 	}
 	[[nodiscard]] const GuiPosition* guiPosition(NodeId node) const {
 		return effectPosition(EffectKind::Gui, node);
@@ -538,7 +538,7 @@ private:
 		QList<EffectPosition> positions;
 		QList<PhiSite> phis;
 	};
-	void buildEffectDataflow(EffectKind kind);
+	void buildEffectDataflow();
 	// this 表：每段一份（段首 @标签定义，段内继承）。在 lowerInstructions 末尾建，
 	// 因为段身份（Instruction::segmentLabel）与 scopeId 都在那里才齐。
 	void buildThisScopes();
@@ -559,7 +559,7 @@ private:
 	QList<std::array<qint64, 2>> m_integerChoices;
 	QList<QHash<QString, NodeId>> m_stringCases;
 	QList<QList<IntegerCase>> m_integerCases;
-	EffectFlow m_gui, m_world;
+	EffectFlow m_effects[int(EffectKind::Count)];
 	struct DenseCases {
 		qint64 first;
 		QList<NodeId> targets;

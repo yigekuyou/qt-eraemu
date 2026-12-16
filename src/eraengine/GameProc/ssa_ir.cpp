@@ -293,8 +293,7 @@ SsaIr SsaIr::lower(const ScriptData& script, SourceTable& source, bool specializ
 	if (!specialize) ir.lowerInstructions(script, source);
 	ir.buildControlFlow(script, source, begin, end, cacheSegments);
 	ir.buildDominators();
-	ir.buildEffectDataflow(EffectKind::Gui);
-	ir.buildEffectDataflow(EffectKind::World);
+	if (!specialize) ir.buildEffectDataflow();
 	return ir;
 }
 
@@ -348,10 +347,7 @@ void SsaIr::lowerInstructions(const ScriptData& script, const SourceTable& sourc
 	buildThisScopes();
 	// The normal load path builds CFG/dominators before lowering instructions.
 	// The direct lower(false) path completes those structures in lower().
-	if (m_dom.built()) {
-		buildEffectDataflow(EffectKind::Gui);
-		buildEffectDataflow(EffectKind::World);
-	}
+	if (m_dom.built()) buildEffectDataflow();
 }
 
 // ---------------------------------------------------------------------------
@@ -2070,71 +2066,86 @@ void SsaIr::buildDominators() {
 	}
 }
 
-void SsaIr::buildEffectDataflow(EffectKind kind) {
-	auto& flow = kind == EffectKind::Gui ? m_gui : m_world;
-	const auto access = [&](int index) -> EffectAccess {
-		const auto& op = m_nodes.at(index).instruction;
-		if (kind == EffectKind::World) return op.worldEffect;
-		return {hasGuiEffect(op.guiEffect, GuiEffect::Read), hasGuiEffect(op.guiEffect, GuiEffect::Mutation)};
-	};
-	flow.positions.clear();
-	flow.phis.clear();
+void SsaIr::buildEffectDataflow() {
+	for (auto& flow : m_effects) {
+		flow.positions.clear();
+		flow.phis.clear();
+	}
 	const int count = m_nodes.size();
 	if (count == 0 || !m_dom.built()) return;
 
-	QList<QList<int>> predecessors(count);
+	QList<QVarLengthArray<int, 2>> predecessors(count);
 	for (int from = 0; from < count; ++from)
 		for (const int to : std::as_const(m_successors).at(from))
 			if (to >= 0 && to < count) predecessors[to].append(from);
 
-	QList<bool> known(count, false);
 	QList<Version> inputs(count);
 	QList<Version> outputs(count);
 	QList<bool> entries(count, false);
 	for (const NodeId entry : m_cfg.entries())
 		if (entry.valid() && entry.index() < count) entries[entry.index()] = true;
 
-	bool changed = true;
-	while (changed) {
-		changed = false;
-		for (int index = 0; index < count; ++index) {
-			if (m_dom.depth(NodeId(index)) < 0) continue;
-			QList<Version> incoming;
-			if (entries.at(index)) incoming.append(Version{});
-			for (const int predecessor : std::as_const(predecessors).at(index))
-				if (known.at(predecessor)) incoming.append(outputs.at(predecessor));
-			if (incoming.isEmpty()) continue;
-
-			Version input = incoming.front();
-			for (const auto& candidate : incoming)
-				if (candidate != input) {
-					input = {Version::Kind::Phi, NodeId(index)};
-					break;
+	QList<bool> known;
+	for (int domain = 0; domain < int(EffectKind::Count); ++domain) {
+		const auto kind = EffectKind(domain);
+		auto& flow = m_effects[int(kind)];
+		const auto access = [&](int index) -> EffectAccess {
+			const auto& op = m_nodes.at(index).instruction;
+			if (kind == EffectKind::World) return op.worldEffect;
+			if (kind != EffectKind::Gui) return op.domains[int(kind)];
+			return {hasGuiEffect(op.guiEffect, GuiEffect::Read), hasGuiEffect(op.guiEffect, GuiEffect::Mutation)};
+		};
+		bool active = false;
+		for (int i = 0; i < m_nodes.size() && !active; ++i) {
+			const auto a = access(i);
+			active = a.reads || a.mutates;
+		}
+		if (!active) continue;
+		known.fill(false, count);
+		bool changed = true;
+		while (changed) {
+			changed = false;
+			for (int index = 0; index < count; ++index) {
+				if (m_dom.depth(NodeId(index)) < 0) continue;
+				// 入口带初始版本。首次分歧即可确定 Phi，收敛后再记录完整输入。
+				bool haveInput = entries.at(index);
+				Version input{};
+				for (const int predecessor : std::as_const(predecessors).at(index)) {
+					if (!known.at(predecessor)) continue;
+					const Version candidate = outputs.at(predecessor);
+					if (haveInput && candidate != input) {
+						input = {Version::Kind::Phi, NodeId(index)};
+						break;
+					}
+					input = candidate;
+					haveInput = true;
 				}
-			const Version output = access(index).mutates
-				? Version{Version::Kind::Write, NodeId(index)} : input;
-			if (!known.at(index) || inputs.at(index) != input || outputs.at(index) != output) {
-				known[index] = true;
-				inputs[index] = input;
-				outputs[index] = output;
-				changed = true;
+				if (!haveInput) continue;
+				const Version output = access(index).mutates
+					? Version{Version::Kind::Write, NodeId(index)} : input;
+				if (!known.at(index) || inputs.at(index) != input || outputs.at(index) != output) {
+					known[index] = true;
+					inputs[index] = input;
+					outputs[index] = output;
+					changed = true;
+				}
 			}
 		}
-	}
 
-	flow.positions.resize(count);
-	for (int index = 0; index < count; ++index) {
-		if (!known.at(index)) continue;
-		const auto [reads, mutates] = access(index);
-		flow.positions[index] = {reads ? std::optional<Version>{inputs.at(index)} : std::nullopt,
-			outputs.at(index), reads, mutates};
-		if (inputs.at(index) != Version{Version::Kind::Phi, NodeId(index)}) continue;
-		PhiSite site{m_cfg.blockOf(NodeId(index)), NodeId(index), {}};
-		if (entries.at(index)) site.inputs.append(PhiInput{-1, Version{}});
-		for (const int predecessor : std::as_const(predecessors).at(index))
-			if (known.at(predecessor))
-				site.inputs.append(PhiInput{m_cfg.blockOf(NodeId(predecessor)), outputs.at(predecessor)});
-		flow.phis.append(std::move(site));
+		flow.positions.resize(count);
+		for (int index = 0; index < count; ++index) {
+			if (!known.at(index)) continue;
+			const auto [reads, mutates] = access(index);
+			flow.positions[index] = {reads ? std::optional<Version>{inputs.at(index)} : std::nullopt,
+				outputs.at(index), reads, mutates};
+			if (inputs.at(index) != Version{Version::Kind::Phi, NodeId(index)}) continue;
+			PhiSite site{m_cfg.blockOf(NodeId(index)), NodeId(index), {}};
+			if (entries.at(index)) site.inputs.append(PhiInput{-1, Version{}});
+			for (const int predecessor : std::as_const(predecessors).at(index))
+				if (known.at(predecessor))
+					site.inputs.append(PhiInput{m_cfg.blockOf(NodeId(predecessor)), outputs.at(predecessor)});
+			flow.phis.append(std::move(site));
+		}
 	}
 }
 

@@ -31,7 +31,10 @@ set(QT_QML_OUTPUT_DIRECTORY  ${CMAKE_BINARY_DIR})
 #     QML 导入路径后，任何 QML 应用（不链接本工程）都能 import io.yigekuoyou.eraengine。
 # 显式写 SHARED（不用关键字时「Qt 是共享库就建共享库」，但显式更明确）。
 qt_add_library(eraengine SHARED)
-target_compile_definitions(eraengine PUBLIC EMUERA_INSTRUCTION_TOKEN_BITS=${EMUERA_INSTRUCTION_TOKEN_BITS})
+qt_add_library(eracoreqt SHARED)
+set_target_properties(eracoreqt PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(eraengine PUBLIC eracoreqt)
+target_compile_definitions(eracoreqt PUBLIC EMUERA_INSTRUCTION_TOKEN_BITS=${EMUERA_INSTRUCTION_TOKEN_BITS})
 # appemuera uses a few C++ helper types directly on Windows. Export all public
 # symbols from the DLL so MSVC can resolve GuiManager's meta-object and the
 # ResourceImageProvider constructor when linking the executable.
@@ -40,13 +43,41 @@ qt_add_qml_module(eraengine
     URI io.yigekuoyou.eraengine
     VERSION 1.0
     SOURCES
-    # 引擎根：应用门面 + 线程包装 + 日志
+    core_qml_types.h
+    # 引擎根：应用门面 + 线程包装
     eraengine.cpp
     eraengine.h
-    eraengine_log.cpp
-    eraengine_log.h
     threaded_eraengine.cpp
     threaded_eraengine.h
+    GameProc/system_status_manager.cpp
+    GameProc/system_status_manager.h
+    # 视图：控制台 / 调试 D-Bus
+    GameView/button_string_creator.cpp
+    GameView/button_string_creator.h
+    GameView/console_backend.cpp
+    GameView/console_backend.h
+    GameView/console_buffer.h
+    GameView/console_command.h
+    GameView/console_layout.cpp
+    GameView/console_layout.h
+    GameView/console_plane.cpp
+    GameView/console_plane.h
+    GameView/console_types.h
+    GameView/dbus_debug.cpp
+    GameView/dbus_debug.h
+    GameView/dbus_debug_csv.cpp
+    GameView/dbus_debug_semantics.cpp
+    GameView/effect_controller.cpp
+    GameView/effect_controller.h
+    GameView/gui_manager.cpp
+    GameView/gui_manager.h
+    GameView/key_map.h
+    GameView/publication_mailbox.h
+)
+
+target_sources(eracoreqt PRIVATE
+    eraengine_log.cpp
+    eraengine_log.h
 
     # 配置与本地化
     Config/config_loader.cpp
@@ -206,39 +237,15 @@ qt_add_qml_module(eraengine
     GameProc/ssa_values.cpp
     GameProc/system_state_machine.cpp
     GameProc/system_state_machine.h
-    GameProc/system_status_manager.cpp
-    GameProc/system_status_manager.h
     GameProc/timing_samples.h
     GameProc/user_defined_variable_data.cpp
     GameProc/user_defined_variable_data.h
 
-    # 视图：控制台 / 图形 / 音频 / 调试 D-Bus
     GameView/audio_pipeline_pool.cpp
     GameView/audio_pipeline_pool.h
-    GameView/button_string_creator.cpp
-    GameView/button_string_creator.h
-    GameView/console_backend.cpp
-    GameView/console_backend.h
-    GameView/console_buffer.h
-    GameView/console_command.h
-    GameView/console_layout.cpp
-    GameView/console_layout.h
-    GameView/console_plane.cpp
-    GameView/console_plane.h
-    GameView/console_types.h
-    GameView/dbus_debug.cpp
-    GameView/dbus_debug.h
-    GameView/dbus_debug_csv.cpp
-    GameView/dbus_debug_semantics.cpp
-    GameView/effect_controller.cpp
-    GameView/effect_controller.h
     GameView/graphics_store.cpp
     GameView/graphics_store.h
-    GameView/gui_manager.cpp
-    GameView/gui_manager.h
     GameView/image_operation_queue.cpp
-    GameView/key_map.h
-    GameView/publication_mailbox.h
     GameView/resource_image_provider.cpp
     GameView/resource_image_provider.h
 
@@ -273,23 +280,23 @@ qt_add_qml_module(eraengine
     Extension/fork_sql.h
     Extension/fork_support.h
     Extension/fork_xml.cpp
-
 )
 
 # Add QtConcurrent and OpenMP after the library is defined
 find_package(ZLIB REQUIRED)
-target_link_libraries(eraengine PRIVATE ZLIB::ZLIB)
+target_link_libraries(eraengine PRIVATE Qt6::Quick Qt6::Widgets Qt6::Concurrent Qt6::Sql)
+target_link_libraries(eracoreqt PRIVATE ZLIB::ZLIB)
 if(ANDROID)
-    target_sources(eraengine PRIVATE
+    target_sources(eracoreqt PRIVATE
         ${CMAKE_SOURCE_DIR}/src/platform/android_saf_paths.cpp
         ${CMAKE_SOURCE_DIR}/src/platform/android_saf_paths.h)
-    target_include_directories(eraengine PRIVATE ${CMAKE_SOURCE_DIR}/src/platform)
+    target_include_directories(eracoreqt PRIVATE ${CMAKE_SOURCE_DIR}/src/platform)
 endif()
-target_link_libraries(eraengine
-    PRIVATE Qt6::Quick Qt6::Core Qt6::Quick Qt6::Widgets Qt6::Concurrent Qt6::Sql)
+target_link_libraries(eracoreqt
+    PRIVATE Qt6::Quick Qt6::Core Qt6::Widgets Qt6::Concurrent Qt6::Sql)
 # fork_qt 的性能探针用 GetProcessMemoryInfo 读工作集与峰值工作集。
 if(WIN32)
-    target_link_libraries(eraengine PRIVATE psapi)
+    target_link_libraries(eracoreqt PRIVATE psapi)
 endif()
 # 可选依赖（见顶层 CMakeLists.txt 的说明）：有则用，没有就静默降级。
 if(TARGET Qt6::DBus)
@@ -300,11 +307,11 @@ endif()
 # package that host runtime automatically. The engine has no OpenMP pragmas;
 # keep it optional and disable it on Android to make the shared library load.
 if(TARGET OpenMP::OpenMP_CXX AND NOT ANDROID)
-    target_link_libraries(eraengine PRIVATE OpenMP::OpenMP_CXX)
+    target_link_libraries(eracoreqt PRIVATE OpenMP::OpenMP_CXX)
 endif()
 include(GNUInstallDirs)
 
-target_include_directories(eraengine PRIVATE
+set(engine_include_dirs
     ${CMAKE_CURRENT_SOURCE_DIR}/Config
     ${CMAKE_CURRENT_SOURCE_DIR}/Content
     ${CMAKE_CURRENT_SOURCE_DIR}/Content/encoding
@@ -320,7 +327,9 @@ target_include_directories(eraengine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/GameProc
     ${CMAKE_CURRENT_SOURCE_DIR}/GameView
 )
-target_include_directories(eraengine PUBLIC
+target_include_directories(eraengine PRIVATE ${engine_include_dirs})
+target_include_directories(eracoreqt PRIVATE ${engine_include_dirs})
+target_include_directories(eracoreqt PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/eraengine>
 )
@@ -352,10 +361,13 @@ qt_query_qml_module(eraengine
 set(em_eraengine_module_dir "${EMUERA_QML_INSTALL_DIR}/${module_target_path}")
 
 # ① 后端库：别人链接它（C++ 侧）或由插件在运行期依赖它
-set_target_properties(eraengine PROPERTIES
+set_target_properties(eraengine eracoreqt PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR})
-install(TARGETS eraengine
+if(UNIX AND NOT APPLE)
+    set_target_properties(eraengine PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS eraengine eracoreqt
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -420,24 +432,27 @@ endif()
 
 # Keep warning policy explicit and compiler-specific.  Qt headers are included
 # under the same policy as project code so new compatibility issues are visible.
+foreach(engine_target IN ITEMS eraengine eracoreqt)
     # 告警始终打开；「告警即错误」由 EMUERA_WARNINGS_AS_ERRORS（父作用域 option）决定
     if(MSVC)
-        target_compile_options(eraengine PRIVATE /W4)
+        target_compile_options(${engine_target} PRIVATE /W4)
         if(EMUERA_WARNINGS_AS_ERRORS)
-            target_compile_options(eraengine PRIVATE /WX)
+            target_compile_options(${engine_target} PRIVATE /WX)
         endif()
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-        target_compile_options(eraengine PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${engine_target} PRIVATE -Wall -Wextra -Wpedantic)
         if(EMUERA_WARNINGS_AS_ERRORS)
-            target_compile_options(eraengine PRIVATE -Werror)
+            target_compile_options(${engine_target} PRIVATE -Werror)
         endif()
     endif()
+endforeach()
 
 # ---------------------------------------------------------------------------
 # 测试：分组与注册表见 tests.cmake（单一事实来源）
 # ---------------------------------------------------------------------------
 include(${CMAKE_CURRENT_SOURCE_DIR}/tests.cmake)
 
+target_compile_definitions(eracoreqt PRIVATE $<$<NOT:$<CONFIG:Debug>>:QT_NO_DEBUG_OUTPUT>)
 target_compile_definitions(eraengine
     PRIVATE
 $<$<NOT:$<CONFIG:Debug>>:QT_NO_DEBUG_OUTPUT>)
@@ -464,7 +479,7 @@ if(EMUERA_BUILD_TRANSLATIONS)
     # 源文本是简体中文（不是 Qt 默认的 en），显式声明以便 lupdate/lrelease 与
     # Qt Linguist 正确标注 <TS sourcelanguage>。
     set(EMUERA_LUPDATE_OPTIONS -source-language zh_CN)
-    qt_add_lupdate(LUPDATE_TARGET eraengine_lupdate SOURCE_TARGETS eraengine appemuera TS_FILES ${EMUERA_TS_FILES} OPTIONS ${EMUERA_LUPDATE_OPTIONS})
+    qt_add_lupdate(LUPDATE_TARGET eraengine_lupdate SOURCE_TARGETS eraengine eracoreqt appemuera TS_FILES ${EMUERA_TS_FILES} OPTIONS ${EMUERA_LUPDATE_OPTIONS})
     qt_add_lrelease(eraengine TS_FILES ${EMUERA_TS_FILES}
         QM_FILES_OUTPUT_VARIABLE emuera_qm_files)
     # lrelease 把 .qm 写在构建目录（与 .ts 同级的相对输出落在 build/ 下）；

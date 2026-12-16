@@ -119,6 +119,8 @@ constexpr bool hasGuiEffect(GuiEffect effects, GuiEffect flag) {
 	return (quint8(effects) & quint8(flag)) != 0;
 }
 GuiEffect instructionGuiEffect(const LogicalLine&);
+enum class EffectKind { World, Gui, Memory, Random, Audio, Input, FileSystem, Count };
+
 struct EffectAccess {
 	bool reads = false;
 	bool mutates = false;
@@ -141,6 +143,7 @@ struct Instruction {
 	ImageEffect imageEffect = ImageEffect::None;
 	GuiEffect guiEffect = GuiEffect::None;
 	EffectAccess worldEffect;
+	EffectAccess domains[int(EffectKind::Count)]{};
 	RunnerInstruction runnerInstruction = RunnerInstruction::Other;
 	// 语句命令/运算符的分派 id（装载期由 functionName 查表一次，见 command_id.h）。
 	BareCommand command = BareCommand::Other;

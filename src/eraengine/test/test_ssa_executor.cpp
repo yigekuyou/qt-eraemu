@@ -731,8 +731,10 @@ void checkWorldVersions() {
 		QStringLiteral("@WORLD"), QStringLiteral("LOCAL:0 = 1"),
 		QStringLiteral("WHILE LOCAL:0"), QStringLiteral("CALL UPDATE_WORLD"),
 		QStringLiteral("LOCAL:0 -= 1"), QStringLiteral("WEND"),
-		QStringLiteral("RETURN"), QStringLiteral("@UPDATE_WORLD"),
-		QStringLiteral("PRINTL hello"), QStringLiteral("RETURN"),
+		QStringLiteral("PRINTL before"), QStringLiteral("PRINTL test"),
+		QStringLiteral("PRINTL hello"), QStringLiteral("RANDOMIZE 42"),
+		QStringLiteral("WAIT"), QStringLiteral("RANDOMIZE 43"), QStringLiteral("WAIT"),
+		QStringLiteral("RETURN"), QStringLiteral("@UPDATE_WORLD"), QStringLiteral("RETURN"),
 	};
 	if (!table.loadScript(script, table.buildScriptAst(script, source))) {
 		expect(false, "World fixture loads");
@@ -740,6 +742,20 @@ void checkWorldVersions() {
 	}
 	table.markLoadComplete();
 	const auto& ir = table.script(script)->ir();
+	using E = SsaIr::EffectKind;
+	for (auto kind : {E::Audio, E::FileSystem, E::Input, E::Random, E::Memory}) {
+		const auto* barrier = ir.effectPosition(kind, execution::NodeId(3));
+		expect(barrier && barrier->mutates && barrier->input, "CALL updates each resource domain");
+	}
+	LogicalLine audio; audio.kind = LineKind::Instruction; audio.functionName = QStringLiteral("STOPBGM");
+	const auto stop = execution::Instruction::lower(audio);
+	expect(stop.domains[int(E::Audio)].mutates && !stop.domains[int(E::Random)].mutates, "recognized STOPBGM only touches audio");
+	const auto* first = ir.effectPosition(E::Random, execution::NodeId(9));
+	const auto* next = ir.effectPosition(E::Random, execution::NodeId(11));
+	expect(first && next && next->input == first->output && !ir.effectPosition(E::Random, execution::NodeId(10))
+		&& ir.effectPosition(E::Input, execution::NodeId(10)), "input leaves random chain intact");
+	expect(ir.effectPosition(E::Input, execution::NodeId(12)) && !ir.effectPosition(E::Audio, execution::NodeId(12)),
+		"WAIT touches input independently of audio");
 	constexpr auto world = SsaIr::EffectKind::World;
 	using Kind = SsaIr::Version::Kind;
 	const auto* head = ir.effectPosition(world, execution::NodeId(2));

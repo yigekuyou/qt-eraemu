@@ -27,7 +27,6 @@
 class GameBaseData : public QObject
 {
 	Q_OBJECT
-	QML_ELEMENT
 
 	Q_PROPERTY(QString windowTitle READ windowTitle NOTIFY dataChanged)
 	Q_PROPERTY(QString title READ title NOTIFY dataChanged)

@@ -60,7 +60,6 @@ class FileSystem;
 
 class AudioPipelinePool : public QObject {
 	Q_OBJECT
-	QML_NAMED_ELEMENT(AudioPipelinePool)
 
 	// 音效(SE)管线数（4 字节无符号；0 = 禁用）。QML 用它决定维护几条 SE 播放器。
 	Q_PROPERTY(quint32 soundPipelines READ soundPipelines WRITE setSoundPipelines

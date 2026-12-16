@@ -82,7 +82,9 @@ if(EMUERA_BUILD_BENCHMARKS)
             LABELS "QML" ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
     endif()
     # SSA 多线程执行器：线性化程序的整型语义 + 提交/复核协议（TSan 友好）。
-    eraengine_test_target(test_ssa_executor)
+    add_executable(test_ssa_executor test/test_ssa_executor.cpp)
+    target_include_directories(test_ssa_executor PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
+    target_link_libraries(test_ssa_executor PRIVATE eracoreqt Qt6::Quick Qt6::Sql Qt6::Widgets)
     add_test(NAME test_ssa_executor COMMAND test_ssa_executor)
     set_tests_properties(test_ssa_executor PROPERTIES LABELS "SSA")
     # 复合 token 的降级契约：展开成有序原语序列 + 折叠回运行期结构。

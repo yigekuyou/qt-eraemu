@@ -1189,7 +1189,12 @@ std::optional<qint64> SsaIr::Program::evaluateAt(int rootId, std::span<const qin
 		const auto left = rightFirst && shared ? right : self(self, node.left);
 		if (!left) return {};
 		if (const auto shortCircuit = ExpressionEvaluator::shortCircuitInt(node.token, *left)) return shortCircuit;
-		if (!rightFirst) right = shared ? left : self(self, node.right);
+		if (!rightFirst) {
+			if (shared) right = left;
+			else if (const auto& rhs = nodes.at(node.right); rhs.op == ValueOp::Literal)
+				right = rhs.value;
+			else right = self(self, node.right);
+		}
 		if (!right) return {};
 		// The serial evaluator owns all diagnostics, including overflow warnings.
 		return quietIntBinary(node.token, *left, *right);

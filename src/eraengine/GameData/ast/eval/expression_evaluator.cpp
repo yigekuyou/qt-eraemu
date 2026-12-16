@@ -528,13 +528,6 @@ QVariant ExpressionEvaluator::evaluateLiteral(const execution::Literal &node)
 // ---------------------------------------------------------------------------
 // 二元求值的两个快/慢路径（供 evaluateBinaryOp 调用）
 // ---------------------------------------------------------------------------
-std::optional<qint64> ExpressionEvaluator::shortCircuitInt(TokenType op, qint64 left) {
-	const bool truth = left != 0;
-	if ((!truth && op == TokenType::AND) || (truth && op == TokenType::LOGICAL_NOR)) return 0;
-	if ((truth && op == TokenType::OR) || (!truth && op == TokenType::LOGICAL_NAND)) return 1;
-	return std::nullopt;
-}
-
 QVariant ExpressionEvaluator::evaluateIntBinary(TokenType op, qint64 l, qint64 r)
 {
 	const auto value = intBinaryValue(op, l, r);

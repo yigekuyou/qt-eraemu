@@ -326,7 +326,12 @@ public:
 	// Shared with instructions whose operands are already evaluated integers.
 	static std::optional<qint64> intBinaryValue(TokenType op, qint64 l, qint64 r);
 	static QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
-	static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
+	static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left) {
+		const bool truth = left != 0;
+		if ((!truth && op == TokenType::AND) || (truth && op == TokenType::LOGICAL_NOR)) return 0;
+		if ((truth && op == TokenType::OR) || (!truth && op == TokenType::LOGICAL_NAND)) return 1;
+		return std::nullopt;
+	}
 
 	// ---- 随机数（对齐 C# VariableEvaluator + MTRandom/MT19937）----
 	//   启动时用系统随机源产生种子；RANDOMIZE / setRandomSeed 可复现。
